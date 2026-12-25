@@ -35,6 +35,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import type { ForYouPick, ForYouReason } from "@/lib/for-you";
 import { rememberPickChoice, usePrefersGeneralPicks } from "@/lib/ui/causes-pick-choice";
+import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import styles from "./PrototypeCausesScreen.module.css";
 
 /** Saved causes in the web version (components/web/WebSavedCauses): loaded only for it, drawn by the server with the page. */
@@ -74,6 +75,11 @@ const statusTone = (status: PrototypeCause["status"]) => STATUS_TONES[status] ??
 export function causeHref(id: string, live: boolean) {
   return !live || causeV2RouteId(id) || causeV5RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
 }
+
+/** A tapped card: the cause's loading frame draws it at once (components/route-loading/CauseDetailLoading.tsx), its cover from
+ *  the file the card drew (a card's first image, when it has one). */
+const keepCard = (cause: PrototypeCause, card: HTMLElement) => keepCauseCard(cause.id, { title: cause.title, cover: cause.image ?? null, organizer: cause.organizer,
+  shown: cause.image && card.querySelector("img")?.currentSrc || undefined });
 
 export function ratingFor(cause: PrototypeCause, live: boolean) {
   if (!live) return sampleOrganizerRating(cause.organizer);
@@ -229,7 +235,7 @@ function DonateCard({ cause, live, saved, pending, onSave, row = false, first = 
   const target = goalDisplay(cause);
   const dollars = cause.raisedUnavailable || usdcAsDollars(raisedText(cause)) !== null;
   return <li>
-    <Link href={causeHref(cause.id, live)} className={causeSwipeCardClass} prefetch={prefetch ? undefined : false} draggable={false}>
+    <Link href={causeHref(cause.id, live)} className={causeSwipeCardClass} prefetch={prefetch ? undefined : false} draggable={false} onClick={event => keepCard(cause, event.currentTarget)}>
       <CauseSwipeCard title={cause.title} photo={<CausePhoto cause={cause} width={row ? "244px" : "(max-width: 500px) 100vw, 360px"} live={live} first={first} />}
         organizer={cause.organizer} photoUrl={cause.avatar ?? null} place={row ? undefined : cause.place}
         tag={row ? rating ? <OrganizerRating figure={rating.figure} count={rating.count} /> : donorsLine(locale, cause) : <><CategoryArt name={category} size={18} />{causesCopy(locale, category)}</>}
@@ -254,7 +260,7 @@ export function FeaturedCard({ cause, saved, onSave, live, href = causeHref(caus
   const target = goalDisplay(cause);
   const web = useWebLayoutShown();
   return <article className={styles.featuredWrap}>
-    <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false}>
+    <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false} onClick={event => keepCard(cause, event.currentTarget)}>
       <span className={styles.featuredImage}><CausePhoto cause={cause} width="(max-width: 500px) 100vw, 480px" live={live} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
@@ -291,7 +297,7 @@ export function SmallCard({ cause, live, list = false, href = causeHref(cause.id
   const web = useWebLayoutShown();
   // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
   // 2G/3G-class connection, where those optional bytes would compete with the catalog's photos.
-  return <Link href={href} className={styles.smallCard} data-list={list || undefined} prefetch={prefetch ? undefined : false}>
+  return <Link href={href} className={styles.smallCard} data-list={list || undefined} prefetch={prefetch ? undefined : false} onClick={event => keepCard(cause, event.currentTarget)}>
     <span className={styles.smallImage}>
       <CausePhoto cause={cause} live={live} />
       <span className={styles.smallTop}><CategoryPill name={category} />

@@ -355,9 +355,32 @@ test("/cause/v5-7 shows donors the cause, tells its own organizer apart, and doe
   assert.deepEqual(await own(), ["DonorScreen", false, "v5-7"], "a viewer who cannot be read is a donor");
   w.viewer.signedIn = false;
   assert.deepEqual(await own(), ["DonorScreen", false, "v5-7"]);
+  w.calls.length = 0;
   assert.equal(await w.donorPage("v5-7", true), "/donate/v5-7");
+  assert.deepEqual(w.calls, [], "the old link to Donate reads nothing on the way");
   assert.deepEqual(await w.card("v5-7"), { title: "Books for Barangay Malaya", description: "New school books for sixty children in Barangay Malaya.", cover: null });
   for (const id of ["v5-0", "v5-x", "v5-99"]) assert.equal(await own(id), "not found", id);
   const off = giver({ phase: "off" });
   assert.deepEqual([await off.donorPage("v5-7"), await off.donorPage("v5-7", true), await off.card("v5-7"), off.calls], ["not found", "not found", null, []], "nothing is read");
+});
+
+test("/donate/v5-7 sends a guest to sign in without waiting for Stellar, and reads only what Donate shows", { timeout: 20_000 }, async () => {
+  const w = giver();
+  w.chain.proofs.push({ hash: "ab".repeat(32), at: w.chain.now });
+  const page = await w.donatePage("v5-7");
+  assert.ok(typeof page !== "string");
+  assert.deepEqual([page.screen, page.props.cause], ["DonateScreen", { routeId: "v5-7", title: "Books for Barangay Malaya", photoUrl: null, creator: ORGANIZER.publicKey(),
+    organizer: null, organizerFeeBps: 300, taking: "open" }]);
+  assert.deepEqual(w.calls.filter(call => /proofs|withdrawals|returns/.test(call)), [], "no withdrawals, proofs or gifts list");
+  assert.equal(await w.donatePage("v5-99"), "not found");
+
+  const guest = giver();
+  guest.viewer.signedIn = false;
+  guest.chain.broken.add("rpc:silent"); // Stellar never answers
+  assert.equal(await guest.donatePage("v5-7"), "/signin?next=%2Fdonate%2Fv5-7");
+  assert.equal(await guest.donatePage("v5-7", { amount: "25", anon: "1" }), `/signin?next=${encodeURIComponent("/donate/v5-7?amount=25&anon=1")}`, "anonymous stays anonymous through Sign in");
+  assert.ok(guest.calls.includes("read:campaign"), "the cause is read beside the contract's own check, not after it");
+  const off = giver({ phase: "off" });
+  off.viewer.signedIn = false;
+  assert.deepEqual([await off.donatePage("v5-7"), off.calls], ["not found", []], "no such page while the switch is off");
 });

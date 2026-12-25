@@ -60,6 +60,8 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   const watchers: { address: string; changed: () => Promise<void>; closed: boolean }[] = [];
   const previewTransfers: { id: string; createdAt: string; senderAddress: string; recipientHandle: string; recipientAddress: string; pesos: number; amountStroops: string }[] = [];
   const routeReplacements: string[] = [];
+  const addressReplacements: string[] = [];
+  const scrolledTo: string[] = [];
   const windowListeners = new Map<string, Set<() => void>>();
   const documentListeners = new Map<string, Set<() => void>>();
   const listen = (target: Map<string, Set<() => void>>, event: string, listener: () => void) => {
@@ -68,7 +70,8 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   };
   const unlisten = (target: Map<string, Set<() => void>>, event: string, listener: () => void) => target.get(event)?.delete(listener);
   const emit = (target: Map<string, Set<() => void>>, event: string) => { for (const listener of target.get(event) ?? []) listener(); };
-  const document = { visibilityState: "visible", addEventListener: (event: string, listener: () => void) => listen(documentListeners, event, listener), removeEventListener: (event: string, listener: () => void) => unlisten(documentListeners, event, listener), getElementById: () => ({ focus() {} }) };
+  const document = { visibilityState: "visible", addEventListener: (event: string, listener: () => void) => listen(documentListeners, event, listener), removeEventListener: (event: string, listener: () => void) => unlisten(documentListeners, event, listener), getElementById: () => ({ focus() {} }),
+    querySelector: (selector: string) => ({ scrollIntoView() { scrolledTo.push(selector); } }) };
   let cursor = 0, timerId = 0, mutations = 0, subscriptions = 0;
   let authListener: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
   const jsx = (type: unknown, props: Record<string, unknown>) => type === sheet ? sheet(props) : { type, props };
@@ -131,6 +134,8 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
     "@/components/web/WebActivity": { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
       WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" },
     "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    // The address alone, in the same history entry: no request and no new page.
+    "@/lib/ui/app-navigation": { replaceAppView(url: string) { addressReplacements.push(url); currentSearch = url.includes("?") ? url.slice(url.indexOf("?")) : ""; } },
     "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => photos },
     // A closed sheet leaves at once here (no slide-out timer in this harness).
     "@/lib/ui/useExitDelay": { useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value },
@@ -181,7 +186,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   function emitAuth(id: string | null) { assert.ok(authListener); authListener(id ? "SIGNED_IN" : "SIGNED_OUT", id ? { user: { id } } : null); render(); }
   function unmount() { for (const cleanup of cleanups.values()) cleanup(); cleanups.clear(); }
   render(); runEffects();
-  return { diary, photos, get tree() { return tree; }, get mutations() { return mutations; }, get subscriptions() { return subscriptions; }, authRequests, historyRequests, watchers, previewTransfers, routeReplacements, render, flush, click, emitAuth, emitWindow: (event: string) => emit(windowListeners, event), emitDocument: (event: string) => emit(documentListeners, event), unmount };
+  return { diary, photos, get tree() { return tree; }, get mutations() { return mutations; }, get subscriptions() { return subscriptions; }, authRequests, historyRequests, watchers, previewTransfers, routeReplacements, addressReplacements, scrolledTo, render, flush, click, emitAuth, emitWindow: (event: string) => emit(windowListeners, event), emitDocument: (event: string) => emit(documentListeners, event), unmount };
 }
 function state(tree: Element) { return nodes(tree).find((node) => node.props["data-personal-history-state"])?.props["data-personal-history-state"]; }
 
@@ -282,6 +287,48 @@ test("the web version shows a table by day, the History of the picked row's othe
   assert.equal(h.tree.props["data-web-activity"], "table");
   assert.equal(history(), undefined);
   h.unmount();
+});
+// Owner, 25 Dec 2026: a payment opened from Notifications read as leaving the app. On a computer it opens here, its row
+// picked and its receipt in the panel; a movement that is not among the rows opens its own page, and so does a phone.
+test("a payment opened from the web version's Notifications picks its row and opens its receipt beside the list", async () => {
+  const other = "GD5DJ3B6A2KHWGFPJGBM4D7J23G5QLRJ2CXGWEUV3HYUBB64QXZV5TPC";
+  const items = [item("25791987282128897:sac-0"), { ...item("25791987282128899:sac-0", "sent"), counterparty: other }];
+  const page = walletActivityDetailHref(items[1])!, search = page.replace("/activity/", "?receipt=");
+  const receipt = (h: ReturnType<typeof mount>) => nodes(h.tree).find(node => node.type === "TransferActivityDetail");
+  const h = mount({ kept: pageResult(items), web: true, search });
+  assert.equal((receipt(h)!.props.receipt as WalletActivityItem).id, items[1].id, "on the first render");
+  assert.equal(nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === items[1].id)!.props["aria-current"], "true");
+  assert.deepEqual([h.scrolledTo, h.routeReplacements, h.addressReplacements], [[`[data-activity-receipt-trigger="${items[1].id}"]`], [], []]);
+  // Done returns to the History and stays there: the address lets go of the receipt, so a reload does not open it again.
+  (receipt(h)!.props.onDone as () => void)();
+  await h.flush();
+  assert.equal(receipt(h), undefined);
+  assert.deepEqual([h.routeReplacements, h.addressReplacements], [[], ["/activity"]]);
+  h.unmount();
+  // So does another row, picked in the list.
+  const next = mount({ kept: pageResult(items), web: true, search });
+  (nodes(next.tree).find(node => node.props["data-activity-receipt-trigger"] === items[0].id)!.props.onClick as (event: unknown) => void)({ button: 0, preventDefault() {} });
+  await next.flush();
+  assert.equal(nodes(next.tree).find(node => node.props["data-activity-receipt-trigger"] === items[0].id)!.props["aria-current"], "true");
+  assert.deepEqual([next.routeReplacements, next.addressReplacements], [[], ["/activity"]]);
+  next.unmount();
+  // A page load waits for the rows, then opens it.
+  const loading = mount({ web: true, search });
+  loading.emitAuth("owner-a"); await loading.flush();
+  assert.deepEqual(loading.routeReplacements, []);
+  loading.historyRequests[0].deferred.resolve(pageResult(items)); await loading.flush();
+  assert.equal((receipt(loading)!.props.receipt as WalletActivityItem).id, items[1].id);
+  loading.unmount();
+  for (const options of [{ kept: pageResult([items[0]]), web: true }, { kept: pageResult(items) }]) {
+    const elsewhere = mount({ ...options, search });
+    assert.equal(receipt(elsewhere), undefined);
+    assert.deepEqual(elsewhere.routeReplacements, [page]);
+    elsewhere.unmount();
+  }
+  // Only a receipt's own id is followed.
+  const bad = mount({ kept: pageResult(items), web: true, search: "?receipt=../you" });
+  assert.deepEqual(bad.routeReplacements, []);
+  bad.unmount();
 });
 test("the web version's panel is told the picked gift's own USDC cause, by its deployment and its number", () => {
   const causeOf = (type: "campaign-donation" | "campaign-refund", causeVersion: 1 | 2 | 3 | 4 | 5) => {
@@ -528,7 +575,14 @@ test("public archive is not mixed into an authenticated wallet's empty history",
   const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const pinned = (name: string) => new RegExp(`^  ${name}: "([A-Z0-9]{56})"`, "m").exec(read("lib/server/stellar.ts"))?.[1];
   const ids = proof.map(node => String(node.props.href).split("/").at(-1));
-  assert.deepEqual(ids.slice(2), [pinned("causeCampaignV4Usdc")]);
+  // The row says "Holds donations to new causes": Cause v5 since 24 Dec 2026. The release says one Salapi fee of 2%, and
+  // where half of it went: its record shows two payments of $0.54.
+  assert.deepEqual(ids.slice(2), [pinned("causeCampaignV5Usdc")]);
+  assert.match(text(proof[0]), /Salapi's 2% fee: \$1\.08/);
+  const half = { en: /Half of that went to Salapi's disaster aid fund/, tl: /Kalahati nito ang napunta sa pondo ng Salapi para sa tulong sa sakuna/,
+    id: /Separuhnya masuk ke dana bantuan bencana Salapi/, vi: /Một nửa trong đó đã vào quỹ cứu trợ thiên tai của Salapi/ };
+  for (const locale of ["en", "tl", "id", "vi"] as const) assert.match(activityCopy(locale)("proofReleaseNote"), half[locale]);
+  assert.match(text(proof[0]), half.en);
   for (const hash of ids.slice(0, 2)) assert.ok(read("components/screens/DocsScreen.tsx").includes(`${hash}`), String(hash));
   h.unmount();
 });

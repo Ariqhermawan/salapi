@@ -39,6 +39,7 @@ const causePage = screenModules(["components/cause-v5/DonorScreen", "lib/cause-v
   "components/ui/CauseOrganizerRow": "{ __esModule: true, default: () => null }", "components/cause/CausePartner": "{ __esModule: true, default: () => null }",
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
   "components/cause-v5/RefundCard": "{ __esModule: true, default: () => null }",
+  "components/cause/CauseScreens": "{ loadDonateScreen: id => { window.ahead = id } }",
   "lib/ui/useSavedCauses": "{ useSavedCauses: () => ({ status: 'ready', ids: [], pending: null, toggle(){}, retry(){} }) }",
   "lib/ui/session-owner": `{ sessionOwnerId: async () => '${OWNER}' }`, "@stellar/stellar-sdk": "{ StrKey: {} }",
 });
@@ -174,6 +175,22 @@ test("the cause page opened after a gift lists it at once, one time, also from a
   await expect(rows).toContainText("@rina_p");
   await expect(rows).toContainText("$25");
   expect(await page.evaluate(() => [(window as unknown as { reads: number }).reads, sessionStorage.getItem("salapi.cause-v2-just-donated.v1")])).toEqual([1, null]);
+});
+
+// 25 Dec 2026: Donate's screen is a download of its own, and a cover is a new download for the page a card opens.
+test("a cause that takes gifts asks for Donate's code ahead of the tap, and keeps the tapped card's photo until its cover is in", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => ({ saveData: false, effectiveType: "4g" }) }));
+  await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  for (const [state, ahead] of [["", "v5-1"], ["ended", undefined]] as const) {
+    await page.goto("http://cause-v5.test/cause/v5-1");
+    await page.addScriptTag({ content: `window.locale = 'en'; window.reads = 0;
+      ${causePage}
+      const { giveView, GIVE_NOW } = require('@/lib/cause-v5-give-preview'), view = giveView('${state}');
+      require('@/lib/ui/cause-card-handoff').keepCauseCard(view.routeId, { title: view.title, cover: view.photoUrl, organizer: '', shown: location.origin + '/card.webp' });
+      require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/cause-v5/DonorScreen').default, { view, isOwner: false, now: GIVE_NOW, refund: null }));` });
+    await expect(page.locator("img.heroImage")).toHaveCSS("background-image", 'url("http://cause-v5.test/card.webp")');
+    expect(await page.evaluate(() => (window as unknown as { ahead?: string }).ahead), state || "open").toBe(ahead);
+  }
 });
 
 // Once it is over, the page says what is still possible: a chip for open refunds (the word of the cards and Your causes),

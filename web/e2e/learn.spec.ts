@@ -34,7 +34,7 @@ test("Learn follows the prototype accordion and teaches Cause v2 in all supporte
   const main = page.locator("#app-content");
   // The D4 approver model is gone from the help screen.
   await expect(main.getByText(/three approvers|creator share|Two of three wallets/i)).toHaveCount(0);
-  await expect(main.locator("details").first()).toContainText("1% for disaster relief, 1% for Salapi and the organizer fee of 0–5%");
+  await expect(main.locator("details").first()).toContainText("Salapi's fee of 2% and the organizer fee of 0–5%");
   await expect(main.getByText(/Vault/)).toHaveCount(0);
   await main.locator("details").nth(1).locator("summary").click();
   await expect(main.locator("details").nth(1)).toContainText("How will Smart Savings work?");

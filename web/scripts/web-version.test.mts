@@ -902,6 +902,11 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(detail, /href=\{\x60\/donate\/\$\{savedId\}\x60\} data-testid="cause-v2-donate" data-quick-donate="">/);
   const css = read("../components/cause/CauseSource.module.css");
   assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\); \}/);
+  // The strip that height leaves on a laptop keeps the faces in view (25 Dec 2026): the photo and the story's later ones alike.
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.storySlide\) \{ object-position: 50% 32%; \}/);
+  // The tapped card's photo behind the cover has the same crop, so nothing jumps when the cover is in.
+  assert.match(css, /\.screen\[data-web-cause\] \{ --cover-at: 50% 32%; \}/);
+  assert.match(read("../lib/ui/cause-card-handoff.ts"), /var\(--cover-at, center\) \/ cover url/);
   assert.match(css, /\.screen\[data-web-cause\] \.funding > \.ctaBar \{ position: static;/);
   assert.doesNotMatch(css, /\.ctaBar\[data-cause\] \{ right: max\(/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /main\[data-web-cause\]\) > \.hero \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\);/);

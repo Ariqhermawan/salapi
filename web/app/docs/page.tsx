@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import DocsScreen, { type DocsContract } from "@/components/screens/DocsScreen";
 import { CONTRACTS, causeCampaignV1Id, causeCampaignV2Id, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId } from "@/lib/server/stellar";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
+import { VAULT_HIDDEN } from "@/lib/vault-key";
 
 export const dynamic = "force-dynamic";
 
@@ -13,18 +14,20 @@ export const metadata: Metadata = {
 
 // ponytail: the In use / Archive split states production since 7 Dec 2026 (SALAPI_USDC_ROLLOUT=default). If that env
 // goes back to `off`, move the XLM pair back up here.
+const VAULT_USDC: DocsContract = ["vaultUsdc", CONTRACTS.disasterV4Usdc];
 const ACTIVE: DocsContract[] = [
   // K14 (20 Dec 2026): new causes, with the organizer fee claimed apart (contract cause-campaign-v3, route prefix v4).
   ["causesSplit", CONTRACTS.causeCampaignV4Usdc],
   ["causesUsdc", CONTRACTS.causeCampaignV3Usdc],
-  ["vaultUsdc", CONTRACTS.disasterV4Usdc],
+  ...VAULT_HIDDEN ? [] : [VAULT_USDC],
   ["tips", CONTRACTS.tipRouterUsdc],
   ["usernames", CONTRACTS.usernameRegistry],
   ["usdc", CONTRACTS.tokenUsdcSac],
 ];
 
-// Recorded Testnet deployments, docs/operations/deployments.md.
+// Recorded Testnet deployments, docs/operations/deployments.md. The hidden Disaster Vault still gets its part of earlier causes.
 const HISTORICAL: DocsContract[] = [
+  ...VAULT_HIDDEN ? [VAULT_USDC] : [],
   ["arisanRooms", CONTRACTS.arisanRoomsPrototype],
   ["arisanScheduled", CONTRACTS.scheduledArisan],
   ["arisanDemo", "CDFIM3DPANUDSZJUMVFYOGCMMWUS545KDIZQIHBZWMWCA4THFKCPVB6N"],

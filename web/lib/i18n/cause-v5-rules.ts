@@ -20,8 +20,6 @@ export type CauseV5Rules = {
   olderTitles: readonly [string, string];
   /** Added to the Disaster Vault guide, whose 1% is part of each gift to the older causes only. */
   vault: string;
-  /** Added to the USDC FAQ's answer on fees (lib/i18n/usdc-faq.ts), which tells those of the older causes. */
-  usdcFees: string;
   terms: LegalSection;
   /** Opens the older causes' Terms in place of "New causes run on Salapi's current cause contract…". */
   olderTerms: string;
@@ -32,7 +30,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     guides: [
       { title: "How do new causes work?", link: "Browse causes", href: "/causes", body: [
         "Donations stay open until the deadline, also after the goal is reached, unless the organizer pauses or ends them. The organizer can withdraw at any time, without waiting for the goal, the deadline or donor ratings. Each withdrawal is public on Stellar, with a note saying what it is for.",
-        "Nothing comes off when you give. Each withdrawal pays 2% to Salapi, and holds back the organizer's fee of 0–5% set at launch. The rest goes to the cause's own wallet, and from there to the organizer's exchange account to become local money. Money already withdrawn can't be refunded, so check who runs the cause before you give.",
+        "Nothing comes off when you give. Each withdrawal pays 2% to Salapi, and holds back the organizer's fee of 0–5% set at launch. The rest goes to the cause's own wallet, and from there to the organizer's exchange account (on Testnet, a practice exchange) to become local money. Money already withdrawn can't be refunded, so check who runs the cause before you give.",
       ] },
       { title: "When does the organizer get their fee?", body: [
         "Only after they post photos of what the money bought. Until then the contract holds the fee and any tips. The photos open what is held so far, and the fee of a later withdrawal waits for the next photos.",
@@ -45,7 +43,6 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["How do causes with three ratings work?", "Are refunds automatic in causes with three ratings?"],
     vault: "That share comes from causes with three ratings. New causes add nothing to the pool: their 2% goes to Salapi.",
-    usdcFees: "In new causes, where the organizer can withdraw any time, a donation and the tip sent with it pay 2% to Salapi instead, and nothing for disaster relief.",
     olderTerms: "Causes that need three donor ratings run on Salapi's earlier cause contracts, in Testnet USDC.",
     terms: { heading: "New causes: withdraw any time", paragraphs: [
       "New causes run on Salapi's newest cause contract, in Testnet USDC. Donations are open until the deadline, past the goal too, unless the organizer pauses or ends them. The organizer can withdraw any amount the cause holds until refunds open, with no proof or donor rating first. Each withdrawal needs Salapi's signed permission and is public, with its note. Salapi gives none while it reviews a report on the cause. Money already withdrawn can't be refunded.",
@@ -58,7 +55,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     guides: [
       { title: "Paano gumagana ang mga bagong cause?", link: "Tingnan ang mga cause", href: "/causes", body: [
         "Bukas ang donations hanggang deadline, kahit naabot na ang goal, maliban kung i-pause o tapusin ito ng organizer. Puwedeng mag-withdraw ang organizer anumang oras, nang hindi hinihintay ang goal, deadline o rating ng mga donor. Public sa Stellar ang bawat withdrawal, may note kung para saan ito.",
-        "Walang bawas kapag nagbigay ka. Sa bawat withdrawal, 2% ang napupunta sa Salapi, at naka-hold muna ang 0–5% na fee ng organizer na na-set pag-launch. Ang matitira ay napupunta sa sariling wallet ng cause, at mula roon sa exchange account ng organizer para maging lokal na pera. Hindi na mare-refund ang perang na-withdraw na, kaya tingnan muna kung sino ang nagpapatakbo ng cause bago ka magbigay.",
+        "Walang bawas kapag nagbigay ka. Sa bawat withdrawal, 2% ang napupunta sa Salapi, at naka-hold muna ang 0–5% na fee ng organizer na na-set pag-launch. Ang matitira ay napupunta sa sariling wallet ng cause, at mula roon sa exchange account ng organizer (sa Testnet, isang practice exchange) para maging lokal na pera. Hindi na mare-refund ang perang na-withdraw na, kaya tingnan muna kung sino ang nagpapatakbo ng cause bago ka magbigay.",
       ] },
       { title: "Kailan makukuha ng organizer ang fee nila?", body: [
         "Pagka-post lang nila ng photos ng nabili ng pera. Hanggang doon, hawak ng contract ang fee at ang anumang tip. Binubuksan ng photos ang lahat ng naka-hold hanggang sa oras na iyon, at ang fee ng susunod na withdrawal ay maghihintay ng susunod na photos.",
@@ -71,7 +68,6 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["Paano gumagana ang mga cause na may tatlong rating?", "Awtomatiko ba ang refund sa mga cause na may tatlong rating?"],
     vault: "Galing ang bahaging iyon sa mga cause na may tatlong rating. Walang naidaragdag sa pool ang mga bagong cause: sa Salapi napupunta ang 2% nila.",
-    usdcFees: "Sa mga bagong cause, kung saan puwedeng mag-withdraw ang organizer anumang oras, 2% para sa Salapi ang bawas sa donation at sa kasama nitong tip, at walang bahagi para sa tulong sa sakuna.",
     olderTerms: "Tumatakbo ang mga cause na kailangan ng tatlong rating ng donor sa mga naunang cause contract ng Salapi, sa Testnet USDC.",
     terms: { heading: "Mga bagong cause: withdraw anumang oras", paragraphs: [
       "Tumatakbo ang mga bagong cause sa pinakabagong cause contract ng Salapi, sa Testnet USDC. Bukas ang donations hanggang deadline, kahit lampas na sa goal, maliban kung i-pause o tapusin ito ng organizer. Puwedeng i-withdraw ng organizer ang anumang halagang nasa cause hanggang magbukas ang refund, nang walang proof o rating ng donor muna. Kailangan ng bawat withdrawal ang signed na pahintulot ng Salapi, at public ito kasama ang note. Hindi ito ibinibigay ng Salapi habang nire-review nito ang isang report tungkol sa cause. Hindi na mare-refund ang perang na-withdraw na.",
@@ -84,7 +80,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     guides: [
       { title: "Bagaimana cara kerja galang dana baru?", link: "Lihat galang dana", href: "/causes", body: [
         "Donasi dibuka sampai tenggat, juga setelah target tercapai, kecuali penggalang dana menjeda atau mengakhirinya. Penggalang dana bisa menarik dana kapan saja, tanpa menunggu target, tenggat, atau penilaian donatur. Setiap penarikan terbuka di Stellar, dengan catatan untuk apa uangnya.",
-        "Tidak ada potongan saat kamu berdonasi. Setiap penarikan membayar 2% ke Salapi, lalu menahan biaya penggalang dana 0–5% yang ditetapkan saat peluncuran. Sisanya masuk ke wallet galang dana itu sendiri, lalu ke akun exchange penggalang dana untuk jadi uang lokal. Dana yang sudah ditarik tidak bisa di-refund, jadi cek dulu siapa penggalangnya sebelum berdonasi.",
+        "Tidak ada potongan saat kamu berdonasi. Setiap penarikan membayar 2% ke Salapi, lalu menahan biaya penggalang dana 0–5% yang ditetapkan saat peluncuran. Sisanya masuk ke wallet galang dana itu sendiri, lalu ke akun exchange penggalang dana (di Testnet, exchange latihan) untuk jadi uang lokal. Dana yang sudah ditarik tidak bisa di-refund, jadi cek dulu siapa penggalangnya sebelum berdonasi.",
       ] },
       { title: "Kapan penggalang dana menerima biayanya?", body: [
         "Hanya setelah mereka mengunggah foto hasil belanjanya. Sampai saat itu, kontrak menahan biaya dan semua tip. Foto membuka semua yang tertahan sampai saat itu, dan biaya dari penarikan berikutnya menunggu foto berikutnya.",
@@ -97,7 +93,6 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["Bagaimana cara kerja galang dana dengan tiga penilaian?", "Apakah refund otomatis di galang dana dengan tiga penilaian?"],
     vault: "Bagian itu berasal dari galang dana dengan tiga penilaian. Galang dana baru tidak menambah pool ini: 2%-nya untuk Salapi.",
-    usdcFees: "Di galang dana baru, yang dananya bisa ditarik penggalang kapan saja, donasi dan tip yang dikirim bersamanya dipotong 2% untuk Salapi, tanpa bagian untuk bantuan bencana.",
     olderTerms: "Galang dana yang butuh tiga penilaian donatur berjalan di kontrak galang dana Salapi yang lebih lama, dalam USDC Testnet.",
     terms: { heading: "Galang dana baru: tarik kapan saja", paragraphs: [
       "Galang dana baru berjalan di kontrak galang dana Salapi yang terbaru, dalam USDC Testnet. Donasi dibuka sampai tenggat, juga setelah target tercapai, kecuali penggalang dana menjeda atau mengakhirinya. Penggalang dana bisa menarik berapa pun dana yang ada di galang dana itu sampai refund dibuka, tanpa bukti atau penilaian donatur lebih dulu. Setiap penarikan butuh izin bertanda tangan dari Salapi dan terbuka untuk umum beserta catatannya. Salapi tidak memberikan izin itu selama memeriksa laporan tentang galang dananya. Dana yang sudah ditarik tidak bisa di-refund.",
@@ -110,7 +105,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     guides: [
       { title: "Mục đích gây quỹ mới hoạt động thế nào?", link: "Xem các mục đích gây quỹ", href: "/causes", body: [
         "Việc quyên góp mở đến hết hạn, kể cả sau khi đạt mục tiêu, trừ khi người tổ chức tạm dừng hoặc kết thúc. Người tổ chức có thể rút tiền bất cứ lúc nào, không cần chờ đạt mục tiêu, hết hạn hay đánh giá của người quyên góp. Mỗi lần rút đều công khai trên Stellar, kèm ghi chú dùng để làm gì.",
-        "Bạn quyên góp thì không bị trừ gì. Mỗi lần rút trả 2% cho Salapi, và giữ lại phí người tổ chức 0–5% được đặt khi ra mắt. Phần còn lại vào ví riêng của mục đích gây quỹ, rồi đến tài khoản sàn giao dịch của người tổ chức để đổi sang tiền địa phương. Tiền đã rút thì không hoàn lại được, nên hãy xem ai tổ chức trước khi quyên góp.",
+        "Bạn quyên góp thì không bị trừ gì. Mỗi lần rút trả 2% cho Salapi, và giữ lại phí người tổ chức 0–5% được đặt khi ra mắt. Phần còn lại vào ví riêng của mục đích gây quỹ, rồi đến tài khoản sàn giao dịch của người tổ chức (trên Testnet là sàn thử nghiệm) để đổi sang tiền địa phương. Tiền đã rút thì không hoàn lại được, nên hãy xem ai tổ chức trước khi quyên góp.",
       ] },
       { title: "Khi nào người tổ chức nhận được phí?", body: [
         "Chỉ sau khi họ đăng ảnh những gì đã mua. Trước đó, hợp đồng giữ khoản phí và mọi khoản tip. Ảnh mở khóa tất cả những gì đang được giữ đến lúc đó, và phí của lần rút sau phải chờ ảnh tiếp theo.",
@@ -123,7 +118,6 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["Mục đích gây quỹ cần ba đánh giá hoạt động thế nào?", "Hoàn tiền có tự động ở mục đích gây quỹ cần ba đánh giá không?"],
     vault: "Phần đó đến từ các mục đích gây quỹ cần ba đánh giá. Mục đích gây quỹ mới không góp gì vào quỹ này: 2% của chúng thuộc về Salapi.",
-    usdcFees: "Ở các mục đích gây quỹ mới, nơi người tổ chức có thể rút tiền bất cứ lúc nào, khoản quyên góp và tip gửi kèm trả 2% cho Salapi và không có phần cho cứu trợ thiên tai.",
     olderTerms: "Các mục đích gây quỹ cần ba đánh giá của người quyên góp chạy trên các hợp đồng gây quỹ trước đây của Salapi, bằng USDC Testnet.",
     terms: { heading: "Mục đích gây quỹ mới: rút tiền bất cứ lúc nào", paragraphs: [
       "Các mục đích gây quỹ mới chạy trên hợp đồng gây quỹ mới nhất của Salapi, bằng USDC Testnet. Việc quyên góp mở đến hết hạn, kể cả khi đã vượt mục tiêu, trừ khi người tổ chức tạm dừng hoặc kết thúc. Người tổ chức có thể rút bất kỳ số tiền nào đang có trong mục đích gây quỹ cho đến khi việc hoàn tiền mở, không cần bằng chứng hay đánh giá của người quyên góp trước. Mỗi lần rút cần sự cho phép có chữ ký của Salapi và được công khai cùng ghi chú. Salapi không cho phép trong lúc xem xét một báo cáo về mục đích gây quỹ đó. Tiền đã rút thì không hoàn lại được.",

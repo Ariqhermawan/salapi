@@ -87,10 +87,24 @@ test("a photo the team removed is gone, and a photo that is not the proven one i
   await done(w.actions.causeV5ConfirmProof(await proof(w)));
   const hash = w.chain.proofs[0].hash, [path] = w.files.keys();
   assert.ok(await w.proofs.publicProofPhoto(7n, hash, "0"));
+  // The list's small copy (?w=256) is made from the checked photo on each request, so it goes with it.
+  const { GET } = w.load<typeof import("../app/api/public/cause-campaign-v5/[id]/proof/[hash]/[photo]/route.ts")>("app/api/public/cause-campaign-v5/[id]/proof/[hash]/[photo]/route.ts");
+  const get = (query = "") => GET(new Request(`https://salapi.app/api/public/cause-campaign-v5/7/proof/${hash}/0${query}`), { params: Promise.resolve({ id: "7", hash, photo: "0" }) });
+  const whole = await get(), small = await get("?w=256");
+  const size = async (answer: Response) => { const bytes = Buffer.from(await answer.arrayBuffer()); return { bytes: bytes.length, ...await sharp(bytes).metadata() }; };
+  const [full, thumb] = [await size(whole), await size(small)];
+  assert.deepEqual([small.status, small.headers.get("content-type"), thumb.format], [200, "image/webp", "webp"]);
+  assert.ok(thumb.width! <= 256 && thumb.width! <= full.width! && thumb.bytes < full.bytes, `${thumb.width} px, ${thumb.bytes} of ${full.bytes} bytes`);
+  assert.equal(small.headers.get("cache-control"), "public, max-age=0, s-maxage=0, must-revalidate");
+  assert.equal(small.headers.get("cache-control"), whole.headers.get("cache-control"));
+  assert.notEqual(small.headers.get("etag"), whole.headers.get("etag"));
   w.files.set(path, await photo(200));
   assert.equal(await w.proofs.publicProofPhoto(7n, hash, "0"), null);
+  assert.equal((await get("?w=256")).status, 404);
   w.files.delete(path);
   assert.equal(await w.proofs.publicProofPhoto(7n, hash, "0"), null);
+  const gone = await get("?w=256");
+  assert.deepEqual([gone.status, gone.headers.get("cache-control")], [404, "no-store"]);
   await w.actions.causeV5MarkSeen(String(w.rows()[0].id));
   await withdraw(w, { ...FIRST, grossUnits: (20n * USD).toString(), note: "More books" });
   await done(w.actions.causeV5ConfirmProof(await proof(w))); // the very same picture, on a later proof

@@ -155,7 +155,7 @@
   },
   "components/cause/CausePartner.tsx": {
     "salapi/untranslated-text": {
-      "count": 2
+      "count": 3
     }
   },
   "components/organizer/OrganizerTipsSection.tsx": {
@@ -485,11 +485,6 @@
   "components/ui/brand.tsx": {
     "salapi/untranslated-text": {
       "count": 2
-    }
-  },
-  "components/vault/AidGroupScreen.tsx": {
-    "salapi/untranslated-text": {
-      "count": 1
     }
   },
   "components/web/WebActivity.tsx": {

@@ -25,6 +25,25 @@ function nodes(value: unknown): Element[] {
   return [element, ...nodes(element.props.children)];
 }
 
+// 25 Dec 2026: what the browser downloads before a screen answers. `forbid` follows every static import; an import() in a
+// client file is a download of its own, but in a server file Next sends that screen with the page all the same.
+const SCREENS = ["@/components/screens/CauseV1DetailScreen", "@/components/screens/CauseV2DetailScreen", "@/components/screens/PrototypeCauseDetailScreen",
+  "@/components/screens/CauseV2DonationScreen", "@/components/screens/PrototypeDonationScreen", "@/components/cause-v5/DonorScreen",
+  "@/components/cause-v5/DonateScreen", "@/components/cause-v5/GivePreview"];
+for (const [entry, ...apart] of [
+  ["@/app/page", "@/components/screens/SettingsScreen"],
+  ["@/components/cause/CauseScreens", ...SCREENS],
+  ...["@/app/cause/[id]/page", "@/app/cause/_lib/cause-v5-detail", "@/app/donate/[id]/(amount)/page", "@/app/donate/[id]/success/page", "@/app/donate/[id]/review/page",
+    "@/components/cause-v5/DonateRoute", "@/components/screens/CauseV2DonationRoute"].map(route => [route, ...SCREENS]),
+  ["@/components/cause-v5/DonateScreen", "@/lib/i18n/cause-organizer", "@/lib/i18n/disaster-vault"],
+  ["@/components/cause-v5/DonorScreen", "@/lib/i18n/cause-organizer", "@/lib/i18n/disaster-vault"],
+  ["@/components/screens/CauseV2DonationScreen", "@/lib/i18n/cause-organizer", "@/lib/i18n/disaster-vault"],
+]) test(`${entry} does not bring what it does not draw first`, () => {
+  assert.doesNotThrow(() => appRequire({ forbid: apart })(entry));
+  if (entry.startsWith("@/app/cause") || entry.startsWith("@/app/donate") || entry.endsWith("Route"))
+    assert.doesNotMatch(source(`../${entry.slice(2)}.tsx`), /import\("[^"]*(?:Screen|Preview)"\)/);
+});
+
 test("rounded display formatter loads with a throwing require, like the exact one", () => {
   const exports = {} as { formatXlmDisplay(amount: string | bigint, digits?: number, locale?: string): string };
   runInNewContext(compile("../lib/format-stroops-display.ts"), {
@@ -82,7 +101,7 @@ class FakeElement {
   }
 }
 
-function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, i18n: { t(key: string): string; locale: string } = { t: (key: string) => key, locale: "en" }) {
+function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, i18n: { t(key: string): string; locale: string } = { t: (key: string) => key, locale: "en" }, webLayout = false) {
   const initial = new URL(initialHref, "https://isolated.invalid");
   // The page the bar sits on: loaded, no busy section, last response long ago — unless a test says otherwise.
   const page: PageState = { readyState: "complete", busy: 0, now: 20_000, lastResponse: 1_000, ...pageState };
@@ -147,7 +166,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
       },
       "@/components/ui/kit": { TabBar: "TabBar" },
       "@/components/I18nProvider": { useT: () => i18n },
-      "@/components/WebView": { useWebView: () => false },
+      "@/components/WebView": { useWebView: () => false, useWebLayoutShown: () => webLayout },
       "@/lib/i18n/revamp-home": { homeCopy: (_locale: string, key: string) => key },
       // No newer build is known here, so every tab tap stays a client move (lib/ui/auto-update.ts).
       "@/lib/ui/auto-update": { navigateFreshIfReady: () => false },
@@ -163,6 +182,15 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
     back() { if (historyIndex > 0) updateLocation(history[--historyIndex]); },
   };
 }
+
+// 25 Dec 2026: on a computer a receipt is a card under the menu, so the menu stays; a phone's receipt pins Share and Done
+// where the tab bar sits, and every other task flow leaves the bar on both.
+test("the web version keeps its menu over a receipt, and only there", () => {
+  const receipt = `/activity/${"a".repeat(64)}.25791987282128897.payment`;
+  assert.equal(mountNavigation(receipt).render(), null);
+  assert.equal(mountNavigation(receipt, {}, undefined, true).render()?.props.active, "/activity");
+  assert.equal(mountNavigation("/send", {}, undefined, true).render(), null);
+});
 
 // Ariq, 17 Dec 2026 (tester D7): the tab at /you is named Profile in every language, never the pronoun "You"; the route
 // stays /you so old links keep working.

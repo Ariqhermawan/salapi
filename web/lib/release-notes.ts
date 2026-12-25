@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 242,
+    date: "2026-12-25",
+    items: {
+      en: ["A cause you tap on Donate now opens with its photo, title and organizer already there, and the donation form comes up sooner.", "On a computer, a payment opened from Notifications now shows its receipt beside your Activity list.", "\"Donate anonymously\" stays ticked when you sign in before donating."],
+      tl: ["Ang fundraiser na pinindot mo sa Donate ay bumubukas na nang nandoon na ang larawan, pamagat at organizer, at mas mabilis lumabas ang form ng donasyon.", "Sa computer, katabi na ng listahan sa Aktibidad ang resibo ng payment na binuksan mo mula sa mga notification.", "Nananatiling may tsek ang \"Mag-donate bilang anonymous\" kapag nag-sign in ka bago mag-donate."],
+      id: ["Galang dana yang kamu ketuk di Donasi kini langsung terbuka dengan foto, judul, dan penggalangnya, dan formulir donasinya muncul lebih cepat.", "Di komputer, pembayaran yang dibuka dari Notifikasi kini menampilkan struknya di samping daftar Aktivitas.", "\"Donasi sebagai anonim\" tetap tercentang kalau kamu masuk dulu sebelum berdonasi."],
+      vi: ["Mục đích bạn chạm ở trang Quyên góp nay mở ra với sẵn ảnh, tiêu đề và người tổ chức, và biểu mẫu quyên góp hiện nhanh hơn.", "Trên máy tính, khoản thanh toán mở từ Thông báo nay hiện biên lai ngay cạnh danh sách Hoạt động.", "\"Quyên góp ẩn danh\" vẫn được chọn khi bạn đăng nhập trước khi quyên góp."],
+    },
+  },
+  {
     id: 241,
     date: "2026-12-25",
     items: {

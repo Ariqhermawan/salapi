@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadCauseScreen } from "@/components/cause/CauseScreens";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
@@ -15,6 +16,7 @@ import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { catalogFreshQuery, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { orReload } from "@/lib/ui/or-reload";
+import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
@@ -430,6 +432,8 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   /** The list the page itself came with (app/causes/page.tsx); null and the screen starts from its own read. */
   first?: UsdcCatalogSet[] | null }) {
   const web = useWebView();
+  // The code of the page a tap opens, once the list has settled, so the first cause opened waits for its record only.
+  useEffect(() => connectionAllowsExtras() ? whenScreenSettled(() => { loadCauseScreen("v3-"); loadCauseScreen("v5-"); }) : undefined, []);
   // The newer of this tab's kept copy and the page's own list; the read below replaces either.
   const [kept] = useState(() => {
     const copy = keptBrowseCopy(initialSavedOnly);

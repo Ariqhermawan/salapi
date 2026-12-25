@@ -275,8 +275,7 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
     "@/lib/server/userWallet": { currentUserId: async () => null },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({ donations: [], donationsAvailable: false, updates: [], updatesAvailable: false }) },
     "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({ ok: true, reviews: [] }) },
-    "@/components/screens/CauseV1DetailScreen": { default: Published }, "@/components/screens/PrototypeCauseDetailScreen": { default: Prototype },
-    "@/components/screens/CauseV2DetailScreen": { default: () => null },
+    "@/components/cause/CauseScreens": { CauseV1DetailScreen: Published, PrototypeCauseDetailScreen: Prototype, CauseV2DetailScreen: () => null },
   });
   return { alias: alias.default, canonical: canonical.default, Prototype, Published, market };
 }

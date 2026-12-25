@@ -55,7 +55,9 @@ import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
-import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
+import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
+import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
+import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import styles from "@/components/cause/CauseSource.module.css";
 import { ShowcaseAidGroups, ShowcaseHero, ShowcaseNews, ShowcasePhotos, ShowcaseStoryNote } from "@/components/vault/DisasterShowcase";
 import { disasterShowcase } from "@/lib/disaster-showcase";
@@ -236,10 +238,14 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     const video = (display?.media ?? []).find(item => item.type === "video" && typeof item.url === "string")?.url;
     return { cover, photos: cover ? [cover, ...images.filter(item => item.url !== cover).map(item => item.url)] : images.map(item => item.url), video };
   }, [display?.media, display?.coverSrc]);
+  // The tapped card's photo stays behind the cover until the cover is in. Read once: the page keeps its own card below.
+  const [shown] = useState(() => shownCover(savedId));
   // Donate's loading frame draws this card at once (owner decision 5), the same cover and organizer Donate shows.
   const organizerName = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
   useEffect(() => { keepCauseCard(savedId, { title: campaign.title, cover: media.cover ?? null, organizer: organizerName }); },
     [savedId, campaign.title, media.cover, organizerName]);
+  const canDonate = donationOpen && !campaign.paused;
+  useEffect(() => { if (canDonate && connectionAllowsExtras()) loadDonateScreen(savedId); }, [canDonate, savedId]);
   const thumbs = media.cover ? media.photos.slice(1) : media.photos;
   const mediaTotal = media.photos.length + (media.video ? 1 : 0);
   const proofPhotos = (display?.beneficiaryProofs ?? []).filter(item => item.mimeType.startsWith("image/")).map(item => item.url);
@@ -576,7 +582,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           }}>
         {media.cover ? <>
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
-          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" ref={coverRef} onLoad={() => photoIn(0)} onError={() => photoIn(0)} sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
+          <MediaImg className={styles.heroImage} src={media.cover} style={shown} alt="" fetchPriority="high" ref={coverRef} onLoad={() => photoIn(0)} onError={() => photoIn(0)} sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
             : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
           {storyOn && loaded.has(0) && media.photos.map((src, index) => index > 0 && (index <= slide.far + 1 || index === storyCount - 1)
             ? <MediaImg key={`${src}-${index}`} className={styles.storySlide} data-on={index === storyAt || undefined} src={src} alt=""

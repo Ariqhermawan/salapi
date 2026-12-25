@@ -23,9 +23,7 @@ import { causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-
 import { seedCauseText } from "@/lib/i18n/cause-seed-content";
 import { LOCALE_COOKIE } from "@/lib/i18n/config";
 import { isOptimizableMedia, optimizedMediaUrl } from "@/lib/ui/optimized-media";
-import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
-import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
-import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
+import { CauseV1DetailScreen, CauseV2DetailScreen, PrototypeCauseDetailScreen } from "@/components/cause/CauseScreens";
 
 /**
  * One verified read per request, shared by the page and its title, keyed by the full route id [C2] so `v2-5` and `v3-5`

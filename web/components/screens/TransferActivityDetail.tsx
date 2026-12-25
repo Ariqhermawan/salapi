@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
+import { useWebLayoutShown } from "@/components/WebView";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
@@ -107,7 +108,10 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const t = receiptCopy(locale);
   const leave = useGoBack("/activity");
   const goBack = onDone ?? leave;
-  const panel = Boolean(onDone);
+  // The web version's own page of a receipt (a link, a notice whose movement Activity no longer lists) is that same panel
+  // as a card in the middle of the window, under the menu.
+  const page = useWebLayoutShown() && !onDone;
+  const panel = Boolean(onDone) || page;
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const drawnKey = receipt ? `${receipt.hash}.${receipt.id}` : "";
   // How long ago the row's draw of this receipt began (ms), or null: then the check plays from its start.
@@ -346,6 +350,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       <button type="button" onClick={goBack} className={styles.primary}>{t("done")}</button>
     </div>;
   return <div ref={screenRef} className={styles.screen} data-receipt-kind={kind} data-receipt-panel={panel ? "" : undefined}
+    data-web-wide={page ? "" : undefined} data-web-receipt={page ? "" : undefined}
     {...playedMs !== null ? { "data-drawn": "", style: { "--drawn": `${-playedMs}ms` } as CSSProperties } : {}}>
     {header}
     <section className={styles.hero} aria-label={m("Amount")}>

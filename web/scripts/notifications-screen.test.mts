@@ -118,9 +118,13 @@ test("the web version draws its own layout over the phone screen, with filters r
   const rail = nodes(page).find(node => node.type === "nav" && node.props["aria-label"] === "Filter")!;
   assert.deepEqual(nodes(rail).filter(node => node.type === "button").map(text), ["All3", "Payments1", "Causes1"]);
   assert.deepEqual(nodes(rail).filter(node => node.type === "button").map(node => node.props["aria-pressed"]), [true, false, false]);
-  // Each web row opens what the phone row opens.
+  // Each web row opens what the phone row opens, a payment as its row and receipt in Activity (owner, 25 Dec 2026).
   const hrefs = (root: unknown) => nodes(root).filter(node => node.type === "a" && typeof node.props.href === "string" && !String(node.props.href).startsWith("/signin")).map(node => node.props.href).sort();
   assert.deepEqual(hrefs(page), hrefs(phoneOnly));
+  const id = `${"a".repeat(64)}.25791987282128897.payment`;
+  const activityValue = { ...activity, items: [{ ...activity.items[0], id: "25791987282128897:payment" }] };
+  assert.ok(hrefs(setup({ activityValue })).includes(`/activity/${id}`));
+  assert.ok(hrefs(nodes(setup({ web: true, activityValue })).find(node => "data-web-notifications" in node.props)).includes(`/activity?receipt=${id}`));
   // The guest state has no rail and keeps the sign-in link.
   const guest = setup({ web: true, activityStatus: "guest", reportStatus: "guest", arisanStatus: "guest", activityValue: null, reportValue: null, arisanValue: null });
   const guestPage = nodes(guest).find(node => "data-web-notifications" in node.props)!;
