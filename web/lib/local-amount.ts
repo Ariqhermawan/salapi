@@ -37,16 +37,16 @@ export const ungroupLocalText = (shown: string, local: LocalCurrency): string =>
  * A figure as a person writes it, with either mark, as plain digits and a decimal point; null when it is no figure. The
  * last mark is the decimal mark ("1,50", "1.250,50", "1,250.50") and the marks before it group thousands; the same mark
  * more than once groups ("1,500,000"). "1,000" could be one or a thousand: it is read as 1.00, the reading that never
- * pays more than was meant, and the field shows it at once. With no decimals (rupiah, dong) one point groups ("1.500")
- * and what follows the decimal mark is dropped.
+ * pays more than was meant, and the field shows it at once. In rupiah and dong (`points`) one point groups ("1.500"). With
+ * no decimals, what follows the decimal mark is dropped.
  */
-function plainAmount(text: string, decimals: number): string | null {
+function plainAmount(text: string, decimals: number, points: boolean): string | null {
   const [, head, mark, tail] = /^(.*)([.,])(\d*)$/.exec(text) ?? [, text, "", ""];
   const group = /[.,]/.exec(head)?.[0];
   if (group ? !new RegExp(`^\\d{1,3}(\\${group}\\d{3})+$`).test(head) : /\D/.test(head)) return null;
   const whole = head.replace(/\D/g, "");
   if (!mark) return whole;
-  if (group === mark || !group && !decimals && mark === "." && tail.length > 2) return tail.length === 3 && (group || whole.length < 4) ? whole + tail : null;
+  if (group === mark || !group && points && mark === "." && tail.length > 2) return tail.length === 3 && (group || whole.length < 4) ? whole + tail : null;
   return decimals ? `${whole}.${tail.slice(0, decimals)}` : tail ? whole : `${whole}.`;
 }
 
@@ -62,7 +62,7 @@ export type AmountEdit = { caret?: number | null; type?: string; data?: string |
 export function editedAmount(shown: string, raw: string, local: LocalCurrency | null, { caret, type, data }: AmountEdit = {}, decimals = 2): string | null {
   const own = (text: string) => local ? ungroupLocalText(text, local) : text;
   if (type?.startsWith("delete")) return own(raw);
-  const places = local && GROUP[local] === "." ? 0 : decimals;
+  const points = !!local && GROUP[local] === ".", places = points ? 0 : decimals;
   const end = caret ?? raw.length, tail = raw.slice(end);
   // Where the new text starts: known for typed text, else after what stood before the caret. A selection that was
   // replaced by a paste leaves neither, so all before the caret is read as the person's own.
@@ -72,10 +72,10 @@ export function editedAmount(shown: string, raw: string, local: LocalCurrency | 
   const head = own(raw.slice(0, from)), rest = own(tail), put = raw.slice(from, end).replace(/\s/g, "");
   if (/[.,]/.test(put)) {
     // A second decimal mark, and a point on its own in rupiah or dong, where the field groups by itself.
-    if (/\./.test(head + rest) || !places && put === ".") return null;
+    if (/\./.test(head + rest) || points && put === ".") return null;
     // A mark typed among the digits: those after it stay only when they fit as its decimals. Else they go and the mark
     // stays, so that what is typed next is not read as more of the whole amount.
-    return plainAmount(head + put + (/\d$/.test(put) || rest.length <= places ? rest : ""), places);
+    return plainAmount(head + put + (/\d$/.test(put) || rest.length <= places ? rest : ""), places, points);
   }
   return places ? head + put + rest : (head + put + rest).replace(/\..*/, ".");
 }

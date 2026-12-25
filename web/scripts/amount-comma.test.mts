@@ -55,6 +55,19 @@ test("rupiah and dong keep no decimals: what follows the comma is dropped, and g
   }
 });
 
+// 25 Dec 2026: "12.50" typed in a savings amount made 1250, because a lone point was refused in every field without decimals.
+test("a field for whole amounts keeps the whole amount, typed with either mark, and never joins the decimals to it", () => {
+  const whole = (keys: string, local: LocalCurrency | null, type = "insertText") => (type === "insertText" ? [...keys] : [keys]).reduce((text, put) => {
+    const shown = shows(text, local), raw = shown + put;
+    return editedAmount(shown, raw, local, { caret: raw.length, type, data: type === "insertText" ? put : null }, 0) ?? text;
+  }, "").replace(".", "");
+  for (const local of [null, "tl"] as const) for (const [keys, amount] of [["12.50", "12"], ["12,50", "12"], ["1.250", "1"], ["1500", "1500"], ["99.99", "99"]] as const) {
+    assert.equal(whole(keys, local), amount, `${keys} typed in ${local ?? "usd"}`);
+    assert.equal(whole(keys, local, "insertFromPaste"), amount, `${keys} pasted in ${local ?? "usd"}`);
+  }
+  assert.equal(whole("1.500.000", "id"), "1500000"); assert.equal(whole("1.500.000", "id", "insertFromPaste"), "1500000"); assert.equal(whole("1.500,75", "id"), "1500");
+});
+
 test("the field's own grouping is never taken for a typed mark", () => {
   // "12,500" with its last digit removed is 1,250, not 12.50; the same text pasted over it is 12.50.
   assert.equal(removed(pasted("12500", "tl"), "tl").shown, "1,250");

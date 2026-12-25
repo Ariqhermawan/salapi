@@ -1361,6 +1361,12 @@ test("a marker that names no review is settled by this wallet's own reviews and 
   }
   const found = await answer({ reviewOpen: false, latestReceipt: { intent_id: lostReview }, ownReceipt: { status: "pending", hash } });
   assert.equal(found.hash, hash); assert.equal(found.receiptId, lostReview);
+  // The newest receipt may be another transfer's: what became of it is never said of the one that was meant.
+  for (const status of ["expired", "failed"]) {
+    const settled = await answer({ reviewOpen: false, latestReceipt: { intent_id: lostReview }, ownReceipt: { status, hash } });
+    assert.equal(settled.expired, undefined); assert.equal(settled.pending, undefined); assert.match(String(settled.error), /Check your wallet history/);
+  }
+  assert.equal((await answer({ liveReview: true, latestReceipt: { intent_id: lostReview }, ownReceipt: { status: "expired", hash } })).pending, true);
   // On the screen: a button to ask (it also asks by itself, e2e/send-connection.spec.ts), and unlocked by the answer.
   const waiting = sendSetup({ storage: new Map([[unresolvedKey, "unknown"]]), receiptStatus: { ok: false, pending: true, hash: null, error: "Still working" } as unknown as Result });
   await waiting.click("Check submitted transaction"); assert.deepEqual(waiting.calls.receiptChecks, [null]);
@@ -1379,11 +1385,37 @@ test("a lost Send stays with the account that made it, also after somebody else 
   const back = sendSetup({ owner: "a", storage, receiptStatus: unread }); await back.click("Check submitted transaction");
   assert.deepEqual(back.calls.receiptChecks, [lostReview]); assert.equal(back.button("Review transfer"), undefined);
   // A marker that names no account, from a build that did not know one: the server says whose it is not.
-  const shared = new Map([[unresolvedKey, kept]]), foreign = { ok: false, foreign: true, error: "This transfer was started from another account. Sign in with that account to check it." } as unknown as Result;
+  const theirs = `unknown:${receiptId}`, shared = new Map([[unresolvedKey, theirs]]), foreign = { ok: false, foreign: true, error: "This transfer was started from another account. Sign in with that account to check it." } as unknown as Result;
   const guest = sendSetup({ owner: "b", storage: shared, receiptStatus: foreign, transfer: { ok: false, error: "Definitive rejection" } }); await guest.click("Check submitted transaction");
-  assert.match(text(guest.tree), /started from another account/); assert.equal(shared.get(unresolvedKey), kept);
+  assert.match(text(guest.tree), /started from another account/); assert.equal(shared.get(unresolvedKey), theirs);
   guest.amount("100"); await guest.click("Review transfer"); await guest.click("Send");
-  assert.equal(guest.calls.transfers, 1); assert.equal(shared.get(unresolvedKey), kept);
+  assert.equal(guest.calls.transfers, 1); assert.equal(shared.get(unresolvedKey), theirs);
+});
+test("a lost Send locks the same open screen again once its account is back from a switch in another tab", async () => {
+  const unread = { ok: false, pending: true, hash: null, error: "The status check is unavailable." } as unknown as Result;
+  const options: Parameters<typeof sendSetup>[0] = { owner: "a", transfer: "throw", receiptStatus: unread }, kept = `unknown:${lostReview}`;
+  const screen = sendSetup(options); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
+  assert.equal(screen.calls.transfers, 1); assert.equal(screen.storage.get(`${unresolvedKey}:a`), kept);
+  // Another tab signs in as B: this screen's check hears that the transfer is not B's, and B gets the form.
+  options.owner = "b"; options.receiptStatus = { ok: false, foreign: true, error: "This transfer was started from another account. Sign in with that account to check it." } as unknown as Result;
+  await screen.click("Check submitted transaction"); assert.ok(screen.button("Review transfer")); assert.equal(screen.storage.get(`${unresolvedKey}:a`), kept);
+  // A signs in again there: Review asks about the first transfer, it never opens a second one.
+  options.owner = "a"; options.receiptStatus = unread;
+  screen.amount("100"); await screen.click("Review transfer");
+  assert.equal(screen.button("Send"), undefined); assert.ok(screen.button("Check submitted transaction"));
+  assert.equal(screen.calls.transfers, 1); assert.equal(screen.storage.get(`${unresolvedKey}:a`), kept);
+});
+test("a late answer about one transfer leaves the marker of a later one alone", async () => {
+  for (const late of [{ ok: false, unsent: true, error: "Nothing left your wallet." }, { ok: false, pending: true, hash: otherHash, receiptId, error: "Still checking" }] as unknown as Result[]) {
+    let answer!: (result: Result) => void;
+    const storage = new Map([[unresolvedKey, `unknown:${receiptId}`]]);
+    const left = sendSetup({ storage, receiptStatus: new Promise<Result>(resolve => { answer = resolve; }) as unknown as Result });
+    left.begin(left.button("Check submitted transaction")!.props.onClick as () => void);
+    // The person left that screen; a later Send was made, and its answer was lost.
+    storage.set(unresolvedKey, `unknown:${lostReview}`);
+    answer(late); await left.settle();
+    assert.equal(storage.get(unresolvedKey), `unknown:${lostReview}`);
+  }
 });
 test("Send fails before submission when session retention is unavailable", async () => {
   const screen = sendSetup({ unavailable: true }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
