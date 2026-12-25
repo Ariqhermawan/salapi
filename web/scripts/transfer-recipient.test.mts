@@ -39,6 +39,21 @@ test("lookup distinguishes absent, provider failure, malformed address and self"
   for (const resolved of [null, 123, "G".repeat(56)]) assert.equal((await lookup({ resolved }).lookupRecipient("imam")).code, "unavailable");
   assert.equal((await lookup({ own: address }).lookupRecipient("imam")).code, "self");
 });
+test("a Send reaches only a G wallet: an M, W or C address is refused, typed or answered by the registry", async () => {
+  const id = Buffer.alloc(8, 9), contract = StrKey.encodeContract(Buffer.alloc(32, 9));
+  const muxed = StrKey.encodeMed25519PublicKey(Buffer.concat([StrKey.decodeEd25519PublicKey(address), id]));
+  const routed = StrKey.encodeMuxedContract(Buffer.concat([StrKey.decodeContract(contract), id]));
+  assert.deepEqual([muxed[0], routed[0], contract[0]], ["M", "W", "C"]);
+  for (const other of [muxed, routed, contract]) {
+    const typed = lookup();
+    assert.equal((await typed.lookupRecipient(other)).code, "invalid");
+    assert.equal(typed.reads(), 0);
+    const answered = await lookup({ resolved: other }).lookupRecipient("imam");
+    assert.equal(answered.code, "unavailable");
+    assert.equal(answered.address, undefined, "the base account is never used instead");
+  }
+  assert.equal((await lookup().lookupRecipient("imam")).address, address);
+});
 test("a deleted account's name reads as not found, so nothing is sent to a wallet whose key is gone", async () => {
   const result = await lookup({ deleted: true }).lookupRecipient("imam");
   assert.equal(result.code, "not_found");

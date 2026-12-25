@@ -91,6 +91,22 @@ test("one approval blocks release and full refund opens at the ledger deadline",
   assert.deepEqual(JSON.parse(JSON.stringify(refund.expect)), { credits: [{ token: USDC_TESTNET_SAC, to: donor, amountUnits: "100000064" }], debits: [] });
 });
 
+test("a new campaign takes only G wallets: an M, W or C address is refused as approver or beneficiary, never cut to its base", async () => {
+  const api = settlementServer({ clock: 1000n }), id = Buffer.alloc(8, 9);
+  const input = { kind: "create", title: "Fixture", beneficiary, approvers: [approver1, approver2, approver3], creatorCut: "3",
+    fundingDeadline: "1100", reviewDeadline: "1200" };
+  const saved = (await api.settlementOperation(input, organizer, deployment)).request as { beneficiary: string; approvers: string[] };
+  assert.equal(saved.beneficiary, beneficiary);
+  assert.deepEqual([...saved.approvers], input.approvers);
+  const muxed = (address: string) => StrKey.encodeMed25519PublicKey(Buffer.concat([StrKey.decodeEd25519PublicKey(address), id]));
+  const routed = StrKey.encodeMuxedContract(Buffer.concat([StrKey.decodeContract(contractId), id]));
+  assert.deepEqual([muxed(approver1)[0], routed[0], contractId[0]], ["M", "W", "C"]);
+  for (const change of [{ approvers: [muxed(approver1), approver2, approver3] }, { beneficiary: muxed(beneficiary) },
+    ...[routed, contractId].flatMap(address => [{ approvers: [approver1, approver2, address] }, { beneficiary: address }])])
+    await assert.rejects(api.settlementOperation({ ...input, ...change }, organizer, deployment),
+      { message: "Enter a Stellar public wallet address starting with G" }, JSON.stringify(change));
+});
+
 const OWNER = "00000000-0000-4000-8000-000000000001";
 const LISTED = ` x, ${OWNER} ,`;
 

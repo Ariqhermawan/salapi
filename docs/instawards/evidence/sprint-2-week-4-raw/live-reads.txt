@@ -1,4 +1,4 @@
-2026-12-25T09:57:42.087Z  Test SDF Network ; September 2015, protocol 30, SDK 17.3.0
+2026-12-25T14:45:14.298Z  Test SDF Network ; September 2015, protocol 30, SDK 17.3.0
 
 SEP-1  https://salapi.app/.well-known/stellar.toml
 {
@@ -10,6 +10,13 @@ PASS  the file names Testnet and an https federation server
 
 SEP-2, through the SDK's federation client
 PASS  account A's name resolves to account A, the address the return Send paid
+
+The registration of account A's name
+  https://stellar.expert/explorer/testnet/tx/17c8a52f48b11281f43fc6c82ba4c2b2a6cc9e82ad3f1c8f7c9d39ebc0cba8b1
+  ledger 6120998, protocol 30, closed 2026-12-07T07:30:39Z
+PASS  it called register on the username registry CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3 and succeeded
+PASS  account A took the name for itself, with its own signature and no other
+PASS  the public lookup resolves the name in that transaction to account A
 
 SEP-2, request by request
 PASS  a registered name: 200, CORS *, only stellar_address, account_id
