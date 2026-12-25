@@ -15,9 +15,9 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     date: "2026-12-25",
     items: {
       en: ["On a computer, every group on Donate now fits one screen: the first cause, its photo and both buttons.", "Choosing another group opens it at the top, even after you scrolled down.", "Cause photos start loading as soon as you point at a group."],
-      tl: ["Sa computer, kasya na sa isang screen ang bawat grupo sa Donate: ang unang cause, ang larawan nito, at ang dalawang button.", "Kapag pumili ka ng ibang grupo, sa itaas ito nagbubukas kahit nakapag-scroll ka na pababa.", "Nagsisimulang mag-load ang mga larawan kapag itinuro mo ang isang grupo."],
-      id: ["Di komputer, setiap kelompok di Donasi kini pas satu layar: cause pertama, fotonya, dan kedua tombolnya.", "Memilih kelompok lain membukanya dari atas, walau kamu sudah menggulir ke bawah.", "Foto cause mulai dimuat begitu kamu mengarahkan kursor ke sebuah kelompok."],
-      vi: ["Trên máy tính, mỗi nhóm ở trang Quyên góp nay vừa một màn hình: chiến dịch đầu tiên, ảnh và cả hai nút.", "Chọn nhóm khác sẽ mở từ đầu trang, dù bạn đã cuộn xuống.", "Ảnh bắt đầu tải ngay khi bạn trỏ vào một nhóm."],
+      tl: ["Sa computer, kasya na sa isang screen ang bawat grupo sa Donate: ang unang fundraiser, ang larawan nito, at ang dalawang button.", "Kapag pumili ka ng ibang grupo, sa itaas ito nagbubukas kahit nakapag-scroll ka na pababa.", "Nagsisimulang mag-load ang mga larawan kapag itinuro mo ang isang grupo."],
+      id: ["Di komputer, setiap kelompok di Donasi kini pas satu layar: galang dana pertama, fotonya, dan kedua tombolnya.", "Memilih kelompok lain membukanya dari atas, walau kamu sudah menggulir ke bawah.", "Foto galang dana mulai dimuat begitu kamu mengarahkan kursor ke sebuah kelompok."],
+      vi: ["Trên máy tính, mỗi nhóm ở trang Quyên góp nay vừa một màn hình: mục đích đầu tiên, ảnh và cả hai nút.", "Chọn nhóm khác sẽ mở từ đầu trang, dù bạn đã cuộn xuống.", "Ảnh bắt đầu tải ngay khi bạn trỏ vào một nhóm."],
     },
   },
   {
