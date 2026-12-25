@@ -136,9 +136,13 @@ export function useWebStory(count: number, { active = true, onEdge, entry = null
 }
 
 /** The story's photos on their track, and its bars when there is more than one. */
-export function WebStoryPhotos({ story: { story, at, count, loop, playing, round }, photos, sizes, minWidth, loading, priority, ahead = true, barsClassName }: {
+export function WebStoryPhotos({ story: { story, at, count, loop, playing, round }, photos, sizes, minWidth, loading, priority, eagerFirst = false, onFirst, ahead = true, barsClassName }: {
   story: ReturnType<typeof useWebStory>; photos: readonly string[]; sizes: string; minWidth: MediaWidth;
   loading?: "eager" | "lazy"; priority?: boolean;
+  /** The first photo loads at once, whatever `loading` says of the others. */
+  eagerFirst?: boolean;
+  /** Told once the first photo is there, or could not be read. */
+  onFirst?: () => void;
   /** Mount the next photo before it shows (the story in view); otherwise only the photos shown so far. */
   ahead?: boolean; barsClassName?: string;
 }) {
@@ -147,7 +151,8 @@ export function WebStoryPhotos({ story: { story, at, count, loop, playing, round
       style={count > 1 ? { transform: `translateX(${-story.pos * 100}%)` } : undefined}>
       {storyTrack(count, loop).map((index, slot) => <span key={slot}>{storyMounted(story, count, loop, index, ahead)
         ? <MediaImg src={photos[index]} alt="" sizes={sizes} minWidth={minWidth} className={styles.photo} draggable={false}
-          loading={loading} fetchPriority={priority && index === 0 ? "high" : undefined} />
+          loading={eagerFirst && index === 0 ? "eager" : loading} fetchPriority={priority && index === 0 ? "high" : undefined}
+          {...(onFirst && index === 0 ? { ref: (node: HTMLImageElement | null) => { if (node?.complete) onFirst(); }, onLoad: onFirst, onError: onFirst } : null)} />
         : null}</span>)}
     </div>
     {/* An arrival starts its bars afresh. */}

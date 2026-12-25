@@ -6,6 +6,12 @@ import salapi from "./eslint-rules.mjs";
 // Pages for the team or a test, never for people using the app.
 const teamOnly = ["app/admin/**", "app/qa-*/**", "app/sprint-2/**"];
 
+// The app scrolls inside its frame, so the window's own scroll never moves and always reads 0. The third time (Learn,
+// Terms, then a category on Donate that opened half way down, 25 Dec 2026) this became a rule. The landing (public/)
+// does scroll the window and is not covered.
+const windowScroll = ["scrollTo", "scrollBy", "scrollY", "pageYOffset"];
+const scrollMessage = 'The app scrolls inside .sl-main (main#app-content), not the window: element.closest(".sl-main")?.scrollTo({ … }), or its scrollTop to read (components/web/WebReader.tsx).';
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -31,6 +37,10 @@ const eslintConfig = defineConfig([
     rules: { "salapi/setting-owner": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.ts"], ignores: teamOnly, plugins: { salapi },
     rules: { "salapi/raw-error-text": "error", "salapi/date-time-zone": "error" } },
+  { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"], ignores: teamOnly, rules: {
+    "no-restricted-globals": ["error", ...windowScroll.map(name => ({ name, message: scrollMessage }))],
+    "no-restricted-properties": ["error", ...windowScroll.map(property => ({ object: "window", property, message: scrollMessage }))],
+  } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
