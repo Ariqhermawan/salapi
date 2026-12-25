@@ -3,11 +3,11 @@
 // Port of src/components/AmountCard.tsx and AmountField.tsx: the big amount with four quick amounts. The figure rolls
 // when a quick amount changes it (MoneyFlow, @number-flow/react: owner decision 11, 10 Dec 2026); the input stays the
 // one value that is read and edited. Amounts here are display strings only; callers convert them exactly.
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import type { LocalCurrency } from "@/lib/local-amount";
-import { amountInput } from "@/lib/ui/amount-input";
+import { amountGo, amountInput } from "@/lib/ui/amount-input";
 import styles from "./AmountCard.module.css";
 
 /** True while the amount field has focus. Typing answers at once, so nothing rolls while it is true. */
@@ -43,24 +43,30 @@ type Props = {
   still?: boolean;
   /** The amount field's own validation: the default lets through what isAmountDraft allows. */
   accept?: (text: string) => boolean;
+  /** The most decimals this field keeps. */
+  decimals?: number;
   /** The currency sign before the figure: "$" unless the screen types in another currency (K10). */
   symbol?: string;
   /** The local currency being typed, which groups the digits; null for dollars. */
   local?: LocalCurrency | null;
+  /** What the screen's review button does, for Enter in the field (amountGo); null while that button is off. */
+  onGo?: (() => void) | null;
 };
 
-export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, still, accept = isAmountDraft, symbol = "$", local = null }: Props) {
+export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, still, accept = isAmountDraft, decimals, symbol = "$", local = null, onGo }: Props) {
   const [typing, setTyping] = useState(false);
-  const figure = amountInput(text, local, next => { if (accept(next)) onChange(next); });
+  const figure = amountInput(text, local, next => { if (accept(next)) onChange(next); }, decimals);
   const input = useRef<HTMLInputElement>(null);
+  // Dollars keep their size up to "1234.56"; a longer figure (Max in USDC has seven decimals) shrinks to its row too.
+  const long = !local && text.length > 7 ? { "data-local": "", style: { "--n": figure.wide } as CSSProperties } : {};
   return <Typing.Provider value={typing}>
     <section className={styles.card} aria-label={regionLabel ?? (typeof label === "string" ? label : undefined)} data-off={off || undefined} inert={off || still || undefined}>
       <label htmlFor={id} className={styles.label}>{label}</label>
-      <AmountTapArea className={styles.figure} data-amount-row="" {...figure.row}>
+      <AmountTapArea className={styles.figure} data-amount-row="" {...figure.row} {...long}>
         <span className={styles.dollar} aria-hidden>{symbol}</span>
         <span className={styles.field} data-rolling={!typing || undefined}>
           <input ref={input} id={id} className={styles.input} inputMode="decimal" autoComplete="off" placeholder="0"
-            aria-invalid={invalid || undefined} disabled={off} {...figure.field}
+            aria-invalid={invalid || undefined} disabled={off} {...figure.field} {...onGo === undefined ? {} : amountGo(onGo)}
             onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />
           {!typing ? <span className={styles.roll} data-empty={text === "" || undefined} aria-hidden><MoneyFlow value={figure.shown || "0"} point={figure.point} /></span> : null}
         </span>

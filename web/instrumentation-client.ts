@@ -25,3 +25,8 @@ if (typeof document !== "undefined") {
   if (zone && !document.cookie.split("; ").includes(`salapi.tz=${zone}`))
     document.cookie = `salapi.tz=${zone}; path=/; max-age=31536000; samesite=lax`;
 }
+
+// Back is heard here before Next hears of it: a window calls its listeners in the order they were added. A step onto or off
+// the history entry of an open sheet is no navigation, and lib/ui/app-navigation.ts, which fills `salapiBackStep` in, keeps
+// it from the router.
+if (typeof window !== "undefined") window.addEventListener("popstate", event => (window as { salapiBackStep?: (event: Event) => void }).salapiBackStep?.(event));

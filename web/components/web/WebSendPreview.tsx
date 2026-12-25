@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
-import { webCopy } from "@/lib/i18n/web-version";
+import { webCopy, type WebPhrase } from "@/lib/i18n/web-version";
 import { TRANSFER_POSTER_NETWORK, transferPosterDate, transferShareWords } from "@/lib/transfer-share";
 import styles from "./WebSendPreview.module.css";
 
@@ -48,7 +48,7 @@ export default function WebSendPreview({ amount, name, photoUrl = null, done = f
       <p className={styles.eyebrow}>{webCopy(locale, eyebrow)}</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className={styles.brand} src="/salapi-mark-prototype.svg" alt="Salapi" width={28} height={28} />
-      <article className={styles.card}>
+      <article className={styles.card} data-theme="light">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className={styles.doodle} src="/prototype-ui/doodle-coins.png" alt="" width={180} height={180} />
         {words.name ? photoUrl ? <AccountAvatar name={words.name} photoUrl={photoUrl} size={56} alt="" />
@@ -62,10 +62,10 @@ export default function WebSendPreview({ amount, name, photoUrl = null, done = f
 }
 
 /** The three steps over the web Send form: the one on screen is marked. While the transfer is on its way the third
- *  step reads Sending, then Done. */
-export function WebSendSteps({ step, sending = false }: { step: 1 | 2 | 3; sending?: boolean }) {
+ *  step reads Sending, then Done. `names`: the steps of another money screen. */
+export function WebSendSteps({ step, sending = false, names }: { step: 1 | 2 | 3; sending?: boolean; names?: readonly WebPhrase[] }) {
   const { locale } = useT();
-  const labels = [webCopy(locale, "Details"), webCopy(locale, "Review"), webCopy(locale, sending ? "Sending" : "Done")];
+  const labels = names?.map(name => webCopy(locale, name)) ?? [webCopy(locale, "Details"), webCopy(locale, "Review"), webCopy(locale, sending ? "Sending" : "Done")];
   return <ol className={styles.steps} data-web-only="" aria-label={webCopy(locale, "Steps")}>
     {labels.map((label, index) => <li key={label} aria-current={index + 1 === step ? "step" : undefined}><span aria-hidden>{index + 1}</span>{label}</li>)}
   </ol>;

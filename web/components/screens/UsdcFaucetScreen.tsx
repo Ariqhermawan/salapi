@@ -11,6 +11,7 @@ import { useT } from "@/components/I18nProvider";
 import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { Card, FieldHint, MethodCard, SwapIcon, WalletButton, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { WebUsdcCover, useWebSides } from "@/components/web/WebMoneyPanel";
 import styles from "./PrototypeTopUpScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
@@ -37,7 +38,7 @@ function LocalPreviewFaucetScreen() {
 function LiveUsdcFaucetScreen() {
   const goBack = useGoBack("/");
   const { locale } = useT();
-  const w = walletCopy(locale);
+  const w = walletCopy(locale), { web, root } = useWebSides();
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingUp, setSettingUp] = useState(false);
@@ -79,7 +80,8 @@ function LiveUsdcFaucetScreen() {
   }
   const grant = wallet?.ok ? wallet.grant?.status : undefined;
 
-  return <div className={kit.screen} data-faucet-screen="true">
+  return <div {...root} data-faucet-screen="true">
+    {web ? <WebUsdcCover /> : null}
     <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={goBack} />
     <Card>
       <h2 className={kit.labelMd}>{w("Get Testnet USDC")}</h2>

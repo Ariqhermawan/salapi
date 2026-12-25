@@ -1,5 +1,8 @@
 /* Figma 17 (source `.offline`): it covers the phone, tab bar and every sheet and toast included. */
-.offline { position: absolute; inset: 0; z-index: 110; display: grid; place-items: center; padding: 0 24px; background: var(--sl-canvas); }
+.offline { position: absolute; inset: 0; z-index: 110; display: grid; place-items: center; box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0 24px; border: 0; background: var(--sl-canvas); }
+/* Over a payment sheet it is a modal dialog, laid on the phone (AppShell.tsx OfflineScreen). */
+.offline[data-over] { position: fixed; inset: auto; border-radius: inherit; }
+.offline::backdrop { background: transparent; }
 .offlineBody { width: 100%; text-align: center; font-family: var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif; }
 .offlineArt { display: block; width: 240px; height: 240px; margin: 0 auto 16px; opacity: .32; }
 .offlineTitle { margin: 0; color: var(--sl-ink); font: 500 16px/24px var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif; letter-spacing: -.011em; }

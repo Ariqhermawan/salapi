@@ -263,8 +263,10 @@ test("each empty-state drawing has its -dark file, and Dark swaps every one", ()
 test("each doodle line drawing has its light-ink -dark file, and Dark swaps every one (sign-in, wallet, vault, manage)", () => {
   for (const [dir, name] of [["prototype-causes", "doodle-people"], ["prototype-ui", "doodle-coins"], ["prototype-ui", "doodle-vault"]]) {
     assert.ok(existsSync(new URL(`../public/${dir}/${name}-dark.png`, import.meta.url)), `${name}-dark.png`);
-    assert.ok(css.includes(`[data-theme="dark"] img[src*="${name}.png"] { content: url("/${dir}/${name}-dark.png"); }`), name);
+    // Not on a card that is white in both themes (data-theme="light"): light ink vanished there (Send's share card at $0).
+    assert.ok(css.includes(`[data-theme="dark"] img[src*="${name}.png"]:not([data-theme="light"] *) { content: url("/${dir}/${name}-dark.png"); }`), name);
   }
+  for (const card of ["WebSendPreview", "WebMoneyPanel"]) assert.match(read(`../components/web/${card}.tsx`), /<article className=[^>]* data-theme="light">/, card);
   // The substring also matches next/image's encoded src, and never the -dark file itself.
   assert.ok("/_next/image?url=%2Fprototype-causes%2Fdoodle-people.png&w=640&q=75".includes("doodle-people.png"));
   assert.ok(!"/prototype-causes/doodle-people-dark.png".includes("doodle-people.png"));

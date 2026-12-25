@@ -49,7 +49,7 @@ type Api = {
 };
 
 /** The real stellar.ts: a fake RPC that records what would have been sent, and a fake policy module. */
-function setup(env: Record<string, string> = {}, options: { policy?: Policy; authorize?: (envelope: Envelope) => Promise<Policy>; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint } = {}) {
+function setup(env: Record<string, string> = {}, options: { policy?: Policy; authorize?: (envelope: Envelope) => Promise<Policy>; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint; /** Testnet's RPC: it finds a fee-bump by the hash inside it too, and repeats the hash it was asked for. */ knowsInner?: "SUCCESS" | "FAILED" } = {}) {
   const sent: Array<Transaction | FeeBumpTransaction> = [];
   const envelopes: Envelope[] = [];
   const policyLoads: string[] = [];
@@ -66,6 +66,8 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; aut
     async sendTransaction(transaction: Transaction | FeeBumpTransaction) { sent.push(transaction); return { status: "PENDING" }; }
     async getTransaction(hash: string) {
       statusReads.push(hash);
+      const bump = options.knowsInner && sent.find(tx => tx instanceof FeeBumpTransaction && hex(tx.innerTransaction) === hash);
+      if (bump) return { status: options.knowsInner, returnValue: null, txHash: hash, feeBump: true, envelopeXdr: bump.toXDR() };
       const status = options.status?.[hash] ?? (sent.some(tx => hex(tx) === hash) ? "SUCCESS" : "NOT_FOUND");
       return { status, returnValue: null, latestLedgerCloseTime: 1_800_000_000 };
     }
@@ -314,6 +316,15 @@ test("reconcile: an inner hash is found through its fee-bump; nothing is ever re
   const off = setup({}, { status: { [inner]: "NOT_FOUND" }, outerFor: { [inner]: outer } });
   assert.equal((await off.api.submittedTransactionStatus(inner)).pending, true);
   assert.deepEqual(off.statusReads, [inner]); assert.deepEqual(off.policyLoads, []);
+});
+
+test("reconcile: an RPC that knows the hash inside a fee-bump still gives the payment's own hash, which Activity lists it by", async () => {
+  for (const knowsInner of ["SUCCESS", "FAILED"] as const) {
+    const { api, sent } = setup(ON, { knowsInner }), { intent, expected, innerHash } = await prepared(api);
+    assert.equal((await api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected)).ok, true);
+    const found = await api.submittedTransactionStatus(innerHash);
+    assert.deepEqual([found.ok, found.hash, found.innerHash, sent.length], [knowsInner === "SUCCESS", hex(sent[0]), innerHash, 1]);
+  }
 });
 
 test("invokeAs is sponsored while on, except for a server-held account that pays its own fee (the Cause attestor)", async () => {

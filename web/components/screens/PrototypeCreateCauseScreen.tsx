@@ -39,6 +39,7 @@ import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { amountChange } from "@/lib/ui/amount-input";
 import { useGrowingPoll } from "@/lib/ui/useGrowingPoll";
 import { applyOncePerMount, type OncePerMount } from "@/lib/ui/once-per-mount";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
@@ -52,6 +53,7 @@ import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from
 import MediaImg from "@/components/ui/MediaImg";
 import { useWebLayoutShown, useWebView, WebColumn } from "@/components/WebView";
 import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 
 /** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version, and
@@ -725,6 +727,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     document.getElementById("app-content")?.scrollTo({ top: 0 });
   }, [step]);
 
+  useBackCloses(reviewOpen && !pendingPublish, () => { if (!saving) void closeLaunchReview(); });
+  useBackCloses(feeStory !== null, () => setFeeStory(null));
   useEffect(() => {
     if (!feeStory) return;
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setFeeStory(null); };
@@ -1328,7 +1332,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <h1>{v5 ? c("Set the goal and your fee.") : c("Set the goal and the payout.")}</h1>
         <label htmlFor="cause-goal">{c("Goal amount · USD")}</label>
         <input id="cause-goal" className={styles.goalInput} inputMode="decimal" autoComplete="off" value={goal}
-          aria-invalid={wrong("cause-goal") || undefined} aria-describedby="cause-goal-hint" onChange={event => { if (isAmountDraft(event.target.value)) setGoal(event.target.value); }} />
+          aria-invalid={wrong("cause-goal") || undefined} aria-describedby="cause-goal-hint" onChange={amountChange(goal, text => { if (isAmountDraft(text)) setGoal(text); })} />
         <FieldHint id="cause-goal-hint" tone={hintTone("cause-goal")}><HintOrError wrong={goal !== "" && !validGoal || wrong("cause-goal")} error={c("Enter a goal of $1 or more.")}
           hint={v5 ? c("Donations stay open after the goal is reached.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")} /></FieldHint>
         {/* K13 (Ariq, 20 Dec 2026, board k13-phone-create): an optional budget whose lines add up to the goal. */}
@@ -1349,7 +1353,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
                 onChange={event => { if (/^\d{0,5}$/.test(event.target.value)) updateBudget(index, { qty: event.target.value }); }} />
               <input aria-label={c("Unit price of item {n}, in USD", { n: index + 1 })} inputMode="decimal" autoComplete="off" value={row.unit}
                 aria-invalid={off || half && !((parseCents(row.unit) ?? 0) >= 1) || undefined} aria-describedby={off ? "cause-budget-hint" : undefined}
-                onChange={event => { if (isAmountDraft(event.target.value)) updateBudget(index, { unit: event.target.value }); }} />
+                onChange={amountChange(row.unit, text => { if (isAmountDraft(text)) updateBudget(index, { unit: text }); })} />
               <output>{line && line !== "blank" ? money(line.qty * line.unitCents) : ""}</output>
             </div>;
           })}
@@ -1388,11 +1392,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
                 <label htmlFor={`stage-title-${index}`}>{c("Title")}</label>
                 <input id={`stage-title-${index}`} aria-invalid={wrong(`stage-title-${index}`) || undefined} aria-describedby={hintId(`stage-title-${index}`)} maxLength={STAGE_TITLE_MAX} value={stage.title} placeholder={c("What this stage pays for")} onChange={event => updateStage(index, { title: event.target.value })} />
                 <div className={styles.stageFields}>
-                  <div><label htmlFor={`stage-amount-${index}`}>{c("Amount · USD")}</label><input id={`stage-amount-${index}`} inputMode="decimal" autoComplete="off" value={amountText} aria-invalid={wrong(`stage-amount-${index}`) || undefined} aria-describedby={hintId(`stage-amount-${index}`)} onChange={event => {
-                    const text = event.target.value;
-                    if (!isAmountDraft(text)) return;
-                    updateStage(index, { amountText: text, amountCents: parseCents(text) });
-                  }} /></div>
+                  <div><label htmlFor={`stage-amount-${index}`}>{c("Amount · USD")}</label><input id={`stage-amount-${index}`} inputMode="decimal" autoComplete="off" value={amountText} aria-invalid={wrong(`stage-amount-${index}`) || undefined} aria-describedby={hintId(`stage-amount-${index}`)} onChange={amountChange(amountText, text => {
+                    if (isAmountDraft(text)) updateStage(index, { amountText: text, amountCents: parseCents(text) });
+                  })} /></div>
                   <div><label htmlFor={`stage-due-${index}`}>{c("Due date")}</label><DatePicker id={`stage-due-${index}`} describedBy={hintId(`stage-due-${index}`)} min={minDue} max={dateInDays(730)} value={stage.dueDate} onChange={dueDate => updateStage(index, { dueDate })} c={c} tag={tag} /></div>
                 </div>
                 {need && <FieldHint id={`${need.id}-hint`} tone={hintTone(need.id)}>{need.text}</FieldHint>}

@@ -36,7 +36,7 @@ function fakeWindow(path = "/", options: { deniedStorage?: boolean; externalPred
   if (options.externalPredecessor) entries.push({ url: ORIGIN + path, state: NEXT_STATE });
   let index = entries.length - 1;
   const win = {
-    document, crypto: { randomUUID },
+    document, crypto: { randomUUID }, setTimeout: (run: () => void) => run(),
     get location() { return new URL(entries[index].url); },
     sessionStorage: {
       getItem(key: string) { if (options.deniedStorage) throw Error("Storage denied"); return storage.get(key) ?? null; },
@@ -66,6 +66,8 @@ function fakeWindow(path = "/", options: { deniedStorage?: boolean; externalPred
       },
     },
   };
+  // As instrumentation-client.ts: before every other listener.
+  target.addEventListener("popstate", event => (win as { salapiBackStep?: (event: Event) => void }).salapiBackStep?.(event));
   return { win: win as unknown as Window, document, storage, entries, target,
     tracker: () => createAppNavigationTracker(win as unknown as Window) };
 }
@@ -582,7 +584,7 @@ test("actual AppScrollReset stops waiting restoration on wheel/touch/key/pointer
 // `back` entries, then replace when the plan says so. Back is `claimBack` + go(-1), as `useGoBack` does.
 function exitFlow(context: ReturnType<typeof fakeWindow>, tracker: ReturnType<typeof createAppNavigationTracker>, exit: FlowExit) {
   const plan = planFlowExit(tracker.ancestors(), exit);
-  if (plan.back > 0) { assert.equal(tracker.claimBack(), "back"); context.win.history.go(-plan.back); }
+  if (plan.back > 0) { assert.equal(tracker.claimBack(), "back"); context.win.history.go(-tracker.stepsBack(plan.back)); }
   const wanted = new URL(exit.dest, ORIGIN);
   if (plan.then === "replace" || wanted.search && wanted.search !== context.win.location.search)
     context.win.history.replaceState(NEXT_STATE, "", exit.dest);
@@ -743,4 +745,77 @@ test("screens end their flows through useExitFlow and sign-in hands over by repl
   assert.match(signIn, /window\.location\.replace\(destination\)/);
   assert.match(signIn, /target\.location\.replace\(data\.url\)/);
   assert.doesNotMatch(signIn, /router\.push\(|location\.assign\(/);
+});
+
+// ---- The phone's Back with a sheet open (lib/ui/useBackCloses.ts, iPhone; Android asks CloseWatcher) ----
+// The phone's own Back is a plain history step, which no code claimed.
+function phoneBack(context: ReturnType<typeof fakeWindow>) { context.win.history.go(-1); }
+/** Next's own listener: it restores a screen on every popstate it hears of. */
+function heardByNext(context: ReturnType<typeof fakeWindow>) { const heard: string[] = []; context.win.addEventListener("popstate", () => heard.push(where(context))); return heard; }
+/** A sheet as `useBackCloses` holds it: `busy` keeps it open when asked to close. */
+function sheet(tracker: ReturnType<typeof createAppNavigationTracker>) {
+  const state = { open: true, busy: false, asked: 0, release: () => {}, x() { this.open = false; this.release(); } };
+  state.release = tracker.openLayer(() => { state.asked++; if (!state.busy) state.x(); });
+  return state;
+}
+function onDonate() {
+  const context = fakeWindow("/causes"), heard = heardByNext(context), tracker = context.tracker(), stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/cause/v3-4"); navigate(context, tracker, "/donate/v3-4");
+  return { context, tracker, heard, stop };
+}
+
+test("Back closes the open sheet and stays on the screen; the next Back leaves it", () => {
+  const { context, tracker, heard } = onDonate(), fee = sheet(tracker);
+  phoneBack(context);
+  assert.equal(fee.open, false); assert.equal(where(context), "/donate/v3-4"); assert.deepEqual(heard, [], "the screen is never restored, so what was typed stays");
+  phoneBack(context);
+  assert.equal(where(context), "/cause/v3-4"); assert.deepEqual(heard, ["/cause/v3-4"]);
+});
+
+test("a sheet closed by its own button never costs a Back, and opening ten sheets leaves one entry", () => {
+  const { context, tracker, heard } = onDonate(), length = context.win.history.length;
+  for (let i = 0; i < 10; i++) sheet(tracker).x();
+  assert.equal(context.win.history.length, length + 1);
+  phoneBack(context);
+  assert.deepEqual(heard, ["/cause/v3-4"]); assert.equal(where(context), "/cause/v3-4");
+  // The app's own Back button, from the entry such a sheet left.
+  const again = onDonate(); sheet(again.tracker).x();
+  assert.equal(back(again.context, again.tracker), "back"); assert.equal(where(again.context), "/cause/v3-4"); assert.deepEqual(again.heard, ["/cause/v3-4"]);
+});
+
+test("of two sheets Back closes the top one first, also when the top one closed by itself", () => {
+  const { context, tracker } = onDonate(), under = sheet(tracker), over = sheet(tracker);
+  phoneBack(context); assert.deepEqual([under.open, over.open], [true, false]);
+  const next = sheet(tracker); next.x();
+  phoneBack(context); assert.equal(under.open, false); assert.equal(where(context), "/donate/v3-4");
+  phoneBack(context); assert.equal(where(context), "/cause/v3-4");
+});
+
+test("a sheet that may not close while its transaction is sent keeps Back until it can", () => {
+  const { context, tracker, heard } = onDonate(), review = sheet(tracker); review.busy = true;
+  for (let i = 1; i <= 3; i++) { phoneBack(context); assert.equal(review.asked, i); assert.equal(review.open, true); assert.equal(where(context), "/donate/v3-4"); }
+  assert.deepEqual(heard, []);
+  review.busy = false; phoneBack(context); assert.equal(review.open, false);
+  phoneBack(context); assert.equal(where(context), "/cause/v3-4");
+});
+
+test("a finished gift stays finished: the form under the Thank you does not come back after a sheet was read", () => {
+  const { context, tracker } = onDonate(); sheet(tracker).x();
+  context.win.history.replaceState(NEXT_STATE, "", "/donate/v3-4/success?tx=1"); // Donate shows its Thank you in place
+  phoneBack(context); assert.equal(where(context), "/cause/v3-4", "never the form again");
+  // Done, with a sheet read on the cause page, on Donate and on the Thank you.
+  const far = fakeWindow("/causes"), walk = far.tracker(); walk.start(); commit(far, walk);
+  navigate(far, walk, "/cause/v3-4"); sheet(walk).x(); navigate(far, walk, "/donate/v3-4"); sheet(walk).x(); navigate(far, walk, "/donate/v3-4/review"); sheet(walk).x();
+  far.win.history.replaceState(NEXT_STATE, "", "/donate/v3-4/success?tx=1"); sheet(walk).x();
+  assert.deepEqual(exitFlow(far, walk, FLOW_EXITS.donate("v3-4")).back, 2); assert.equal(where(far), "/cause/v3-4");
+  phoneBack(far); assert.equal(where(far), "/causes");
+});
+
+test("a tab chosen on a sheet's entry stays chosen when Back closes the next sheet, and a reload keeps Back working", () => {
+  const { context, tracker } = onDonate(); sheet(tracker).x();
+  tracker.replaceView("/donate/v3-4?tab=fees"); const next = sheet(tracker);
+  phoneBack(context); assert.equal(next.open, false); assert.equal(where(context), "/donate/v3-4?tab=fees");
+  // Reloaded with a sheet open: the sheet is gone, its entry is not.
+  const { context: held, tracker: before, stop } = onDonate(); sheet(before); stop(); held.tracker().start();
+  phoneBack(held); assert.equal(where(held), "/cause/v3-4");
 });

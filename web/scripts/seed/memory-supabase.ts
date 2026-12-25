@@ -39,8 +39,9 @@ export function createMemorySupabase() {
       : Object.fromEntries(columns.split(",").map(column => column.trim()).map(column => [column, row[column] ?? null]));
     const matches = (row: Row) => filters.every(filter => filter.kind === "eq" ? row[filter.key] === filter.value
       : filter.kind === "neq" ? row[filter.key] !== filter.value
-      : filter.kind === "gt" ? String(row[filter.key]) > String(filter.value)
-      : filter.kind === "gte" ? String(row[filter.key]) >= String(filter.value)
+      // As in Postgres, nothing is greater than another value when it is null.
+      : filter.kind === "gt" ? row[filter.key] != null && String(row[filter.key]) > String(filter.value)
+      : filter.kind === "gte" ? row[filter.key] != null && String(row[filter.key]) >= String(filter.value)
       : Array.isArray(filter.value) && filter.value.includes(row[filter.key]));
     function run(): Row[] {
       const rows = table(name);

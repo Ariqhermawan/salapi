@@ -14,5 +14,5 @@ export default function WithdrawScreen({ initialCurrency, initialWallet, ramp }:
   // ponytail: the local-preview Withdraw has no Global row yet (plan-v42, 10 Dec 2026), so it opens on the list.
   if (isLocalPreview) return <PrototypeWithdrawScreen initialCurrency={initialCurrency === "Global" ? undefined : initialCurrency} />;
   return <UsdcWithdrawScreen initialCurrency={initialCurrency} initialWallet={initialWallet}
-    {...(ramp ? { choice: <RampCurrencies kind="withdraw" value="USDC" onChange={nav.choose} onList={nav.toList} />, onBack: nav.toList } : {})} />;
+    {...(ramp ? { choice: <RampCurrencies kind="withdraw" value="USDC" onChange={nav.choose} onList={nav.list} />, onBack: nav.list } : {})} />;
 }

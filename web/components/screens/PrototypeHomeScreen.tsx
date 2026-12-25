@@ -45,6 +45,7 @@ import { openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomeListedC
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { formatUsdcList, formatUsdcLocal } from "@/lib/usdc-money";
 import type { Locale } from "@/lib/i18n/config";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import styles from "./PrototypeHomeScreen.module.css";
 
 const DONORS = [
@@ -588,6 +589,7 @@ function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boole
 function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   useEffect(() => { setHost(document.getElementById("phone-layer")); }, []);
+  useBackCloses(true, onClose);
   const sheet = <div className={styles.backdrop} role="presentation" data-testid="home-sheet" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={styles.sheet} role="dialog" aria-modal="true" aria-label={title}>
       <div className={styles.sheetHandle} aria-hidden="true" />

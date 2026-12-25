@@ -88,6 +88,7 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
       if (name === "@/lib/ui/hide-balance") return hideBalance;
+      if (name === "@/lib/ui/useBackCloses") return { useBackCloses() {} };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
