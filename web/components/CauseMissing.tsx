@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTransition, type ReactNode } from "react";
 import { RiArrowLeftSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useCauseCopy } from "@/components/cause/useCauseCopy";
@@ -10,13 +12,13 @@ import styles from "@/components/cause/CauseSource.module.css";
  * A cause link that points at nothing (prototype `CauseMissing`): it says so and offers the live list, in place of the
  * framework's default 404.
  */
-function MissingPage({ title, heading, line, primary }: { title: string; heading: string; line: string; primary: boolean }) {
+function MissingPage({ testId, heading, line, children }: { testId: string; heading: string; line: string; /** What to do next. */ children: ReactNode }) {
   const t = useCauseCopy();
   const back = useGoBack("/causes");
-  return <div className={styles.missingScreen} data-testid="cause-missing" data-web-wide="" data-web-missing="" data-missing-drawing="">
+  return <div className={styles.missingScreen} data-testid={testId} data-web-wide="" data-web-missing="" data-missing-drawing="">
     <header className={styles.screenHeader}>
       <button type="button" className={styles.iconBtn} aria-label={t("Back")} onClick={back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{title}</h1>
+      <h1>{t("Cause")}</h1>
     </header>
     <section className={styles.middle}>
       <span className={styles.emptyArt} aria-hidden="true">
@@ -25,15 +27,25 @@ function MissingPage({ title, heading, line, primary }: { title: string; heading
       </span>
       <h2>{heading}</h2>
       <p>{line}</p>
-      <div className={styles.middleAction}>
-        <Link href="/causes" replace className={`${styles.btn} ${primary ? styles.btnPrimary : styles.btnSecondary}`}>{t("Browse causes")}</Link>
-      </div>
+      <div className={styles.middleAction}>{children}</div>
     </section>
   </div>;
 }
 
 export default function CauseMissing() {
   const t = useCauseCopy();
-  return <MissingPage title={t("Cause")} heading={t("This cause doesn't exist")}
-    line={t("Check the link, or look through the causes that are live.")} primary />;
+  return <MissingPage testId="cause-missing" heading={t("This cause doesn't exist")}
+    line={t("Check the link, or look through the causes that are live.")}>
+    <Link href="/causes" replace className={`${styles.btn} ${styles.btnPrimary}`}>{t("Browse causes")}</Link>
+  </MissingPage>;
+}
+
+/** The cause could not be read just now (Stellar or the database did not answer): never "it doesn't exist", and it can be asked again. */
+export function CauseUnread() {
+  const t = useCauseCopy();
+  const router = useRouter();
+  const [reading, startReading] = useTransition();
+  return <MissingPage testId="cause-unread" heading={t("This cause can't be loaded right now")} line={t("Try again in a moment.")}>
+    <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={reading} onClick={() => startReading(() => router.refresh())}>{t("Try again")}</button>
+  </MissingPage>;
 }

@@ -361,18 +361,19 @@ test("an organizer's own list has every cause of theirs with its money, and cost
 });
 
 test("a launch whose page cannot be read yet goes to Manage, which can try again, and never back to an empty form", async () => {
-  const live = async (cause: { creator: string } | null, wallet: { ok: boolean; address?: string }) => {
+  const live = async (cause: { creator: string } | null, wallet: { ok: boolean; address?: string }, id = "v5-8", older: Row = {}) => {
     const { default: Page } = appRequire({ stubs: {
       "next/navigation": { redirect: (to: string) => { throw new Error(`to ${to}`); } }, "@/lib/local-preview": { isLocalPreview: false },
-      "@/components/screens/CauseCreateLiveScreen": { default: "Live" }, "@/lib/server/causeCampaignV2": {}, "@/lib/server/causeDeployments": {},
-      "@/app/manage/_lib/organizer-server": { requireOrganizerSession: async () => wallet }, "@/lib/server/causeV5Views": { publicCauseV5: async () => cause },
+      "@/components/screens/CauseCreateLiveScreen": { default: "Live" }, "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => older },
+      "@/lib/server/causeDeployments": { causeDeployment: () => ({}) }, "@/app/manage/_lib/organizer-server": { requireOrganizerSession: async () => wallet }, "@/lib/server/causeV5Views": { publicCauseV5: async () => cause },
     } })<{ default(props: { params: Promise<{ id: string }> }): Promise<{ type(props: unknown): Promise<{ type: unknown }>; props: unknown }> }>("@/app/create/live/[id]/page");
-    const { type, props } = await Page({ params: Promise.resolve({ id: "v5-8" }) });
-    return type(props).then(screen => screen.type, (error: Error) => error.message);
+    return Page({ params: Promise.resolve({ id }) }).then(({ type, props }) => type(props)).then(screen => screen.type, (error: Error) => error.message);
   };
   const mine = { ok: true, address: ORGANIZER.publicKey() }, cause = { creator: mine.address, goalUnits: "5000000000", deadlineAt: 1_800_000_000_000, page: null };
   assert.deepEqual([await live(cause, mine), await live(null, mine), await live(cause, { ok: false }), await live(cause, { ok: true, address: key(90).publicKey() })],
     ["Live", "to /manage/v5-8", "to /manage/v5-8", "to /create"]);
+  // The same for an earlier cause; one that does not exist still goes to Create.
+  assert.deepEqual([await live(null, mine, "v3-9", { ok: false, unread: true }), await live(null, mine, "v3-9", { ok: false })], ["to /manage/v3-9", "to /create"]);
   // And Manage, with Stellar still not answering: its own "try again" screen, never a redirect back.
   const w = wizard();
   assert.ok((await w.launches.causeV5ConfirmCreate((await review(w)).intentId)).ok);

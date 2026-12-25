@@ -56,6 +56,7 @@ import { CauseRows } from "@/components/YouTabs";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouCause } from "@/lib/you-causes";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
+import { failureSentence } from "@/lib/spend-check";
 import styles from "./OrganizerProfileScreen.module.css";
 import card from "./SettingsRevamp.module.css";
 import you from "@/components/YouProfile.module.css";
@@ -502,7 +503,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       window.history.replaceState(null, "", `${pathname}${next.size ? `?${next}` : ""}`);
       setReport({ layer, causeId });
     } catch (error) {
-      setReportError(error instanceof Error ? error.message : c("The report form could not be opened."));
+      setReportError(failureSentence(error, c("The report form could not be opened.")));
     } finally { setReportChecking(false); }
   }, [pathname, router, c]);
 

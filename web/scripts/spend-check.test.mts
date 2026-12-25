@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { xdr } from "@stellar/stellar-sdk";
-import { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, INSUFFICIENT_BALANCE, NETWORK_FEE_ESTIMATE_STROOPS, balanceUnavailableResult, insufficientBalanceResult,
+import { appRequire } from "./app-require.ts";
+import { causeOrganizerText } from "../lib/i18n/cause-organizer.ts";
+import { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, INSUFFICIENT_BALANCE, NETWORK_FEE_ESTIMATE_STROOPS, balanceUnavailableResult, failureSentence, insufficientBalanceResult,
   isBalanceUnavailable, isInsufficientBalance, limitAmount, limitLabel, rawStellarText, spendLimit, spendShortfall, stellarBalanceFailure,
   stellarFailure, submitFailure, unknownFeeShortfall, usdCentsFloor, USDC_BALANCE_REFUSED, USDC_TRUSTLINE_REFUSED, isUsdcBalanceRefused, isUsdcTrustlineRefused,
   xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
@@ -217,6 +219,9 @@ test("raw network text never passes through; people sentences do", () => {
 test("a lost connection reads as a plain sentence, and only a step before Confirm says nothing was sent", () => {
   for (const raw of ["Request failed with status code 503", "timeout of 10000ms exceeded", "The operation was aborted due to timeout", "This operation was aborted",
     "fetch failed", "TypeError: fetch failed", "Network Error", "read ECONNRESET", "Too many requests", "Unexpected token '<', \"<html>\" is not valid JSON", "Unexpected end of JSON input",
+    // A phone with no connection, and Next's own words when an action did not answer or is from before a new release.
+    "The network connection was lost.", "The Internet connection appears to be offline.", "An unexpected response was received from the server.",
+    "An error occurred in the Server Components render. The specific message is omitted in production builds", 'Server Action "7f3a" was not found on the server.',
     // Stellar's SDK says this for any account read that failed, also a 503.
     "Account not found: GCGZVDFYMFKJFPDKMJDNZXU7ZFIPSOZ22367XHIQ32VOH56ELN5ISZND"]) {
     for (const sac of [undefined, true, "direct"] as const) {
@@ -232,6 +237,43 @@ test("a lost connection reads as a plain sentence, and only a step before Confir
   const actions = ["../app/actions.ts", "../app/cause-v2-actions.ts"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
   assert.equal((actions.match(/return stellarFailure\([^\n]*preparing: true \}\);/g) ?? []).length, 3);
   assert.doesNotMatch(actions, /could not be confirmed\."[^\n]*preparing/);
+});
+
+// 25 Dec 2026: rating, editing or posting to a cause still answered "fetch failed" or a HostError as it came.
+test("Cause v1, cause edits and cause updates answer with a sentence, and only a step that prepares says nothing was sent", async () => {
+  const answers = async (message: string) => {
+    const refuse = async () => { throw new Error(message); };
+    const load = appRequire({ stubs: { "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+      "@/lib/server/confirmationIntent": { getConfirmationWallet: refuse, consumeConfirmationIntent: refuse } } });
+    const v1 = load<typeof import("../app/cause-v1-actions.ts")>("@/app/cause-v1-actions"), edits = load<typeof import("../app/cause-v2-edit-actions.ts")>("@/app/cause-v2-edit-actions");
+    const updates = load<typeof import("../app/cause-v2-updates-actions.ts")>("@/app/cause-v2-updates-actions"), v2 = load<typeof import("../app/cause-v2-actions.ts")>("@/app/cause-v2-actions");
+    const said = (calls: Promise<object>[]) => Promise.all(calls).then(results => [...new Set(results.map(result => (result as { error?: string }).error))]);
+    const photo = [{ size: 1_000, sha256: "a".repeat(64) }], update = "11111111-1111-4111-8111-111111111111";
+    return { prepare: await said([v1.causeV1PrepareRating("5", 5), v1.causeV1PrepareMetadataEdit("5", "A longer title", "A story"), v1.causeV1PrepareGoalEdit("5", "10.00"),
+        v1.causeV1PrepareManageAction("5", "set_paused", true), edits.causeV2CreateCoverEditTicket("v3-5", "image/jpeg", 9), edits.causeV2PrepareMetadataEdit("v3-5", {}), edits.causeV2PrepareGoalEdit("v3-5", "10.00")]),
+      after: await said([v1.causeV1ConfirmRating("i"), v1.causeV1ConfirmGoalEdit("i"), v1.causeV1ConfirmMetadataEdit("i"), v1.causeV1CheckGoalEdit("a".repeat(64)), v1.causeV1PendingRating("5"),
+        edits.causeV2ConfirmMetadataEdit("i"), edits.causeV2ConfirmGoalEdit("i"), edits.causeV2PendingEdit("v3-5"), edits.causeV2CheckEdit("a".repeat(64)), v2.causeV2ReadRatingStatus("v3-5")]),
+      post: await said([updates.causeV2SaveUpdate("v3-5", "A title", "What happened this week, in full.")]), remove: await said([updates.causeV2RemoveUpdate("v3-5", update)]),
+      photos: await said([updates.causeV2PrepareUpdatePhotos("v3-5", photo)]) };
+  };
+  const updates = { post: ["The update could not be posted. Try again."], remove: ["The update could not be deleted. Try again."], photos: ["The photos could not be uploaded. Nothing was posted. Try again."] };
+  assert.deepEqual(await answers("fetch failed"), { prepare: [BALANCE_MESSAGES.connection], after: [BALANCE_MESSAGES.connectionLost], ...updates });
+  assert.deepEqual(await answers("HostError: Error(Contract, #13)"), { prepare: [BALANCE_MESSAGES.rejected], after: [BALANCE_MESSAGES.rejected], ...updates });
+  const own = ["Sign in to manage your cause."]; // Salapi's own sentences are left as they are
+  assert.deepEqual(await answers(own[0]), { prepare: own, after: own, post: own, remove: own, photos: own });
+
+  // A refused transaction's result is told the same way, and no sentence written for people is mistaken for network text.
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const files = ["app/cause-v1-actions.ts", "app/cause-v2-actions.ts", "app/cause-v2-edit-actions.ts", "app/cause-v2-updates-actions.ts"].map(read);
+  assert.doesNotMatch(files.join("\n"), /\berror: (?:submitted|result|status)\.error\b(?!\.)/);
+  const written = [...files, ...["causeV1Drafts", "causeV1Operations", "confirmationIntent", "causeCampaignV2", "causeV2Edit", "userWallet"].map(name => read(`lib/server/${name}.ts`))]
+    .flatMap(text => [...text.matchAll(/(?:new Error\(|\berror: )"([^"]+)"/g)].map(match => match[1]));
+  assert.ok(written.length > 200, String(written.length));
+  for (const sentence of written) assert.equal(failureSentence(new Error(sentence), ""), sentence);
+  for (const raw of [new Error("Failed to fetch"), new Error("HostError: Error(Contract, #1)"), new Error(""), "thrown text", null])
+    assert.equal(failureSentence(raw, "The report form could not be opened."), "The report form could not be opened.");
+  for (const locale of ["tl", "id", "vi"] as const) for (const line of [BALANCE_MESSAGES.connection, BALANCE_MESSAGES.connectionLost, BALANCE_MESSAGES.rejected])
+    assert.equal(causeOrganizerText(locale, line), balanceMessage(locale, line), "Manage and Edit show it in the reader's language");
 });
 
 test("the typed results carry the reason, the figures and an English fallback", () => {

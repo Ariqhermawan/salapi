@@ -23,6 +23,7 @@ import { causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-
 import { seedCauseText } from "@/lib/i18n/cause-seed-content";
 import { LOCALE_COOKIE } from "@/lib/i18n/config";
 import { isOptimizableMedia, optimizedMediaUrl } from "@/lib/ui/optimized-media";
+import { CauseUnread } from "@/components/CauseMissing";
 import { CauseV1DetailScreen, CauseV2DetailScreen, PrototypeCauseDetailScreen } from "@/components/cause/CauseScreens";
 
 /**
@@ -102,7 +103,7 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     const marketRead = getMarketPrices();
     marketRead.catch(() => {});
     const result = await readCauseV2(route.routeId);
-    if (!result.ok) notFound();
+    if (!result.ok) return "unread" in result ? <CauseUnread /> : notFound();
     // Activity (donations and organizer updates) streams in after the page: its section shimmers meanwhile, and the
     // cover, story and figures do not wait for it.
     const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
@@ -126,7 +127,7 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
   }
   if (id.startsWith("v1-")) {
     const result = await publicCauseV1PublishedDetail(id.slice(3));
-    if (!result.ok) notFound();
+    if (!result.ok) return result.unread ? <CauseUnread /> : notFound();
     const initialTab = causeV1DetailTab(tab);
     const market = await getMarketPrices();
     const initialDonate = donate === "1";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type FocusEvent, type HTMLAttributes, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, type FocusEvent, type HTMLAttributes, type MouseEvent } from "react";
 
 /**
  * Whether the latest input was the keyboard. A text field matches `:focus-visible` on every focus, a tap included, so
@@ -25,6 +25,18 @@ export function collapsedCaretToEnd(input: HTMLInputElement) {
   caretToEnd(input);
 }
 
+/** What was typed into the field while it was only the server's drawing. React keeps those digits on the page but does not know
+ *  them, and its next render put the empty amount back. They go in again as typing, through the field's own checks. */
+function takeTypedBefore(input: HTMLInputElement) {
+  const typed = input.value;
+  if (typed !== input.defaultValue) {
+    input.value = input.defaultValue; // React compares with the last value set this way
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, typed);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  if (document.activeElement === input) input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+}
+
 /**
  * The big amount row ("$ 0") on Send, Donate and Vault contribute. The field itself is only as wide as its text, one
  * "0" on an empty amount, so a tap anywhere on the row (the "$", the space either side of the digits) focuses it, and
@@ -35,6 +47,8 @@ export function collapsedCaretToEnd(input: HTMLInputElement) {
  */
 export default function AmountTapArea({ suggested, onClick, onFocus, onBlur, ...props }: HTMLAttributes<HTMLDivElement> & { suggested?: boolean }) {
   const justFocused = useRef(false);
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const input = row.current?.querySelector("input"); if (input) takeTypedBefore(input); }, []);
   // A tap on the field's own text can put the caret before the digits; the next frame puts that caret back at the end,
   // and leaves any selection made in between alone.
   const settle = (input: HTMLInputElement) => {
@@ -71,5 +85,5 @@ export default function AmountTapArea({ suggested, onClick, onFocus, onBlur, ...
     onBlur?.(event);
     delete event.currentTarget.dataset.focus;
   };
-  return <div {...props} data-amount-tap="" onClick={click} onFocus={focus} onBlur={blur} />;
+  return <div {...props} ref={row} data-amount-tap="" onClick={click} onFocus={focus} onBlur={blur} />;
 }

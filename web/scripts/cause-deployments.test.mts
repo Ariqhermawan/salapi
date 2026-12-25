@@ -243,6 +243,8 @@ test("memoizeSuccessByKey: one shared read per key, kept per key, a failure neve
 });
 
 const UNAVAILABLE = JSON.stringify({ ok: false, error: "Cause v2 is not available." });
+/** Not an answer: the page offers to try again instead of saying the cause does not exist. */
+const UNREAD = JSON.stringify({ ok: false, error: "Cause v2 is not available.", unread: true });
 
 /** causeCampaignV2.ts with the real registry, real memoizer and a stubbed Stellar read. */
 function causeV2Module(registry: Registry, chain: { token?: string; version?: number; attestor?: Uint8Array; campaignToken?: string; campaignError?: string }) {
@@ -290,13 +292,19 @@ test("the keyed deployment check verifies version, token and attestor per contra
     await assert.rejects(bad.api.verifiedCauseDeployment(v2), /Cause v2 deployment is invalid\./, label);
     await assert.rejects(bad.api.verifiedCauseDeployment(v2), /Cause v2 deployment is invalid\./, `${label}: a failure is not kept`);
     assert.equal(bad.rpc.length, 6, label);
-    assert.equal(JSON.stringify(await bad.api.publicCauseV2Detail("5")), UNAVAILABLE);
+    assert.equal(JSON.stringify(await bad.api.publicCauseV2Detail("5")), UNREAD);
   }
 
   // A campaign whose token is not its deployment's token is refused by every reader.
   const wrongToken = causeV2Module(registry, { campaignToken: IDS.usdcSac });
   await assert.rejects(wrongToken.api.readCauseV2Campaign(v2, "5"), /Cause v2 is unavailable\./);
   assert.equal(JSON.stringify(await wrongToken.api.publicCauseV2Detail("5")), UNAVAILABLE);
+  // Only Stellar's own "no such cause" is a missing one. A read that got no answer is not, and a link that names no cause is never read.
+  for (const [campaignError, answer] of [["HostError: Error(Contract, #1)", UNAVAILABLE], ["fetch failed", UNREAD], ["HostError: Error(Contract, #13)", UNREAD]])
+    assert.equal(JSON.stringify(await causeV2Module(registry, { campaignError }).api.publicCauseV2Detail("5")), answer, campaignError);
+  const unasked = causeV2Module(registry, { campaignError: "fetch failed" });
+  for (const [id, deployment] of [["05", v2], ["x", v2], ["5", null]] as const) assert.equal(JSON.stringify(await unasked.api.publicCauseV2Detail(id, { deployment })), UNAVAILABLE, id);
+  assert.deepEqual(unasked.rpc, []);
   // A number no cause has is the caller's; any other contract error passes through as it is.
   for (const [campaignError, told] of [["HostError: Error(Contract, #1)", /^Error: There is no cause with this number\.$/], ["HostError: Error(Contract, #13)", /^Error: HostError: Error\(Contract, #13\)$/]] as const)
     await assert.rejects(causeV2Module(registry, { campaignError }).api.readCauseV2Campaign(v2, "5"), told);

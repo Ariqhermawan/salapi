@@ -7,6 +7,7 @@ import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "@/lib/cause
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
+import { failureSentence, peopleFailure } from "@/lib/spend-check";
 import { USERNAME_PATTERN } from "@/lib/username-onboarding";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { getConfirmationWallet, consumeConfirmationIntent, createConfirmationIntent, cancelConfirmationIntent } from "@/lib/server/confirmationIntent";
@@ -46,8 +47,10 @@ type CauseV1DonationResult = {
   netStroops: string; transactionHash: string; transactionLink: string; hash: string; link: string;
 } | { ok: false; error: string; pending?: true; hash?: string; link?: string };
 
-function fail(error: unknown) {
-  return { ok: false as const, error: error instanceof Error ? error.message : "Cause could not be saved." };
+/** The answer a screen shows, never network or chain text (lib/spend-check.ts). "Nothing was sent" only while preparing: any other
+ *  action may have sent something. */
+function fail(error: unknown, preparing = false) {
+  return peopleFailure(error instanceof Error ? error.message : "Cause could not be saved.", preparing);
 }
 
 function amountUsd(cents: number) {
@@ -350,7 +353,7 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
     return { ok: true as const, intentId: intent.id, draftId: draft.draftId,
       summary: `Launch “${draft.formData.title}” for @${draft.formData.payout}. Goal: $${amountUsd(draft.formData.goalCents)} net to the cause (${payload.goalStroops} XLM stroops). Organizer fee: ${draft.formData.organizerFeeBps / 100}%. XLM/USD quote: $${usdPerXlm.toFixed(4)}. Network fee: ${intent.feeStroops} stroops.`,
       feeStroops: intent.feeStroops, expiresAt: intent.expiresAt, metadataHash };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, true); }
 }
 
 /** The cause is on Stellar: publish its files and its page. Anything that does not work out here is an answer, never a
@@ -466,7 +469,7 @@ async function submitPublish(intent: Awaited<ReturnType<typeof consumeConfirmati
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." };
     await markCauseV1Failed(intent.ownerId, draft.draftId, result.hash ?? hashOnly, contractId);
-    return { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
+    return { ...fail(new Error(result.error)), hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
   }
   const campaignId = String(result.value);
   const published = await completePublishedCause(intent.ownerId, contractId, {
@@ -516,7 +519,7 @@ export async function causeV1CheckDonation(transactionHash: unknown) {
           link: txLink(operation.transaction_hash), error: "Donation is still being confirmed. Do not donate again yet." };
       }
       await setCauseV1OperationStatus(wallet.ownerId, operation.transaction_hash, "failed", { error: result.error.slice(0, 500) });
-      return { ok: false as const, failed: true as const, error: result.error, hash: operation.transaction_hash };
+      return { ...fail(new Error(result.error)), failed: true as const, hash: operation.transaction_hash };
     }
     if (typeof operation.amount_stroops !== "string") throw new Error("Donation receipt is incomplete.");
     const p = operation.payload as Record<string, unknown>;
@@ -556,7 +559,7 @@ export async function causeV1PrepareRating(campaignIdValue: unknown, starsValue:
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, title: campaign.title,
       stage: stage + 1, stars, comment, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, true); }
 }
 
 export async function causeV1ConfirmRating(intentId: string) {
@@ -605,7 +608,7 @@ export async function causeV1ConfirmRating(intentId: string) {
           error: "Rating is still being confirmed. Do not submit it again yet." };
       }
       await setCauseV1OperationStatus(intent.ownerId, hash, "failed", { error: result.error.slice(0, 500) });
-      return { ok: false as const, error: result.error, hash, link: txLink(hash) };
+      return { ...fail(new Error(result.error)), hash, link: txLink(hash) };
     }
     const receipt = { campaignId: campaign.id, action: "rate", stage: currentStage + 1, stars: Number(stars),
       transactionHash: result.hash, transactionLink: txLink(result.hash) };
@@ -635,7 +638,7 @@ export async function causeV1CheckRating(transactionHash: unknown) {
           link: txLink(operation.transaction_hash), error: "Rating is still being confirmed. Do not submit it again yet." };
       }
       await setCauseV1OperationStatus(wallet.ownerId, operation.transaction_hash, "failed", { error: result.error.slice(0, 500) });
-      return { ok: false as const, error: result.error, hash: operation.transaction_hash };
+      return { ...fail(new Error(result.error)), hash: operation.transaction_hash };
     }
     const payload = operation.payload as Record<string, unknown>;
     const receipt = { campaignId: operation.campaign_id, action: "rate", stage: Number(payload.stage) + 1,
@@ -815,7 +818,7 @@ export async function causeV1CreateCoverEditTicket(ownerId: unknown, campaignIdV
     if (typeof ownerId !== "string" || ownerId !== wallet.ownerId)
       throw new Error("Your account changed. Refresh and try again.");
     return createCauseV1CoverEditTicket(wallet.ownerId, campaignIdValue, fileType, fileSize);
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, true); }
 }
 
 export async function causeV1DiscardCoverEditAsset(ownerId: unknown, campaignIdValue: unknown, path: unknown) {
@@ -900,7 +903,7 @@ export async function causeV1PrepareMetadataEdit(campaignIdValue: unknown, title
     if (unlinkedCoverPath && ownerForCleanup) {
       try { await discardCauseV1CoverEditAsset(ownerForCleanup, campaignIdValue, unlinkedCoverPath); } catch { /* best-effort orphan cleanup */ }
     }
-    return fail(error);
+    return fail(error, true);
   }
 }
 
@@ -1002,7 +1005,7 @@ export async function causeV1PrepareGoalEdit(campaignIdValue: unknown, goalValue
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, expiresAt: intent.expiresAt,
       feeStroops: intent.feeStroops, goalStroops: goal.toString(), goalUsdCents: cents };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, true); }
 }
 
 async function persistConfirmedGoalEdit(ownerId: string, transactionHash: string, payloadValue: unknown, confirmedHash: string) {
@@ -1058,7 +1061,7 @@ export async function causeV1ConfirmGoalEdit(intentId: string) {
           error: "Cause goal edit is still being confirmed. Do not submit it again." };
       }
       await setCauseV1OperationStatus(intent.ownerId, hash, "failed", { error: submitted.error.slice(0, 500) });
-      return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
+      return { ...fail(new Error(submitted.error)), hash, link: txLink(hash) };
     }
     const receipt = await persistConfirmedGoalEdit(intent.ownerId, hash, intent.payload, submitted.hash);
     return { ok: true as const, ...receipt, hash: submitted.hash, link: txLink(submitted.hash) };
@@ -1066,7 +1069,7 @@ export async function causeV1ConfirmGoalEdit(intentId: string) {
     if (operationHash && operationOwner) {
       try { await setCauseV1OperationStatus(operationOwner, operationHash, "pending"); } catch { /* reconciliation can recover */ }
       return { ok: false as const, pending: true as const, hash: operationHash, link: txLink(operationHash),
-        error: error instanceof Error ? error.message : "Cause goal edit status is being checked. Do not submit again." };
+        error: failureSentence(error, "Cause goal edit is still being confirmed. Do not submit it again.") };
     }
     return fail(error);
   }
@@ -1089,7 +1092,7 @@ export async function causeV1CheckGoalEdit(transactionHash: unknown) {
           link: txLink(current.transaction_hash), error: "Cause goal edit is still being confirmed. Do not submit again." };
       }
       await setCauseV1OperationStatus(wallet.ownerId, current.transaction_hash, "failed", { error: result.error.slice(0, 500) });
-      return { ok: false as const, failed: true as const, error: result.error, hash: current.transaction_hash };
+      return { ...fail(new Error(result.error)), failed: true as const, hash: current.transaction_hash };
     }
     const receipt = await persistConfirmedGoalEdit(wallet.ownerId, current.transaction_hash, current.payload, result.hash);
     return { ok: true as const, receipt, hash: result.hash, link: txLink(result.hash) };
@@ -1155,7 +1158,7 @@ export async function causeV1ConfirmMetadataEdit(intentId: string) {
         cleanupCover = null;
       }
       await setCauseV1OperationStatus(intent.ownerId, hash, "failed", { error: submitted.error.slice(0, 500) });
-      return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
+      return { ...fail(new Error(submitted.error)), hash, link: txLink(hash) };
     }
     const receipt = await persistConfirmedMetadataEdit(intent.ownerId, hash, intent.payload, submitted.hash);
     cleanupCover = null;
@@ -1164,7 +1167,7 @@ export async function causeV1ConfirmMetadataEdit(intentId: string) {
     if (operationHash && operationOwner) {
       try { await setCauseV1OperationStatus(operationOwner, operationHash, "pending"); } catch { /* check status can recover */ }
       return { ok: false as const, pending: true as const, hash: operationHash, link: txLink(operationHash),
-        error: error instanceof Error ? error.message : "Cause edit status is being checked. Do not submit again." };
+        error: failureSentence(error, "Cause edit is still being confirmed. Do not submit it again.") };
     }
     if (cleanupCover) {
       await discardCauseV1CoverEditAsset(cleanupCover.ownerId, cleanupCover.campaignId, cleanupCover.path);
@@ -1199,7 +1202,7 @@ export async function causeV1CheckMetadataEdit(transactionHash: unknown) {
       const payload = current.payload as Record<string, unknown>;
       const cover = payload?.newCover as Record<string, unknown> | undefined;
       if (typeof cover?.path === "string") await discardCauseV1CoverEditAsset(wallet.ownerId, current.campaign_id, cover.path);
-      return { ok: false as const, failed: true as const, error: result.error, hash: current.transaction_hash };
+      return { ...fail(new Error(result.error)), failed: true as const, hash: current.transaction_hash };
     }
     const receipt = await persistConfirmedMetadataEdit(wallet.ownerId, current.transaction_hash, current.payload, result.hash);
     return { ok: true as const, receipt, hash: result.hash, link: txLink(result.hash) };
@@ -1248,7 +1251,7 @@ export async function causeV1PrepareManageAction(campaignIdValue: unknown, actio
     const intent = await createConfirmationIntent({ action: operation.intent, payload,
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, true); }
 }
 
 export async function causeV1ConfirmManageAction(intentId: string, actionValue: unknown) {
@@ -1284,7 +1287,7 @@ export async function causeV1ConfirmManageAction(intentId: string, actionValue: 
           error: "Cause setting is still being confirmed. Do not submit it again." };
       }
       await setCauseV1OperationStatus(intent.ownerId, hash, "failed", { error: submitted.error.slice(0, 500) });
-      return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
+      return { ...fail(new Error(submitted.error)), hash, link: txLink(hash) };
     }
     const receipt = { campaignId: campaign.id, action: operation.action, value: p.value,
       transactionHash: submitted.hash, transactionLink: txLink(submitted.hash) };
@@ -1310,7 +1313,7 @@ export async function causeV1CheckManageAction(transactionHash: unknown) {
           link: txLink(current.transaction_hash), error: "Cause setting is still being confirmed. Do not submit it again." };
       }
       await setCauseV1OperationStatus(wallet.ownerId, current.transaction_hash, "failed", { error: status.error.slice(0, 500) });
-      return { ok: false as const, failed: true as const, error: status.error, hash: current.transaction_hash };
+      return { ...fail(new Error(status.error)), failed: true as const, hash: current.transaction_hash };
     }
     const receipt = { campaignId: current.campaign_id, action: current.action, transactionHash: status.hash,
       transactionLink: txLink(status.hash) };
@@ -1418,7 +1421,7 @@ async function reconcilePublishOn(ownerId: unknown, draftId: unknown, contractId
   if (campaignId === null) {
     // Until the row says "failed" its draft cannot go on, so an unsaved failure is asked for again.
     if (!await markCauseV1Failed(draft.ownerId, draft.draftId, draft.transactionHash, contractId)) return pending(LAUNCH_PENDING);
-    return { ok: false as const, error: expired || result.ok ? LAUNCH_FAILED : result.error, hash, link };
+    return { ...fail(new Error(expired || result.ok ? LAUNCH_FAILED : result.error)), hash, link };
   }
   const published = await completePublishedCause(draft.ownerId, draft.contractId, {
     draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataHash: draft.metadataHash,

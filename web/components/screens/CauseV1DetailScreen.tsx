@@ -26,6 +26,7 @@ import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparati
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { causeStoryStart } from "@/lib/cause-v2-view";
+import { failureSentence } from "@/lib/spend-check";
 import styles from "./CauseV1DetailSource.module.css";
 
 type DetailTab = "Story" | "Activity" | "Proof" | "Reviews";
@@ -217,7 +218,7 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
       if (result.ok && result.status === "received" && result.reportId) setSent(true);
       else setError(result.ok ? "The report could not be confirmed as received." : result.error);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The report could not be submitted.");
+      setError(failureSentence(submitError, "The report could not be confirmed as received."));
     } finally { setBusy(false); }
   };
   return createPortal(<div className={styles.sheetLayer} role="presentation" onClick={event => {
@@ -514,7 +515,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
     setRatingBusy(true); setRatingError("");
     const result = await causeV1PrepareRating(campaign.id, ratingStars, ratingComment);
     setRatingBusy(false);
-    if (!result.ok) { setRatingError(balanceMessage(locale, result.error)); return; }
+    if (!result.ok) { setRatingError(result.error); return; }
     setRatingIntent(result.intentId); setRatingPreview(result);
   }
 
@@ -815,17 +816,17 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <button type="button" className={`${styles.sheetButton} ${styles.sheetPrimary} ${styles.sheetWide}`} onClick={() => void closeRating()}>Done</button>
       </> : pendingRatingHash ? <>
         <p>The transaction may still be settling. Check its status before rating again.</p>
-        {ratingError && <p role="alert">{ratingError}</p>}
+        {ratingError && <p role="alert">{balanceMessage(locale, ratingError)}</p>}
         <button type="button" className={`${styles.sheetButton} ${styles.sheetPrimary} ${styles.sheetWide}`} disabled={ratingBusy} onClick={() => void checkRating()}>{ratingBusy ? "Checking…" : "Check status"}</button>
         <a className={styles.proofLink} href={`https://stellar.expert/explorer/testnet/tx/${pendingRatingHash}`} target="_blank" rel="noreferrer">View transaction</a>
       </> : ratingUnavailable ? <>
-        <p>{ratingError || "This wallet isn’t eligible to rate the current payout. Only donors who contributed to this stage can rate its proof."}</p>
+        <p>{balanceMessage(locale, ratingError) || "This wallet isn’t eligible to rate the current payout. Only donors who contributed to this stage can rate its proof."}</p>
         <button type="button" className={`${styles.sheetButton} ${styles.sheetWide}`} onClick={() => void closeRating()}>Close</button>
       </> : ratingPreview && ratingIntent ? <>
         <p>{`Payout stage ${ratingPreview.stage} · ${ratingStars} of 5 stars`}</p>
         <p>{`Network fee · ${ratingPreview.feeStroops} stroops`}</p>
         {ratingPreview.comment && <p>{ratingPreview.comment}</p>}
-        {ratingError && <p role="alert">{ratingError}</p>}
+        {ratingError && <p role="alert">{balanceMessage(locale, ratingError)}</p>}
         <button type="button" className={`${styles.sheetButton} ${styles.sheetPrimary} ${styles.sheetWide}`} disabled={ratingBusy} onClick={() => void confirmRating()}>{ratingBusy ? "Confirming…" : "Confirm rating"}</button>
         <button type="button" className={`${styles.sheetButton} ${styles.sheetWide}`} onClick={() => void closeRating()}>Go back</button>
       </> : <>
@@ -844,7 +845,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <label className={styles.fileLabel} htmlFor="cause-v1-rating-comment">Tell other donors more · optional</label>
         <textarea id="cause-v1-rating-comment" className={styles.reportTextarea} value={ratingComment} maxLength={280}
           placeholder="Tell other donors more (optional)" onChange={event => setRatingComment(event.target.value)} />
-        {ratingError && <p role="alert">{ratingError}</p>}
+        {ratingError && <p role="alert">{balanceMessage(locale, ratingError)}</p>}
         <button type="button" className={`${styles.sheetButton} ${styles.sheetPrimary} ${styles.sheetWide}`} disabled={ratingBusy || !viewer?.canRate}
           onClick={() => void reviewRating()}>{ratingBusy ? "Preparing…" : viewer ? "Review rating" : "Sign in to rate"}</button>
         <button type="button" className={`${styles.sheetButton} ${styles.sheetWide}`} onClick={() => void closeRating()}>Not now</button>

@@ -7,6 +7,7 @@ import * as domain from "../lib/arisan-funding.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import * as scheduleDomain from "../lib/arisan-schedule.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import * as spendCheck from "../lib/spend-check.ts";
 import * as xlmDollars from "../lib/xlm-dollars.ts";
 import * as balanceCopy from "../lib/i18n/insufficient-balance.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
@@ -148,7 +149,7 @@ function setup({ lockedHash, storageRemovalDenied = false, scheduled = false, ro
     "@/components/I18nProvider": { useT: () => ({ locale: "en", currency: "en" }) },
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => dollarsOnly },
     "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) },
-    "@/lib/xlm-dollars": xlmDollars,
+    "@/lib/xlm-dollars": xlmDollars, "@/lib/spend-check": spendCheck,
     "@/lib/i18n/insufficient-balance": balanceCopy,
     "next/link": { default: (props: Record<string, unknown>) => jsx("a", props) },
     "next/navigation": { useRouter: () => ({ push: (path: string) => { calls.paths.push(path); } }) },

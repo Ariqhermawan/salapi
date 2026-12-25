@@ -7,6 +7,7 @@ import { cancelReportUploads, createReportUploadTickets, feedbackIdentity, submi
 import { publicCampaignForFeedback } from "@/app/campaign-actions";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
+import { failureSentence } from "@/lib/spend-check";
 import styles from "./CampaignReportSheet.module.css";
 
 const reasons = [
@@ -95,7 +96,7 @@ export default function CampaignReportSheet({ campaignId }: { campaignId: string
         setSaved(true); setUploadProgress("");
       } catch (caught) {
         if (paths.length) await cancelReportUploads(ownerId, campaignId, paths);
-        setError(caught instanceof Error ? caught.message : "Your report could not be saved. Try again later.");
+        setError(failureSentence(caught, "Your report could not be saved. Try again later."));
         setUploadProgress("");
       }
     });

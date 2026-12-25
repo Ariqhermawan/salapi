@@ -6,6 +6,7 @@ import { catalogBrowseDone, causeCatalogListing } from "../lib/cause-v2-catalog.
 import { homeListedCatalogs, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
 import * as savedCauses from "../lib/saved-causes.ts";
 import * as catalogFresh from "../lib/catalog-fresh.ts";
+import { causeCopy } from "../lib/i18n/cause-v42.ts";
 import { giveView } from "../lib/cause-v5-give-preview.ts";
 import { optimizedMediaUrl } from "../lib/ui/optimized-media.ts";
 import { appRequire } from "./app-require.ts";
@@ -462,6 +463,38 @@ function detailRoute(registry: Registry, env: Record<string, string | undefined>
   return { open: (routeId: string) => route.default({ routeId }) as Promise<{ type: unknown; props: Record<string, unknown> }> };
 }
 
+test("a cause that could not be read says so, with a way to try again, on every page of it; one that does not exist stays not found", async () => {
+  const registry = pinnedRegistry();
+  const open = async (unread: boolean) => {
+    const answer = async () => ({ ok: false, error: "", ...(unread ? { unread } : {}) });
+    const app = appRequire({ globals: { process: { env: {} } }, stubs: {
+      "next/navigation": { notFound(): never { throw new Error("not found"); } }, "next/headers": cookies(),
+      "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: answer }, "@/lib/server/causeCampaignV2": { publicCauseV2Detail: answer },
+      "@/lib/server/causeDeployments": registry.causes, "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
+      "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "unavailable" }) }, "@/app/actions": { readAccountBalances: async () => null },
+      "@/app/cause-v1-actions": { causeV1SignedInState: async () => null },
+      "@/app/manage/_lib/organizer-server": { requireOrganizerSession: async () => ({ ok: true }) },
+    } });
+    type Page = { default(props: Record<string, unknown>): Promise<{ type: { name: string } }> };
+    const route = (id: string) => ({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+    const page = (path: string, props: Record<string, unknown>) => app<Page>(path).default(props).then(drawn => drawn.type.name, (error: Error) => error.message);
+    return Promise.all([page("@/app/cause/[id]/page", route("v3-5")), page("@/app/cause/[id]/page", route("v1-5")),
+      page("@/components/screens/CauseV2DetailRoute", { routeId: "v3-5" }), page("@/components/screens/CauseV2DonationRoute", { routeId: "v3-5", step: "amount" }),
+      page("@/components/screens/CauseV1DonationRoute", { id: "v1-5", step: "success" }), page("@/app/manage/[id]/[[...parts]]/page", route("v3-5"))]);
+  };
+  assert.deepEqual(await open(true), [...Array(5).fill("CauseUnread"), "CauseV5Unreadable"]);
+  assert.deepEqual(await open(false), Array(6).fill("not found"));
+
+  // What it says, in the four languages, and that "Try again" reads the page again.
+  const screen = source("../components/CauseMissing.tsx");
+  assert.match(screen, /testId="cause-unread"[^]*onClick=\{\(\) => startReading\(\(\) => router\.refresh\(\)\)\}/);
+  for (const phrase of ["This cause can't be loaded right now", "Try again in a moment.", "Try again"] as const) {
+    assert.ok(screen.includes(`t("${phrase}")`), phrase);
+    const said = (["en", "tl", "id", "vi"] as const).map(locale => causeCopy(locale)(phrase));
+    assert.deepEqual([said[0], new Set(said).size], [phrase, 4]);
+  }
+});
+
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 function homeCause(id: string, createdAt: number): HomeCause {
@@ -775,9 +808,9 @@ test("the earlier-causes route reads only the asked Cause v1 / v2 ids, as the br
   const project = (key: string) => (item: { id: string }, stored: { campaignId: string }, contract: string) =>
     stored.campaignId === item.id ? { ...catalogRow(item.id, now - 1), creatorWallet: `G${key}${"A".repeat(54)}`, contract } : null;
   const server = load<{ publicEarlierCauseRows(ids: { v1: string[]; v2: string[] }): Promise<{ ok: boolean; sets?: Array<{ source: string;
-    contractId: string; now: string; causes: Array<{ id: string; creatorUsername: string | null }> }> }> }>("@/lib/server/earlierCauseRows", {
+    contractId: string; now: string; partial: boolean; causes: Array<{ id: string; creatorUsername: string | null }> }> }> }>("@/lib/server/earlierCauseRows", {
     "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => v1Contract, projectCauseV1CatalogCause: project("1"),
-      publicCauseV1Detail: async (id: string) => { reads.push(`v1:${id}`); return v1[id] ? { ok: true, contractId: v1Contract, campaign: v1[id] } : { ok: false } } },
+      publicCauseV1Detail: async (id: string) => { reads.push(`v1:${id}`); return v1[id] ? { ok: true, contractId: v1Contract, campaign: v1[id] } : id === "7" ? { ok: false, unread: true } : { ok: false }; } },
     "@/lib/server/causeCampaignV2": { verifiedCauseDeployment: async (deployment: { key: string }) => { assert.equal(deployment.key, "v2"); return v2Contract; },
       projectCauseV2CatalogCause: project("2"),
       publicCauseV2Detail: async (id: string, options: { deployment: { key: string } }) => {
@@ -803,6 +836,13 @@ test("the earlier-causes route reads only the asked Cause v1 / v2 ids, as the br
     "a closed cause that raised nothing, a missing one and an unpublished one are left out, exactly as the catalog leaves them");
   assert.deepEqual(reads.filter(read => !read.startsWith("clock") && !read.startsWith("username")).toSorted(),
     ["published:v1:1,4,9", "published:v2:2,6", "v1:1", "v1:4", "v1:9", "v2:2", "v2:6"], "only the asked ids, one batched publication read each");
+  assert.deepEqual([...result.sets!].map(set => set.partial), [false, false]);
+  // Cause v1 #7 could not be read: You still shows the others, but Saved gets no answer, for it would call #7 no longer listed.
+  const lacking = await server.publicEarlierCauseRows({ v1: ["1", "7"], v2: ["2"] });
+  assert.deepEqual([...lacking.sets!].map(set => [set.causes.length, set.partial]), [[1, true], [1, false]]);
+  const refused = await load<{ GET(request: Request): Promise<Response> }>("@/app/api/public/earlier-causes/route", { "@/lib/server/earlierCauseRows": server })
+    .GET(new Request("https://salapi.invalid/api/public/earlier-causes?ids=1,7,v2-2"));
+  assert.deepEqual([refused.status, refused.headers.get("Cache-Control"), refused.headers.get("Vercel-CDN-Cache-Control")], [503, "no-store", null]);
   // Nothing asked, nothing read.
   reads.length = 0;
   assert.deepEqual(JSON.parse(JSON.stringify(await server.publicEarlierCauseRows({ v1: [], v2: [] }))), { ok: true, sets: [] });

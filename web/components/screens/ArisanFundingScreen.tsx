@@ -25,6 +25,7 @@ import ArisanGatheringPanel from "./ArisanGatheringPanel";
 import ArisanInboxLink from "@/components/ArisanInboxLink";
 import { arisanHref } from "@/lib/arisan-availability";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { failureSentence } from "@/lib/spend-check";
 
 type Mutation = { ok: true; id?: number; hash?: string; link?: string } | { ok: false; error: string; pending?: boolean; hash?: string; link?: string };
 const xlm = (value: string) => `${formatFundingXlm(value)} XLM`;
@@ -142,7 +143,7 @@ export default function ArisanFundingScreen({ roomId, scheduled = false }: { roo
       if (!mounted.current || token !== request.current.version) return;
       setReadFailed(false); setError(""); setClock(Math.floor(Date.now()/1000));
     } catch (reason) {
-      if (mounted.current && token === request.current.version) { setReadFailed(true); setError(reason instanceof Error ? reason.message : "Room state could not be verified. Refresh before continuing."); }
+      if (mounted.current && token === request.current.version) { setReadFailed(true); setError(failureSentence(reason, "Room state could not be verified. Refresh before continuing.")); }
     } finally { if (mounted.current && token === request.current.version) setLoading(false); }
   }, [roomId, viewer, kind]);
   useEffect(() => {
@@ -183,7 +184,7 @@ export default function ArisanFundingScreen({ roomId, scheduled = false }: { roo
         setReceiptLink(result.link ?? ""); setInvitation(null); setAmount(""); setCreateReviewedValue(null);
         if (destination && result.id) router.push(`${basePath}/${result.id}`);
         else await load();
-      } catch (reason) { if (mounted.current) setError(reason instanceof Error ? reason.message : "The result is unknown. Check the original transaction before retrying."); }
+      } catch (reason) { if (mounted.current) setError(failureSentence(reason, "The result is unknown. Check the original transaction before retrying.")); }
       finally { inFlight.current = false; }
     });
   }
@@ -223,7 +224,7 @@ export default function ArisanFundingScreen({ roomId, scheduled = false }: { roo
         if (!result.ok) { setError(result.error); return; }
         if (!result.room.ready || !result.review) { setError("Sign in with your saved wallet to review and join this room."); return; }
         setInvitation({ room: result.room, review: result.review });
-      } catch (reason) { if (mounted.current) setError(reason instanceof Error ? reason.message : "Invitation could not be verified."); }
+      } catch (reason) { if (mounted.current) setError(failureSentence(reason, "Invitation could not be verified.")); }
       finally { inFlight.current = false; }
     });
   }

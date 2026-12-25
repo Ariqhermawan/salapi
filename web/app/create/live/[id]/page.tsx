@@ -24,6 +24,7 @@ export default async function CreatedCausePage({ params }: { params: Promise<{ i
   if (!route || !deployment || isLocalPreview) redirect("/create");
   const wallet = await requireOrganizerSession(`/create/live/${route.routeId}`);
   const result = await publicCauseV2Detail(route.id, { allowUnlisted: true, deployment });
+  if (!result.ok && result.unread) redirect(`/manage/${route.routeId}`); // as for Cause v5 below
   if (!result.ok || !wallet.ok || wallet.address !== result.campaign.config.creator) redirect("/create");
   const { campaign } = result;
   const [display, organizer] = await Promise.all([publicCauseV2Display(campaign, result.contractId), causeV2OrganizerDisplay(campaign, deployment)]);

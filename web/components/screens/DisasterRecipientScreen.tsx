@@ -29,6 +29,7 @@ import { Ico, PoweredByStellar } from "@/components/ui/kit";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
+import { failureSentence } from "@/lib/spend-check";
 import styles from "./DisasterRecipientScreen.module.css";
 
 /** `amount` is in the paying vault's own units: stroops for XLM, USDC units for the USDC vault. */
@@ -145,7 +146,7 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey, contr
       window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}`);
       setReportLayer(layer);
     } catch (error) {
-      setReportError(error instanceof Error ? error.message : words("The report form could not be opened."));
+      setReportError(failureSentence(error, words("The report form could not be opened.")));
     }
   }
   const reopenReport = useRef(false);

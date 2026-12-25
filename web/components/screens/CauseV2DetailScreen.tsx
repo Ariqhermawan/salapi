@@ -62,6 +62,7 @@ import styles from "@/components/cause/CauseSource.module.css";
 import { ShowcaseAidGroups, ShowcaseHero, ShowcaseNews, ShowcasePhotos, ShowcaseStoryNote } from "@/components/vault/DisasterShowcase";
 import { disasterShowcase } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
+import { failureSentence } from "@/lib/spend-check";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 
 const RATING_WORDS = ["", "Poor", "Below what was promised", "Fine", "Good", "Delivered as promised"] as const;
@@ -355,7 +356,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       next.delete("report");
       window.history.replaceState(null, "", `${window.location.pathname}${next.size ? `?${next}` : ""}`);
     } catch (error) {
-      setReportAccessError(error instanceof Error ? error.message : t("The report form could not be opened."));
+      setReportAccessError(failureSentence(error, t("The report form could not be opened.")));
       setOptions(true);
     } finally { setReportChecking(false); }
   }, [router, t]);

@@ -15,6 +15,7 @@ import {
   CAUSE_V2_UPDATE_PHOTOS_INVALID, causeV2UpdatePhotoFolder, causeV2UpdatePhotoMedia, causeV2UpdatePhotoPathOf, causeV2UpdatePhotoSha,
   checkedCauseV2UpdatePhotoFiles, checkedCauseV2UpdatePhotoPaths, checkedCauseV2UpdateText, isCauseV2UpdatePhotoPath,
 } from "@/lib/cause-v2-updates";
+import { failureSentence } from "@/lib/spend-check";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
@@ -25,8 +26,9 @@ const UPDATES = "cause_v2_updates";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UPLOAD_FAILED = "The photos could not be uploaded. Nothing was posted. Try again.";
 
-function fail(error: unknown, fallback = "The update could not be saved.") {
-  return { ok: false as const, error: error instanceof Error ? error.message : fallback };
+/** The answer a screen shows, never network or chain text (lib/spend-check.ts). */
+function fail(error: unknown, fallback = "The update could not be posted. Try again.") {
+  return { ok: false as const, error: failureSentence(error, fallback) };
 }
 
 /** The signed-in organizer of this cause, verified against the chain; anyone else is refused. */
@@ -154,5 +156,5 @@ export async function causeV2RemoveUpdate(routeIdValue: unknown, updateIdValue: 
       .select("update_id").maybeSingle();
     if (error || !data) throw new Error("This update could not be found.");
     return { ok: true as const };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "The update could not be deleted. Try again."); }
 }

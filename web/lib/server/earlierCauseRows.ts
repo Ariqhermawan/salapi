@@ -16,10 +16,13 @@ import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
  * earlier catalogs, so a saved earlier cause keeps its full card and its page. Public data only: no viewer is read.
  */
 
-export type EarlierCauseSet = { source: "v1" | "v2"; contractId: string; now: string; causes: CauseV2CatalogCause[] };
+export type EarlierCauseSet = { source: "v1" | "v2"; contractId: string; now: string; causes: CauseV2CatalogCause[];
+  /** A cause asked for could not be read now, so it is missing here though it may well be listed. */ partial: boolean };
 export type EarlierCauseRowsResult = { ok: true; sets: EarlierCauseSet[] } | { ok: false; error: string };
 
 const UNAVAILABLE = { ok: false as const, error: "Earlier causes are unavailable. Refresh and try again." };
+
+const anyUnread = (details: ReadonlyArray<{ ok: boolean; unread?: true }>) => details.some(detail => !detail.ok && !!detail.unread);
 
 /** The browse scope's rule (publicCauseV1Catalog / publicCauseV2Catalog with `browse`): a closed cause that raised
  *  nothing is not listed. Unlisted causes are refused by the detail reads below. */
@@ -56,7 +59,7 @@ async function causeV1Rows(ids: string[]): Promise<EarlierCauseSet> {
     const cause = row && projectCauseV1CatalogCause(detail.campaign, row, contractId);
     return cause ? [cause] : [];
   });
-  return { source: "v1", contractId, now, causes: await withUsernames(causes) };
+  return { source: "v1", contractId, now, causes: await withUsernames(causes), partial: anyUnread(details) };
 }
 
 async function causeV2Rows(ids: string[]): Promise<EarlierCauseSet> {
@@ -74,7 +77,7 @@ async function causeV2Rows(ids: string[]): Promise<EarlierCauseSet> {
     const cause = row && projectCauseV2CatalogCause(detail.campaign, row, contractId);
     return cause ? [cause] : [];
   });
-  return { source: "v2", contractId, now, causes: await withUsernames(causes) };
+  return { source: "v2", contractId, now, causes: await withUsernames(causes), partial: anyUnread(details) };
 }
 
 /** The earlier causes among `ids`, one set per deployment asked. Any deployment that cannot be read fails the whole

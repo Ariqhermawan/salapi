@@ -366,7 +366,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
             <span>{entry("Testnet USDC · no real value")}</span><RiInformationLine size={16} aria-hidden="true" />
           </button> : <Link prefetch={false} href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>}
         </> :
-          liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} {copy("Retry")}</button></div> :
+          liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{copy(liveData.walletError)} {copy("Retry")}</button></div> :
             liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-busy="true" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
               !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> :
                 usdcFirst && walletUsdcUnits !== null ? <UsdcFirstBalance units={walletUsdcUnits} xlmAvailable={xlmAvailable} feeLow={feeLow}

@@ -5,6 +5,7 @@ import { parseCausePartner } from "@/lib/cause-partner";
 import { createHash, randomBytes } from "node:crypto";
 import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
 import { parseCauseFeeClaims, parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { isMissingCause } from "@/lib/cause-deployment";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { causeV1RatingTotals } from "@/lib/cause-v1-detail";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -24,7 +25,7 @@ import { causeCampaignV1Id, CONTRACTS, invokeAs, readContract, sc, txLink } from
 
 const PROOF_BUCKET = "cause-campaign-v2-proof";
 const PROOF_TABLE = "cause_campaign_v2_proofs";
-const unavailable = { ok: false as const, error: "Cause v2 is not available." };
+const unavailable: { ok: false; error: string; /** It could not be read now, so it may well exist. */ unread?: true } = { ok: false, error: "Cause v2 is not available." };
 const MAX_CATALOG_OFFSET = 10_000;
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -90,15 +91,11 @@ export function causeV2TestnetKycWaiverEnabled(deployment: CauseDeployment | nul
 
 /** One published cause of `deployment` (the route's deployment; the cause-campaign-v2 namespace when not given). */
 export async function publicCauseV2Detail(idValue: unknown, options: { allowUnlisted?: boolean; deployment?: CauseDeployment | null } = {}) {
-  if (isLocalPreview) return unavailable;
-  try {
-    const id = parseCauseV1Id(idValue);
-    if (id === null) throw new Error("Invalid cause ID.");
-    const deployment = options.deployment === undefined ? xlmCauseV2() : options.deployment;
-    return await checkedCauseV2Campaign(id, deployment, options.allowUnlisted === true) ?? unavailable;
-  } catch {
-    return unavailable;
-  }
+  const id = parseCauseV1Id(idValue);
+  const deployment = options.deployment === undefined ? xlmCauseV2() : options.deployment;
+  if (isLocalPreview || id === null || !deployment?.contractId) return unavailable;
+  try { return await checkedCauseV2Campaign(id, deployment, options.allowUnlisted === true) ?? unavailable; }
+  catch (error) { return isMissingCause(error) ? unavailable : { ...unavailable, unread: true as const }; }
 }
 
 /** Campaign `id` of `deployment`, checked as every public read checks it. null when Stellar answered with a campaign the
@@ -236,9 +233,6 @@ export async function publicCauseV2ReportTarget(idValue: unknown, deployment: Ca
     beneficiaryWallet: detail.campaign.config.beneficiary };
 }
 
-/** The contract's Missing: no cause has this number. */
-const MISSING_CAUSE = /Error\(Contract, #1\)/;
-
 /** Home reads active funding; Donate also follows verified published causes through payout. */
 export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = false,
   deployment: CauseDeployment | null = xlmCauseV2()): Promise<CauseV2CatalogResult> {
@@ -271,7 +265,7 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
       try { raw = await read().catch(read); }
       catch (error) {
         // The contract's Missing is an answer: it has no cause with this number.
-        if (!(error instanceof Error && MISSING_CAUSE.test(error.message))) partial = true;
+        if (!isMissingCause(error)) partial = true;
         return null;
       }
       try {
@@ -379,7 +373,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
         } catch { return []; }
         const id = parseCauseV1Id(record.campaignId);
         return id === null ? [] : [[record.draftId, checkedCauseV2Campaign(id, deployment, true).catch((error: unknown) => {
-          if (!(error instanceof Error && MISSING_CAUSE.test(error.message))) partial = true;
+          if (!isMissingCause(error)) partial = true;
           return null;
         })] as const];
       }));
@@ -465,7 +459,7 @@ export async function readCauseV2Campaign(deployment: CauseDeployment | null, id
     readContract(contractId, "campaign", [sc.u64(id)]), readContract(contractId, "clock"), readFeeClaims(deployment, id),
   ]).catch((error: unknown) => {
     // The contract's Missing: a number no cause has is the caller's, not a network failure (lib/action-errors.ts).
-    throw error instanceof Error && MISSING_CAUSE.test(error.message) ? new Error("There is no cause with this number.") : error;
+    throw isMissingCause(error) ? new Error("There is no cause with this number.") : error;
   });
   const campaign = withFeeClaims(parseCauseV2Campaign(raw), claims);
   if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac
