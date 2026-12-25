@@ -100,6 +100,11 @@ test("Donate typed in IDR: Rp 200.000 at Rp 16.000 pays, and tells the server, e
   await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$12.50", exact: true })).toBeVisible();
   await expect(page.getByTestId("cause-v2-you-pay-local").getByRole("img", { name: "≈ Rp 200.000", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Rp 100k", exact: true })).toBeVisible();
+  // The balance is in what is typed, then in dollars, on its one line.
+  const balance = page.getByTestId("cause-v2-balance");
+  await expect(balance.getByRole("img", { name: "≈ Rp 8.000.000", exact: true })).toBeVisible();
+  await expect(balance.getByRole("img", { name: "$500.00", exact: true })).toBeVisible();
+  expect((await balance.boundingBox())!.height).toBeLessThan(24);
   // To dollars and back: the same amount, and its digits never read as dollars.
   await page.getByRole("button", { name: "Type in USD", exact: true }).click();
   await expect(field).toHaveValue("12.50");

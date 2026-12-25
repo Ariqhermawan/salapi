@@ -253,6 +253,19 @@ test.describe("the comic and the questions", () => {
     });
   }
 
+  for (const language of ["en", "id", "tl"])
+    test(`on a 360 px phone no speech bubble lies over the line about test money, in ${language}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await openHero(page, language, FIGURES.today);
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      // Where the comic lays them out (offset), whatever the pop-in is doing: one line ends above the bubble, a second ran under it.
+      expect(await page.evaluate(async () => {
+        await document.fonts.ready;
+        const bubble = document.querySelector<HTMLElement>("#from")!, note = bubble.previousElementSibling as HTMLElement;
+        return bubble.offsetTop - note.offsetTop - note.offsetHeight;
+      })).toBeGreaterThanOrEqual(0);
+    });
+
   test("a question opens on its own and closes the one before it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openHero(page, "en", FIGURES.today);

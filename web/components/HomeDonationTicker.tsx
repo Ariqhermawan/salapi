@@ -11,6 +11,7 @@ import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { homeCauseHref, homeTickerDonations, type HomeCause, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { validateMarketPrices } from "@/lib/market-prices";
+import { accountPhotoSrc } from "@/lib/public-account-photo";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
 import { placeLiveTicker, watchLiveTicker } from "@/lib/ui/live-ticker";
 import styles from "./HomeDonationTicker.module.css";
@@ -28,7 +29,7 @@ function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: str
   return handle && photoUrl && failed !== photoUrl
     // A same-origin public photo (lib/public-account-photo.ts), sized by the strip's own CSS.
     // eslint-disable-next-line @next/next/no-img-element
-    ? <img src={photoUrl} alt="" className={styles.face} width={32} height={32} decoding="async" referrerPolicy="no-referrer"
+    ? <img src={accountPhotoSrc(photoUrl, 32)} alt="" className={styles.face} width={32} height={32} decoding="async" referrerPolicy="no-referrer"
       onError={() => setFailed(photoUrl)} data-testid="home-donation-ticker-photo" />
     : <span className={styles.face} aria-hidden="true">{handle ? initials(handle) : <RiUser3Line size={16} />}</span>;
 }

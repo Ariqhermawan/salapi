@@ -506,6 +506,17 @@ function seedSlug(ref: SeedCauseRef, englishTitle: string): SeedCauseSlug | null
   return slug && SEED_CAUSE_CONTENT[slug].en.title === englishTitle ? slug : null;
 }
 
+/** The budget lines the illustrated disasters hold on chain, in tl, id and vi (no other example cause has a budget). */
+const SEED_BUDGET_ITEMS: Readonly<Record<string, readonly [tl: string, id: string, vi: string]>> = {
+  "Pack: masks, eye drops, water": ["Pack: mask, eye drops, tubig", "Paket: masker, obat tetes mata, air", "Gói: khẩu trang, thuốc nhỏ mắt, nước"],
+  "Transport from Pontianak": ["Biyahe mula Pontianak", "Ongkos angkut dari Pontianak", "Vận chuyển từ Pontianak"],
+  "Pack: tarp, family kit, water": ["Pack: tarpaulin, family kit, tubig", "Paket: terpal, paket keluarga, air", "Gói: bạt, bộ đồ dùng gia đình, nước"],
+};
+const seedBudgetItem = (item: string, locale: Locale | string | undefined) => {
+  const row = Object.hasOwn(SEED_BUDGET_ITEMS, item) ? SEED_BUDGET_ITEMS[item] : null;
+  return (locale === "tl" ? row?.[0] : locale === "id" ? row?.[1] : locale === "vi" ? row?.[2] : null) ?? item;
+};
+
 /** The seeded cause's text in `locale`, or null: English, an unknown cause, or a title that is not the seeded one. */
 export function seedCauseText(ref: SeedCauseRef, englishTitle: string, locale: Locale | string | undefined): SeedCauseText | null {
   // Row I (owner, 13 Dec 2026): an illustrated disaster cause reads its illustration in every language, English too.
@@ -575,7 +586,7 @@ export function localizeHomeCause<T extends { id: string; title: string; coverSr
  * (lib/disaster-showcase.ts) also shows its own photos and clip in place of the cause's.
  */
 export function localizeSeedCampaign<C extends { title: string; summary: string; stages: ReadonlyArray<{ title: string }> },
-  D extends { place: string; story?: string; coverSrc?: string; media?: Array<{ url: string; type: string; cover: boolean }> }>(
+  D extends { place: string; story?: string; coverSrc?: string; media?: Array<{ url: string; type: string; cover: boolean }>; budget?: ReadonlyArray<{ item: string }> | null }>(
   routeId: string, campaign: C, display: D | undefined, locale: Locale | string | undefined) {
   const text = seedCauseText({ routeId }, campaign.title, locale);
   if (!text) return { campaign, display };
@@ -588,6 +599,7 @@ export function localizeSeedCampaign<C extends { title: string; summary: string;
   return {
     campaign: { ...campaign, title: text.title, summary: text.summary,
       stages: campaign.stages.map(stage => ({ ...stage, title: text.stage(stage.title) })) } as C,
-    display: display ? { ...display, place: text.location, story: text.story, ...media } as D : display,
+    display: display ? { ...display, place: text.location, story: text.story, ...media,
+      ...(display.budget ? { budget: display.budget.map(line => ({ ...line, item: seedBudgetItem(line.item, locale) })) } : {}) } as D : display,
   };
 }

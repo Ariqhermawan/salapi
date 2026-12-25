@@ -3,62 +3,35 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import { homeCopy } from "../lib/i18n/revamp-home.ts";
-import { homeCauseHref, homeTickerDonations, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
+import { homeTickerDonations, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "../lib/home-campaigns.ts";
 import { HOME_LIVE_BOOT_SCRIPT, keepLiveMark, keepPublicCopy, readPublicCopy } from "../lib/home-public-copy.ts";
 import { catalogFreshQuery, markCatalogFresh } from "../lib/catalog-fresh.ts";
-import { validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
-import * as stroopsDisplay from "../lib/format-stroops-display.ts";
-import * as marketPrices from "../lib/market-prices.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
+import { type MarketPriceResult } from "../lib/market-prices.ts";
 import * as liveTicker from "../lib/ui/live-ticker.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const transpile = (path: string) => ts.transpileModule(read(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
-runInNewContext(transpile("../lib/ui/cause-amounts.ts"), { exports: amounts,
-  require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
-const tickerCode = transpile("../components/HomeDonationTicker.tsx");
 const css = read("../components/HomeDonationTicker.module.css");
 const icon = (name: string) => function Icon() { return React.createElement("svg", { "data-icon": name }); };
 
 function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]> | null, { locale = "en", prices = null as MarketPriceResult | null, dollarsOnly = false, hold = false } = {}) {
-  const ticker = {} as { default: React.ComponentType<{ causes: HomeCause[]; donations?: Map<string, HomePublicDonation[]> | null; hold?: boolean }> };
-  runInNewContext(tickerCode, {
-    exports: ticker,
-    require(name: string) {
-      if (name === "react") return React;
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "next/link") return { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
-        React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) };
-      if (name === "@remixicon/react") return { RiImageLine: icon("image"), RiUser3Line: icon("person") };
-      // The resized-photo <img> (scripts/media-performance.test.mts covers it); with no public bucket configured here it
-      // draws the file as given, as the plain <img> did.
-      if (name === "@/components/ui/MediaImg") return { default: ({ src, alt, ...rest }: Record<string, unknown>) => {
-        for (const prop of ["sizes", "minWidth", "maxWidth"]) delete rest[prop];
-        return React.createElement("img", { src, alt, ...rest });
-      } };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable" } }) };
-      if (name === "@/components/XlmDisplayProvider") return { useCatalogDollarsOnly: () => dollarsOnly };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
-      if (name === "@/lib/home-campaigns") return { homeCauseHref, homeTickerDonations };
-      if (name === "@/lib/market-prices") return { validateMarketPrices };
-      if (name === "@/lib/ui/cause-amounts") return amounts;
-      if (name === "@/lib/ui/live-ticker") return liveTicker;
-      if (name === "./HomeDonationTicker.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw new Error(`Unexpected ticker dependency: ${name}`);
-    },
-  });
+  const { default: Ticker } = appRequire({ stubs: {
+    "next/link": { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
+      React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) },
+    "@remixicon/react": { RiImageLine: icon("image"), RiUser3Line: icon("person") },
+    // The resized-photo <img> (scripts/media-performance.test.mts covers it); with no public bucket configured here it
+    // draws the file as given, as the plain <img> did.
+    "@/components/ui/MediaImg": { default: ({ src, alt, ...rest }: Record<string, unknown>) => {
+      for (const prop of ["sizes", "minWidth", "maxWidth"]) delete rest[prop];
+      return React.createElement("img", { src, alt, ...rest });
+    } },
+    "@/components/I18nProvider": { useT: () => ({ locale }) },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable" } }) },
+    "@/components/XlmDisplayProvider": { useCatalogDollarsOnly: () => dollarsOnly },
+  } })<typeof import("../components/HomeDonationTicker.tsx")>("@/components/HomeDonationTicker");
   // React may lead with a preload hint for the first cause photo; only the strip's own markup is checked.
-  return renderToStaticMarkup(React.createElement(ticker.default, { causes, donations, hold })).replace(/^(?:<link [^>]*\/>)+/, "");
+  return renderToStaticMarkup(React.createElement(Ticker, { causes, donations, hold })).replace(/^(?:<link [^>]*\/>)+/, "");
 }
 
 const NOW = 1_796_352_267;
@@ -116,7 +89,8 @@ test("a donor shown by @username shows their profile photo; without one their in
     new Map([["v2-1", [withPhoto, named("2", "rina_p")]], ["v2-2", [anonymous("1")]]]));
   // Each donation is drawn twice for the loop.
   assert.equal((html.match(/<img[^>]*data-testid="home-donation-ticker-photo"/g) ?? []).length, 2);
-  assert.match(html, new RegExp(`<img src="${photo.replace(/[?]/g, "\\?")}" alt="" class="face"`));
+  // A 32 px face asks for the 128 px copy.
+  assert.ok(html.includes(`<img src="${photo}&amp;s=128" alt="" class="face"`));
   assert.match(html, />RP</); assert.match(html, /data-icon="person"/);
 
   // Only the exact public URL for that @username passes Home's parser; anything else is dropped.

@@ -38,8 +38,9 @@ export const CAUSES_CATALOG_COPY = {
   "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
   // The card line is 140px wide on a phone: id uses its short form, as Home does (revamp-home.ts); the prototype's
   // "terkumpul dari 1,450.00" was cut there.
-  "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "trên {goal}"],
-  "of {goal}": ["sa {goal}", "dari {goal}", "trên {goal}"],
+  // vi writes the goal after a slash, as the cause page does: "trên $1,500" also reads "over $1,500".
+  "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "/ {goal}"],
+  "of {goal}": ["sa {goal}", "dari {goal}", "/ {goal}"],
   // An earlier XLM cause's card once lists read in dollars and no quote is at hand: the goal alone, after "Value unavailable".
   "Goal {goal}": ["Target {goal}", "Target {goal}", "Mục tiêu {goal}"],
   // For you on Causes (owner decision 14 Dec 2026): the tab, and why each card is there.

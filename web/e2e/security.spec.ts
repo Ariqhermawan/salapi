@@ -136,9 +136,9 @@ test.describe("the landing's phone page on a computer", () => {
     if (homeHeights.ticker !== null) expect(homeHeights.ticker).toBe(32);
     const navigation = app.getByRole("navigation", { name: "Main navigation", exact: true });
     await expect(navigation).toBeVisible();
-    await navigation.getByRole("button", { name: "Donate", exact: true }).click();
+    await navigation.getByRole("link", { name: "Donate", exact: true }).click();
     await expect(app.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
-    await navigation.getByRole("button", { name: "Home", exact: true }).click();
+    await navigation.getByRole("link", { name: "Home", exact: true }).click();
     await expect.poll(() => page.frames().some(frame => new URL(frame.url()).pathname === "/app")).toBe(true);
     await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
     await pages.getByRole("link", { name: "Home", exact: true }).click();
@@ -181,7 +181,7 @@ test("a phone's Try the App opens the app itself, full screen, with no landing b
   await expect(page.locator(".sl-preview-home-indicator")).toBeHidden();
   await expect(page.locator(".sl-tabbar")).toHaveCSS("bottom", "12px");
   const navigation = page.getByRole("navigation", { name: "Main navigation", exact: true });
-  await navigation.getByRole("button", { name: "Donate", exact: true }).click();
+  await navigation.getByRole("link", { name: "Donate", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
 
   await page.goto("/landing?view=app&utm_source=e2e#/causes", { waitUntil: "domcontentloaded" });

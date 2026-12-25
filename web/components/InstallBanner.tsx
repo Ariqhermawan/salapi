@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
 import { SalapiMark } from "@/components/ui/brand";
 import { useT } from "@/components/I18nProvider";
+import { hasAuthCookie } from "@/lib/supabase/client";
 
 const DISMISS_KEY = "salapi_install_dismissed";
 function dismissalSnapshot() {
@@ -20,9 +21,11 @@ function subscribeDismissal(notify: () => void) {
 }
 function serverDismissalSnapshot() { return true; }
 
-// The banner is an overlay (source DESIGN.md, "Overlays sit in front and never move the page"): it lies over the
-// top of the screen and never pushes it. Home, Arisan and Activity keep their single-screen layouts clear of it.
-const HIDDEN_ROUTES = ["/", "/app", "/vaults", "/activity"];
+// The banner is an overlay (source DESIGN.md, "Overlays sit in front and never move the page"), so it may only lie where
+// nothing is. At the top of a screen it covered Back, Report, Share, the search or Settings. A guest's Notifications is
+// the one screen that never scrolls and keeps an empty strip, between Sign in and the tab bar, on a phone taller than
+// 700 px. Everywhere else the way in is Profile > Install Salapi (lib/ui/install.ts).
+const ROOMY_ROUTE = "/notifications";
 
 export default function InstallBanner() {
   const pathname = usePathname();
@@ -32,11 +35,11 @@ export default function InstallBanner() {
   const [dismissedInMemory, setDismissed] = useState(false);
   const dismissed = persistedDismissal || dismissedInMemory;
 
-  if (HIDDEN_ROUTES.includes(pathname) || !canInstall || dismissed) return null;
+  if (!canInstall || dismissed || pathname !== ROOMY_ROUTE || hasAuthCookie()) return null;
 
   return (
     <div role="region" aria-label={t("install.title")} data-testid="install-banner"
-      className="s-anim-up absolute inset-x-4 top-[calc(8px+env(safe-area-inset-top,0px))] sm:top-[62px] z-40 flex items-center gap-3 rounded-xl border border-[var(--sl-line)] bg-[var(--sl-surface)] p-3 shadow-[var(--sl-glass-shadow)]">
+      className="s-anim-up absolute inset-x-4 bottom-[calc(94px+env(safe-area-inset-bottom,0px))] sm:bottom-[108px] z-40 mx-auto flex max-w-[440px] items-center [@media(max-height:700px)]:hidden gap-3 rounded-xl border border-[var(--sl-line)] bg-[var(--sl-surface)] p-3 shadow-[var(--sl-glass-shadow)]">
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--color-action)]">
         <SalapiMark size={22} c="#fff" />
       </span>

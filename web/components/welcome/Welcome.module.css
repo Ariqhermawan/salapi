@@ -121,6 +121,8 @@
 .pri { background:#335cff; color:#fff; }
 :global([data-theme="dark"]) .pri { background:#4d82ff; }
 .gst { height:34px; background:none; color:#fff; font-size:14px; opacity:.85; }
+/* A finger's size, 48 px: the room it needs is under it, over Powered by Stellar, never towards Google's button. */
+.root:not([data-web]) .gst:has(+ .pwr)::after { position:absolute; inset:0 0 -14px; content:""; }
 .gg { display:inline-grid; place-items:center; width:22px; height:22px; margin-right:10px; border-radius:50%; background:#fff; }
 .pwr { --pl:rgb(255 255 255 / .4); display:flex; align-items:center; justify-content:center; gap:8px; margin:0 0 2px; color:rgb(238 242 255 / .72); font-size:8px; font-weight:600;
   letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; text-shadow:none; }

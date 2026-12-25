@@ -125,7 +125,7 @@ function setup(module: keyof typeof files, options: Options = {}) {
   }, stubs: {
     react: hooks, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "@/lib/i18n/dictionaries": dictionaries,
-    "next/navigation": { usePathname: () => options.pathname ?? "/send" },
+    "next/navigation": { usePathname: () => options.pathname ?? "/notifications" },
     // The file under test itself is always the real one.
     "@/hooks/useInstallPrompt": { useInstallPrompt: () => ({ canInstall: options.canInstall ?? true, promptInstall: async () => "dismissed" }) },
     "@/components/ui/brand": { SalapiMark: "SalapiMark" },
@@ -342,13 +342,13 @@ test("another tab's currency or language shows here even after a choice was made
   assert.equal(preferences(runtime).currency, "id");
 });
 
-test("banner stays hidden in SSR/hydration and respects persisted dismissal and hidden routes", () => {
+test("banner stays hidden in SSR/hydration and respects persisted dismissal, and no other screen shows it", () => {
   const runtime = setup("banner");
   runtime.mount(() => runtime.exports.default(), "server"); assert.equal(runtime.tree, null);
   runtime.render("hydrate"); assert.equal(runtime.tree, null);
   runtime.render("client"); assert.ok(runtime.tree);
   runtime.storage.set("salapi_install_dismissed", "1"); runtime.render(); assert.equal(runtime.tree, null);
-  for (const pathname of ["/", "/vaults", "/activity"]) {
+  for (const pathname of ["/", "/app", "/causes", "/cause/v5-1", "/you", "/activity", "/send", "/signin", "/learn"]) {
     const hidden = setup("banner", { pathname }); hidden.mount(() => hidden.exports.default()); assert.equal(hidden.tree, null);
   }
 });

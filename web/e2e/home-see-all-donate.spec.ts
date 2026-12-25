@@ -38,12 +38,12 @@ test("Home's See all opens the Donate tab under the same name and lights it as i
   await page.setViewportSize({ width: 390, height: 844 });
   await openHome(page);
   const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
-  const donateTab = nav.getByRole("button", { name: "Donate", exact: true });
+  const donateTab = nav.getByRole("link", { name: "Donate", exact: true });
   const section = page.getByRole("region", { name: "Donate", exact: true });
   await expect(section.getByRole("heading", { name: "Donate", exact: true, level: 2 })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("home-cause-pick")).toHaveCount(3, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Causes", exact: true })).toHaveCount(0);
-  await expect(nav.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(donateTab).not.toHaveAttribute("aria-current", "page");
 
   // One screen: Home does not scroll with the renamed heading.
@@ -55,7 +55,7 @@ test("Home's See all opens the Donate tab under the same name and lights it as i
   // Lit before the Donate screen has come: Home is still the page on screen.
   await expect(donateTab).toHaveAttribute("aria-current", "page", { timeout: 600 });
   expect(new URL(page.url()).pathname).toBe("/app");
-  await expect(nav.getByRole("button", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
 
   await expect(page).toHaveURL(/\/causes$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Donate", exact: true, level: 1 })).toBeAttached();
@@ -65,7 +65,7 @@ test("Home's See all opens the Donate tab under the same name and lights it as i
   // Back is Home again, lit as Home.
   await page.goBack();
   await expect(page).toHaveURL(/\/app$/);
-  await expect(nav.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("a See all for a category keeps it, and opens Donate lit", async ({ page }) => {
@@ -78,7 +78,7 @@ test("a See all for a category keeps it, and opens Donate lit", async ({ page })
   await slowDonateScreen(page, 1_200);
   await seeAll.click();
   const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
-  await expect(nav.getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page", { timeout: 600 });
+  await expect(nav.getByRole("link", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page", { timeout: 600 });
   await expect(page).toHaveURL(/\/causes\?c=Family$/, { timeout: 20_000 });
 });
 
@@ -87,7 +87,7 @@ for (const [locale, word] of [["tl", "Donate"], ["id", "Donasi"], ["vi", "Quyên
   test(`Home's section and the Donate tab both say "${word}" in ${locale}`, async ({ page }) => {
     await openHome(page, locale);
     await expect(page.locator("#prototype-home-causes")).toHaveText(word, { timeout: 20_000 });
-    await expect(page.getByRole("navigation").locator('[aria-current="page"], button').filter({ hasText: word })).toHaveCount(1);
+    await expect(page.getByRole("navigation").locator('[aria-current="page"], a').filter({ hasText: word })).toHaveCount(1);
   });
 }
 
@@ -101,7 +101,7 @@ test.describe("the web version on a computer", () => {
     const week = page.getByRole("region", { name: "This week on Salapi", exact: true });
     await expect(week).toBeVisible({ timeout: 20_000 });
     const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
-    const donateTab = nav.getByRole("button", { name: "Donate", exact: true });
+    const donateTab = nav.getByRole("link", { name: "Donate", exact: true });
     await slowDonateScreen(page, 1_200);
     await week.getByRole("link", { name: "See all", exact: true }).click();
     await expect(donateTab).toHaveAttribute("aria-current", "page", { timeout: 600 });

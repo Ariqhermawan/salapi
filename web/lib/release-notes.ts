@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 247,
+    date: "2026-12-25",
+    items: {
+      en: ["The menu answers from your first tap, Donate shows its causes sooner, and Receive and Top up open almost at once.", "If the connection drops while you prepare a donation or a transfer, Salapi now says nothing was sent, in your language.", "On a computer, Settings, Limits, feedback and identity check fit the window, and an organizer's causes stand side by side."],
+      tl: ["Sumasagot na ang menu sa unang tap mo, mas mabilis lumabas ang mga fundraiser sa Donate, at halos agad bumubukas ang Tumanggap at Mag-top up.", "Kapag naputol ang koneksyon habang inihahanda mo ang donasyon o padala, sinasabi na ng Salapi na walang naipadala, sa wika mo.", "Sa computer, sakto na sa window ang Settings, Limits, feedback at identity check, at magkatabi na ang mga fundraiser ng organizer."],
+      id: ["Menu langsung merespons sejak ketukan pertama, galang dana di Donasi muncul lebih cepat, dan Terima serta Isi saldo terbuka hampir seketika.", "Kalau koneksi putus saat kamu menyiapkan donasi atau kiriman, Salapi kini bilang tidak ada yang terkirim, dalam bahasamu.", "Di komputer, Pengaturan, Batas, masukan, dan cek identitas kini pas di jendela, dan galang dana penggalang tampil berdampingan."],
+      vi: ["Menu phản hồi ngay từ lần chạm đầu tiên, các mục đích ở mục quyên góp hiện nhanh hơn, còn Nhận và Nạp tiền mở gần như tức thì.", "Nếu mất kết nối khi bạn đang chuẩn bị quyên góp hoặc gửi tiền, Salapi giờ báo rõ là chưa có gì được gửi, bằng ngôn ngữ của bạn.", "Trên máy tính, Cài đặt, Hạn mức, phản hồi và xác minh danh tính vừa cửa sổ, các mục đích của người tổ chức nằm cạnh nhau."],
+    },
+  },
+  {
     id: 246,
     date: "2026-12-25",
     items: {
@@ -24,10 +34,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 245,
     date: "2026-12-25",
     items: {
-      en: ["Try the App on the landing page now starts at Continue with Google. Home opens once you sign in or choose Continue as guest.", "After you sign out, Salapi opens at the same screen again."],
-      tl: ["Nagsisimula na ang Subukan sa landing page sa Magpatuloy gamit ang Google. Bubukas ang Home kapag nag-sign in ka o pinili ang Magpatuloy bilang bisita.", "Pagkatapos mong mag-sign out, sa parehong screen ulit bubukas ang Salapi."],
-      id: ["Coba App di halaman depan kini mulai dari Lanjutkan dengan Google. Beranda terbuka setelah kamu masuk atau memilih Lanjut sebagai tamu.", "Setelah kamu keluar akun, Salapi terbuka di layar yang sama lagi."],
-      vi: ["Try the App ở trang giới thiệu giờ bắt đầu từ Tiếp tục với Google. Trang chủ mở khi bạn đăng nhập hoặc chọn Tiếp tục với tư cách khách.", "Sau khi bạn đăng xuất, Salapi lại mở ở màn hình này."],
+      en: ["Try the App on the landing page now starts at Continue with Google. Home opens once you sign in or choose Continue as guest.", "After you sign out, Home opens at that screen again."],
+      tl: ["Nagsisimula na ang Subukan sa landing page sa Magpatuloy gamit ang Google. Bubukas ang Home kapag nag-sign in ka o pinili ang Magpatuloy bilang bisita.", "Pagkatapos mong mag-sign out, sa screen na iyon ulit bubukas ang Home."],
+      id: ["Coba App di halaman depan kini mulai dari Lanjutkan dengan Google. Beranda terbuka setelah kamu masuk atau memilih Lanjut sebagai tamu.", "Setelah kamu keluar akun, Beranda terbuka di layar itu lagi."],
+      vi: ["Try the App ở trang giới thiệu giờ bắt đầu từ Tiếp tục với Google. Trang chủ mở khi bạn đăng nhập hoặc chọn Tiếp tục với tư cách khách.", "Sau khi bạn đăng xuất, Trang chủ lại mở ở màn hình này."],
     },
   },
   {

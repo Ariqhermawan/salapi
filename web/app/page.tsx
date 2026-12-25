@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
@@ -15,7 +15,7 @@ import {
   type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations,
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
-import { whenScreenSettled } from "@/lib/ui/screen-settled";
+import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { orReload } from "@/lib/ui/or-reload";
 import { clearPrivateCache, knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 import { keptOwnCauses, privateCacheOwner, readOwnCauses, warmPrivateReads } from "@/lib/ui/private-read";
@@ -85,6 +85,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   const photo = useAccountPhoto();
   // The web version (lib/web-view.ts): Home also draws its computer layout, which CSS shows on a computer only.
   const webView = useWebView();
+  const router = useRouter();
   // No session cookie: a guest from the server's HTML on (the root layout read the request's cookies), so the card does
   // not grow from the balance's 128 px to the guest's 154 px once the session read says the same.
   const noSessionCookie = useNoSessionCookie();
@@ -323,10 +324,21 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
 
   // Once Home has settled, the first tap on Activity, Send or Receive is warmed: their private reads run now, in the
   // background, as plain GETs (never the Server Action queue). A guest reads nothing.
+  // The wallet's four screens come with it, as the tabs do (BottomNav): Add money and Receive whole, as their server part
+  // only checks the session. Send's and Withdraw's carries the balance and is never kept, so Send comes as its loading frame
+  // and its code, and Withdraw is drawn by Add money's code. A computer opens them as popups (WebMoneyPopup).
   useEffect(() => {
     if (guest || photo.status !== "ready" || !photo.profile) return;
-    return whenScreenSettled(() => { void warmPrivateReads().catch(() => {}); });
-  }, [guest, photo.status, photo.profile]);
+    return whenScreenSettled(() => {
+      void warmPrivateReads().catch(() => {});
+      if (webView || !connectionAllowsExtras()) return;
+      const whole = { kind: "full" } as unknown as Parameters<typeof router.prefetch>[1];
+      router.prefetch("/topup", whole);
+      router.prefetch("/receive", whole);
+      router.prefetch("/send");
+      void import("@/components/screens/SendScreen").catch(() => {});
+    });
+  }, [guest, photo.status, photo.profile, webView, router]);
 
   const web: HomeWebParts | undefined = webView ? ({ causes, mine }) => <WebHome causes={causes} mine={mine} now={catalog.now} waiting={catalog.status === "loading"} /> : undefined;
   // "Personal" is the same word in all four languages.

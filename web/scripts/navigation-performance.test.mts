@@ -434,7 +434,8 @@ test("standalone auth/docs/offline routes keep navigation and speculative tab re
   }
 });
 
-test("every actual TabBar button is a plain button whose only handler is its click", () => {
+// 25 Dec 2026: the tabs were buttons, so a tap before the app's code had arrived (5 to 8 s on a slow line) was lost.
+test("every tab is a link with its own address, and a plain click on it is the app's own move", () => {
   const exports = {} as { TabBar(props: Record<string, unknown>): Element };
   runInNewContext(compile("../components/ui/kit.tsx"), {
     exports, require(name: string) {
@@ -450,17 +451,23 @@ test("every actual TabBar button is a plain button whose only handler is its cli
   const clicks: string[] = [];
   const items = ["/app", "/causes", "/send", "/activity", "/settings"].map(id => ({ id, label: id, icon: () => null, fab: id === "/send" }));
   const tree = exports.TabBar({ active: "/send", items, label: "Main navigation", onNav: (id: string) => clicks.push(id) });
-  const buttons = nodes(tree).filter(element => element.type === "button");
-  assert.equal(buttons.length, 5);
-  for (const [index, button] of buttons.entries()) {
-    assert.equal(button.props.type, "button");
-    assert.equal(button.props.className, "sl-tabbar-tab");
-    assert.equal((button.props.children as unknown[])[1], items[index].label);
-    for (const event of ["onPointerEnter", "onFocus", "onPointerDown"]) assert.equal(button.props[event], undefined, event);
-    (button.props.onClick as () => void)();
+  const links = nodes(tree).filter(element => element.type === "a");
+  assert.equal(links.length, 5);
+  let taken = 0;
+  const click = (link: Element, extra = {}) => (link.props.onClick as (event: unknown) => void)({ preventDefault() { taken++; }, ...extra });
+  for (const [index, link] of links.entries()) {
+    assert.equal(link.props.href, items[index].id);
+    assert.equal(link.props.className, "sl-tabbar-tab");
+    assert.equal((link.props.children as unknown[])[1], items[index].label);
+    for (const event of ["onPointerEnter", "onFocus", "onPointerDown"]) assert.equal(link.props[event], undefined, event);
+    click(link);
   }
   assert.deepEqual(clicks, items.map(item => item.id));
-  assert.equal(buttons[2].props["aria-current"], "page");
+  assert.equal(taken, 5, "the browser does not open the address as well");
+  for (const extra of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { defaultPrevented: true }]) click(links[0], extra);
+  assert.equal(taken, 5, "a click for a new tab is the browser's");
+  assert.equal(clicks.length, 5);
+  assert.equal(links[2].props["aria-current"], "page");
 });
 
 // 24 Dec 2026: the Home bell read its dot from lib/inbox.ts, so every page's first download carried the example causes'

@@ -4,6 +4,7 @@ import Image from "next/image";
 import MediaImage from "@/components/ui/MediaImage";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
+import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -24,6 +25,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { causeStoryStart } from "@/lib/cause-v2-view";
 import styles from "./CauseV1DetailSource.module.css";
 
 type DetailTab = "Story" | "Activity" | "Proof" | "Reviews";
@@ -261,6 +263,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   // A viewer whose money is USDC sees this XLM cause's figures as today's "≈" USD estimate, or "Value unavailable"
   // without a quote; never XLM. A viewer on XLM reads exactly as before.
   const dollarsOnly = useXlmDollarsOnly();
+  const t = useCauseCopy();
   const back = useGoBack("/causes");
   const [requestedTab, setTab] = useState<DetailTab>(initialTab);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
@@ -326,8 +329,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       : ["InReview", "Scheduled"].includes(campaign.state) ? "active"
         : ["AwaitingProof", "Refundable"].includes(campaign.state) ? "waiting" : "faded";
   const story = metadata.story?.trim() || campaign.summary;
-  const storyIsLong = story.length > 360;
-  const storyBody = !readMore && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
+  const storyStart = causeStoryStart(story);
+  const storyBody = !readMore && storyStart || story;
 
   useEffect(() => {
     let active = true;
@@ -620,7 +623,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       {tab === "Story" && <section className={`${styles.card} ${styles.story}`}>
         {metadata.summary && <p className={styles.storySummary}>{metadata.summary}</p>}
         <p className={styles.storyBody}>{storyBody}</p>
-        {storyIsLong && <button type="button" className={styles.linkButton} onClick={() => setReadMore(value => !value)}>{readMore ? "Read less" : "Read more"}</button>}
+        {storyStart && <button type="button" className={styles.linkButton} onClick={() => setReadMore(value => !value)}>{readMore ? "Read less" : "Read more"}</button>}
         {metadata.beneficiary && <div className={styles.beneficiary}>
           <strong>Who this helps</strong>
           {(metadata.beneficiary.name || metadata.beneficiary.kind) && <span>{[metadata.beneficiary.name, metadata.beneficiary.kind].filter(Boolean).join(" · ")}</span>}
@@ -649,7 +652,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <section className={`${styles.card} ${styles.activity}`}>
           <h2 className={styles.cardHeading}>Where the funds stand</h2>
           <div className={styles.proofStats}>
-            {[{ label: "Confirmed contributions", amount: campaign.netTotal, info: "confirmed" as const },
+            {[{ label: "Confirmed contributions", amount: campaign.total, info: "confirmed" as const },
               { label: "Held in escrow", amount: campaign.escrow, info: "escrow" as const }].map(item => {
               const estimate = usd(item.amount, xlmPriceUsd);
               return <div className={styles.proofStat} key={item.label}>
@@ -660,6 +663,10 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
                 {dollarsOnly ? <strong>{estimate ? `≈${estimate}` : NO_VALUE} <small>{estimate ? "USD" : ""}</small></strong>
                   : <><strong>{estimate ? `≈${estimate}` : xlm(item.amount)} <small>{estimate ? "USD" : ""}</small></strong>
                     <span>{xlm(item.amount)}</span></>}
+                {item.info === "confirmed" && BigInt(campaign.netTotal) > 0n && <em>
+                  {t(campaign.config.organizerFeeBps > 0 ? "After the 2% and organizer fees · {amount}" : "After the 2% fee · {amount}",
+                    { amount: usd(campaign.netTotal, xlmPriceUsd) ?? (dollarsOnly ? NO_VALUE : xlm(campaign.netTotal)) })}
+                </em>}
                 {item.info === "confirmed" && BigInt(organizerFee) > 0n && <em>
                   {`Organizer fee (${campaign.config.organizerFeeBps / 100}%) · ${usd(organizerFee, xlmPriceUsd) ?? (dollarsOnly ? NO_VALUE : xlm(organizerFee))}`}
                 </em>}

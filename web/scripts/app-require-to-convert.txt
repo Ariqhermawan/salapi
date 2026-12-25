@@ -44,7 +44,6 @@ scripts/circles-testnet-mapping.test.mts
 scripts/circles-testnet-ui.test.mts
 scripts/feature-submission-actions.test.mts
 scripts/google-signin.test.mts
-scripts/home-donation-ticker.test.mts
 scripts/home-wallet-actions.test.mts
 scripts/legacy-xlm-donations.test.mts
 scripts/local-preview-deployment.test.mts

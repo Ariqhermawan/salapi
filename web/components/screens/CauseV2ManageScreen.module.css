@@ -157,7 +157,7 @@
 .feedCopy { display:grid; min-width:0; flex:1; }
 .feedCopy strong { overflow:hidden; color:var(--sl-ink); font-size:16px; font-weight:500; line-height:24px; text-overflow:ellipsis; white-space:nowrap; }
 .feedCopy small { margin-top:2px; color:var(--sl-sub); font-size:12px; line-height:16px; }
-.feedAmount { display:grid; flex:none; justify-items:end; color:#1daf61; font-size:16px; font-weight:500; line-height:24px; font-variant-numeric:tabular-nums; }
+.feedAmount { display:grid; flex:none; justify-items:end; color:var(--sl-success-ink); font-size:16px; font-weight:500; line-height:24px; font-variant-numeric:tabular-nums; }
 .feedAmount small { color:var(--sl-soft); font-size:12px; font-weight:400; line-height:16px; }
 .screen > .primaryButton,.screen > .dangerButton { margin-top:4px; }
 /* Update photos: the Create cause photo tiles (PrototypeCreateCauseScreen) in one fixed row of four. */

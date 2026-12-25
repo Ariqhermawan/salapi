@@ -224,6 +224,30 @@ async function fitsEveryLanguage(page: Page, baseURL: string) {
   }
 }
 
+test("the join date and the two buttons read whole on a phone in every language", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  // 25 Dec 2026: "Bergabung No…", and the eye of Public view squeezed to nothing beside "Tampilan publik".
+  for (const locale of ["en", "tl", "id", "vi"]) for (const width of [360, 375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    await open(page, "2,0");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const bad = await page.evaluate(() => {
+      const box = (node: Node) => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+      const meta = document.querySelector<HTMLElement>("[data-testid=you-meta]")!, joined = meta.lastElementChild!, found: string[] = [];
+      if (box(joined).right > meta.getBoundingClientRect().right + 0.5 || joined.scrollWidth > joined.clientWidth) found.push(joined.textContent!);
+      for (const button of document.querySelectorAll<HTMLElement>("[data-testid=you-counts] ~ div button:not([aria-label])")) {
+        const edge = button.getBoundingClientRect(), words = box(button.lastChild!), icon = button.querySelector("svg")!.getBoundingClientRect();
+        if (words.left < edge.left + 8 || words.right > edge.right - 8 || Math.abs((words.top + words.bottom - edge.top - edge.bottom) / 2) > 2) found.push(button.textContent!);
+        // The icon is whole beside the words, or out of sight.
+        if (icon.top < edge.bottom && Math.abs(icon.width - 18) > 0.5) found.push(`${button.textContent}: icon ${icon.width}`);
+      }
+      return { found, buttons: document.querySelectorAll("[data-testid=you-counts] ~ div button:not([aria-label])").length };
+    });
+    expect(bad, `${locale} at ${width}`).toEqual({ found: [], buttons: 2 });
+  }
+});
+
 test("the counts and both lists fit a small phone in every language", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await fitsEveryLanguage(page, baseURL!);

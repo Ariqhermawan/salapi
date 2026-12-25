@@ -15,9 +15,9 @@ import type { SignupSource } from "@/lib/referral";
 import { useT } from "@/components/I18nProvider";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { useWebLayoutShown, useWebView } from "@/components/WebView";
-import WebSettings from "@/components/web/WebSettings";
+import WebSettings, { webSettingsStyles as web } from "@/components/web/WebSettings";
 import { useCopyAddress } from "@/components/useCopyAddress";
-import { useToast } from "./AccountKit";
+import { EmptyState, accountKitStyles as kit, useToast } from "./AccountKit";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import styles from "./AccountDetailsScreen.module.css";
 
@@ -84,15 +84,20 @@ function SocialLinks({ ownerId, saved, c }: { ownerId: string; saved: OrganizerS
   </section>;
 }
 
-export default function AccountDetailsScreen({ signup, initialDetails }: {
+export default function AccountDetailsScreen({ signup, initialDetails, list }: {
   signup?: AccountSignup;
   /** The page's own server read of the same details, started while it rendered; used once, for the owner it names. */
   initialDetails?: Promise<AccountDetailsResult | null>;
+  /** /settings in the web version: the phone's settings list, which a narrow window still shows there. */
+  list?: ReactNode;
 } = {}) {
   const { locale } = useT();
   const c = accountDetailsCopy(locale);
   const p = accountParityCopy(locale);
-  const back = useGoBack("/settings");
+  const webView = useWebView();
+  const webShown = useWebLayoutShown();
+  // On a computer /settings is this very page, so a direct link goes back to Profile.
+  const back = useGoBack(webShown ? "/you" : "/settings");
   const photo = useAccountPhoto();
   const ownerId = photo.profile?.ownerId ?? null;
   const owner = useRef(ownerId);
@@ -128,8 +133,6 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
   const [toast, showToast] = useToast();
   const [copied, copyAddress] = useCopyAddress(account?.address, () => showToast(p.copyAddressFailed));
   const ready = !!account && photo.status === "ready";
-  const webView = useWebView();
-  const webShown = useWebLayoutShown();
   // Only a recorded answer shows. The inviter's handle is not part of the account's own record, so a
   // referral reads "Joined via Referral link" rather than naming someone it cannot verify here.
   const signupWords = signupSourceCopy[locale] ?? signupSourceCopy.en;
@@ -137,9 +140,10 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
   const joined = source === "direct" ? signupWords.direct : source === "referral" ? signupWords.referral
     : source === "community" ? signupWords.community : source === "invite_link" ? signupWords.inviteLink : null;
 
+  const guest = photo.status === "ready" && !ownerId;
   const status = <>
     {photo.status === "loading" || ownerId && !account && !state.error ? <p role="status" className={styles.notice}>{c.loading}</p> : null}
-    {photo.status === "ready" && !ownerId ? <section className={styles.card}><p>{c.guest}</p><Link href="/signin">{c.signIn}</Link></section> : null}
+    {guest ? <section className={styles.card}><p>{c.guest}</p><Link href="/signin">{c.signIn}</Link></section> : null}
     {photo.status === "error" || state.error ? <section className={styles.card}>
       <p role="alert">{c.unavailable}</p><button type="button" onClick={() => start(() => { if (ownerId) void load(); else void photo.reload(); })}>{c.retry}</button>
     </section> : null}
@@ -161,7 +165,7 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
   const socials = ready && account ? <SocialLinks key={account.ownerId} ownerId={account.ownerId} saved={account.socials ?? {}} c={c} /> : null;
 
   // One page (owner, 14 Dec 2026; data-one-page, app/globals.css): the rows and the social links fit above the tab bar.
-  const phone = <div className={styles.screen} data-one-page="">
+  const phone = list ?? <div className={styles.screen} data-one-page="">
     <header className={styles.header}>
       <button type="button" onClick={back} aria-label={c.back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       <h1>{c.title}</h1>
@@ -175,5 +179,9 @@ export default function AccountDetailsScreen({ signup, initialDetails }: {
   </div>;
   // The web version on a computer: the same rows and social links in the settings page, the phone screen kept out of sight.
   if (!webView) return phone;
-  return <><WebSettings current="account" onBack={back}><div className={styles.web}>{status}{rows}{webShown ? socials : null}</div></WebSettings>{phone}</>;
+  return <><WebSettings current="account" onBack={back}>
+    {guest && webShown ? <div className={web.card}><EmptyState art="wallet" title={c.guest} page={false}><Link href="/signin?next=%2Fsettings%2Faccount" className={`${kit.btn} ${kit.btnPrimary}`}>{c.signIn}</Link></EmptyState></div>
+      : <div className={styles.web}>{status}{rows}{webShown ? socials : null}</div>}
+    {list ? toast : null}
+  </WebSettings>{phone}</>;
 }

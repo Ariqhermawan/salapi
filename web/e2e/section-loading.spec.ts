@@ -193,7 +193,7 @@ test("the tab bar warms Donate after Home settles, so a tap shows its screen whi
   await page.goto("/app");
   await expect(page.getByTestId("home-cause-pick").first()).toBeVisible();
   await expect.poll(() => rsc.filter(entry => entry.path === "/causes").length, { timeout: 15_000 }).toBeGreaterThan(0);
-  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByTestId("causes-loading")).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search causes" })).toBeVisible();
@@ -215,10 +215,10 @@ test("a tab switch back to Donate draws the list it read at once, and its cards 
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await page.goto("/causes");
   await expect(card).toBeVisible();
-  await nav.getByRole("button", { name: "Home", exact: true }).click();
+  await nav.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   hold = true;
-  await nav.getByRole("button", { name: "Donate", exact: true }).click();
+  await nav.getByRole("link", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(card).toBeVisible();
   await expect(page.getByTestId("causes-loading")).toHaveCount(0);

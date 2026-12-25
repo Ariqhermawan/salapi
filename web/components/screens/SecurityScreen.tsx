@@ -65,7 +65,7 @@ export default function SecurityScreen() {
       onClick={passkey.reachable ? () => { window.location.href = passkeyPageHref("/"); } : undefined} /> : null}
   </section>;
 
-  const phone = <div className={kit.screen}>
+  const phone = <div className={kit.screen} data-one-page="">
     <ScreenHeader title={p.security} onBack={back} backLabel={accountCopy(locale).back} />
     {guest ? <EmptyState art="wallet" title={p.signInSecurity}>
       {signIn}

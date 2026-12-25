@@ -163,7 +163,10 @@
 @keyframes check-draw { 0% { stroke-dashoffset: 1; } 16%, 100% { stroke-dashoffset: 0; } }
 @keyframes ripple { 0% { opacity: 0.55; scale: 1; } 50%, 100% { opacity: 0; scale: 1.9; } }
 @keyframes burst { 0% { opacity: 0; translate: -50% -50%; scale: 0.3; } 9% { opacity: 1; } 46%, 100% { opacity: 0; translate: calc(-50% + var(--x)) calc(-50% + var(--y)); scale: 1; } }
-.thanksName { color: var(--sl-primary-ink); -webkit-text-fill-color: var(--sl-primary-ink); }
+/* A name of up to 32 characters is wider than a phone at the title's size: a long one is smaller, and one that is still
+   too wide goes on to a second line. */
+.thanksName[data-long] { font-size: .8em; }
+.thanksName { color: var(--sl-primary-ink); -webkit-text-fill-color: var(--sl-primary-ink); overflow-wrap: anywhere; }
 /* The gift card: the cause photo with the donor's photo on its edge, "@name gave $1" with the amount in a chip, the cause,
    then the organizer and Salapi's 2% in two columns. Share draws the same card (lib/cause-gift-poster.ts). */
 .gift { position: relative; width: 100%; box-sizing: border-box; margin: 20px 0 0; padding: 8px 8px 16px; border-radius: 16px; background: linear-gradient(135deg, #335cff, #203eaf); color: #fff; text-align: left; box-shadow: 0 10px 24px -12px rgb(32 62 175 / 0.55); }
@@ -317,6 +320,17 @@
   .giftPhoto { height: 88px; }
   .badge { width: 44px; height: 44px; margin-bottom: 6px; }
 }
+/* What gives way where the photo at its least is not enough (useThanksFit, components/cause/ThanksBadge.tsx): the thanks
+   line, so a tip that did not go through has its reason read, with the whole width under its title and button; the
+   anonymous line's second half, which the card below says too; then the tick, a drawing. */
+.success[data-tight] > p:not(.anonBadge), .success[data-tight] > .anonBadge > span > span, .success[data-tight="2"] > .badge { display: none; }
+.success[data-tight] > .anonBadge { margin-top: 4px; padding-block: 2px; }
+.success[data-tight] > .gift { margin-top: 8px; }
+.success[data-tight="2"] > .gift { margin-top: 6px; padding-bottom: 8px; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) { flex-wrap: wrap; row-gap: 0; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) > .tipText { display: contents; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) strong { flex: 1; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) small { flex: 1 0 100%; order: 1; }
 /* A computer's handsets (790 and 788 px under their status bars, see above) give the comment the photo's last 28 px:
    Tagalog on Linux fonts put it 8 px under the Done bar. The web version (1024 px and wider) draws no handset and keeps it. */
 @media (min-width: 640px) and (pointer: fine), (min-height: 821px) and (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
@@ -436,6 +450,8 @@
 .donate .amountCard > p:empty { display: none; }
 .donate .presets { margin-top: 12px; }
 .donate .amountCard > .balanceLine { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 20px; margin: 10px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+/* In local money the dollars stand after it, and only where there is room: on a second line they are cut off. */
+.donate .amountCard > .balanceLine[data-local] { flex-wrap: wrap; max-height: 1lh; overflow: hidden; }
 .balanceLine > svg { flex: none; color: var(--sl-soft); }
 .balanceLine strong { color: var(--sl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .donate .causeReceives, .donate .showName { margin-top: 0; }

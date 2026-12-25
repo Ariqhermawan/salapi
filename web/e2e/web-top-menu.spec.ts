@@ -38,14 +38,14 @@ test("the menu stands at the top with the open page marked, goes slim when the p
   await expect(nav).not.toHaveAttribute("data-slim");
 
   // Every place is a button with its own name, reached with Tab; Enter opens it and the mark follows.
-  const activity = nav.getByRole("button", { name: "Activity", exact: true });
-  await nav.getByRole("button", { name: "Donate", exact: true }).focus();
+  const activity = nav.getByRole("link", { name: "Activity", exact: true });
+  await nav.getByRole("link", { name: "Donate", exact: true }).focus();
   for (let press = 0; press < 3 && !await activity.evaluate(node => node === document.activeElement); press++) await page.keyboard.press("Tab");
   await expect(activity).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/activity$/);
   await expect(nav.locator("[aria-current=page]")).toHaveText("Activity");
-  await expect(nav.getByRole("button", { name: "Create a cause", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Create a cause", exact: true })).toBeVisible();
 });
 
 test("no page draws anything under the menu, and its title stands level with it, in 4 languages from 1024 px up, in a short window and a tall one", async ({ page, baseURL }) => {
@@ -90,12 +90,12 @@ test("no page draws anything under the menu, and its title stands level with it,
 test("a screen with no web layout keeps its column under the menu, and the menu is whole and takes a click", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await cookies(page, baseURL!);
-  await page.goto("/settings");
+  await page.goto("/savings");
   await expect(page.locator("#app-content")).toBeVisible();
   await expect(page.locator("[data-web-wide]")).toHaveCount(0);
   // The menu is wider than the 480 px column and stands over it: a column that clips would hide it (23 Dec 2026).
   for (const name of ["Home", "Create a cause"]) {
-    const hit = await menu(page).getByRole("button", { name, exact: true }).evaluate(node => {
+    const hit = await menu(page).getByRole("link", { name, exact: true }).evaluate(node => {
       const box = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
     });
     expect(hit, name).toBe(true);

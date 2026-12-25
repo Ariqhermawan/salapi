@@ -29,7 +29,7 @@ export const SHELL_COPY = {
   "Skip to content": ["Pumunta sa content", "Langsung ke konten", "Chuyển đến nội dung"],
   // Install Salapi (Catatu's PWA guide §3, owner request 10 Dec 2026; not in source v4.2).
   "Install Salapi": ["I-install ang Salapi", "Install Salapi", "Cài đặt Salapi"],
-  "Open it from your home screen": ["Buksan mula sa home screen", "Buka dari layar utama", "Mở từ màn hình chính"],
+  "Open from home screen": ["Buksan sa home screen", "Buka dari layar utama", "Mở từ màn hình chính"],
   "Salapi is installed": ["Naka-install na ang Salapi", "Salapi sudah terpasang", "Đã cài đặt Salapi"],
   "Install from Safari": ["I-install mula sa Safari", "Install dari Safari", "Cài đặt từ Safari"],
   "Open this page in Safari first.": ["Buksan muna ang page na ito sa Safari.", "Buka halaman ini di Safari dulu.", "Mở trang này bằng Safari trước."],
@@ -45,7 +45,7 @@ export const SHELL_COPY = {
   // tab as each language's bar does (nav.profile: Profile, Profil, Hồ sơ) and the row by its own title.
   "What's new in Salapi": ["Ano'ng bago sa Salapi", "Yang baru di Salapi", "Có gì mới trong Salapi"],
   "What's new": ["Ano'ng bago", "Yang baru", "Có gì mới"],
-  "See what changed in recent updates": ["Tingnan ang mga binago sa mga bagong update", "Lihat yang berubah di update terbaru", "Xem những thay đổi trong các bản cập nhật gần đây"],
+  "See recent changes": ["Tingnan ang mga bago", "Lihat perubahan terbaru", "Xem thay đổi gần đây"],
   "You can read this again in Profile > What's new.": ["Mababasa mo ulit ito sa Profile > Ano'ng bago.", "Kamu bisa membacanya lagi di Profil > Yang baru.", "Bạn có thể đọc lại trong Hồ sơ > Có gì mới."],
   // The history in Settings > What's new (Ariq, 23 Dec 2026).
   "Last 30 days": ["Huling 30 araw", "30 hari terakhir", "30 ngày qua"],

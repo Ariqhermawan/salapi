@@ -123,10 +123,16 @@ export function TabBar({ active = "home", items, label, slim, onNav }: { active?
       {items.map((it) => {
         const isActive = it.id === active;
         return (
-          <button type="button" className="sl-tabbar-tab" data-create={it.fab || undefined} aria-current={isActive ? "page" : undefined} title={it.title} key={it.id} onClick={() => onNav?.(it.id)}>
+          // A real link: before the app's code has arrived the browser itself opens its address (TAB_BOOT_SCRIPT, lib/ui/app-tabs.ts).
+          <a href={it.id} draggable={false} className="sl-tabbar-tab" data-create={it.fab || undefined} aria-current={isActive ? "page" : undefined} title={it.title} key={it.id}
+            onClick={(event) => {
+              if (!onNav || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // a new tab is the browser's
+              event.preventDefault();
+              onNav(it.id);
+            }}>
             <span className={it.fab ? "sl-tabbar-create" : undefined} aria-hidden="true">{it.icon({ size: it.fab ? 26 : 24, c: "currentColor", active: isActive })}</span>
             {it.label}
-          </button>
+          </a>
         );
       })}
     </nav>

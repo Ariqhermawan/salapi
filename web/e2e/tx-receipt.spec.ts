@@ -27,6 +27,21 @@ test("a withdrawal's receipt shows the amount, both wallets, the memo and the da
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "no sideways scroll").toBeLessThanOrEqual(0);
 });
 
+test("a receipt that also paid Salapi leads with what the person got, and says the fee in one row", async ({ page }) => {
+  // A Cause v5 withdrawal: the contract pays Salapi's fee in two halves, then the organizer (25 Dec 2026: three unnamed amounts).
+  const contract = "CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL", { asset_type, asset_code, asset_issuer } = payment;
+  const paid = [["0.2150537", "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA"], ["0.2150537", "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT"], ["20.0000000", exchange]];
+  await page.route("https://horizon-testnet.stellar.org/**", route => route.fulfill({ json: { _embedded: { records: [{ ...payment, type: "invoke_host_function", transaction: {},
+    asset_balance_changes: paid.map(([amount, to]) => ({ asset_type, asset_code, asset_issuer, type: "transfer", from: contract, to, amount })) }] } } }));
+  await page.goto(`/tx/${hash}`);
+  await expect(page.getByText("$20.00", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("tx-moves")).toHaveText(/^FromCD6VO6I6.*ToGAOSAZ6E.*Platform fee\$0\.43Date/);
+  await expect(page.getByRole("heading", { level: 1, name: "Receipt" })).toBeVisible();
+  // Opened by itself, it has no page to go back to: Activity.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page).toHaveURL(/\/activity$/);
+});
+
 test.describe("the web version on a computer", () => {
   test.use({ isMobile: false, hasTouch: false });
 

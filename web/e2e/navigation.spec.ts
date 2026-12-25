@@ -39,7 +39,7 @@ test("Browser Back from the Donate tab restores the category and query on the ac
   await expect(page.getByTestId("home-cause-pick")).toHaveAttribute("data-cause-href", "/cause-v1/20");
   await page.getByRole("link", { name: "See all", exact: true }).click();
   await expect(page).toHaveURL(/\/causes\?c=Medical$/);
-  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#app-content").getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(new URL(route, page.url()).href);
@@ -106,28 +106,28 @@ test("Home See all opens Causes and the separate campaign catalogs remain availa
 test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", async ({ page }) => {
   await home(page);
   const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
-  await nav.getByRole("button", { name: "Donate", exact: true }).click();
+  await nav.getByRole("link", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
-  await nav.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(nav.getByRole("link", { name: "Donate", exact: true })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   // Owner, 17 Dec 2026: Home has no Arisan tile (it read Coming soon since 3 Dec), in production and local preview alike.
   await expect(page.getByTestId("arisan-coming-soon")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Arisan", exact: true })).toHaveCount(0);
-  await expect(nav.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
-  await nav.getByRole("button", { name: "Home", exact: true }).click();
-  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Cause", exact: true }).click();
+  await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("link", { name: "Cause", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("heading", { name: "Create cause", exact: true })).toBeVisible();
   await home(page);
-  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Activity", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL(/\/activity$/);
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Profile", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("link", { name: "Profile", exact: true }).click();
   await expect(page).toHaveURL(/\/you$/);
   await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.locator(homeSelector)).toHaveCount(1);
 });
@@ -207,8 +207,8 @@ test("the Profile tab: /profile opens /you, and the dock and title name it in th
   await expect(page).toHaveURL(/\/you$/);
   const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
   await expect(page.getByRole("heading", { name: "Profile", level: 1, exact: true })).toBeVisible({ timeout: 20000 });
-  await expect(nav.getByRole("button", { name: "Profile", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "You", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Profile", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "You", exact: true })).toHaveCount(0);
   await expect(page).toHaveTitle(/^Profile · Salapi$/);
   const origin = new URL(baseURL ?? "http://localhost:4747").origin;
   for (const [locale, word, bar] of [["id", "Profil", "Navigasi utama"], ["vi", "Hồ sơ", "Điều hướng chính"], ["tl", "Profile", "Pangunahing navigation"]] as const) {
@@ -218,7 +218,7 @@ test("the Profile tab: /profile opens /you, and the dock and title name it in th
     const phone = await context.newPage();
     await phone.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
     await expect(phone.getByRole("heading", { name: word, level: 1, exact: true }), locale).toBeVisible({ timeout: 20000 });
-    await expect(phone.getByRole("navigation", { name: bar, exact: true }).getByRole("button", { name: word, exact: true }), locale).toBeVisible();
+    await expect(phone.getByRole("navigation", { name: bar, exact: true }).getByRole("link", { name: word, exact: true }), locale).toBeVisible();
     await context.close();
   }
 });

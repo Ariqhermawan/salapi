@@ -106,10 +106,14 @@ function readUnresolvedSend(stored: string | null): UnresolvedSend | null {
   const hash = sent === "unknown" ? null : sent;
   return receiptId && RECEIPT_ID.test(receiptId) ? { hash, receiptId } : { hash };
 }
-function storedUnresolvedSend(): UnresolvedSend | null {
+const forAccount = (receiptId: string) => `${sessionCookieOwner()}:${receiptId}`;
+/** The marker of the account that is signed in, unless the server said that its review is another account's (`foreign`). */
+function storedUnresolvedSend(foreign: string | null = null): UnresolvedSend | null {
   if (isLocalPreview || typeof window === "undefined") return null;
-  try { return readUnresolvedSend(sessionStorage.getItem(unresolvedSendKey()) ?? sessionStorage.getItem(UNRESOLVED_SEND_KEY)); }
-  catch { return null; }
+  try {
+    const saved = readUnresolvedSend(sessionStorage.getItem(unresolvedSendKey()) ?? sessionStorage.getItem(UNRESOLVED_SEND_KEY));
+    return saved?.receiptId && forAccount(saved.receiptId) === foreign ? null : saved;
+  } catch { return null; }
 }
 /** The same transfer: by its hash once both name one, else by its review. */
 const sameSend = (a: UnresolvedSend, b: UnresolvedSend) =>
@@ -191,8 +195,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   /** The account that is signed in and the review of a marker that is not its own (the server says so): it stays for the
    *  account that made it, and locks nothing until that account is back, also in this same open screen. */
   const foreignSend = useRef<string | null>(null);
-  const forAccount = (receiptId: string) => `${sessionCookieOwner()}:${receiptId}`;
-  const savedSend = () => { const saved = storedUnresolvedSend(); return saved?.receiptId && forAccount(saved.receiptId) === foreignSend.current ? null : saved; };
+  const savedSend = () => storedUnresolvedSend(foreignSend.current);
   const reviewDialog = useRef<HTMLDialogElement>(null), reviewDock = useRef<HTMLDivElement>(null);
   const closeReview = useRef<HTMLButtonElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
@@ -354,6 +357,25 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   // Never while the transfer is being sent.
   useBackCloses(reviewOpen, () => { if (!pending && !submitting.current) discardRecipient(); }, true);
 
+  /** False when it could not be stored, and when that would write over the marker of another transfer: a late answer, or
+   *  one that arrives after the account changed. */
+  function retainUnresolved(value: UnresolvedSend): boolean {
+    if (isLocalPreview) return false;
+    const kept = storedUnresolvedSend(foreignSend.current), own = unresolvedRef.current;
+    if (kept && (kept.hash || kept.receiptId) && !sameSend(kept, value) && !(own && sameSend(kept, own))) return false;
+    if (typeof window !== "undefined") {
+      try {
+        const stored = `${value.hash ?? "unknown"}${value.receiptId ? `:${value.receiptId}` : ""}`;
+        const key = unresolvedSendKey();
+        sessionStorage.setItem(key, stored);
+        if (sessionStorage.getItem(key) !== stored) return false;
+      } catch { return false; }
+    }
+    unresolvedRef.current = value;
+    setUnresolved(value);
+    return true;
+  }
+
   /** D4: a send left unresolved in another tab, before a sign-out or on another device is restored from its server receipt,
    *  so it is checked before anything new is sent. */
   function restoreUnresolved() {
@@ -362,7 +384,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       // Only a well-formed server receipt locks the form; any other answer leaves Send as it is.
       if (!found || typeof found.hash !== "string" || !/^[a-f0-9]{64}$/.test(found.hash)
         || typeof found.receiptId !== "string" || !RECEIPT_ID.test(found.receiptId)) return;
-      if (submitting.current || current?.receiptId || (current?.hash && current.hash !== found.hash)) return;
+      // A marker that names no transfer is not this one for sure: its own check settles it (checkSendReceipt(null)).
+      if (submitting.current || current && (!current.hash || current.receiptId || current.hash !== found.hash)) return;
       if (retainUnresolved({ hash: found.hash, receiptId: found.receiptId })) setErr("");
     }).catch(() => undefined);
   }
@@ -390,16 +413,6 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     return () => { requestVersion.current++; };
   }, []);
 
-  // A send whose answer was lost: the server is asked about exactly that review (of an earlier version's marker: about this
-  // wallet's last ones) as Send opens, and again once the connection is back. While it is being sent, or already asked
-  // about, checkSubmitted does nothing.
-  useEffect(() => {
-    if (!unresolved || unresolved.hash) return;
-    checkSubmitted();
-    window.addEventListener("online", checkSubmitted);
-    return () => window.removeEventListener("online", checkSubmitted);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new function on every render, which reads its state from refs
-  }, [unresolved]);
 
   useEffect(() => {
     if (isLocalPreview || !recipient) return;
@@ -454,21 +467,6 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [reviewShown]);
-
-  function retainUnresolved(value: UnresolvedSend): boolean {
-    if (isLocalPreview) return false;
-    if (typeof window !== "undefined") {
-      try {
-        const stored = `${value.hash ?? "unknown"}${value.receiptId ? `:${value.receiptId}` : ""}`;
-        const key = unresolvedSendKey();
-        sessionStorage.setItem(key, stored);
-        if (sessionStorage.getItem(key) !== stored) return false;
-      } catch { return false; }
-    }
-    unresolvedRef.current = value;
-    setUnresolved(value);
-    return true;
-  }
 
   /** Settles this screen's transfer. A marker of another one stays: a later Send's, or another account's. */
   function clearUnresolved() {
@@ -700,12 +698,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           setErr("");
         } else if ("pending" in result && result.pending) {
           // Found, and still to be confirmed: its hash was the part that got lost.
-          const kept = storedUnresolvedSend();
-          if (!hash && result.hash && (!kept || sameSend(kept, { hash: null, receiptId }))) retainUnresolved({ hash: result.hash, receiptId: receiptId ?? ("receiptId" in result && typeof result.receiptId === "string" ? result.receiptId : null) });
+          if (!hash && result.hash) retainUnresolved({ hash: result.hash, receiptId: receiptId ?? ("receiptId" in result && typeof result.receiptId === "string" ? result.receiptId : null) });
           setErr(result.error);
         }
         else if ("foreign" in result) {
-          foreignSend.current = receiptId ? asker : null; unresolvedRef.current = null; setUnresolved(null); setRecipient(null); setErr(result.error);
+          // Only when that same account is still here: the answer is about whoever was signed in when it was asked.
+          foreignSend.current = receiptId && asker === forAccount(receiptId) ? asker : null; unresolvedRef.current = null; setUnresolved(null); setRecipient(null); setErr(result.error);
           restoreUnresolved(); // This account may have one of its own.
         }
         else if ("expired" in result && result.expired) { clearUnresolved(); setRecipient(null); setErr(m("This transaction expired before it reached Testnet. Nothing was sent.")); }
@@ -714,6 +712,16 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       finally { submitting.current = false; setTransferPhase(null); }
     });
   }
+  // A send whose answer was lost: the server is asked about exactly that review (of an earlier version's marker: about this
+  // wallet's last ones) as Send opens, and again once the connection is back. While it is being sent, or already asked
+  // about, checkSubmitted does nothing.
+  useEffect(() => {
+    if (!unresolved || unresolved.hash) return;
+    checkSubmitted();
+    window.addEventListener("online", checkSubmitted);
+    return () => window.removeEventListener("online", checkSubmitted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new function on every render, which reads its state from refs
+  }, [unresolved]);
 
   // A confirmed transfer shares its poster (TransferShareSheet). A status-only check knows neither the amount nor
   // the recipient, so it still shares one line of text, as the source's ReceiptView does: the share sheet on a touch

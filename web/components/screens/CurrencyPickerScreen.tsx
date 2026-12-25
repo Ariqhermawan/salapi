@@ -30,7 +30,7 @@ export default function CurrencyPickerScreen() {
   const options: { key: Locale; title: string; sub?: string; mark: React.ReactNode }[] =
     LOCALES.map(code => ({ key: code, title: accountCurrencyName(locale, code), mark: <span aria-hidden="true">{CURRENCY[code].symbol.trim()}</span> }));
 
-  const phone = <div className={kit.screen}>
+  const phone = <div className={kit.screen} data-one-page="">
     <ScreenHeader title={p.currency} onBack={goBack} backLabel={c.back} />
     <section className={kit.rows} role="radiogroup" aria-label={p.currency}>
       {options.map(option => {

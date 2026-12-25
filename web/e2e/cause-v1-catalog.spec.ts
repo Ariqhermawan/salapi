@@ -167,6 +167,21 @@ test("Back closes the category list and the status menu, and what was picked in 
   await expect(page).toHaveURL(/\/learn$/);
 });
 
+// 25 Dec 2026: "Kategorya" read "Kateg…" on a 390 px phone. Where a word has no room, the button shows its icons alone.
+test("the category button's word is whole or not there, never cut", async ({ page, baseURL }) => {
+  await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await catalogRoute(page, [], [catalogCause("1", "A community library in Jakarta", "Education", "Funding")]);
+  for (const locale of ["en", "tl", "id", "vi"]) for (const width of [360, 390, 412]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/causes");
+    const button = page.locator('#app-content [data-look="chip"] button').first();
+    await expect(button).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => document.fonts.ready);
+    expect(await button.locator("span").evaluateAll(words => words.map(word => word.scrollWidth - word.clientWidth)), `${locale} at ${width}`).toEqual([0]);
+  }
+});
+
 test("live Causes includes a published v2 cause and opens its v2 detail route", async ({ page }) => {
   await catalogRoute(page, []);
   const cause = catalogCause("12", "Community meals in Jakarta", "Care & meals", "Funding", "25000000");

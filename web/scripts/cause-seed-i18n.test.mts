@@ -7,6 +7,7 @@ import { localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE
   from "../lib/i18n/cause-seed-content.ts";
 import { contextTitle, purposeName } from "../lib/activity-receipt.ts";
 import { causeNoticeRow } from "../lib/inbox.ts";
+import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 
 type SeedCause = { slug: string; title: string; summary: string; story: string; location: string; stages?: Array<{ title: string }> };
 const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as { causes: SeedCause[] };
@@ -46,6 +47,20 @@ test("every seeded cause has all four languages, and its English is the pack's t
       assert.ok(text.title.length <= 90 && text.location.length <= 60, `${slug} ${locale} fits the card`);
       assert.notEqual(text.title, content.en.title, `${slug} ${locale} title is translated`);
     }
+  }
+});
+
+test("an example cause's budget lines read in the viewer's language, with the same quantity and price", () => {
+  const lines = [["v4-2", ["Pack: masks, eye drops, water", "Transport from Pontianak"]], ["v4-3", ["Pack: tarp, family kit, water"]]] as const;
+  for (const [routeId, items] of lines) for (const locale of LOCALES) {
+    const title = DISASTER_SHOWCASES.find(item => item.routeId === routeId)!.chainTitle;
+    const { display } = localizeSeedCampaign(routeId, { title, summary: "", stages: [] },
+      { place: "", budget: [...items, "Something else"].map(item => ({ item, qty: 60, unitCents: 1500 })) }, locale);
+    display!.budget!.forEach((line, index) => {
+      assert.equal(line.item === items[index], locale === "en" && index < items.length, `${routeId} ${locale} ${line.item}`);
+      assert.deepEqual([line.qty, line.unitCents], [60, 1500]);
+    });
+    assert.equal(display!.budget!.at(-1)!.item, "Something else", "a line nobody translated stays as written");
   }
 });
 

@@ -302,6 +302,9 @@
   .screen .liveComposer > section { padding:12px 16px; }
   .screen .formNote { margin-top:0; }
   .screen .listBlock { margin-top:8px; }
+  /* Nothing to send yet (WalletKit's EmptyState): the drawing and its room give way, the words stay. */
+  .screen .liveComposer > div > div:has(> span[aria-hidden]:first-child + h2) { padding-block:0; }
+  .screen .liveComposer > div > div > span[aria-hidden]:first-child:has(+ h2) { width:104px; height:104px; margin-bottom:8px; }
   /* Over the balance in a local currency (K10): the error names the balance, so the line above it and some of the
      figure's height give the error and Add money their room. */
   .screen .liveComposer > section:has([data-amount-row][data-local]):has([data-shortfall]) { padding-block:8px; }

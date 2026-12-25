@@ -102,7 +102,9 @@
 @media (prefers-reduced-motion: reduce) { .heroThumbs > button { transition: none; } }
 .photosHead { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 0 8px; }
 .photosHead h2 { margin: 0; color: var(--sl-ink); font: 600 15px/20px var(--font-sans); }
-.photosHead button { padding: 0; border: 0; background: none; color: var(--sl-primary); font: 500 15px/20px var(--font-sans); }
+.photosHead button { position: relative; padding: 0; border: 0; background: none; color: var(--sl-primary); font: 500 15px/20px var(--font-sans); }
+/* 44 px to tap, up from its line: nothing moves, and only the gap above the photos is its own. */
+.photosHead button::after { position: absolute; inset: -16px -8px -8px; content: ""; }
 .photoGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .photoGrid button { padding: 0; border: 0; border-radius: 8px; background: none; transition: scale 150ms ease-out; }
 .photoGrid button:active { scale: 0.96; }
@@ -114,7 +116,8 @@
 .newsItem > span { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .newsItem small { color: var(--sl-sub); font-size: 12px; line-height: 16px; }
 .newsItem strong { font-size: 14.5px; font-weight: 600; line-height: 19px; }
-.newsItem em { color: var(--sl-primary); font-size: 12.5px; font-style: normal; }
+/* Small text on grey: the blue alone is 4.28:1 there in Light and 3.58:1 in Dark. */
+.newsItem em { color: color-mix(in srgb, var(--sl-primary) 75%, var(--sl-ink)); font-size: 12.5px; font-style: normal; }
 .newsItem > svg { flex: none; color: var(--sl-primary); }
 .note { margin: 14px 0 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--sl-warning-base) 40%, transparent); border-radius: 12px; background: var(--sl-warning-tint); color: var(--sl-warning); font-size: 13.5px; line-height: 19px; }
 .credit { margin: 10px 0 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; }

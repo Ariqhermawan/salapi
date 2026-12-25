@@ -84,6 +84,7 @@ test("only a plain click on a link inside the app is taken over", () => {
   assert.equal(appLinkTarget(click({ href: "/x", target: "_blank" }), location), null);
   assert.equal(appLinkTarget(click({ href: "/x", download: "" }), location), null);
   assert.equal(appLinkTarget(click({ href: "/x", "aria-disabled": "true" }), location), null);
+  assert.equal(appLinkTarget(click({ href: "/activity", class: "sl-tabbar-tab" }), location), null, "a tab asks by itself, once it is lit");
   assert.equal(appLinkTarget(click({ href: "/x" }, { metaKey: true }), location), null);
   assert.equal(appLinkTarget(click({ href: "/x" }, { defaultPrevented: true }), location), null);
 });

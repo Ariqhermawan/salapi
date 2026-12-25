@@ -45,7 +45,7 @@ import { d4CardStatus } from "@/lib/campaign-discovery";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import { useT } from "@/components/I18nProvider";
-import { WebColumn, useWebView } from "@/components/WebView";
+import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { localizeSeedCause, seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import { organizerProfileCopy, type OrganizerProfileCopy, type OrganizerProfilePhrase } from "@/lib/i18n/organizer-profile";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
@@ -312,6 +312,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const savedCauses = useSavedCauses(!preview && !pending);
   const router = useRouter();
   const web = useWebView();
+  const webShown = useWebLayoutShown();
   const pathname = usePathname();
   const params = useSearchParams();
   const { prices } = useMarketPrices();
@@ -529,13 +530,14 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   }
 
   // A shorter tab never pulls the page up (owner, 13 Dec 2026: tapping the tabs jumped back to the top): the panel keeps
-  // the height that holds the current scroll, so the tab bar stays where it was tapped; a taller tab simply grows.
+  // the height that holds the current scroll, so the tab bar stays where it was tapped; a taller tab simply grows. At the
+  // top there is nothing to hold, and a kept height was a hole above Reviews.
   function changeTab(next: string) {
     const panel = document.getElementById(`${tabsId}-panel`);
     const scroller = document.getElementById("app-content");
     if (panel && scroller) {
       const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-      panel.style.minHeight = `${Math.max(0, panel.offsetHeight - below)}px`;
+      panel.style.minHeight = scroller.scrollTop > 0 ? `${Math.max(0, panel.offsetHeight - below)}px` : "";
     }
     setShown(0);
     setOption("tab", next);
@@ -750,7 +752,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <header className={styles.sectionHeader}><h2>{c("Work being supported now")}</h2><p>{c("Funds, the organizer benefit, proof and donor comments can be read before you give.")}</p></header>
           {running.length ? <>
             <div ref={rail} className={styles.rail} data-one={running.length === 1 || undefined} onScroll={updateSlide}
-              role="group" aria-roledescription="carousel" aria-label={c("Running causes")} tabIndex={running.length > 1 ? 0 : undefined}
+              role="group" aria-roledescription={webShown ? undefined : "carousel"} aria-label={c("Running causes")} tabIndex={running.length > 1 && !webShown ? 0 : undefined}
               onKeyDown={event => {
                 if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                 event.preventDefault();

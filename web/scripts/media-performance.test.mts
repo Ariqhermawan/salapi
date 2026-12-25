@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { appRequire } from "./app-require.ts";
+import { runInNewContext } from "node:vm";
 import { MEDIA_WIDTHS, isOptimizableMedia, mediaSources, optimizedMediaUrl, publicMediaOrigin } from "../lib/ui/optimized-media.ts";
+import { WAVES_BOOT_SCRIPT, WAVES_KEPT_MS } from "../lib/ui/waves.ts";
 
 // Performance pass 2 (5 Dec 2026): cause photos were drawn from their ~1500 px, 180–350 KB uploads on a 393 px phone
 // (Home's picks and the LIVE strip's 46 px thumbnails alone pulled ~3 MB). These tests pin the resize path, its
@@ -78,17 +83,20 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
   }
   const cards = source("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(cards, /const optimize = !live \|\| \(isOptimizableMedia\(src\) && !failed\)/);
-  assert.match(cards, /unoptimized=\{!optimize\}/);
+  // A file of ours drawn as given: through next/image its address gets the deployment's number, which Home's never has.
+  assert.match(cards, /if \(!optimize\) return <img src=\{src\} alt=""/, "one address for a picture on Home and on Donate");
 });
 
 // C50 (tester feedback, 19 Dec 2026): on a phone the first pick's cover is the Donate list's largest paint, and it waited
 // as a lazy image behind the rest. Only that one cover is eager and high priority; every other photo stays lazy.
 test("the Donate list's first pick asks for its cover at once and ahead of the rest, and only that cover", () => {
   const cards = source("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" unoptimized=\{!optimize\} loading=\{first \? "eager" : undefined\}\s*fetchPriority=\{first \? "high" : undefined\}/);
+  assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" loading=\{first \? "eager" : undefined\} fetchPriority=\{priority\}/);
+  assert.match(cards, /<img src=\{src\} alt="" loading=\{first \? "eager" : "lazy"\} decoding="async" fetchPriority=\{priority\}/);
+  assert.match(cards, /const priority = first \? "high" as const : undefined;/);
   // The cover only (the collage's other panels get their own width as sizes), and only the first slide of the picks.
   assert.match(cards, /<CardImage src=\{src\} sizes=\{[^}]*\} live=\{live\} first=\{first && sizes === null\} \/>/);
-  assert.match(cards, /<CausePhoto cause=\{cause\} width=\{[^}]*\} live=\{live\} first=\{first\} \/>/);
+  assert.match(cards, /<CausePhoto cause=\{cause\} width=\{[^}]*\} live=\{live\} first=\{first\} far=\{far\} \/>/);
   assert.match(cards, /reason=\{current\.reasons\?\.get\(cause\.id\)\} first=\{index === 0\} \/>/);
   // The picks' first card, and the first result of a search or a category; no other card is marked first.
   assert.equal((cards.match(/first=\{index === 0\}/g) ?? []).length, 2);
@@ -230,8 +238,8 @@ test("the page's mesh is the shell's pattern over its mirror image, so its tile 
     assert.equal(off, 0, `${name} has one colour`);
   }
   const globals = source("../app/globals.css");
-  assert.match(globals, /\.sl-app-frame::before \{[^}]*inset:0;[^}]*background:url\('\/illustrations\/page-pattern-light\.webp'\) 0 0 \/ 100% 640px repeat-y/);
-  assert.match(globals, /\[data-theme="dark"\] \.sl-app-frame::before \{ background-image:url\('\/illustrations\/page-pattern-dark\.webp'\); \}/);
+  assert.match(globals, /\[data-waves\] \.sl-app-frame::before \{ background:url\('\/illustrations\/page-pattern-light\.webp'\) 0 0 \/ 100% 640px repeat-y; \}/);
+  assert.match(globals, /:where\(\[data-waves\]\)\[data-theme="dark"\] \.sl-app-frame::before \{ background-image:url\('\/illustrations\/page-pattern-dark\.webp'\); \}/);
   // A mask file over a solid colour showed the whole page in that colour until the file arrived (22 Dec 2026).
   assert.doesNotMatch(globals, /mask:[^;]*url\('\/illustrations\/page-pattern/);
   assert.doesNotMatch(globals, /url\('\/illustrations\/home-card-pattern/);
@@ -264,4 +272,52 @@ test("a cause's cover photos play as a story, each photo resized and fetched one
   assert.match(css, /\.storyBars\[data-paused\] i\.storyNow \{ animation-play-state: paused; \}/);
   // Reduced motion: no auto-advance and no pause button; a swipe still moves it.
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.storySlide \{ transition: none; \}\s*\.storyBars i\.storyNow \{ animation: none; transform: none; \}\s*\.storyPause \{ display: none; \}/);
+});
+
+// Phone check, 25 Dec 2026: the browser asked for 19 covers at the start, most of them below or beside the screen, and they
+// shared a slow line with the app's own code: Donate answered its first tap seconds later.
+test("the Donate page the server sends carries the covers of the first screen, and the rest wait for the app", () => {
+  const draw = (search: string) => {
+    const { default: Donate } = appRequire({ stubs: {
+      "@/components/I18nProvider": { useT: () => ({ locale: "en", t: (key: string) => key }) },
+      "next/navigation": { useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }), usePathname: () => "/causes", useSearchParams: () => new URLSearchParams(search) },
+    } })<{ default: ComponentType }>("@/components/screens/PrototypeCausesScreen");
+    return renderToStaticMarkup(createElement(Donate));
+  };
+  const cards = (html: string) => html.split("<li>").slice(1), covers = (html: string) => cards(html).map(card => /data-nimg="fill"/.test(card) ? 1 : 0);
+  const [picks, first, second] = draw("").split("<ul").slice(1);
+  assert.deepEqual(covers(picks).slice(0, 3), [1, 1, 0], "the pick on screen and the one that shows its edge");
+  assert.ok(covers(first).slice(0, 2).every(Boolean) && covers(first).slice(2).every(cover => !cover), "the first category's row");
+  assert.ok(cards(second).length > 0 && covers(second).every(cover => !cover), "no row further down");
+  assert.match(picks, /<img[^>]*sizes="312px"/, "a pick asks for its own width, not the page's");
+  const list = covers(draw("q=a"));
+  assert.ok(list.length > 5);
+  assert.equal(list.reduce<number>((sum, cover) => sum + cover, 0), 3, "a search draws the first three");
+});
+
+test("a first visit asks for the waves only after the page has loaded; a phone that has them draws them at once", () => {
+  // No rule outside `data-waves` may name a wave picture: the browser would fetch it beside the code and the first photo.
+  for (const css of ["../app/globals.css", "../components/screens/PrototypeHomeScreen.module.css"])
+    for (const rule of source(css).replace(/\/\*[\s\S]*?\*\//g, "").match(/[^{}]+\{[^{}]*(?:page-pattern-(?:light|dark)|home-card-pattern)[^{}]*\}/g) ?? [])
+      assert.match(rule, /^\s*(?::global\(|:where\()?\[data-waves\]/, rule);
+  const visit = (stored: string | null, theme = "light") => {
+    const page = { attrs: { "data-theme": theme } as Record<string, string>, asked: [] as string[], stored, load: () => {}, arrive: () => {} };
+    runInNewContext(WAVES_BOOT_SCRIPT, {
+      document: { documentElement: { setAttribute: (name: string, value: string) => { page.attrs[name] = value; }, getAttribute: (name: string) => page.attrs[name] } },
+      localStorage: { getItem: () => page.stored, setItem: (_: string, value: unknown) => { page.stored = String(value); } },
+      addEventListener: (name: string, run: () => void) => { if (name === "load") page.load = run; },
+      Image: class { onload = () => {}; set src(url: string) { page.asked.push(url); page.arrive = () => this.onload(); } },
+    });
+    return page;
+  };
+  const first = visit(null, "dark");
+  assert.deepEqual([first.attrs["data-waves"], first.asked], [undefined, []], "nothing before the page has loaded");
+  first.load();
+  assert.deepEqual([first.attrs["data-waves"], first.asked], [undefined, ["/illustrations/page-pattern-dark.webp"]], "nothing shows until it is there");
+  first.arrive();
+  assert.equal(first.attrs["data-waves"], "in", "then it fades in");
+  const next = visit(first.stored);
+  assert.deepEqual([next.attrs["data-waves"], next.asked], ["", []], "there with the first paint, no fade");
+  assert.equal(visit(String(Date.now() - WAVES_KEPT_MS - 1000)).attrs["data-waves"], undefined, "a phone that may have dropped them starts over");
+  assert.match(source("../app/layout.tsx"), /<script nonce=\{nonce\} suppressHydrationWarning dangerouslySetInnerHTML=\{\{ __html: WAVES_BOOT_SCRIPT \}\} \/>/);
 });
