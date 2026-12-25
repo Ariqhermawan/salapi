@@ -64,7 +64,7 @@ window.COMIC_WORDS = [
     "Ketik @username penerima dan jumlahnya. Tanpa data bank, tanpa alamat 56 karakter. Caranya sama dari kota mana pun.",
     "I-type ang @username ng padadalhan at ang halaga. Walang bank details, walang address na 56 character. Pareho lang saanmang lungsod."],
   ["Send from", "Kirim dari", "Magpadala mula sa"],
-  ["Test money for now. No bank payouts yet.", "Untuk sekarang ini uang uji coba. Belum bisa ke rekening bank.", "Test money muna sa ngayon. Wala pang payout sa bangko."],
+  ["Test money for now. No bank payouts yet.", "Masih uang uji coba. Belum bisa ke bank.", "Test money muna sa ngayon. Wala pang payout sa bangko."],
   ["From <b>New York</b> to <b>@juliet</b>", "Dari <b>New York</b> ke <b>@juliet</b>", "Mula <b>New York</b> papunta kay <b>@juliet</b>"],
   ["One name, one owner.", "Satu nama, satu pemilik.", "Walang kapangalan."],
   ["The contract refuses the same name twice. A look-alike spelling is a different name, so read it before you send.",
