@@ -222,8 +222,10 @@ Campaign 2, app version v4.2.246. The review deadline passed without a proof or 
 
 No Salapi or organizer fee was taken. The sponsor account paid the network fees of all five transactions, 184,043 stroops of XLM. Donor 1 tried a second claim before donor 2 had claimed, and the app refused it with "Your wallet already claimed its refund." After the last refund the campaign's state is Closed. All five receipts are `confirmed`. Donor 1's first donation was refused before it was sent, because Salapi's fee sponsor could not be checked at that moment. That receipt is `failed`, no transaction reached Stellar, and the donation above is the second, separately reviewed one. The [raw record](evidence/sprint-2-week-4-raw/pilot-refund.json) holds each envelope, result, event and balance change.
 
-### Still pending
+### Recorded demo
 
-The recorded demo. <!-- FILL: demo --> Link: pending. Suggested order: open Send, review 1 USDC, cancel it, review again and confirm, open the receipt, then compare its hash on Stellar Expert. Then show the pilot release and refund on their campaign pages.
+The demo is public: [Salapi, the film](https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film), 2 minutes 55 seconds, published on 26 December 2026. It plays on that page, with chapters, the transactions it shows and two downloads.
+
+It shows Send on the live app: the review of a 1 USDC payment, the confirmation, the receipt, and the same hash on Stellar Expert. It also shows a gift with its fees and how a contract splits 50 USDC. The cancelled send and the pilot's release and refund are not in the film. Their records are above.
 
 Exclude secrets, tokens, session data and any mapping from wallets or accounts to real identities.
