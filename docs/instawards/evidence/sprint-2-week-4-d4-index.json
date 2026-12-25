@@ -389,8 +389,8 @@
   },
   "causeReceipts": "Donations, withdrawals, releases, fee claims and refunds of causes are in the report since 25 Dec 2026, compared with Stellar by a scheduled check (cause_receipt_checks).",
   "demo": {
-    "status": "pending",
-    "url": null
+    "status": "public",
+    "url": "https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film"
   },
   "excluded": [
     "secrets",
