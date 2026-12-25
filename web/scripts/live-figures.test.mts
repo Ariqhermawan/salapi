@@ -53,6 +53,7 @@ test("a page read past the warm copies serves the next screen too, until a new g
   home.abort(new Error("left"));
   await assert.rejects(left, /left/);
   const donate = catalogPageBody(page, stays);
+  assert.equal(asked.length, 1, "Donate waits for the read Home started");
   answer(whole);
   assert.equal(await donate, whole);
   assert.equal(await catalogPageBody(page, stays), whole);
