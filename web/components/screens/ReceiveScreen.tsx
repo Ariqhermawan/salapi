@@ -195,7 +195,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     : null;
   // A saved wallet Horizon has no account for yet: its address shows, but it is not shared until setup activates it.
   const inactive = !isLocalPreview && status === "ready" && walletState?.ok === false && walletState.code === "wallet-not-ready";
-  // Only the balance could not be read: receiving needs the address alone, so it stays, with a way to read again.
+  // Only the balance could not be read: receiving needs the address alone, so it stays, with a way to read again. The same read
+  // tells whether the wallet takes USDC, so the line says that this is not known.
   const unread = !isLocalPreview && status === "ready" && walletState?.ok === false && walletState.code === "unavailable";
   // The address is shown, coded and shared for every verified signed-in wallet, whatever its USDC state.
   const destination = status === "ready" ? receiveDestination(identity.address, null, base) : null;
@@ -360,7 +361,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
             <span><strong>{isLocalPreview ? deposit.previewTitle : note}</strong><span>{isLocalPreview ? deposit.previewBody : deposit.warnBody}</span></span>
           </div>
           {inactive ? <p className={styles.note}><Link href="/wallet/setup?next=%2Freceive">{w("Finish wallet setup")}</Link></p> : null}
-          {unread ? <p className={styles.note} role="status">{c.balanceUnread} <button type="button" className={styles.again} disabled={checking} onClick={() => void readBalance()}>{w("Try again")}</button></p>
+          {unread ? <p className={styles.note} role="status">{c.usdcUnread} <button type="button" className={styles.again} disabled={checking} onClick={() => void readBalance()}>{w("Try again")}</button></p>
             : handle ? <p className={styles.onSalapi}>{deposit.onSalapi} <strong>@{handle}</strong>.</p>
             : !isLocalPreview ? <p className={styles.note}>{c.addressHint}</p> : null}
         </> : <Card center>

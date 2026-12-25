@@ -282,6 +282,15 @@ test("Add money: what is typed first replaces the suggested amount, and is added
   expect(await selected()).toBe("");
   await page.keyboard.type("0");
   await expect(field).toHaveValue("2.000.000");
+  // Also an own amount that happens to be the suggested one: 50000, then one more 0.
+  await field.fill("50000");
+  await field.blur();
+  await field.tap();
+  // The caret is put in its place a frame after the tap (AmountTapArea).
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await selected()).toBe("");
+  await page.keyboard.type("0");
+  await expect(field).toHaveValue("500.000");
 });
 
 test("a tip typed in rupiah says the balance in rupiah too, then in dollars, as Send does", async ({ page, baseURL }) => {

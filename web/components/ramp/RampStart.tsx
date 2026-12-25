@@ -97,6 +97,8 @@ function Amount({ kind, currency, next, need, standing, path, balance, web, lost
   const needed = usdTextToUsdcUnits(need), [fitting, setFitting] = useState(needed !== null);
   const fit = needed !== null ? rampPresetFor(currency, needed, prices) : null;
   if (fitting && fit) { setFitting(false); typed.edit(fit.text); }
+  /** The amount is the person's from their first digit or quick amount on, also where it equals the suggested one. */
+  const [own, setOwn] = useState(false);
   const [method, setMethod] = useState(RAMP_METHODS[kind][currency][0]);
   const [review, setReview] = useState(false);
   const [prepared, setPrepared] = useState<RampOrder | null>(null);
@@ -204,8 +206,8 @@ function Amount({ kind, currency, next, need, standing, path, balance, web, lost
   return <>
     {web ? <WebRampPanel kind={kind} step={review ? 2 : 1}>{pair}</WebRampPanel> : null}
     <OpenOrder order={standing} next={next} refused={stands} ref={box} />
-    <AmountCard id="ramp-amount" text={typed.text} onChange={text => { setFitting(false); typed.edit(text); setProblem(null); }} presets={presets} presetsLabel={c("Quick amounts")}
-      regionLabel={c(withdraw ? "Amount you withdraw" : "Amount you pay")} symbol={typed.symbol} local={typed.local} still={still} accept={text => typed.accepts(text, isAmountDraft)} invalid={!!wrong} suggested={!withdraw && typed.text === (fit?.text ?? quick[1].text)} onGo={ready && !lost ? () => void ask() : null}
+    <AmountCard id="ramp-amount" text={typed.text} onChange={text => { setOwn(true); setFitting(false); typed.edit(text); setProblem(null); }} presets={presets} presetsLabel={c("Quick amounts")}
+      regionLabel={c(withdraw ? "Amount you withdraw" : "Amount you pay")} symbol={typed.symbol} local={typed.local} still={still} accept={text => typed.accepts(text, isAmountDraft)} invalid={!!wrong} suggested={!withdraw && !own} onGo={ready && !lost ? () => void ask() : null}
       label={!withdraw ? c("Amount you pay") : available !== null ? <MoneyLine line={c("Withdraw from {amount}", { amount: MONEY_SLOT })} value={dollars(available)} checking={checking} /> : c("Amount you withdraw")}
       sub={<>{wrong ? <span className={css.error} role="alert">{wrong}</span>
         : !withdraw && typed.needsRate ? <TypeInRow typed={typed} units={units} onFlip={() => { setFitting(false); typed.flip(); }} />

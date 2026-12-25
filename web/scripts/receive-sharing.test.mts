@@ -453,8 +453,9 @@ for (const locale of LOCALES) test(`${locale}: a saved wallet Horizon has not ac
 for (const locale of LOCALES) test(`${locale}: a balance that could not be read leaves the address, its code, Copy and Share, and can be read again`, async () => {
   const unread = { ok: false, code: "unavailable", error: "The Testnet USDC balance is unavailable. Retry before sending or withdrawing." };
   const options: Parameters<typeof setup>[0] = { locale, usdcState: unread };
-  const h = setup(options); await ready(h); const line = receiveCopy(locale).balanceUnread, again = walletCopy(locale)("Try again");
+  const h = setup(options); await ready(h); const line = receiveCopy(locale).usdcUnread, again = walletCopy(locale)("Try again");
   const shown = () => { const html = h.html(); assert.ok(html.includes(`data-qr-value="${address}"`)); assert.ok(html.includes(`>${address.slice(0, 28)}<`)); return html; };
+  assert.match(line, /USDC/); // the read that failed is also what tells whether this wallet takes USDC
   assert.ok(shown().includes(line)); assert.doesNotMatch(h.html(), /role="alert"/);
   assert.equal(h.shareButton().props.disabled, false);
   await h.copyMainAddress(); assert.deepEqual(h.calls.copies, [address]);
