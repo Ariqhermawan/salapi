@@ -436,6 +436,8 @@
 .donate .amountCard > p:empty { display: none; }
 .donate .presets { margin-top: 12px; }
 .donate .amountCard > .balanceLine { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 20px; margin: 10px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+/* In local money the dollars stand after it, and only where there is room: on a second line they are cut off. */
+.donate .amountCard > .balanceLine[data-local] { flex-wrap: wrap; max-height: 1lh; overflow: hidden; }
 .balanceLine > svg { flex: none; color: var(--sl-soft); }
 .balanceLine strong { color: var(--sl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .donate .causeReceives, .donate .showName { margin-top: 0; }

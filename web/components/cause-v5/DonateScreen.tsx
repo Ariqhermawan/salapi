@@ -154,6 +154,8 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   const rereading = !spending.value && !!spending.checking;
   const line = sample ? sample.usdc : spendingUsdc(shown);
   const available = line ? BigInt(line.availableUnits) : null;
+  // Typed in rupiah, peso or dong, the balance reads in it too, then in dollars, as on Send.
+  const localBalance = line && field.local ? field.available(line.availableUnits) : null;
   const blocked = !!line && !(line.trustline && line.authorized);
   const low = !blocked && available !== null && available < USDC_UNITS_PER_DOLLAR;
 
@@ -470,9 +472,10 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
             aria-pressed={field.text === text} disabled={busy || off} onClick={() => update(text)}>{label}</button>)
             : PRESETS.map(value => <button type="button" key={value} aria-pressed={cents === value}
               disabled={busy || (available !== null && usdCentsToUsdcUnits(BigInt(value)) > available)} onClick={() => update(String(value / 100))}>{usdShort(value)}</button>)}</div>
-          <p className={styles.balanceLine} data-testid="cause-v5-balance"><RiWallet3Line size={16} aria-hidden="true" />
-            <span>{t("Salapi balance")}</span><strong>{line ? <MoneyLine line={MONEY_SLOT} value={formatUsdcAvailable(line.availableUnits)} checking={rereading} />
-              : spending.status === "loading" ? t("Checking your wallet…") : t("Balance unavailable")}</strong></p>
+          <p className={styles.balanceLine} data-local={localBalance ? "" : undefined} data-testid="cause-v5-balance"><RiWallet3Line size={16} aria-hidden="true" />
+            <span>{t("Salapi balance")}</span><strong>{line ? <MoneyLine line={MONEY_SLOT} value={localBalance ?? formatUsdcAvailable(line.availableUnits)} checking={rereading} />
+              : spending.status === "loading" ? t("Checking your wallet…") : t("Balance unavailable")}</strong>
+            {localBalance && line && <span>· <MoneyFlow value={formatUsdcAvailable(line.availableUnits)} checking={rereading} /></span>}</p>
         </section>
 
         <section className={styles.breakdown} data-testid="cause-v5-donate-fees">

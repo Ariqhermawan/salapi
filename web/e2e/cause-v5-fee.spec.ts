@@ -12,8 +12,8 @@ const OWNER = "5f0c6f0e-3a52-4a0e-9d5b-0a4b8f1d2c3e";
 const LOCALES = ["en", "tl", "id", "vi"] as const;
 const modules = screenModules(["components/cause-v5/DonateScreen", "components/cause-v5/RefundCard", "lib/cause-v5-give-preview"], {
   "next/navigation": "{ useRouter: () => ({ replace(path){ window.replaced = path; }, push(path){ window.pushed = path; }, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams(location.search) }",
-  "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
-  "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
+  "components/I18nProvider": "{ useT: () => ({ locale: window.locale, currency: window.currency, t: key => key }) }",
+  "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: window.prices ?? { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
   "components/RouteMotion": "{ replaceInPlace: path => history.replaceState(null, '', path) }",
   "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false }",
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
@@ -94,6 +94,14 @@ for (const locale of LOCALES) test(`one Salapi fee of 2% from Donate to the refu
   await expect(review).toContainText("-$0.2469134");
   await expect(review).toContainText("$12.0987655");
   expect(await text(page)).not.toMatch(/vault/i);
+});
+
+test("typed in rupiah, the balance reads in rupiah and then in dollars", async ({ page }) => {
+  const at = Math.floor(Date.now() / 1000);
+  await page.addInitScript(quote => Object.assign(window, { currency: "id", prices: quote }), { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: {
+    xlm: { prices: { usd: 0.125, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: at }, usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: at } } });
+  await open(page, "en", "/donate/v5-1", "Donate");
+  await expect(page.getByTestId("cause-v5-balance")).toHaveText("Salapi balance≈ Rp 1.552.000· $97.00");
 });
 
 for (const locale of LOCALES) test(`a tip that can't be sent says so, and that the donation can go without it (${locale})`, async ({ page }) => {

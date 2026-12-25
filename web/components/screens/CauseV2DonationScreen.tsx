@@ -873,9 +873,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   // "incl. $1.50 tip" with the tip's amount in blue: the sentence is split where the amount goes.
   const withTip = t("incl. {amount} tip", { amount: "\u0000" }).split("\u0000");
   const money = (value: number) => <MoneyFlow value={usd(value)} animated={!typing} />;
+  // Typed in rupiah, peso or dong, the balance reads in it too, then in dollars, as on Send.
+  const localBalance = usdcLine && field.local ? field.available(usdcLine.availableUnits) : null;
   const balanceValue = (auth === "signedIn" || auth === "checking") && spending.status === "loading" && !checking ? t("Checking your wallet…")
     : spending.status === "unavailable" ? t("Balance unavailable")
-      : usdcCause ? usdcLine ? <MoneyLine line={MONEY_SLOT} value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Balance unavailable")
+      : usdcCause ? usdcLine ? <MoneyLine line={MONEY_SLOT} value={localBalance ?? formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Balance unavailable")
         : balanceCents !== null ? <MoneyLine line={MONEY_SLOT} value={usd(balanceCents)} checking={checking} />
           : availableStroops !== null ? <MoneyLine line={MONEY_SLOT} value={`${formatXlmDisplay(availableStroops)} XLM`} checking={checking} /> : null;
   const tipAmount = tip.state === "none" ? "" : usdShort(Number((donateTipDraft(tip.usd)?.units ?? 0n) / USDC_UNITS_PER_CENT));
@@ -932,8 +934,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               : PRESETS.map(value => <button type="button" key={value} aria-pressed={cents === value}
                 disabled={busy || presetOff(value)} onClick={() => update(String(value / 100))}>{usdShort(value)}</button>)}</div>
             {/* R8/R9: the balance is one small line under the quick amounts (the Pay from card is gone). */}
-            <p className={styles.balanceLine} data-testid="cause-v2-balance"><RiWallet3Line size={16} aria-hidden="true" />
-              <span>{t("Salapi balance")}</span>{balanceValue && <strong>{balanceValue}</strong>}</p>
+            <p className={styles.balanceLine} data-local={localBalance ? "" : undefined} data-testid="cause-v2-balance"><RiWallet3Line size={16} aria-hidden="true" />
+              <span>{t("Salapi balance")}</span>{balanceValue && <strong>{balanceValue}</strong>}
+              {localBalance && usdcLine && <span>· <MoneyFlow value={formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /></span>}</p>
           </section>
 
           {/* K2: every fee at entry, in the live Review's rows, each with its "i". The organizer's fee carries the tip (K1). */}
