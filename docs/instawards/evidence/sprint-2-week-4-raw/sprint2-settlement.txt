@@ -1,13 +1,25 @@
 $ cd web && npm run test:sprint2-settlement
-✔ both USDC fee floors leave the exact remainder, with dust and zero organizer share (26.095ms)
-✔ the preview validates its configured treasury and fee settings before any campaign actions (330.5602ms)
-✔ a timely quorum can release after the deadline and discloses all recipients in USDC (178.4641ms)
-✔ one approval blocks release and full refund opens at the ledger deadline (18.5064ms)
-ℹ tests 4
+✔ both USDC fee floors leave the exact remainder, with dust and zero organizer share (5.3088ms)
+✔ the preview validates its configured treasury and fee settings before any campaign actions (363.4741ms)
+✔ a timely quorum can release after the deadline and discloses all recipients in USDC (200.0337ms)
+✔ one approval blocks release and full refund opens at the ledger deadline (14.955ms)
+✔ a new campaign takes only G wallets: an M, W or C address is refused as approver or beneficiary, never cut to its base (13.9007ms)
+✔ Production opens only for listed owners; Preview and local development stay open, everywhere else is closed (12.5501ms)
+✔ every settlement action refuses an account that is not listed on Production, before it reads or writes anything (107.4533ms)
+✔ Confirm says why nothing was sent, and links no transaction that never existed (86.0211ms)
+✔ a donation that failed on a ledger keeps that ledger in its receipt; it is never said to have stayed unsent (19.1889ms)
+✔ a donation that failed on a ledger stays pending while the second read can't find it, then Check status fills the ledger in (15.6662ms)
+✔ a donation Testnet rejected never reached a ledger: its receipt is final and says so, whatever a second read answers (29.3117ms)
+✔ while one action has no result, the wallet's next Confirm says so and sends nothing (15.8762ms)
+✔ with a combined cap of 700 an organizer can take 0% to 5%, and 5.01% is refused by name before anything is prepared (25.3048ms)
+✔ a wallet that cannot hold USDC is named before a campaign is made, funded or released (29.6554ms)
+✔ each moment of a campaign names its one next step, and an action out of turn answers with it (59.7132ms)
+✔ the receipts table ends up holding every status a receipt can reach, in the order Production applies the files (9.1496ms)
+ℹ tests 16
 ℹ suites 0
-ℹ pass 4
+ℹ pass 16
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3218.4395
+ℹ duration_ms 5015.8746

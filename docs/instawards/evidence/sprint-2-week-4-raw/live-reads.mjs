@@ -1,16 +1,19 @@
-// Reads the live SEP-1/SEP-2 service and the pilot contract's fixed settings. It signs nothing and needs no key or sign-in.
+// Reads the live SEP-1/SEP-2 service, one name registration and the pilot contract's fixed settings. It signs nothing and
+// needs no key or sign-in.
 // Run it from web/, whose lockfile pins the Stellar SDK:
 //   node ../docs/instawards/evidence/sprint-2-week-4-raw/live-reads.mjs
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-const { Account, Contract, Federation, Networks, StellarToml, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative } =
+const { Account, Address, Contract, Federation, Keypair, Networks, StellarToml, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative } =
   createRequire(`${process.cwd()}/package.json`)("@stellar/stellar-sdk");
 const DOMAIN = "salapi.app", PILOT = "CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB";
 const REGISTRY = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
-// Account A of the two recorded Sends: the address the return Send paid (send-b-to-a.json).
+// Account A of the two recorded Sends: the address the return Send paid (send-b-to-a in ../sprint-2-week-4-d4-testnet.json).
 const ACCOUNT_A = "GALOFVMOP4WTLHZ57DUZOVRIR2NSQ26VQRV4EI5UDZPHP4D72AS2D5K7";
+// The transaction in which account A took its name.
+const HORIZON = "https://horizon-testnet.stellar.org", REGISTRATION = "17c8a52f48b11281f43fc6c82ba4c2b2a6cc9e82ad3f1c8f7c9d39ebc0cba8b1";
 
 const server = new rpc.Server("https://soroban-testnet.stellar.org");
 async function read(contract, method, ...args) {
@@ -35,6 +38,18 @@ console.log("\nSEP-2, through the SDK's federation client");
 const name = await read(REGISTRY, "username_of", nativeToScVal(ACCOUNT_A, { type: "address" })); // a participant's name: used, never printed
 const found = await Federation.Server.resolve(`${name}*${DOMAIN}`);
 check("account A's name resolves to account A, the address the return Send paid", found.account_id === ACCOUNT_A && StrKey.isValidEd25519PublicKey(found.account_id));
+
+console.log(`\nThe registration of account A's name\n  https://stellar.expert/explorer/testnet/tx/${REGISTRATION}`);
+const horizon = async path => (await fetch(`${HORIZON}/${path}`)).json();
+const record = await horizon(`transactions/${REGISTRATION}`), ledger = await horizon(`ledgers/${record.ledger}`);
+const registration = TransactionBuilder.fromXDR(record.envelope_xdr, Networks.TESTNET), { invokeContract: call } = registration.operations[0].func;
+const [owner, taken] = call.args.map(scValToNative);
+console.log(`  ledger ${record.ledger}, protocol ${ledger.protocol_version}, closed ${record.created_at}`);
+check(`it called ${call.functionName} on the username registry ${REGISTRY} and succeeded`, record.successful && registration.operations.length === 1
+  && `${call.functionName}` === "register" && Address.fromScAddress(call.contractAddress).toString() === REGISTRY);
+check("account A took the name for itself, with its own signature and no other", owner === ACCOUNT_A && registration.source === ACCOUNT_A
+  && registration.signatures.length === 1 && Keypair.fromPublicKey(ACCOUNT_A).verify(registration.hash(), registration.signatures[0].signature));
+check("the public lookup resolves the name in that transaction to account A", (await Federation.Server.resolve(`${taken}*${DOMAIN}`)).account_id === ACCOUNT_A && taken === name);
 
 console.log("\nSEP-2, request by request");
 async function ask(label, query, status) {
