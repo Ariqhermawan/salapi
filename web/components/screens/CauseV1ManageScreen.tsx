@@ -37,6 +37,7 @@ import {
 import styles from "./PrototypeManageScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { readPastWarmCopies } from "@/lib/catalog-fresh";
+import { peopleFailure } from "@/lib/spend-check";
 
 type Mode = "hub" | "section";
 type ManageAction = "pause" | "unlist" | "end";
@@ -363,7 +364,7 @@ export default function CauseV1ManageScreen({ mode, id, section = "" }: { mode: 
       setError(submitted.error);
     } catch (error) {
       if (ticketPath) await causeV1DiscardCoverEditAsset(cause.ownerId, id, ticketPath);
-      setError(error instanceof Error ? error.message : c("The cause cover could not be updated."));
+      setError(peopleFailure(error instanceof Error ? error.message : c("The cause cover could not be updated.")).error);
     } finally { setEditBusy(false); }
   };
 

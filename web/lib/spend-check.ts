@@ -160,8 +160,9 @@ export function rawStellarText(text: unknown): boolean {
 
 /** What fetch, axios, a timeout, a rate limit or an error page read as JSON says when a service did not answer: technical
  *  English in every language, never a sentence for people. "Account not found: G…" is Stellar's SDK for any account read that
- *  failed; the actions that prepare a payment have read the balance by then, so the account is there. */
-const CONNECTION_FAILED = /account not found: G|request failed with status code|timeout of \d+ ?ms|due to timeout|timed out|operation was aborted|(?:fetch|load) failed|failed to fetch|network ?error|socket hang up|\b(?:ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)|too many requests|is not valid JSON|end of JSON input/i;
+ *  failed; the actions that prepare a payment have read the balance by then, so the account is there. The last four are a browser's own
+ *  words for no connection, and Next's when an action did not answer or is from before a new release. */
+const CONNECTION_FAILED = /account not found: G|request failed with status code|timeout of \d+ ?ms|due to timeout|timed out|operation was aborted|(?:fetch|load) failed|failed to fetch|network ?error|socket hang up|\b(?:ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)|too many requests|is not valid JSON|end of JSON input|network connection was lost|appears to be offline|unexpected response was received|Server (?:Components render|Action .+ was not found)/i;
 
 /**
  * The failure a person sees for a prepared or simulated transaction: a typed shortfall for balance cases, the English
@@ -184,6 +185,12 @@ export function peopleFailure(text: unknown, preparing = false): { ok: false; er
     return { ok: false, error: preparing ? BALANCE_MESSAGES.connection : BALANCE_MESSAGES.connectionLost };
   if (typeof text !== "string" || !text || rawStellarText(text)) return { ok: false, error: BALANCE_MESSAGES.rejected };
   return { ok: false, error: text };
+}
+
+/** What a person reads after a caught error: its message when that is a sentence for people, `fallback` after network or chain text. */
+export function failureSentence(error: unknown, fallback: string): string {
+  const text = error instanceof Error ? error.message : "";
+  return text && peopleFailure(text).error === text ? text : fallback;
 }
 
 /**

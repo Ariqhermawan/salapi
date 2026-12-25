@@ -1,5 +1,6 @@
 import { CAUSE_STATUS_COPY } from "./cause-status.ts";
 import type { Locale } from "./config";
+import { balanceMessage } from "./insufficient-balance.ts";
 import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Copy for the organizer's side of Cause: Create cause, the launched screen, Your causes and Manage
@@ -710,10 +711,12 @@ export function causeOrganizerCopy(locale: Locale | undefined): CauseOrganizerCo
 
 export const isCauseOrganizerPhrase = (text: string): text is CauseOrganizerPhrase => Object.hasOwn(CAUSE_ORGANIZER_COPY, text);
 
-/** A sentence that may come from the server: translated when this dictionary knows it, kept as is otherwise. */
+/** A sentence that may come from the server: translated when this dictionary or the shared balance and connection lines know it,
+ *  kept as is otherwise. */
 export function causeOrganizerText(locale: Locale | undefined, text: string): string {
+  if (!isCauseOrganizerPhrase(text)) return balanceMessage(locale, text);
   const index = column(locale);
-  return index === -1 || !isCauseOrganizerPhrase(text) ? text : CAUSE_ORGANIZER_COPY[text][index];
+  return index === -1 ? text : CAUSE_ORGANIZER_COPY[text][index];
 }
 
 /** A cause category as the reader's language names it. */

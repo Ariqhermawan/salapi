@@ -56,6 +56,7 @@ import ArisanInboxLink from "@/components/ArisanInboxLink";
 import { VaultSheet } from "@/components/VaultParts";
 import { arisanCopy } from "@/lib/i18n/arisan-parity";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { failureSentence } from "@/lib/spend-check";
 import parity from "./ArisanParity.module.css";
 const PREVIEW_WALLET = PREVIEW_ACCOUNT.address;
 
@@ -495,7 +496,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
       } catch (error) {
         setMsg({
           tone: "err",
-          text: error instanceof Error ? error.message : t("arisan.somethingWrong"),
+          text: failureSentence(error, t("arisan.somethingWrong")),
         });
       }
     });
@@ -550,7 +551,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
       } catch (error) {
         setMsg({
           tone: "err",
-          text: error instanceof Error ? error.message : t("arisan.somethingWrong"),
+          text: failureSentence(error, t("arisan.somethingWrong")),
         });
       }
     });
@@ -571,7 +572,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
         setV42Animation({ winner: result.winner, link: result.link });
         await refresh();
       } catch (error) {
-        setMsg({ tone: "err", text: error instanceof Error ? error.message : roomCopy.notConfirmed });
+        setMsg({ tone: "err", text: failureSentence(error, roomCopy.notConfirmed) });
       }
     });
   }

@@ -645,6 +645,16 @@ function offHomeCases(homeCode: string): Record<string, string> {
   return cases;
 }
 
+test("a balance that could not be read says so in the reader's language", () => {
+  const said = [...readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8").matchAll(/setWalletError\("([^"]+)"\)/g)].map(match => match[1]);
+  assert.ok(said.length > 0);
+  for (const walletError of new Set(said)) for (const locale of ["tl", "id", "vi"] as const) {
+    const card = cardMarkup(render({ ...liveData(null), walletError }, code, { locale }));
+    assert.notEqual(homeCopy(locale, walletError), walletError, locale);
+    assert.ok(card.includes(homeCopy(locale, walletError)) && !card.includes(walletError), locale);
+  }
+});
+
 const OFF_GOLDEN = new URL("./prototype-home-off.golden.json", import.meta.url);
 
 test("[off] a wallet without USDC sees Home exactly as before PR-12 (every state, against origin/main's markup)", () => {

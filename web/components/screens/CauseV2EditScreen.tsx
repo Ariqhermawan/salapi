@@ -24,6 +24,7 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { usdcUnitsToCents, usdcUnitsToCentsExact } from "@/lib/usdc-money";
+import { peopleFailure } from "@/lib/spend-check";
 import { causeV2CheckEdit, causeV2ConfirmGoalEdit, causeV2ConfirmMetadataEdit, causeV2CreateCoverEditTicket,
   causeV2DiscardCoverEditAsset, causeV2PendingEdit, causeV2PrepareGoalEdit, causeV2PrepareMetadataEdit } from "@/app/cause-v2-edit-actions";
 import PrototypeDoodle from "./PrototypeDoodle";
@@ -197,7 +198,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
       settle(await causeV2ConfirmMetadataEdit(prepared.intentId), c("Cover photo updated"));
     } catch (failure) {
       if (uploaded) await causeV2DiscardCoverEditAsset(routeId, uploaded).catch(() => undefined);
-      setError(known(failure instanceof Error ? failure.message : "The cause cover could not be updated."));
+      setError(known(peopleFailure(failure instanceof Error ? failure.message : "The cause cover could not be updated.").error));
     } finally { setBusy(false); }
   }
 

@@ -19,6 +19,7 @@ import { CAUSE_V2_EDIT_METHODS, causeV2EditSnapshot, causeV2GoalCents, checkCaus
 import { causeV2SummaryText, checkedCauseV2GoalEdit, checkedCauseV2MetadataEdit, checkedCauseV2Text } from "@/lib/server/causeV2Edit";
 import { marketUsdToStroops } from "@/lib/money";
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
+import { failureSentence, peopleFailure } from "@/lib/spend-check";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { getMarketPrices } from "@/lib/server/marketPrices";
@@ -37,8 +38,10 @@ const TX_HASH = /^[a-f0-9]{64}$/;
 const MAX_GOAL_STROOPS = 9_223_372_036_854_775_807n;
 const EDIT_PENDING = "A cause edit is still being confirmed. Check its transaction before editing again.";
 
-function fail(error: unknown) {
-  return { ok: false as const, error: error instanceof Error ? error.message : "The cause could not be edited." };
+/** The answer a screen shows, never network or chain text (lib/spend-check.ts). "Nothing was sent" only while preparing: any other
+ *  action may have sent something. */
+function fail(error: unknown, preparing = false) {
+  return peopleFailure(error instanceof Error ? error.message : "The cause could not be edited.", preparing);
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -136,7 +139,7 @@ export async function causeV2CreateCoverEditTicket(routeIdValue: unknown, fileTy
     const { contractId, campaign, now } = await readCauseV2Campaign(deployment, id);
     checkCauseV2EditAllowed(campaign, wallet.address, now, "edit_metadata");
     return await createCauseV1CoverEditTicket(wallet.ownerId, campaign.id, fileType, fileSize, contractId);
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, true); }
 }
 
 /** Removes a cover upload that never became part of a confirmed edit. */
@@ -202,7 +205,7 @@ export async function causeV2PrepareMetadataEdit(routeIdValue: unknown, changesV
       try { await discardCauseV1CoverEditAsset(cleanup.ownerId, cleanup.campaignId, unlinkedCoverPath, cleanup.contractId); }
       catch { /* best-effort orphan cleanup */ }
     }
-    return fail(error);
+    return fail(error, true);
   }
 }
 
@@ -257,7 +260,7 @@ export async function causeV2ConfirmMetadataEdit(intentId: string) {
       }
       await setEditOperation(intent.ownerId, signer.publicKey, contractId, hash, "failed", { error: submitted.error.slice(0, 500) });
       if (cover) { await discardCauseV1CoverEditAsset(cover.ownerId, cover.campaignId, cover.path, cover.contractId); cover = null; }
-      return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
+      return { ...fail(new Error(submitted.error)), hash, link: txLink(hash) };
     }
     const receipt = await persistConfirmedMetadataEdit(intent.ownerId, deployment, contractId, hash, payload, submitted.hash);
     cover = null;
@@ -266,7 +269,7 @@ export async function causeV2ConfirmMetadataEdit(intentId: string) {
     if (saved) {
       try { await setEditOperation(saved.ownerId, saved.wallet, saved.contractId, saved.hash, "pending"); } catch { /* reconcile recovers */ }
       return { ok: false as const, pending: true as const, hash: saved.hash, link: txLink(saved.hash),
-        error: error instanceof Error ? error.message : "Cause edit status is being checked. Do not submit again." };
+        error: failureSentence(error, "Cause edit is still being confirmed. Do not submit it again.") };
     }
     if (cover) { try { await discardCauseV1CoverEditAsset(cover.ownerId, cover.campaignId, cover.path, cover.contractId); } catch { /* best effort */ } }
     return fail(error);
@@ -315,7 +318,7 @@ export async function causeV2PrepareGoalEdit(routeIdValue: unknown, goalValue: u
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, expiresAt: intent.expiresAt, feeStroops: intent.feeStroops,
       goalStroops: goal.toString(), goalUsdCents: cents };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, true); }
 }
 
 /**
@@ -402,7 +405,7 @@ export async function causeV2ConfirmGoalEdit(intentId: string) {
           error: "Cause goal edit is still being confirmed. Do not submit it again." };
       }
       await setEditOperation(intent.ownerId, signer.publicKey, contractId, hash, "failed", { error: submitted.error.slice(0, 500) });
-      return { ok: false as const, error: submitted.error, hash, link: txLink(hash) };
+      return { ...fail(new Error(submitted.error)), hash, link: txLink(hash) };
     }
     const receipt = await persistConfirmedGoalEdit(intent.ownerId, deployment, contractId, hash, payload, submitted.hash);
     return { ok: true as const, ...receipt, hash: submitted.hash, link: txLink(submitted.hash) };
@@ -410,7 +413,7 @@ export async function causeV2ConfirmGoalEdit(intentId: string) {
     if (saved) {
       try { await setEditOperation(saved.ownerId, saved.wallet, saved.contractId, saved.hash, "pending"); } catch { /* reconcile recovers */ }
       return { ok: false as const, pending: true as const, hash: saved.hash, link: txLink(saved.hash),
-        error: error instanceof Error ? error.message : "Cause goal edit status is being checked. Do not submit again." };
+        error: failureSentence(error, "Cause goal edit is still being confirmed. Do not submit it again.") };
     }
     return fail(error);
   }
@@ -460,7 +463,7 @@ export async function causeV2CheckEdit(transactionHashValue: unknown) {
       if (status.pending) return { ok: false as const, pending: true as const, hash: stored, link: txLink(stored),
         error: "Cause edit is still being confirmed. Do not submit it again." };
       if (coverPath) await discardCauseV1CoverEditAsset(wallet.ownerId, data.campaign_id, coverPath, contractId);
-      return { ok: false as const, failed: true as const, hash: stored, error: status.error };
+      return { ...fail(new Error(status.error)), failed: true as const, hash: stored };
     }
     const receipt = action === "edit_metadata"
       ? await persistConfirmedMetadataEdit(wallet.ownerId, deployment, contractId, stored, payload, status.hash)

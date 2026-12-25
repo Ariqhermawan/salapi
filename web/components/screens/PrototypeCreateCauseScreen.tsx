@@ -54,6 +54,7 @@ import MediaImg from "@/components/ui/MediaImg";
 import { useWebLayoutShown, useWebView, WebColumn } from "@/components/WebView";
 import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
+import { failureSentence } from "@/lib/spend-check";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 
 /** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version, and
@@ -921,7 +922,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       await uploadGroup("cause-campaign-v1-media", publicFiles, tickets.publicTickets);
       await uploadGroup("cause-campaign-v1-beneficiary-proof", proofUploads, tickets.proofTickets);
     } catch (error) {
-      setLiveError(error instanceof Error ? error.message : c("Cause files could not be uploaded."));
+      setLiveError(failureSentence(error, c("Cause files could not be uploaded.")));
       return false;
     }
     const coverIndex = photos.filter(photo => photo.kind === "image").findIndex(photo => photo.url === photos[effectiveMainPhotoIndex]?.url);

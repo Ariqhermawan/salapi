@@ -13,6 +13,7 @@ import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
 import * as memberIdentity from "../lib/arisan-member-identity.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
+import * as spendCheck from "../lib/spend-check.ts";
 import * as xlmDollars from "../lib/xlm-dollars.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 
@@ -99,6 +100,7 @@ function setup(display: { dollarsOnly?: boolean; prices?: MarketPriceResult } = 
       if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => display.dollarsOnly === true };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: display.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
       if (name === "@/lib/xlm-dollars") return xlmDollars;
+      if (name === "@/lib/spend-check") return spendCheck;
       if (name === "@/lib/i18n/insufficient-balance") return balanceCopy;
       throw Error(`Unexpected room dependency ${name}`);
     },
