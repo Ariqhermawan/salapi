@@ -247,7 +247,14 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
           <Popover.Content aria-label={copy("Cause categories")} className={styles.popover} align="start" sideOffset={8}
             alignOffset={placement?.offset} collisionPadding={{ top: 16, right: 16, bottom: placement?.bottom ?? 16, left: 16 }}
             collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined}
-            style={{ width: placement?.width }}>
+            style={{ width: placement?.width }}
+            onOpenAutoFocus={event => {
+              // Opened with a finger, the menu itself takes the focus instead of its search field: there the phone's
+              // keyboard would rise over the categories before anyone has seen them.
+              if (!window.matchMedia("(pointer: coarse)").matches) return;
+              event.preventDefault();
+              (event.currentTarget as HTMLElement).focus();
+            }}>
             <div className={styles.search}>
               <RiSearchLine size={18} aria-hidden="true" />
               <input type="search" placeholder={copy("Search categories")} aria-label={copy("Search categories")} autoComplete="off"
