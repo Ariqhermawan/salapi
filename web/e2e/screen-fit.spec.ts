@@ -142,6 +142,19 @@ test("no line under a row of the Settings panel is cut on a narrow phone", async
   }
 });
 
+// 25 Dec 2026: Learn's title ended in "ang S…" in Tagalog on a 360 and a 390 px phone.
+test("Learn's title is never cut on a narrow phone", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (const locale of LOCALES) {
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    await page.goto("/learn", { waitUntil: "domcontentloaded", timeout: 45_000 });
+    const title = page.locator("#app-content h1");
+    await expect(title).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await title.evaluate(h1 => h1.scrollWidth - h1.clientWidth), locale).toBe(0);
+  }
+});
+
 // The results of Verify identity with the most buttons, in every language: the screen scrolls in a box of its own.
 test("every result of the identity check fits the phone", async ({ page, baseURL }) => {
   test.setTimeout(120_000);

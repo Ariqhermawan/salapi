@@ -47,7 +47,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
     ],
   },
   tl: {
-    title: "Paano gumagana ang Salapi", privacy: "Privacy", terms: "Mga tuntunin",
+    title: "Paano ito gumagana", privacy: "Privacy", terms: "Mga tuntunin",
     guides: [
       { title: "Paano gumagana ang mga cause?", link: "Tingnan ang mga cause", href: "/causes", body: [
         "Hawak ng contract sa escrow ang donations ng bawat cause, hiwalay ang bilang sa ibang cause. Kasama sa bawat donation ang 2% na fee ng Salapi at ang 0–5% na organizer fee na na-set pag-launch; ang matitira ay para sa cause. Sa mga cause na ito, kalahati ng 2% na iyon ang napupunta sa pondo ng Salapi para sa tulong sa sakuna. Kapag naabot ang goal, lumipas ang deadline o maagang nagsara ang organizer, magpo-post ng proof ang organizer at ire-rate ito ng tatlong magkakaibang donor. Binibilang ang bawat rating, kahit 1 star, at ang ikatlo ang nagbubukas sa pera. Kung mukhang mali ang proof, huwag itong i-rate. I-report ang cause. Kapag na-approve, kini-claim ng organizer ang bawat stage at mapupunta ang pera sa recipient na na-set pag-launch. Kung hindi na-post o na-approve ang proof sa tamang oras, puwedeng bawiin ng donors ang share nila sa anumang stage na hindi pa nababayaran, kasama ang fees. Ang mas lumang cause ay sumusunod pa rin sa orihinal nilang rules.",
