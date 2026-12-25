@@ -1,6 +1,6 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
-const CACHE = "salapi-v5";
+const CACHE = "salapi-v6";
 // The offline screen's drawing is cached too, in its Light and Dark files: it is needed exactly when the network is not there.
 const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"];
 
@@ -33,6 +33,13 @@ const OFFLINE_HTML =
   "<main><img src='/illustrations/empty-offline.webp' width=240 height=240 alt='' style='display:block;margin:0 auto 16px;opacity:.32'>" +
   "<h1>You're offline</h1><p>Reconnect to use Salapi. Your money is safe on-chain.</p>" +
   "<a href=''>Try again</a></main></html>";
+
+const offlinePage = () => new Response(OFFLINE_HTML, {
+  headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+});
+// With signal but no working data (a finished data package) a page request neither answers nor fails. After this long
+// without an answer the offline page comes, with its Try again. Only the wait for the answer counts, not the page itself.
+const PAGE_WAIT_MS = 15_000;
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -93,13 +100,12 @@ self.addEventListener("fetch", (event) => {
     // the generic offline page.
     if (pathname.startsWith("/auth/") || pathname === "/signin") return;
 
+    let wait;
     event.respondWith(
-      fetch(request).catch(
-        () =>
-          new Response(OFFLINE_HTML, {
-            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
-          })
-      )
+      Promise.race([
+        fetch(request),
+        new Promise((_, giveUp) => { wait = setTimeout(giveUp, PAGE_WAIT_MS); }),
+      ]).catch(offlinePage).finally(() => clearTimeout(wait))
     );
     return;
   }
