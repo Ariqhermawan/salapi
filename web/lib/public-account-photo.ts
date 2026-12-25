@@ -6,9 +6,9 @@
  * it. An Anonymous donor never gets a photo.
  *
  * Other people never get a storage path, a signed Storage URL, an email or a user id: the photo is served by Salapi's
- * own route, `/api/public/account-photo/<wallet or @username>?v=<version>`, as a re-encoded 256 px JPEG. `v` is an
- * opaque digest of the photo (lib/server/accountPhotoVersion.ts) that changes when the photo changes, cannot be
- * guessed and reveals nothing about the stored file. The route serves only the current `v`, so a URL is something the
+ * own route, `/api/public/account-photo/<wallet or @username>?v=<version>`, as a re-encoded 256 px JPEG
+ * (128 px with `&s=128`, for small circles). `v` is an opaque digest of the photo (lib/server/accountPhotoVersion.ts)
+ * that changes when the photo changes, cannot be guessed and reveals nothing about the stored file. The route serves only the current `v`, so a URL is something the
  * server hands out where the person is shown, never something anyone can build from a wallet. A donor reached through
  * the LIVE strip is addressed by @username, never by wallet, so the strip still carries no wallet address. Shared by
  * the server and the browser; network free.
@@ -39,6 +39,12 @@ export function publicAccountPhotoKey(value: unknown): value is string {
 export function publicAccountPhotoPath(key: string, version: string): string {
   if (!publicAccountPhotoKey(key) || !VERSION.test(version)) throw new Error("Invalid public account photo.");
   return `${PUBLIC_ACCOUNT_PHOTO_ROUTE}/${key}?v=${version}`;
+}
+
+/** The address to draw a photo from in a circle of `size` px: a public photo's 128 px copy (`&s=128`) up to 48 px, where
+ *  the 256 px one is four times what the screen shows. Any other address is given back as it is. */
+export function accountPhotoSrc(url: string, size: number): string {
+  return size <= 48 && url.startsWith(`${PUBLIC_ACCOUNT_PHOTO_ROUTE}/`) && /^[^?]+\?v=[A-Za-z0-9_-]{16}$/.test(url) ? `${url}&s=128` : url;
 }
 
 /** The exact URL the server gives for `key`, or null: anything else a response carries is never shown. */
