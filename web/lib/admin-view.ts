@@ -1,6 +1,8 @@
 // Server-rendered, script-free HTML for the admin host (admin.salapi.app). Pure:
 // data in, document out. Links are relative to that host's "/"; appUrl is the main app.
 import { html, SafeHtml } from "./admin-html.ts";
+import { KIT_STYLES } from "./admin-kit.ts";
+import { ADMIN_SCRIPT } from "./admin-script.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type DeviceShare, type UserDevice } from "./admin-devices.ts";
 import { CHECK_LABEL, CHECK_PILL, CHECK_TONE, SETUP_STAGES, STAGE_LABEL, type DirectoryIdentity } from "./admin-identity.ts";
 import { ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, onlyReal, signupMonths, wibDay, wibMonth, withCheck, type ActivationFunnel, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegment, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type MonthlySignups, type RealUser, type SnapshotState } from "./admin-users.ts";
@@ -39,55 +41,19 @@ const number = (value: number) => value.toLocaleString("id-ID");
 const stamp = (iso: string) => `${DAY.format(new Date(iso))}, ${TIME.format(new Date(iso))} WIB`;
 const valid = (iso: string | null | undefined): iso is string => typeof iso === "string" && Number.isFinite(Date.parse(iso));
 
-/**
- * Applies the directory filters as soon as they change, so nobody has to press
- * "Terapkan" (still there, and still the way, when JavaScript is off). A month
- * and a date range are alternative periods: choosing one clears the other.
- * Chromium fires "change" on every arrow key in a closed select and on every
- * typed date segment, so those wait for a short pause; a half-typed date
- * (year "0002", a cleared segment) is never sent. Search applies on Enter
- * (native), on leaving the box, and when cleared with its ✕.
- */
-export const ADMIN_FILTER_SCRIPT = `(() => {
-  const form = document.querySelector("form.filters");
-  if (!form) return;
-  const { month, from, to, q, check } = form.elements;
-  let timer;
-  const later = () => { clearTimeout(timer); timer = setTimeout(() => form.requestSubmit(), 800); };
-  form.addEventListener("submit", () => clearTimeout(timer));
-  form.addEventListener("change", event => {
-    const field = event.target;
-    if (field === month) { from.value = ""; to.value = ""; return later(); }
-    if (field === from || field === to) {
-      if (field.validity.badInput || (field.value && !/^20\\d\\d-\\d\\d-\\d\\d$/.test(field.value))) return clearTimeout(timer);
-      month.value = "";
-      return later();
-    }
-    if (field === q) form.requestSubmit();
-    else if (field === check) later();
-  });
-  q.addEventListener("search", () => { if (!q.value) form.requestSubmit(); });
-  // Back/forward can restore edited controls the list does not reflect.
-  addEventListener("pageshow", event => { if (event.persisted) form.reset(); });
-  const apply = form.querySelector(".filter-actions button");
-  if (apply) {
-    apply.hidden = true;
-    if (!apply.parentElement.querySelector("a")) apply.parentElement.hidden = true;
-  }
-})();`;
-
 const NONCE = /^[A-Za-z0-9+/]+={0,2}$/;
 
-/** The admin document. Only the panel passes the CSP nonce, which adds the filter script. */
+/** The admin document. With the request's CSP nonce it carries the panel's script (scripts/admin-panel/client.ts), without
+ *  which every page still works. */
 export function renderAdminDocument(title: string, body: SafeHtml, nonce?: string | null): string {
-  const script = nonce && NONCE.test(nonce) ? html`<script nonce="${nonce}">${new SafeHtml(ADMIN_FILTER_SCRIPT)}</script>` : "";
+  const script = nonce && NONCE.test(nonce) ? html`<script nonce="${nonce}" src="${ADMIN_SCRIPT}" defer></script>` : "";
   return html`<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a1224">
 <title>${title}</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-<style>${new SafeHtml(STYLES)}</style></head><body>${body}${script}</body></html>`.value;
+<style>${new SafeHtml(STYLES + KIT_STYLES)}</style>${script}</head><body>${body}</body></html>`.value;
 }
 
 export function renderAdminGate(gate: AdminGate, appUrl: string): SafeHtml {
@@ -143,27 +109,32 @@ export function leftOutLine(segments: readonly (AdminSegment | null)[], what: st
   return html`<p class="quiet">Angka ringkasan hanya orang asli.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semuanya.` : ""}</p>`;
 }
 
-export interface AdminViewer { viewerId: string; viewerEmail: string | null; appUrl: string }
+/** `folded`: the cards this admin minimised (lib/server/adminFolds.ts). */
+export interface AdminViewer { viewerId: string; viewerEmail: string | null; appUrl: string; folded?: ReadonlySet<string> }
 
 /** A menu entry by its `section` ("" = Ringkasan). */
-export type AdminMenu = "" | "fee-wallets" | "gas-fee" | "users" | "verifications" | "ramp" | "receipts" | "cause-reports" | "cause-reviews" | "cause-comments" | "feedback";
-const MONEY_MENU = html`<a href="/">Ringkasan</a><a href="/?section=fee-wallets">Fee masuk</a><a href="/?section=gas-fee">Gas fee</a>`;
-const MORE_MENU = html`<a href="/?section=users">Pengguna</a><a href="/?section=verifications">Verifikasi</a><a href="/?section=ramp">Isi saldo &amp; Tarik dana</a><a href="/?section=receipts&amp;state=attention">Receipts</a><a href="/?section=cause-reports">Laporan cause</a><a href="/?section=cause-reviews">Ulasan cause</a><a href="/?section=cause-comments">Komentar cause</a><a href="/?section=feedback&amp;state=open">Feedback</a>`;
+export type AdminMenu = "" | "causes" | "users" | "fee-wallets" | "gas-fee" | "verifications" | "ramp" | "receipts" | "cause-reports" | "cause-reviews" | "cause-comments" | "feedback";
+const MAIN_MENU = html`<a href="/">Ringkasan</a><a href="/?section=causes">Cause</a><a href="/?section=users">Pengguna</a><a href="/?section=fee-wallets">Fee masuk</a><a href="/?section=gas-fee">Gas fee</a>`;
+const MORE_MENU = html`<a href="/?section=verifications">Verifikasi</a><a href="/?section=ramp">Isi saldo &amp; Tarik dana</a><a href="/?section=receipts&amp;state=attention">Receipts</a><a href="/?section=feedback&amp;state=open">Feedback</a>`;
+/** The pages about causes: one menu entry, with these on top of each. */
+const CAUSE_MENU = html`<a href="/?section=causes">Semua cause</a><a href="/?section=cause-reports">Laporan</a><a href="/?section=cause-reviews">Ulasan</a><a href="/?section=cause-comments">Komentar</a>`;
+export const causeTabs = (current: "causes" | "cause-reports" | "cause-reviews" | "cause-comments"): SafeHtml => html`<nav class="pick" aria-label="Halaman cause">${markMenu(CAUSE_MENU, current)}</nav>`;
 /** The menu with this page's own entry marked. */
 const markMenu = (menu: SafeHtml, current: AdminMenu) => new SafeHtml(menu.value.replace(new RegExp(`<a (?=href="/${current ? `\\?section=${current}["&]` : `"`})`), `<a aria-current="page" `));
 
-/** Sidebar + main column of every page. `current` is the page's own menu entry. */
-export function renderShell(viewer: AdminViewer, current: AdminMenu, main: SafeHtml): SafeHtml {
-  const more = markMenu(MORE_MENU, current);
+/** Sidebar + main column of every page. `current` is the page's own menu entry. `live`: this page came from what was stored;
+ *  that address has the same page read fresh, and the script goes and gets it. */
+export function renderShell(viewer: AdminViewer, current: AdminMenu, main: SafeHtml, live = ""): SafeHtml {
+  const own = current.startsWith("cause-") ? "causes" : current, more = markMenu(MORE_MENU, own);
   return html`<a class="skip" href="#isi">Lewati menu</a><div class="shell">
   <aside class="side">
     <a class="brand" href="/"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
-    <nav class="main-nav" aria-label="Menu uang">${markMenu(MONEY_MENU, current)}</nav>
+    <nav class="main-nav" aria-label="Menu utama">${markMenu(MAIN_MENU, own)}</nav>
     <nav class="more-nav" aria-label="Menu lainnya"><p>Lainnya</p>${more}</nav>
     <details class="phone-nav"><summary>Menu</summary><nav aria-label="Menu lainnya">${more}</nav></details>
     <div class="side-foot"><span>Admin</span><strong class="viewer">${viewer.viewerEmail ?? "Tanpa email"}</strong><code title="${viewer.viewerId}">${viewer.viewerId.slice(0, 8)}</code><a href="${viewer.appUrl}" target="_blank" rel="noopener noreferrer">Buka Salapi ↗</a></div>
   </aside>
-  <main id="isi" tabindex="-1">${main}</main>
+  <main id="isi" tabindex="-1"${live && html` data-live="${live}"`}>${main}</main>
 </div>`;
 }
 
@@ -591,7 +562,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 @media (max-width:520px){.report-facts{grid-template-columns:1fr}.report-photos{grid-template-columns:1fr 1fr}.report-photos img{height:160px}}
 @media (max-width:1100px){.ribbon{grid-template-columns:1fr 1fr}.stat:nth-child(3){border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}}
 @media (max-width:860px){.shell{grid-template-columns:minmax(0,1fr);align-content:start}.side{position:static;height:auto;display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:12px 16px 0;border-right:0;border-bottom:1px solid var(--line);overflow:visible}
-.brand em{margin-left:8px}.more-nav,.side-foot{display:none!important}.side .main-nav{grid-column:1/-1;grid-row:2;display:flex;gap:18px}.side .main-nav a{padding:8px 0 10px;border-radius:0;font-size:14px;border-bottom:2px solid transparent;background:none}.side .main-nav a[aria-current]{border-color:var(--blue)}
+.brand em{margin-left:8px}.more-nav,.side-foot{display:none!important}.side .main-nav{grid-column:1/-1;grid-row:2;display:flex;gap:18px;overflow-x:auto;scrollbar-width:none}.side .main-nav a{white-space:nowrap;padding:8px 0 10px;border-radius:0;font-size:14px;border-bottom:2px solid transparent;background:none}.side .main-nav a[aria-current]{border-color:var(--blue)}
 .phone-nav{display:block;position:relative}.phone-nav summary{cursor:pointer;padding:6px 10px;color:var(--ink2);border-radius:8px;box-shadow:inset 0 0 0 1px var(--line)}.phone-nav nav{position:absolute;right:0;top:38px;z-index:5;width:220px;padding:6px;border-radius:12px;background:var(--panel2);box-shadow:0 14px 40px rgba(3,7,18,.6)}.phone-nav nav a[aria-current]{background:var(--panel)}main{padding:20px 16px 40px}.head h1{font-size:24px}}
 @media (max-width:520px){.ribbon{grid-template-columns:1fr}.stat{border-left:0;border-top:1px solid var(--line)}.stat:first-child{border-top:0}.search{width:100%}.search input[type=search]{flex:1;width:auto}}
 @media (max-width:640px){.table-wrap{border:0;overflow:visible}.users{min-width:0}.users thead{display:none}.users,.users tbody,.users tr,.users td{display:block;width:100%}

@@ -19,5 +19,7 @@ export type FeeRow = {
 export type FeeLedger = {
   rows: readonly FeeRow[]; accounts: readonly { address: string; held: bigint | null; gap: bigint | null }[];
   caughtUp: boolean; readAt: string;
+  /** The rows are the table's alone and nothing was asked of Horizon: complete up to the last copy (the hourly cron, or the last page read fresh). */
+  stored?: boolean;
 };
 export type Accounts = { users: AdminAuthUser[]; person(wallet: string): Person };

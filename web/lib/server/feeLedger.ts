@@ -329,13 +329,16 @@ async function settle(feed: Feed, stored: FeeRow[], cron: boolean, until: number
   return { ...seen, address: feed.address, rows: [...rows.values()] };
 }
 
+const newestFirst = (a: FeeRow, b: FeeRow) => b.at.localeCompare(a.at) || Number(BigInt(b.eventId) - BigInt(a.eventId)) || a.leg - b.leg;
+
 /**
  * The whole ledger, newest first, after copying what is new. Throws when the table cannot be read (FeeLedgerMissing when there
  * is none). When Horizon cannot be read,
  * or not to the end in time, the stored rows come back with `caughtUp: false`. `cron`: more time, the fee wallets are read from
- * their first transaction, and so is the sponsor when its rows do not add up to its balance.
+ * their first transaction, and so is the sponsor when its rows do not add up to its balance. `stored`: the table alone, for a page
+ * that opens at once and is read again behind it; an empty table is read from Horizon all the same.
  */
-export async function loadFeeLedger({ cron = false } = {}): Promise<FeeLedger> {
+export async function loadFeeLedger({ cron = false, stored: quick = false } = {}): Promise<FeeLedger> {
   if (isLocalPreview || !supabaseAdminConfigured()) throw new Error("The fee ledger is not configured.");
   const until = Date.now() + (cron ? CRON_MS : VIEW_MS);
   // In key order: rows added while this reads come after those of their account, so a page never skips one.
@@ -347,11 +350,15 @@ export async function loadFeeLedger({ cron = false } = {}): Promise<FeeLedger> {
     }))) as Stored[]).map(feeRow);
   const { sponsor } = sponsorConfig();
   const feeds = [...FEE_WALLETS.map(wallet => walletFeed(wallet.address)), ...(sponsor ? [sponsorFeed(sponsor)] : [])];
+  if (quick && stored.length) return {
+    rows: stored.sort(newestFirst), caughtUp: sponsor !== null, stored: true, readAt: new Date().toISOString(),
+    accounts: feeds.map(({ address }) => ({ address, held: stored.reduce((sum, row) => row.account === address ? sum + row.units : sum, 0n), gap: 0n })),
+  };
   const accounts = await Promise.all(feeds.map(feed => settle(feed, stored.filter(row => row.account === feed.address), cron, until)));
   // An account that is no longer listed (a former sponsor) keeps its history.
   const former = stored.filter(row => !feeds.some(feed => feed.address === row.account));
   return {
-    rows: [...former, ...accounts.flatMap(account => account.rows)].sort((a, b) => b.at.localeCompare(a.at) || Number(BigInt(b.eventId) - BigInt(a.eventId)) || a.leg - b.leg),
+    rows: [...former, ...accounts.flatMap(account => account.rows)].sort(newestFirst),
     accounts: accounts.map(({ address, held, gap }) => ({ address, held, gap })),
     caughtUp: sponsor !== null && accounts.every(account => account.whole), readAt: new Date().toISOString(),
   };

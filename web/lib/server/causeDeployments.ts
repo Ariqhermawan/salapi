@@ -192,3 +192,7 @@ export function causeActionDeployment(value: unknown): CauseV2RouteId & { deploy
   if (!route) throw new Error("Invalid cause ID.");
   return { ...route, deployment: requireCauseDeployment(route.key) };
 }
+
+/** What reaches Salapi's own fee wallets of a donation, in basis points, by contract: both 1% parts of Cause v5, and one of the
+ *  two of the causes before it, whose other part funds their vault. It is paid when the organizer withdraws. */
+export const salapiFeeBps = (): ReadonlyMap<string, number> => new Map(causeDeploymentEntries().flatMap(({ contractId, wasm }) => contractId ? [[contractId, wasm === 5 ? 200 : 100] as const] : []));

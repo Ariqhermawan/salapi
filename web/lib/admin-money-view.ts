@@ -1,393 +1,28 @@
 // The admin panel's money pages (admin.salapi.app): Ringkasan, Fee masuk (?section=fee-wallets) and Gas fee (?section=gas-fee).
 // Pure: the stored ledger, the accounts and the query in, HTML out, script-free like the rest of the panel. The ledger is read
 // in lib/server/feeLedger.ts, who is behind a wallet in lib/server/accountSegments.ts. Every amount is a BigInt of base units.
-import { renderFeeMoves, FEE_WALLETS, type FeeMoveForm, type FeeMoveProblem, type FeeWalletsData } from "./admin-fee-wallets.ts";
+import { renderFeeMoves, FEE_WALLETS } from "./admin-fee-wallets.ts";
 import { runwayDays, type SponsorLimits } from "./admin-gas-fee.ts";
 import { html, SafeHtml } from "./admin-html.ts";
-import type { Accounts, FeeLedger, Person, Segment } from "./admin-money.ts";
-import { accountSegment, activationFunnel, onlyReal as realOf, wibDay, type AdminAuthUser, type Real, type SnapshotState } from "./admin-users.ts";
+import type { Person, Segment } from "./admin-money.ts";
+import { about, brief, type By, CLEAR, CLOCK, count, DAY, DAY_ROWS, dayMs, type Desk, deskOf, type End, exact, EXPLORER, FEE_ENDS, type FlowKey, FLOWS, href, inCut, int, isFiltered, listed, long, moment, money, type MoneyData, type MoneyRow, month, msDay, nameOf, NO_VALUE, onlyReal, PAGE, people, picker, type Query, readQuery, type RealRow, SEGMENT, SEGMENT_HEAD, short, span, split, sum, tally, text, UNREAD, weekday, whoSet, whoValue } from "./admin-money-desk.ts";
+import { buckets, flow, groupsOf, legend, strip } from "./admin-money-flow.ts";
+import { overview } from "./admin-overview.ts";
+import { accountSegment, wibDay, type AdminAuthUser } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 
-export type MoneyData = {
-  /** null, either of them: it could not be read, so no figure is shown and the answer is a 503. */
-  ledger: FeeLedger | null;
-  accounts: Accounts | null;
-  /** The ledger is null because its table is not in this database yet: a step to take, not a failure to wait out. */
-  noTable?: boolean;
-  /** Cause titles by `contractId:campaignId`. One that is missing reads "Cause #N". */
-  causes: ReadonlyMap<string, string>;
-  now: Date;
-  /** Ringkasan: the daily snapshot behind the funnel. null: none yet, undefined: not read. */
-  snapshot?: SnapshotState | null;
-  /** Gas fee: null when it could not be read. Without it there is no days-left estimate. */
-  limits?: SponsorLimits | null;
-  /** Fee masuk: moving a wallet's USDC, and what stopped the last Prepare. */
-  moves?: FeeWalletsData;
-  asked?: { problem?: FeeMoveProblem; form?: FeeMoveForm };
-};
-
-// ---------- real accounts only ----------
-/** Every headline, flow, chart and list of people takes Real rows, and only onlyReal() makes them. */
-export const onlyReal = <T extends { segment: Segment }>(rows: readonly T[]): Real<T>[] => realOf(rows, row => row.segment);
-
-// ---------- words ----------
-type FlowKey = "fees" | "gas";
-/** The colour class. It follows the kind on every screen and is never handed out by rank. */
-type Hue = "tip" | "gift" | "cause" | "donate" | "user" | "etc";
-type Kind = { label: string; brief?: string; hue: Hue; phrase: string };
-/** `owner`: the team member whose own wallet it is. */
-type End = { label: string; address: string; about: string; owner: string | null };
-type Flow = { section: "fee-wallets" | "gas-fee"; unit: "USDC" | "XLM"; name: string; heads: readonly [string, string, string]; kinds: Record<string, Kind>; legend: readonly (readonly [Hue, string])[] };
-const FLOWS: Record<FlowKey, Flow> = {
-  fees: {
-    section: "fee-wallets", unit: "USDC", name: "Fee masuk", heads: ["Dari siapa", "Lewat apa", "Ke wallet"],
-    kinds: {
-      tip: { label: "Tip", hue: "tip", phrase: "lewat tip" },
-      gift_tip: { label: "Tip saat donasi", hue: "gift", phrase: "lewat tip saat donasi" },
-      cause_withdrawal: { label: "Penarikan cause", hue: "cause", phrase: "lewat penarikan cause" },
-      cause_refund: { label: "Refund cause", hue: "cause", phrase: "lewat refund cause" },
-      withdrawal_fee: { label: "Biaya tarik", hue: "etc", phrase: "lewat biaya tarik" },
-    },
-    legend: [["tip", "Tip"], ["gift", "Tip saat donasi"], ["cause", "Penarikan cause"], ["etc", "Biaya tarik"]],
-  },
-  gas: {
-    section: "gas-fee", unit: "XLM", name: "Gas fee", heads: ["Untuk siapa", "Saat apa", "Dibayar dari"],
-    kinds: {
-      donate: { label: "Donasi", hue: "donate", phrase: "saat berdonasi" },
-      claim_username: { label: "Username", hue: "user", phrase: "saat klaim username" },
-      vault_gift: { label: "Disaster Vault", hue: "etc", phrase: "saat memberi ke Disaster Vault" },
-      send: { label: "Kirim uang", hue: "etc", phrase: "saat mengirim uang" },
-      open_account: { label: "Buat akun", hue: "etc", phrase: "saat membuat akun" },
-      tip: { label: "Tip", hue: "etc", phrase: "saat memberi tip" },
-      trustline: { label: "Aktifkan USDC", brief: "Aktif USDC", hue: "etc", phrase: "saat mengaktifkan USDC" },
-      create_cause: { label: "Buat cause", hue: "etc", phrase: "saat membuat cause" },
-      post_proof: { label: "Unggah bukti", hue: "etc", phrase: "saat mengunggah bukti" },
-      cause_setting: { label: "Atur cause", hue: "etc", phrase: "saat mengatur cause" },
-      withdraw: { label: "Cairkan dana", hue: "etc", phrase: "saat mencairkan dana" },
-      refund: { label: "Refund cause", hue: "etc", phrase: "saat mengembalikan donasi" },
-      claim: { label: "Ambil bagian", hue: "etc", phrase: "saat mengambil bagiannya" },
-      other: { label: "Lainnya", hue: "etc", phrase: "saat melakukan hal lain" },
-    },
-    legend: [["donate", "Donasi"], ["user", "Username"], ["etc", "Lainnya"]],
-  },
-};
-const FEE_ENDS: Record<string, End> = Object.fromEntries(FEE_WALLETS.map(({ id, label, address, about, owner }) => [id, { label, address, about, owner }]));
-/** How a row that is not counted is named. Real accounts carry no label. */
-const SEGMENT: Record<Segment, string> = { real: "orang asli", team: "akun tim", qa: "akun tes", simulation: "akun simulasi", load_test: "akun load test", salapi: "Salapi", unknown: "tanpa akun" };
-const SEGMENT_HEAD: Record<Segment, string> = { real: "Orang asli", team: "Tim", qa: "Akun tes", simulation: "Simulasi", load_test: "Load test", salapi: "Salapi", unknown: "Tanpa akun" };
-/** Acts that move no money: the others without an amount say it was not recorded. */
-const NO_VALUE = new Set(["claim_username", "open_account", "trustline", "create_cause", "post_proof", "cause_setting", "other"]);
-const EXPLORER = "https://stellar.expert/explorer/testnet";
-const PAGE = 40, DAY_ROWS = 8;
-
-/** What a page says where it found nothing while the ledger is not complete: that is not a zero. */
-const UNREAD = "belum terbaca";
-
-// ---------- amounts and days ----------
-const sum = (rows: readonly { u: bigint }[]) => rows.reduce((total, row) => total + row.u, 0n);
-const int = (value: number | bigint) => value.toLocaleString("id-ID");
-/** [readable, rest]: two decimals, or up to the second digit that counts when the amount is smaller. Nothing is rounded: the rest is printed dimmed. */
-function split(units: bigint): [string, string] {
-  const abs = units < 0n ? -units : units, whole = abs / 10_000_000n, frac = String(abs % 10_000_000n).padStart(7, "0").replace(/0+$/, "");
-  const sign = units < 0n ? "−" : "";
-  if (!frac) return [sign + int(whole), ""];
-  const cut = whole > 0n ? 2 : Math.max(2, frac.search(/[1-9]/) + 2);
-  return [`${sign}${int(whole)},${frac.slice(0, cut).padEnd(2, "0")}`, frac.slice(cut)];
-}
-const text = (units: bigint) => split(units).join("");
-function money(units: bigint, unit?: string): SafeHtml {
-  const [head, rest] = split(units);
-  return html`<span class="amt">${head}${rest && html`<i>${rest}</i>`}${unit && html` <small>${unit}</small>`}</span>`;
-}
-/** Rounded to the digits `split` would show first, for the places that have no room for the rest. */
-function rounded(units: bigint): string {
-  const [head, rest] = split(units);
-  if (!rest) return head;
-  const step = 10n ** BigInt(7 - head.split(",")[1].length);
-  return split((units + step / 2n) / step * step)[0];
-}
-/** The headline figure: the readable digits only, the exact ones in the sum beside it. */
-const about = (units: bigint, unit: string) => html`<span class="amt" title="${text(units)} ${unit}">${rounded(units)} <small>${unit}</small></span>`;
-/** All seven decimals, so a column of them adds up by eye. */
-function exact(units: bigint): SafeHtml {
-  const all = `${int(units / 10_000_000n)},${String(units % 10_000_000n).padStart(7, "0")}`, cut = Math.max(all.indexOf(",") + 3, all.replace(/0+$/, "").length);
-  return html`<span class="amt">${all.slice(0, cut)}${cut < all.length && html`<i>${all.slice(cut)}</i>`}</span>`;
-}
-/** The drawing has no room for the rest from 10,000 up. The titles and the tables have it. */
-const drawnMoney = (units: bigint, unit?: string) => units < 100_000_000_000n ? money(units, unit) : html`<span class="amt">${rounded(units)}${unit && html` <small>${unit}</small>`}</span>`;
-const nodeMoney = (units: bigint) => html`<span class="roomy">${drawnMoney(units)}</span><span class="tight amt">${rounded(units)}</span>`;
-const listed = (names: readonly string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} dan ${names.at(-1)}`;
-const DAY = 86_400_000;
-const dayMs = (day: string) => Date.parse(`${day}T00:00:00Z`), msDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const dayFormat = (options: Intl.DateTimeFormatOptions) => { const format = new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", ...options }); return (day: string) => format.format(new Date(dayMs(day))); };
-const short = dayFormat({ day: "numeric", month: "short" }), long = dayFormat({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const month = dayFormat({ month: "short", year: "numeric" }), weekday = dayFormat({ weekday: "long" }), dated = dayFormat({ day: "numeric", month: "short", year: "numeric" });
-const CLOCK = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const moment = (iso: string) => `${dated(wibDay(iso))}, ${CLOCK.format(new Date(iso))} WIB`;
-const span = (a: string, b: string) => a === b ? short(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))} sampai ${short(b)}` : `${short(a)} sampai ${short(b)}`;
-const brief = (value: string) => `${value.slice(0, 4)}…${value.slice(-4)}`;
-
-// ---------- query ----------
-type By = "hari" | "minggu" | "bulan";
-type Query = { key: FlowKey | ""; from: string; to: string; by: By; src: string; wallet: string; who: string; page: number };
-/** Whatever does not fit is dropped, never an error page. */
-function readQuery(params: URLSearchParams): Query {
-  const get = (name: string) => (params.get(name) ?? "").trim();
-  const key = (["fees", "gas"] as const).find(flow => FLOWS[flow].section === get("section")) ?? "", kinds = key ? FLOWS[key].kinds : {}, by = get("by");
-  const date = (name: string) => /^20\d\d-\d\d-\d\d$/.test(get(name)) && Number.isFinite(dayMs(get(name))) ? get(name) : "";
-  let from = date("from"), to = date("to");
-  if (from && to && from > to) [from, to] = [to, from];
-  return {
-    key, from, to, by: by === "minggu" || by === "bulan" ? by : "hari",
-    src: Object.hasOwn(kinds, get("src")) ? get("src") : "", wallet: key === "fees" && Object.hasOwn(FEE_ENDS, get("wallet")) ? get("wallet") : "",
-    who: get("who").replace(/^@/, "").slice(0, 60), page: /^\d{1,4}$/.test(get("page")) ? Math.max(1, Number(get("page"))) : 1,
-  };
-}
-/** Any change but the page itself starts the history at page 1. */
-function href(q: Query, patch: Partial<Query> = {}, anchor = ""): string {
-  const next = { ...q, page: 1, ...patch }, params = new URLSearchParams();
-  if (next.key) params.set("section", FLOWS[next.key].section);
-  for (const name of ["src", "who", "wallet", "from", "to"] as const) if (next[name]) params.set(name, next[name]);
-  if (next.by !== "hari") params.set("by", next.by);
-  if (next.page > 1) params.set("page", String(next.page));
-  return `/${params.size ? `?${params}` : ""}${anchor && `#${anchor}`}`;
-}
-const CLEAR = { src: "", who: "", wallet: "", from: "", to: "" };
-const isFiltered = (q: Query) => Boolean(q.who || q.src || q.wallet || q.from || q.to);
-
-// ---------- rows ----------
-/** One amount that moved, with who is behind it: a cause withdrawal that pays two wallets is two rows with one hash. */
-export type MoneyRow = {
-  hash: string; at: number; day: string; pid: string; person: Person; segment: Segment; kind: string; end: string; u: bigint;
-  /** What the act was worth, null when it was not recorded. `gift`: the donation a tip came with. */
-  value: bigint | null; gift: bigint | null; tip: bigint | null; cause: string | null; to: string | null;
-  /** The other half of this fee went to the Disaster Vault. */
-  vault: boolean;
-};
-export type RealRow = Real<MoneyRow>;
-/** `gap`: null when the live balance could not be read. `other`: what is in the wallet and is no fee. */
-type Held = { held: bigint | null; gap: bigint | null; other: bigint; moved: boolean };
-type Desk = {
-  data: MoneyData; accounts: Accounts; now: Date; today: string; readAt: string; people: ReadonlyMap<string, Person>;
-  rows: Record<FlowKey, readonly MoneyRow[]>; ends: Record<FlowKey, Record<string, End>>; held: Record<string, Held>;
-  /** Not proven complete: new rows could not be read, or a wallet does not match Stellar. */
-  partial: Record<FlowKey, boolean>;
-  /** The last stored day, when a wallet moved after it and that could not be read: the days since are not known to be zero. */
-  seen: Record<FlowKey, string | null>;
-};
-
-const nameOf = (person: Person) => person.username ? `@${person.username}` : FEE_WALLETS.find(wallet => wallet.address === person.wallet)?.name ?? (person.wallet ? brief(person.wallet) : "Tidak diketahui");
-const whoValue = (person: Person) => person.username ?? person.wallet;
-
-function deskOf(data: MoneyData, ledger: FeeLedger, accounts: Accounts): Desk {
-  const feeEnd = new Map(FEE_WALLETS.map(wallet => [wallet.address, wallet.id])), sponsor = ledger.accounts.find(account => !feeEnd.has(account.address))?.address ?? "";
-  const ends: Desk["ends"] = { fees: FEE_ENDS, gas: { sponsor: { label: "Wallet gas", address: sponsor, about: "Wallet XLM Salapi, khusus membayar gas fee pengguna.", owner: null } } };
-  const sorted = ledger.rows.map(row => ({ row, at: Date.parse(row.at) })).sort((a, b) => a.at - b.at || Number(BigInt(a.row.eventId) - BigInt(b.row.eventId)));
-  const persons = new Map<string, Person>(), people = new Map<string, Person>();
-  const personOf = (wallet: string) => { const known = persons.get(wallet) ?? accounts.person(wallet); persons.set(wallet, known); return known; };
-  const halves = new Map<string, number>();
-  for (const { row } of sorted) if (row.kind !== "other") halves.set(row.hash, (halves.get(row.hash) ?? 0) + (feeEnd.has(row.account) ? 1 : 0));
-  const rowOf = ({ row, at }: (typeof sorted)[number]): MoneyRow => {
-    const gas = row.kind === "network_fee", kind = !gas ? row.kind : row.action && Object.hasOwn(FLOWS.gas.kinds, row.action) ? row.action : "other";
-    // A row whose payer is not known is nobody's: never real.
-    const person: Person = row.payerWallet ? personOf(row.payerWallet) : { wallet: "", userId: null, username: null, segment: "unknown" }, pid = person.userId ?? person.wallet;
-    people.set(pid, people.get(pid) ?? person);
-    const gift = kind === "gift_tip";
-    return {
-      hash: row.hash, at, day: wibDay(row.at), pid, person, segment: person.segment, kind, end: feeEnd.get(row.account) ?? "sponsor", u: gas ? -row.units : row.units,
-      value: gift ? row.tipUnits : row.amountUnits, gift: gift ? row.amountUnits : null, tip: gas ? row.tipUnits : null,
-      cause: row.campaignId === null ? null : data.causes.get(`${row.contractId}:${row.campaignId}`) ?? `Cause #${row.campaignId}`,
-      to: row.toWallet && nameOf(personOf(row.toWallet)),
-      // Every contract pays its fee in two equal parts. When one wallet here got one, the other went to the Disaster Vault.
-      vault: !gas && kind !== "withdrawal_fee" && ledger.caughtUp && halves.get(row.hash) === 1,
-    };
-  };
-  const rows = {
-    fees: sorted.filter(({ row }) => feeEnd.has(row.account) && row.kind !== "other").map(rowOf),
-    gas: sorted.filter(({ row }) => row.kind === "network_fee").map(rowOf),
-  };
-  const held = Object.fromEntries([...Object.entries(FEE_ENDS), ["sponsor", ends.gas.sponsor] as const].map(([id, end]): [string, Held] => {
-    const account = ledger.accounts.find(item => item.address === end.address), mine = ledger.rows.filter(row => row.account === end.address);
-    return [id, { held: account?.held ?? null, gap: account?.gap ?? null, moved: mine.length > 0, other: mine.reduce((total, row) => row.kind === "other" ? total + row.units : total, 0n) }];
-  }));
-  const gapped = (flow: FlowKey) => Object.keys(ends[flow]).some(id => held[id].gap !== 0n), partial = (flow: FlowKey) => !ledger.caughtUp || gapped(flow);
-  const today = wibDay(data.now.toISOString()), seen = (flow: FlowKey) => {
-    const last = !ledger.caughtUp && gapped(flow) && sorted.findLast(({ row }) => feeEnd.has(row.account) === (flow === "fees")), day = last ? wibDay(last.row.at) : today;
-    return day < today ? day : null;
-  };
-  return { data, accounts, now: data.now, today, readAt: ledger.readAt, people, rows, ends, held,
-    partial: { fees: partial("fees"), gas: partial("gas") }, seen: { fees: seen("fees"), gas: seen("gas") } };
-}
-
-/** Who the search means, over every row: a whole username or address first, else a part of one. */
-function whoSet(D: Desk, flow: FlowKey, who: string): ReadonlySet<string> | null {
-  if (!who) return null;
-  const asked = who.toLowerCase(), found = (match: (name: string) => boolean) =>
-    new Set(D.rows[flow].filter(({ person }) => match(person.username?.toLowerCase() ?? "") || match(person.wallet.toLowerCase())).map(row => row.pid));
-  const whole = found(name => name === asked);
-  return whole.size ? whole : found(name => name.includes(asked));
-}
-const inCut = (q: Query) => (row: { day: string }) => (!q.from || row.day >= q.from) && (!q.to || row.day <= q.to);
-const picker = (q: Query, set: ReadonlySet<string> | null) => (row: MoneyRow) => (!set || set.has(row.pid)) && (!q.src || row.kind === q.src) && (!q.wallet || row.end === q.wallet);
-type Tally = { u: bigint; hashes: Set<string>; last: string };
-/** Biggest first. */
-function tally<K>(rows: readonly MoneyRow[], keyOf: (row: MoneyRow) => K): [K, Tally][] {
-  const map = new Map<K, Tally>();
-  for (const row of rows) {
-    const at = map.get(keyOf(row)) ?? { u: 0n, hashes: new Set(), last: row.day };
-    at.u += row.u; at.hashes.add(row.hash); at.last = row.day > at.last ? row.day : at.last; map.set(keyOf(row), at);
-  }
-  return [...map].sort(([, a], [, b]) => a.u < b.u ? 1 : a.u > b.u ? -1 : 0);
-}
-const count = (rows: readonly MoneyRow[]) => new Set(rows.map(row => row.hash)).size;
-const people = (rows: readonly RealRow[]) => new Set(rows.map(row => row.pid)).size;
-
-// ---------- the flow ----------
-const LABEL = 21, INSIDE = 40;
-type Ribbon = { a: string; b: string; kind: string; on: boolean; rows: RealRow[]; u: bigint; t: number; y0: number; y1: number };
-type Node = { id: string; u: bigint; ribbons: Ribbon[]; t: number; h: number; band: number; y: number; at: number };
-const px = (value: number) => Math.round(value * 100) / 100;
-/** Puts nodes under each other over `height`, with the air shared out between them. */
-function place(nodes: Node[], height: number): void {
-  const used = nodes.reduce((total, node) => total + node.h, 0), gap = nodes.length > 1 ? Math.min(46, (height - used) / (nodes.length - 1)) : 0;
-  let y = (height - used - gap * (nodes.length - 1)) / 2;
-  for (const node of nodes) { node.y = y; node.at = y + node.band; y += node.h + gap; }
-}
-const ribbonPath = (y0: number, y1: number, t: number) => `M0 ${px(y0)}C50 ${px(y0)} 50 ${px(y1)} 100 ${px(y1)}V${px(y1 + t)}C50 ${px(y1 + t)} 50 ${px(y0 + t)} 0 ${px(y0 + t)}Z`;
-/** A wallet is the cradle under the S in Salapi's logo, turned to catch what comes in. */
-function bowl(node: Node, id: string, hue: (kind: string) => Hue): SafeHtml {
-  const h = px(node.h), sag = px(Math.min(17, node.h * .16)), arc = `M4 4Q${4 + 2 * sag} ${h / 2} 4 ${h - 4}`;
-  return html`<svg class="bowl" width="26" height="${h}" viewBox="0 0 26 ${h}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="b-${id}"><path d="M0 4H4Q${4 + 2 * sag} ${h / 2} 4 ${h - 4}H0Z"/></clipPath><g clip-path="url(#b-${id})">${node.ribbons.map(g => html`<rect class="k-${hue(g.kind)}${g.on ? "" : " off"}" width="26" y="${px(g.y1 - node.y)}" height="${px(Math.max(g.t, .8))}"/>`)}</g><path class="arc" d="${arc}"/></svg>`;
-}
-/**
- * People on the left, the kind in the middle, Salapi's wallet on the right, whichever way the money goes. Thickness is the
- * amount, on one scale per drawing. `rows` are already cut to the period; `fold`: the kinds drawn by name, the others as one.
- */
-export function flow(D: Desk, key: FlowKey, rows: readonly RealRow[], q: Query, { budget, top, fold }: { budget: number; top: number; fold?: readonly string[] }): SafeHtml {
-  const F = FLOWS[key], gas = key === "gas", ends = D.ends[key], total = sum(rows), set = whoSet(D, key, q.who), hit = picker(q, set), some = isFiltered({ ...q, from: "", to: "" });
-  // A ratio for the drawing only, never an amount.
-  const thick = (units: bigint) => total ? Number(units * 1_000_000n / total) / 1_000_000 * budget : 0;
-  const kindKey = (row: MoneyRow) => fold && !fold.includes(row.kind) ? "other" : row.kind, ranked = tally(rows, row => row.pid);
-  const lead = ranked.filter(([pid], i) => i < top || ranked.length === top + 1 || set && set.size <= 3 && set.has(pid)).map(([pid]) => pid);
-  const rest = ranked.length - lead.length, whoKey = (row: MoneyRow) => lead.includes(row.pid) ? row.pid : "rest";
-  const ribbons = (a: (row: MoneyRow) => string, b: (row: MoneyRow) => string): Ribbon[] => {
-    const map = new Map<string, Ribbon>();
-    for (const row of rows) {
-      const on = hit(row), id = `${a(row)}|${b(row)}|${on}`, ribbon = map.get(id) ?? { a: a(row), b: b(row), kind: kindKey(row), on, rows: [], u: 0n, t: 0, y0: 0, y1: 0 };
-      ribbon.rows.push(row); ribbon.u += row.u; ribbon.t = thick(ribbon.u); map.set(id, ribbon);
-    }
-    return [...map.values()];
-  };
-  const left = ribbons(whoKey, kindKey), right = ribbons(kindKey, row => row.end);
-  const byKind = new Map(tally(rows, kindKey)), byEnd = new Map(tally(rows, row => row.end)), byWho = new Map(tally(rows, whoKey));
-  const ever = new Set(onlyReal(D.rows[key]).map(kindKey));
-  // Every way a fee can come in stays on the page, also before its first one; a refund and the acts behind gas once they happened.
-  const kindOrder = Object.keys(F.kinds).filter(kind => ever.has(kind) || !gas && kind !== "cause_refund"), at = (kind: string) => kindOrder.indexOf(kind);
-  const node = (id: string, u: bigint, list: Ribbon[], t: number, tall = 0): Node => {
-    const h = tall ? Math.max(tall, t + 16) : t >= INSIDE ? t : LABEL + Math.max(t, u ? 1 : 9);
-    return { id, u, ribbons: list, t, h, band: tall ? (h - t) / 2 : t >= INSIDE ? 0 : LABEL, y: 0, at: 0 };
-  };
-  const stacked = (list: Ribbon[]) => list.reduce((height, ribbon) => height + ribbon.t, 0) + 2 * Math.max(0, list.length - 1);
-  const kinds = kindOrder.map(kind => node(kind, byKind.get(kind)?.u ?? 0n, [], thick(byKind.get(kind)?.u ?? 0n)));
-  const who = [...lead, ...(rest ? ["rest"] : [])].map(pid => { const mine = left.filter(g => g.a === pid).sort((x, y) => at(x.b) - at(y.b)); return node(pid, byWho.get(pid)!.u, mine, stacked(mine)); });
-  const wallets = Object.keys(ends).map(end => { const mine = right.filter(g => g.b === end).sort((x, y) => at(x.a) - at(y.a)); return node(end, byEnd.get(end)?.u ?? 0n, mine, stacked(mine), 64); });
-  const need = (list: Node[], air: number) => list.reduce((height, item) => height + item.h, 0) + air * Math.max(0, list.length - 1);
-  const H = Math.ceil(Math.max(need(who, 10), need(kinds, 12), need(wallets, 14), 120));
-  for (const list of [who, kinds, wallets]) place(list, H);
-  // Where each ribbon meets its two nodes: stacked in the order of the other side, so ribbons cross as little as they can.
-  for (const item of who) { let y = item.at; for (const g of item.ribbons) { g.y0 = y; y += g.t + 2; } }
-  for (const item of wallets) { let y = item.at; for (const g of item.ribbons) { g.y1 = y; y += g.t + 2; } }
-  for (const item of kinds) {
-    let y = item.at; for (const person of who) for (const g of person.ribbons) if (g.b === item.id) { g.y1 = y; y += g.t; }
-    y = item.at; for (const end of wallets) for (const g of end.ribbons) if (g.a === item.id) { g.y0 = y; y += g.t; }
-  }
-  const hue = (kind: string) => F.kinds[kind].hue, kindName = (kind: string) => F.kinds[kind].label;
-  const go = (patch: Partial<Query>) => href({ ...q, key }, patch), srcOf = (kind: string) => fold && kind === "other" ? "" : kind;
-  const whoName = (pid: string) => pid === "rest" ? `${int(rest)} orang lain` : nameOf(D.people.get(pid)!);
-  const layer = (name: string, body: unknown) => html`<svg class="lay ${name}" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false">${body}</svg>`;
-  const path = (g: Ribbon, title: string, link: string) => html`<a href="${link}" tabindex="-1"><path class="k-${hue(g.kind)}${g.on ? "" : " off"}${g.t < 1 ? " hair" : ""}" d="${ribbonPath(g.y0, g.y1, g.t)}"><title>${title}: ${text(g.u)} ${F.unit}, ${int(count(g.rows))} transaksi</title></path></a>`;
-  const bar = (g: Ribbon, y: number) => html`<rect class="k-${hue(g.kind)}${g.on ? "" : " off"}" x="0" width="100" y="${px(y)}" height="${px(g.t)}"/>`;
-  const box = (item: Node, dim: boolean) => html`class="nd${item.t >= INSIDE ? " in" : ""}${item.u ? "" : " dry"}${dim ? " dim" : ""}" style="top:${px(item.y)}px;height:${px(Math.max(item.h, 24))}px"`;
-  const lit = (list: readonly Ribbon[]) => !some || list.some(g => g.on), none = D.partial[key] ? UNREAD : q.from || q.to ? "tidak ada" : "belum ada";
-  return html`<div class="flow ${key}" style="--h:${H}px">
-    <div class="fhead"><span>${F.heads[0]}</span><b aria-hidden="true"></b><span>${F.heads[1]}</span><b aria-hidden="true"></b><span>${F.heads[2]}</span></div>
-    <div class="fbody">
-      <div class="col c-who">${layer("l1", who.flatMap(item => item.ribbons.map(g => bar(g, g.y0))))}
-        <ul aria-label="${F.heads[0]}">${who.map(item => { const picked = set?.has(item.id);
-          return html`<li><a ${box(item, !lit(item.ribbons))} href="${item.id === "rest" ? href({ ...q, key }, {}, `${key}-orang`) : go({ who: picked ? "" : whoValue(D.people.get(item.id)!) })}"${picked && html` aria-current="true"`} title="${whoName(item.id)}: ${text(item.u)} ${F.unit}"><span>${whoName(item.id)}</span>${nodeMoney(item.u)}</a></li>`; })}</ul></div>
-      <div class="gap">${layer("l2", left.map(g => path(g, `${whoName(g.a)}, ${kindName(g.b)}`, go({ ...(g.a !== "rest" && srcOf(g.b) ? { who: whoValue(D.people.get(g.a)!) } : {}), src: srcOf(g.b) }))))}</div>
-      <div class="col c-kind">${layer("l3", kinds.flatMap(item => [true, false].flatMap(on => right.filter(g => g.a === item.id && g.on === on).map(g => bar(g, g.y0)))))}
-        <ul aria-label="${F.heads[1]}">${kinds.map(item => { const { brief: small } = F.kinds[item.id], src = srcOf(item.id);
-          return html`<li><a ${box(item, !lit(right.filter(g => g.a === item.id)))} href="${go({ src: q.src === src ? "" : src })}"${q.src && q.src === src && html` aria-current="true"`} title="${kindName(item.id)}: ${item.u ? `${text(item.u)} ${F.unit}, ${int(byKind.get(item.id)!.hashes.size)} transaksi` : `${none}${D.partial[key] ? "" : " dari orang asli"}`}"><span>${small ? html`<span class="roomy">${kindName(item.id)}</span><span class="tight">${small}</span>` : kindName(item.id)}</span>${item.u ? nodeMoney(item.u) : html`<small>${none}</small>`}</a></li>`; })}</ul></div>
-      <div class="gap">${layer("l4", right.map(g => path(g, `${kindName(g.a)}, ${gas ? "" : "wallet "}${ends[g.b].label}`, go({ src: srcOf(g.a), wallet: gas ? "" : g.b }))))}</div>
-      <div class="col c-end"><ul aria-label="${F.heads[2]}">${wallets.map(item => { const end = ends[item.id], { held } = D.held[item.id];
-        const body = html`${bowl(item, `${key}-${item.id}`, hue)}<span class="el"><b>${end.label}</b>${end.owner && html`<em>milik anggota tim</em>`}${item.u ? html`<span>${gas ? "keluar" : "masuk"} ${nodeMoney(item.u)}</span>` : html`<span>${gas && !D.partial.gas ? "tidak ada yang keluar" : none}</span>`}${!end.owner && html`<small>${held === null ? `isi ${UNREAD}` : html`isi ${drawnMoney(held, F.unit)}`}</small>`}</span>`;
-        const cls = `nd end${item.u ? "" : " dry"}${lit(item.ribbons) ? "" : " dim"}`, style = `top:${px(item.y)}px;height:${px(item.h)}px`;
-        return html`<li>${gas ? html`<div class="${cls}" style="${style}">${body}</div>` : html`<a class="${cls}" style="${style}" href="${go({ wallet: q.wallet === item.id ? "" : item.id })}"${q.wallet === item.id && html` aria-current="true"`}>${body}</a>`}</li>`; })}</ul></div>
-    </div></div>`;
-}
-
-// ---------- the time strip ----------
-const PLOT = 112;
-type Bucket = { a: string; b: string; before: boolean };
-/** The first record's day to today, in days, weeks (from Monday) or months. At least `min` columns; the ones before the first record say so. */
-function buckets(by: By, first: string, today: string): Bucket[] {
-  const start = (day: string) => by === "bulan" ? `${day.slice(0, 7)}-01` : by === "minggu" ? msDay(dayMs(day) - (new Date(dayMs(day)).getUTCDay() + 6) % 7 * DAY) : day;
-  const before = (day: string) => by === "bulan" ? start(msDay(dayMs(day) - DAY)) : msDay(dayMs(day) - (by === "minggu" ? 7 : 1) * DAY);
-  const out: Bucket[] = [], cap = by === "hari" ? 31 : 12, min = by === "hari" ? 14 : 6;
-  let a = start(today), end = today;
-  while (out.length < cap && (a >= start(first) || out.length < min)) { out.unshift({ a, b: end, before: end < first }); end = msDay(dayMs(a) - DAY); a = before(a); }
-  return out;
-}
-/** A click cuts to one column; a second click on another column stretches the cut to it; the same column again lets go. */
-function cutTo(q: Query, { a, b }: Bucket, list: readonly Bucket[]): { from: string; to: string } {
-  if (!q.from && !q.to) return { from: a, to: b };
-  if (q.from === a && q.to === b) return { from: "", to: "" };
-  return list.some(item => item.a === q.from && item.b === q.to) ? { from: q.from < a ? q.from : a, to: q.to > b ? q.to : b } : { from: a, to: b };
-}
-function ticks(max: bigint): bigint[] {
-  for (let base = 1n; ; base *= 10n) for (const m of [1n, 2n, 5n]) if (base * m * 4n >= max) return Array.from({ length: Number(max / (base * m)) }, (_, i) => base * m * BigInt(i + 1));
-}
-type Dated = { day: string; u: bigint };
-/** [colour class, name, belongs(row)], in stacking order. */
-type Group<T> = readonly [Hue, string, (row: T) => boolean];
-/** `all` sets the scale, `rows` are drawn on it. `say`: how an amount reads. `unread`: a day that is not known to be zero. */
-export function strip<T extends Dated>({ rows, all, groups, q, by, today, first, say, tick, link, unread = () => false }: {
-  rows: readonly Real<T>[]; all: readonly Real<T>[]; groups: readonly Group<T>[]; q: Query; by: By; today: string; first: string;
-  say: (units: bigint) => string; tick: (units: bigint, full?: boolean) => string; link?: (cut: { from: string; to: string }) => string; unread?: (day: string) => boolean;
-}): SafeHtml {
-  const list = buckets(by, first, today), of = (set: readonly Real<T>[], { a, b }: Bucket) => set.filter(row => row.day >= a && row.day <= b);
-  const totals = list.map(bucket => sum(of(all, bucket))), max = totals.reduce((most, units) => units > most ? units : most, 0n), peak = totals.indexOf(max);
-  // Heights only: a ratio for the drawing, never an amount.
-  const high = (units: bigint) => max ? Math.max(units ? 2 : 0, Number(units * 10_000n / max) / 10_000 * PLOT) : 0;
-  const label = (bucket: Bucket) => by === "bulan" ? month(bucket.a) : span(bucket.a, bucket.b), monthOf = (day: string) => short(day).split(" ")[1], narrow = list.length > 20;
-  const cut = Boolean(link && (q.from || q.to)), marks = list.map(bucket => (!q.to || bucket.a <= q.to) && (!q.from || bucket.b >= q.from)), i0 = marks.indexOf(true), i1 = marks.lastIndexOf(true);
-  return html`<div class="strip" style="--n:${list.length};--plot:${PLOT}px">
-    <div class="ticks" aria-hidden="true">${max > 0n && ticks(max).map(units => html`<span style="bottom:${px(high(units))}px">${tick(units)}</span>`)}</div>
-    <ol>${list.map((bucket, i) => {
-      const mine = of(rows, bucket), parts = groups.map(([hue, name, has]) => ({ hue, name, u: sum(mine.filter(has)) })).filter(item => item.u > 0n), u = sum(parts), dark = !bucket.before && unread(bucket.b);
-      const tip = `${label(bucket)}: ${bucket.before ? "sebelum catatan pertama" : dark ? "belum terbaca, bukan nol" : !u ? "tidak ada" : `${say(u)}${parts.length > 1 ? ` (${parts.map(item => `${item.name} ${say(item.u)}`).join(", ")})` : ""}`}`;
-      const tallest = parts.reduce<(typeof parts)[number] | null>((most, item) => item.u > (most?.u ?? -1n) ? item : most, null), size = (item: (typeof parts)[number]) => high(item.u) - (item === tallest ? 2 * (parts.length - 1) : 0);
-      const body = html`<span class="plot">${totals[i] > u && !dark && html`<s style="height:${px(high(totals[i]))}px"></s>`}${!dark && parts.map(item => html`<i class="k-${item.hue}" style="height:${px(Math.max(2, size(item)))}px"></i>`)}${i === peak && max > 0n && !dark && u === max && html`<em style="bottom:${px(high(max))}px">${tick(max, true)}</em>`}</span>
-        <b>${by === "hari" ? html`${Number(bucket.a.slice(8))}${(i === 0 || bucket.a.endsWith("-01")) && html`<small>${monthOf(bucket.a)}</small>`}` : by === "bulan" ? monthOf(bucket.a) : html`${Number(bucket.a.slice(8))}-${Number(bucket.b.slice(8))}<small>${[...new Set([bucket.a, bucket.b].map(monthOf))].join("-")}</small>`}</b>`;
-      const cls = [bucket.before && "before", dark && "dark", !u && !dark && !bucket.before && "nil", cut && !marks[i] && "out", narrow && i % 5 && "sparse"].filter(Boolean).join(" ");
-      return html`<li class="${cls}">${link && !bucket.before ? html`<a href="${link(cutTo(q, bucket, list))}" data-tip="${tip}" aria-label="${tip}">${body}</a>` : html`<span data-tip="${tip}" title="${tip}">${body}</span>`}</li>`; })}</ol>
-    ${cut && i0 >= 0 && html`<div class="cut" style="--a:${i0};--w:${i1 - i0 + 1}" aria-hidden="true"></div>`}</div>`;
-}
-/** The legend's parts, in stacking order. A refund shares the colour of a withdrawal, so it is named with it once there is one. */
-const groupsOf = (key: FlowKey, rows: readonly RealRow[]): Group<MoneyRow>[] => FLOWS[key].legend.map(([hue, name]) =>
-  [hue, hue === "cause" && rows.some(row => row.kind === "cause_refund") ? "Penarikan dan refund cause" : name, row => FLOWS[key].kinds[row.kind].hue === hue]);
-const legend = (groups: readonly Group<MoneyRow>[], note: string) => html`<ul class="legend">${groups.map(([hue, name]) => html`<li><i class="k-${hue}"></i>${name}</li>`)}<li class="muted">${note}</li></ul>`;
+export { onlyReal, type MoneyData, type MoneyRow, type RealRow } from "./admin-money-desk.ts";
+export { flow, strip } from "./admin-money-flow.ts";
 
 // ---------- history ----------
-type Line = MoneyRow & { parts: MoneyRow[] };
+export type Line = MoneyRow & { parts: MoneyRow[] };
 /** Newest first. Rows that share a hash become one line with one total. */
-function lines(rows: readonly MoneyRow[]): Line[] {
+export function lines(rows: readonly MoneyRow[]): Line[] {
   const map = new Map<string, Line>();
   for (const row of rows) { const line = map.get(row.hash); if (line) { line.u += row.u; line.parts.push(row); } else map.set(row.hash, { ...row, parts: [row] }); }
   return [...map.values()].reverse();
 }
-function did(row: MoneyRow): SafeHtml {
+export function did(row: MoneyRow): SafeHtml {
   const to = row.to && html` ke <b>${row.to}</b>`, cause = row.cause ? html`<cite>${row.cause}</cite>` : "cause", value = row.value ? html` ${text(row.value)} USDC` : "";
   switch (row.kind) {
     case "tip": return html`Memberi tip${to}`;
@@ -410,16 +45,16 @@ function did(row: MoneyRow): SafeHtml {
     default: return html`Transaksi lain`;
   }
 }
-const personLink = (row: MoneyRow, q: Query, key: FlowKey) => html`<a class="who" href="${href({ ...q, key }, { who: whoValue(row.person) })}" title="Saring ke ${nameOf(row.person)}">${nameOf(row.person)}</a>${row.segment !== "real" && html` <span class="seg">${SEGMENT[row.segment]}</span>`}`;
-const proof = (hash: string) => html`<a class="proof" href="${EXPLORER}/tx/${hash}" target="_blank" rel="noopener noreferrer" aria-label="Buka transaksi ${hash.slice(0, 8)} di Stellar Expert">${brief(hash)} ↗</a>`;
-const isOut = (row: MoneyRow) => row.segment !== "real";
+export const personLink = (row: MoneyRow, q: Query, key: FlowKey) => html`<a class="who" href="${href({ ...q, key }, { who: whoValue(row.person) })}" title="Saring ke ${nameOf(row.person)}">${nameOf(row.person)}</a>${row.segment !== "real" && html` <span class="seg">${SEGMENT[row.segment]}</span>`}`;
+export const proof = (hash: string) => html`<a class="proof" href="${EXPLORER}/tx/${hash}" target="_blank" rel="noopener noreferrer" aria-label="Buka transaksi ${hash.slice(0, 8)} di Stellar Expert">${brief(hash)} ↗</a>`;
+export const isOut = (row: MoneyRow) => row.segment !== "real";
 /** "79 transaksi (69 akun tim, 8 tanpa akun, 2 akun simulasi)": who is behind the rows no chart counts. */
-function outWords(rows: readonly MoneyRow[]): string {
+export function outWords(rows: readonly MoneyRow[]): string {
   const parts = tally(rows, row => row.segment).sort(([, a], [, b]) => b.hashes.size - a.hashes.size);
   return parts.length === 1 ? `${int(parts[0][1].hashes.size)} transaksi ${SEGMENT[parts[0][0]]}` : `${int(count(rows))} transaksi (${parts.map(([segment, { hashes }]) => `${int(hashes.size)} ${SEGMENT[segment]}`).join(", ")})`;
 }
 /** Every row is in the history. Real people in full ink; the others are dimmed, labelled and never added to a total. */
-function history(D: Desk, key: FlowKey, q: Query, set: ReadonlySet<string> | null): SafeHtml {
+export function history(D: Desk, key: FlowKey, q: Query, set: ReadonlySet<string> | null): SafeHtml {
   const F = FLOWS[key], rows = D.rows[key].filter(inCut(q)).filter(picker(q, set)), all = lines(rows), flat = Boolean(q.from) && q.from === q.to || all.length <= PAGE;
   const pages = flat ? Math.max(1, Math.ceil(all.length / PAGE)) : 1, page = Math.min(q.page, pages), shown = flat ? all.slice((page - 1) * PAGE, page * PAGE) : all;
   const byDay = Map.groupBy(shown, line => line.day), dayRows = new Map([...Map.groupBy(rows, row => row.day)].map(([day, list]) => [day, { real: onlyReal(list), out: list.filter(isOut) }]));
@@ -450,14 +85,14 @@ function history(D: Desk, key: FlowKey, q: Query, set: ReadonlySet<string> | nul
 }
 
 // ---------- where it sits now ----------
-const wallet = (end: End) => html`<b>${end.label}</b>${end.address && html` <a class="proof" href="${EXPLORER}/account/${end.address}" target="_blank" rel="noopener noreferrer" aria-label="Buka wallet ${end.label} di Stellar Expert">${brief(end.address)} ↗</a>`}`;
-const ok = html`<span class="ok"><span aria-hidden="true">✓</span> cocok dengan Stellar</span>`;
-const abs = (units: bigint) => units < 0n ? -units : units;
+export const wallet = (end: End) => html`<b>${end.label}</b>${end.address && html` <a class="proof" href="${EXPLORER}/account/${end.address}" target="_blank" rel="noopener noreferrer" aria-label="Buka wallet ${end.label} di Stellar Expert">${brief(end.address)} ↗</a>`}`;
+export const ok = html`<span class="ok"><span aria-hidden="true">✓</span> cocok dengan Stellar</span>`;
+export const abs = (units: bigint) => units < 0n ? -units : units;
 /** What was read against the live balance, to the last unit. 0 is the proof that nothing is missing. */
-const check = (gap: bigint | null) => gap === 0n ? ok : html`<span class="miss"><span aria-hidden="true">!</span> ${gap === null ? "belum bisa dicocokkan" : `${text(abs(gap))} belum terbaca`}</span>`;
-const heldMoney = (held: bigint | null, unit: string) => held === null ? html`<span class="muted">${UNREAD}</span>` : money(held, unit);
+export const check = (gap: bigint | null) => gap === 0n ? ok : html`<span class="miss"><span aria-hidden="true">!</span> ${gap === null ? "belum bisa dicocokkan" : `${text(abs(gap))} belum terbaca`}</span>`;
+export const heldMoney = (held: bigint | null, unit: string) => held === null ? html`<span class="muted">${UNREAD}</span>` : money(held, unit);
 /** Counted over everyone the sponsor paid for, deposits of new wallets included. Nothing when a figure behind it is not known. */
-function daysLeft(D: Desk): string {
+export function daysLeft(D: Desk): string {
   const { limits } = D.data, account = limits?.account;
   if (!limits || !account || account === "missing" || D.partial.gas) return "";
   const week = D.rows.gas.filter(row => row.at >= D.now.getTime() - 7 * DAY), deposits = week.reduce((n, row) => n + (row.kind === "open_account" ? 2n : row.kind === "trustline" ? 1n : 0n), 0n);
@@ -465,7 +100,7 @@ function daysLeft(D: Desk): string {
   return days === null ? "" : ` Cukup untuk ${days > 365n ? "lebih dari setahun" : `sekitar ${int(days)} hari`} dengan pemakaian 7 hari terakhir.`;
 }
 /** What the drawing leaves out is said here: real accounts plus the rest is what the wallet holds. */
-function contents(D: Desk, key: FlowKey): SafeHtml {
+export function contents(D: Desk, key: FlowKey): SafeHtml {
   const rows = D.rows[key], cell = (label: string, u: bigint, gap: bigint | null) => html`<td class="n" data-l="${label}">${u ? money(u) : html`<span class="muted">${gap === 0n ? 0 : UNREAD}</span>`}</td>`;
   if (key === "gas") {
     const { sponsor } = D.held, end = D.ends.gas.sponsor, by = new Map(tally(rows, row => row.segment)), account = D.data.limits?.account;
@@ -480,13 +115,13 @@ function contents(D: Desk, key: FlowKey): SafeHtml {
       return html`<tr><td class="w0">${wallet(end)}<small>${end.about}</small></td>${cell("Fee orang asli", sum(onlyReal(mine)), gap)}${cell(out, sum(mine.filter(isOut)), gap)}${cell("Uang lain", other, gap)}
         <td class="n is" data-l="Isi sekarang">${heldMoney(held, "USDC")}${check(gap)}${D.data.moves && !end.owner && held !== 0n && html`<a href="#pindah">Pindahkan ↓</a>`}</td></tr>`; })}</tbody></table>`;
 }
-function everyone(key: FlowKey, rows: readonly RealRow[], q: Query): SafeHtml | "" {
+export function everyone(key: FlowKey, rows: readonly RealRow[], q: Query): SafeHtml | "" {
   const F = FLOWS[key], total = sum(rows), list = tally(rows, row => row.pid), first = new Map(rows.map(row => [row.pid, row]));
   if (!list.length) return "";
   return html`<details class="all" id="${key}-orang"><summary>Semua ${int(list.length)} orang, dari yang ${key === "gas" ? "paling banyak dibayari" : "paling banyak membayar"}</summary>
     <table class="rank"><thead><tr><th>Siapa</th><th class="n">${F.unit}</th><th class="n">Bagian</th><th class="n">Transaksi</th><th class="n">Terakhir</th></tr></thead><tbody>${list.map(([pid, item]) => html`<tr><td>${personLink(first.get(pid)!, q, key)}</td><td class="n">${money(item.u)}</td><td class="n">${total ? `${(Number(item.u * 1000n / total) / 10).toLocaleString("id-ID")}%` : ""}</td><td class="n">${int(item.hashes.size)}</td><td class="n">${short(item.last)}</td></tr>`)}</tbody></table></details>`;
 }
-function numbers(rows: readonly RealRow[], key: FlowKey, by: By, first: string, today: string, unread: (day: string) => boolean): SafeHtml {
+export function numbers(rows: readonly RealRow[], key: FlowKey, by: By, first: string, today: string, unread: (day: string) => boolean): SafeHtml {
   const groups = groupsOf(key, rows), list = buckets(by, first, today).filter(bucket => !bucket.before).reverse();
   return html`<details class="all"><summary>Angkanya per ${by}</summary><table class="rank"><thead><tr><th>${by === "hari" ? "Hari" : by === "minggu" ? "Minggu" : "Bulan"}</th>${groups.map(([, name]) => html`<th class="n">${name}</th>`)}<th class="n">Jumlah ${FLOWS[key].unit}</th></tr></thead>
     <tbody>${list.map(({ a, b }) => { const mine = rows.filter(row => row.day >= a && row.day <= b), show = (list: readonly RealRow[]) => html`<td class="n">${unread(b) ? html`<span class="muted">belum terbaca</span>` : money(sum(list))}</td>`;
@@ -494,9 +129,9 @@ function numbers(rows: readonly RealRow[], key: FlowKey, by: By, first: string, 
 }
 
 // ---------- the sentence: the answer, and the filters you can take off ----------
-const token = (label: string, link: string, what: string) => html`<a class="tok" href="${link}" aria-label="Lepas ${what} ${label}">${label}<span aria-hidden="true">×</span></a>`;
-const when = (q: Query) => q.from && q.to ? span(q.from, q.to) : q.from ? `sejak ${short(q.from)}` : `sampai ${short(q.to)}`;
-function sentence(D: Desk, key: FlowKey, rows: readonly RealRow[], out: readonly MoneyRow[], q: Query, one: Person | null): SafeHtml {
+export const token = (label: string, link: string, what: string) => html`<a class="tok" href="${link}" aria-label="Lepas ${what} ${label}">${label}<span aria-hidden="true">×</span></a>`;
+export const when = (q: Query) => q.from && q.to ? span(q.from, q.to) : q.from ? `sejak ${short(q.from)}` : `sampai ${short(q.to)}`;
+export function sentence(D: Desk, key: FlowKey, rows: readonly RealRow[], out: readonly MoneyRow[], q: Query, one: Person | null): SafeHtml {
   const F = FLOWS[key], gas = key === "gas", u = sum(rows), n = people(rows), least = D.partial[key] ? "sedikitnya " : "", [verb, ...what] = q.src ? F.kinds[q.src].phrase.split(" ") : [];
   const who = q.who ? token(one ? nameOf(one) : `“${q.who}”`, href(q, { who: "" }), "saringan") : html`${n ? int(n) : ""} orang${n ? "" : " asli"}`;
   const tail = html`${q.src && html` ${verb} ${token(what.join(" "), href(q, { src: "" }), "saringan")}`}${q.wallet && html` ke wallet ${token(FEE_ENDS[q.wallet].label, href(q, { wallet: "" }), "saringan")}`}${(q.from || q.to) && html`${q.from && q.from === q.to ? " pada" : ","} ${token(when(q), href(q, { from: "", to: "" }), "potongan waktu")}`}`;
@@ -505,7 +140,7 @@ function sentence(D: Desk, key: FlowKey, rows: readonly RealRow[], out: readonly
   if (!u) return html`<h1>${D.partial[key] ? gas ? "Gas fee untuk" : "Fee dari" : gas ? "Tidak ada gas fee untuk" : "Tidak ada fee dari"} ${who}${tail}${D.partial[key] && ` ${UNREAD}`}.</h1>`;
   return html`<h1>${gas ? html`Salapi membayar gas fee ${least}<mark class="x">${about(u, "XLM")}</mark> untuk ` : html`Salapi menerima ${least}<mark>${about(u, "USDC")}</mark> dari `}${who}${tail}.</h1>`;
 }
-function filterForm(D: Desk, key: FlowKey, q: Query): SafeHtml {
+export function filterForm(D: Desk, key: FlowKey, q: Query): SafeHtml {
   const F = FLOWS[key], keep = [["section", F.section], ["by", q.by === "hari" ? "" : q.by], ["wallet", q.wallet]].filter(([, value]) => value), used = [q.who, q.src, q.wallet, q.from || q.to].filter(Boolean).length;
   const names = [...new Set(D.rows[key].flatMap(row => row.person.username ?? []))].sort();
   return html`<details class="sift"><summary>Saring${used > 0 && html` <span>${used} aktif</span>`}</summary><form method="get" action="/">${keep.map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`)}
@@ -514,15 +149,15 @@ function filterForm(D: Desk, key: FlowKey, q: Query): SafeHtml {
     <label><span>Dari tanggal</span><input type="date" name="from" value="${q.from}" max="${D.today}"></label><label><span>Sampai</span><input type="date" name="to" value="${q.to}" max="${D.today}"></label>
     <button class="button" type="submit">Terapkan</button>${used > 0 && html`<a class="reset" href="${href(q, CLEAR)}">Hapus semua</a>`}</form></details>`;
 }
-function presets(D: Desk, q: Query): SafeHtml {
+export function presets(D: Desk, q: Query): SafeHtml {
   const ago = (days: number) => msDay(dayMs(D.today) - days * DAY), cuts = [["Semua", "", ""], ["7 hari", ago(6), D.today], ["30 hari", ago(29), D.today], ["Bulan ini", `${D.today.slice(0, 7)}-01`, D.today]];
   return html`<nav class="seg-nav" aria-label="Periode">${cuts.map(([label, from, to]) => html`<a href="${href(q, { from, to })}"${q.from === from && q.to === to && html` aria-current="true"`}>${label}</a>`)}</nav>`;
 }
-const grain = (q: Query) => html`<nav class="seg-nav" aria-label="Lebar kolom">${(["hari", "minggu", "bulan"] as const).map(by => html`<a href="${href(q, { by })}"${q.by === by && html` aria-current="true"`}>Per ${by}</a>`)}</nav>`;
+export const grain = (q: Query) => html`<nav class="seg-nav" aria-label="Lebar kolom">${(["hari", "minggu", "bulan"] as const).map(by => html`<a href="${href(q, { by })}"${q.by === by && html` aria-current="true"`}>Per ${by}</a>`)}</nav>`;
 
 // ---------- pages ----------
 /** The sum that closes: real people plus what no chart counts is everything that moved. The tick needs every wallet to match Stellar. */
-function closing(D: Desk, key: FlowKey, hit: readonly RealRow[], out: readonly MoneyRow[], q: Query): SafeHtml {
+export function closing(D: Desk, key: FlowKey, hit: readonly RealRow[], out: readonly MoneyRow[], q: Query): SafeHtml {
   const gaps = Object.keys(D.ends[key]).map(id => D.held[id].gap), miss = gaps.reduce<bigint>((total, gap) => total + abs(gap ?? 0n), 0n);
   const total = (rows: readonly MoneyRow[]) => !rows.length && D.partial[key] ? html`<span class="muted">${UNREAD}</span>` : exact(sum(rows));
   return html`<div class="sum"><dl><div><dt>Orang asli</dt><dd>${total(hit)}</dd></div>
@@ -531,12 +166,12 @@ function closing(D: Desk, key: FlowKey, hit: readonly RealRow[], out: readonly M
     ${!isFiltered(q) && html`<p>${check(miss || (D.partial[key] ? null : 0n))}</p>`}</div>`;
 }
 /** The panel's mark on an account, as lib/server/accountSegments.ts stores it. */
-function markOf(user: AdminAuthUser): { by: string; at: string } | null {
+export function markOf(user: AdminAuthUser): { by: string; at: string } | null {
   const mark = user.app_metadata?.salapi_segment as { by?: unknown; at?: unknown } | null | undefined;
   return typeof mark?.by === "string" && typeof mark.at === "string" && Number.isFinite(Date.parse(mark.at)) ? { by: mark.by, at: mark.at } : null;
 }
 /** Who counts as real is changed here, on the person, and holds for every chart and total. Accounts a rule decides cannot be changed. */
-function markForm(D: Desk, person: Person): SafeHtml {
+export function markForm(D: Desk, person: Person): SafeHtml {
   const user = D.accounts.users.find(item => item.id === person.userId);
   if (person.segment === "salapi") return html`<p class="lead">Ini wallet Salapi sendiri, jadi tidak dihitung sebagai orang.</p>`;
   if (!user) return html`<p class="lead">Wallet ini tidak punya akun Salapi sekarang, jadi tidak dihitung.</p>`;
@@ -547,34 +182,34 @@ function markForm(D: Desk, person: Person): SafeHtml {
       <fieldset><legend>${nameOf(person)} adalah</legend>${([["real", "Orang asli"], ["team", "Akun tim"], ["qa", "Akun tes"]] as const).map(([value, label]) => html`<label><input type="radio" name="as" value="${value}"${person.segment === value && html` checked`}> ${label}</label>`)}</fieldset>
       <button class="button" type="submit">Simpan</button><p>${mark && `Ditandai ${by ? nameOf(by) : `admin ${mark.by.slice(0, 8)}`} pada ${moment(mark.at)}. `}Akun tim dan akun tes keluar dari semua grafik dan total, riwayatnya tetap ada. Akun tes juga keluar dari angka pendaftar di halaman depan Salapi, akun tim tidak.</p></form></details>`;
 }
-const stamp = (name: string, read: string, link: string) => html`<p class="stamp"><b>${name}</b> <span>${read} WIB, Stellar Testnet. <a href="${link}">Baca ulang</a></span></p>`;
+export const stamp = (name: string, read: string, link: string) => html`<p class="stamp"><b>${name}</b> <span>${read} WIB, Stellar Testnet. <a href="${link}">Baca ulang</a></span></p>`;
 /** Why every total on this page is a lower bound. */
-const unfinished = (D: Desk, flow: FlowKey, q: Query) => D.partial[flow] && html`<p class="notice" role="status"><b><span aria-hidden="true">!</span> Belum lengkap.</b> ${
+export const unfinished = (D: Desk, flow: FlowKey, q: Query) => D.partial[flow] && html`<p class="notice" role="status"><b><span aria-hidden="true">!</span> Belum lengkap.</b> ${
   D.seen[flow] ? `Catatan tersimpan baru sampai ${short(D.seen[flow])}. Hari sesudahnya belum terbaca dari Stellar` : `Catatan ${FLOWS[flow].name.toLowerCase()} belum selesai dicocokkan dengan Stellar`}, jadi angka di halaman ini adalah batas bawah. <a href="${href(q, { page: q.page })}">Baca lagi</a></p>`;
 /** No figure at all: a broken pipe, not a zero. */
-function broken(q: Query, { now, noTable }: MoneyData): SafeHtml {
+export function broken(q: Query, { now, noTable }: MoneyData): SafeHtml {
   const name = q.key ? FLOWS[q.key].name : "Ringkasan";
   return html`<header class="top"><div class="say">${stamp(name, `Dicoba ${moment(now.toISOString()).slice(0, -4)}`, href(q, { page: q.page }))}<h1>${name} belum ${noTable ? "disiapkan" : "bisa dibaca"}.</h1></div></header>
     <section class="desk broken" role="alert"><svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 34C250 34 260 46 400 46L386 62 402 78C260 78 250 86 0 86Z"/><path d="M1000 34C750 34 740 46 600 46L612 62 596 78C740 78 750 86 1000 86Z"/></svg>
       <p><b>Alirannya putus di sini, bukan nol.</b> ${noTable ? html`Tabel fee_ledger belum ada di database ini, jadi belum ada angka yang bisa ditampilkan. Jalankan migrasi <code>20261225110000_fee_ledger.sql</code>, lalu halaman ini mengisi catatannya sendiri dari Stellar. Halaman lain di menu tetap bisa dibuka.` : "Catatan Salapi sedang tidak bisa dibaca, jadi tidak ada angka yang ditampilkan."} Uang di wallet tidak terpengaruh.</p><p><a class="button" href="${href(q, { page: q.page })}">Coba lagi</a>${q.key !== "gas" && html` <a href="${EXPLORER}/account/${FEE_WALLETS[0].address}" target="_blank" rel="noopener noreferrer">Lihat walletnya di Stellar ↗</a>`}${!q.key && html` <a href="/?section=users" id="users">Buka daftar pengguna →</a>`}</p></section>`;
 }
 /** What needs a top-up or a setting now. Refusals happen only while the sponsor is on: with it off, users pay their own fee. */
-function sponsorAlert({ mode, account, floorStroops, signupFloorStroops, capStroops }: SponsorLimits): string {
+export function sponsorAlert({ mode, account, floorStroops, signupFloorStroops, capStroops }: SponsorLimits): string {
   const empty = account === "missing", low = !empty && account !== null && account.availableStroops <= floorStroops, signups = signupFloorStroops > floorStroops ? signupFloorStroops : floorStroops;
   const thin = empty ? "Wallet gas tidak ada di Stellar Testnet" : low ? `Isi wallet gas sudah di batas aman ${text(floorStroops)} XLM`
     : account && account.availableStroops < signups + 2n * account.baseReserveStroops + (capStroops ?? 0n) ? "Isi wallet gas menipis" : "";
   const state = mode === "off" ? "Sponsor gas fee sedang mati: pengguna membayar gas fee dari XLM mereka sendiri." : mode === "unavailable" ? "Sponsor gas fee menyala tetapi kuncinya tidak bisa dipakai: transaksi pengguna ditolak." : "";
   return `${state}${thin && `${state && " "}${thin}, ${mode !== "on" ? "isi dulu sebelum sponsor dinyalakan lagi." : empty || low ? "transaksi pengguna ditolak sampai diisi lagi." : `pendaftaran baru berhenti saat sisanya ${text(signups)} XLM. Isi lagi.`}`}`;
 }
-const xlm = (units: bigint) => `${text(units)} XLM`;
-const limitsFold = ({ mode, capStroops, dailyLimit, floorStroops, signupFloorStroops, unlanded }: SponsorLimits) => html`<details class="all limits"><summary>Batas sponsor gas fee</summary><dl>${[
+export const xlm = (units: bigint) => `${text(units)} XLM`;
+export const limitsFold = ({ mode, capStroops, dailyLimit, floorStroops, signupFloorStroops, unlanded }: SponsorLimits) => html`<details class="all limits"><summary>Batas sponsor gas fee</summary><dl>${[
   ["Sponsor", { on: "Menyala", off: "Mati", unavailable: "Kuncinya tidak bisa dipakai" }[mode]],
   ["Paling banyak per transaksi", capStroops === null ? "Belum diketahui" : xlm(capStroops)], ["Per wallet dalam 24 jam", `${int(dailyLimit)} transaksi`],
   ["Berhenti membayar saat sisanya", xlm(floorStroops)], ["Pendaftaran baru berhenti saat sisanya", xlm(signupFloorStroops)],
   ["Tercatat tetapi tidak pernah sampai ke Stellar", unlanded === null ? "Belum diketahui" : `${int(unlanded)} transaksi, tanpa biaya`],
 ].map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl></details>`;
 
-function moneyPage(D: Desk, key: FlowKey, q: Query): SafeHtml {
+export function moneyPage(D: Desk, key: FlowKey, q: Query): SafeHtml {
   const F = FLOWS[key], gas = key === "gas", known = D.rows[key], { ledger, limits, moves, asked } = D.data, alert = gas && limits ? sponsorAlert(limits) : "";
   const top = html`<div class="say">${stamp(F.name, `Dibaca ${moment(D.readAt).slice(0, -4)}`, href(q, { page: q.page }))}`, warn = alert && html`<p class="notice" role="status">${alert}</p>`;
   const after = html`${moves && !gas && renderFeeMoves(moves, address => ledger?.accounts.find(account => account.address === address)?.held ?? null, asked)}${gas && limits && limitsFold(limits)}`;
@@ -603,7 +238,7 @@ function moneyPage(D: Desk, key: FlowKey, q: Query): SafeHtml {
 }
 
 /** What the figure beside a wallet is made of, in a few words. */
-function heldNote(D: Desk, id: string, end: End): string {
+export function heldNote(D: Desk, id: string, end: End): string {
   const { held, gap, other, moved } = D.held[id], fees = sum(D.rows.fees.filter(row => row.end === id));
   if (id === "sponsor") return "membayar gas fee pengguna";
   // Without the proof (a gap of 0), what no row was found for may still be there.
@@ -611,39 +246,6 @@ function heldNote(D: Desk, id: string, end: End): string {
   if (gap !== 0n && held !== 0n && !other) return `asal isinya ${UNREAD}`;
   return !moved ? "baru, belum terisi" : held === 0n ? "sudah dikosongkan" : other === 0n ? "semua isinya fee" : other < 0n ? `${text(-other)} sudah dipindahkan` : `${text(other)} di antaranya bukan fee`;
 }
-function overview(D: Desk, q: Query): SafeHtml {
-  const fees = onlyReal(D.rows.fees), gas = onlyReal(D.rows.gas), base: Query = { ...q, ...CLEAR, by: "hari", page: 1 }, least = (flow: FlowKey) => D.partial[flow] ? "sedikitnya " : "", dark = { fees: D.partial.fees && !fees.length, gas: D.partial.gas && !gas.length };
-  const latest = (["gas", "fees"] as const).flatMap(key => lines(key === "gas" ? gas : fees).slice(0, 8).map(line => ({ line, key }))).sort((a, b) => b.line.at - a.line.at).slice(0, 8);
-  const ends = [...Object.entries(FEE_ENDS), ["sponsor", D.ends.gas.sponsor] as const], partial = D.partial.fees || D.partial.gas;
-  const rest = (key: FlowKey) => { const out = D.rows[key].filter(isOut); return html`<p class="quiet">Hanya orang asli yang digambar.${out.length > 0 && ` Tidak ikut: ${outWords(out)}, ${text(sum(out))} ${FLOWS[key].unit}.`}</p>`; };
-  const accounts = D.accounts.users.map(user => ({ segment: accountSegment(user), user, day: wibDay(user.created_at), u: 1n })), real = onlyReal(accounts), left = [...new Set(accounts.filter(item => item.segment !== "real").map(item => SEGMENT[item.segment]))];
-  const { snapshot } = D.data, funnel = activationFunnel(realOf(D.accounts.users, accountSegment), snapshot ?? null, D.now), persons = (n: bigint) => int(n);
-  const steps: [string, number][] = [["terdaftar", funnel.registered], ...(snapshot ? [["punya username", funnel.username], ["pernah bertransaksi", funnel.transacted], ["bertransaksi 3 kali lebih", funnel.regular]] as [string, number][] : [])];
-  const edge = (i: number) => px(50 - steps[Math.min(i, steps.length - 1)][1] / Math.max(1, steps[0][1]) * 44);
-  const upper = steps.map((_, i) => `H${i * 100 + 62}C${i * 100 + 88} ${edge(i)} ${i * 100 + 74} ${edge(i + 1)} ${i * 100 + 100} ${edge(i + 1)}`).join("");
-  const lower = steps.map((_, k) => { const i = steps.length - 1 - k; return `C${i * 100 + 74} ${100 - edge(i + 1)} ${i * 100 + 88} ${100 - edge(i)} ${i * 100 + 62} ${100 - edge(i)}H${i * 100}`; }).join("");
-  return html`<header class="top"><div class="say">${stamp("Ringkasan", `Dibaca ${moment(D.readAt).slice(0, -4)}`, "/")}
-      <h1>${dark.fees ? `Fee dari orang asli ${UNREAD}` : html`Salapi ${fees.length ? html`menerima fee ${least("fees")}<mark>${about(sum(fees), "USDC")}</mark> dari ${int(people(fees))} orang` : "belum menerima fee dari orang asli"}`}, dan ${dark.gas ? `gas fee untuk orang asli ${UNREAD}` : html`${dark.fees && "Salapi "}${gas.length ? html`membayar gas fee ${least("gas")}<mark class="x">${about(sum(gas), "XLM")}</mark> untuk ${int(people(gas))} orang` : "belum membayar gas fee untuk orang asli"}`}.</h1>
-      ${unfinished(D, D.partial.gas ? "gas" : "fees", base)}</div>
-      <section class="held" aria-labelledby="ov-now"><h2 id="ov-now">Isi wallet sekarang</h2><ul class="now">${ends.map(([id, end]) => { const { held } = D.held[id], unit = id === "sponsor" ? "XLM" : "USDC";
-        return html`<li${end.owner && html` class="alien"`}><svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true"><clipPath id="n-${id}"><path d="M3 4Q15 32 27 4Z"/></clipPath>${held && html`<rect class="k-${unit === "XLM" ? "donate" : end.owner ? "etc" : "tip"}" clip-path="url(#n-${id})" y="7" width="30" height="20"/>`}<path class="arc" d="M3 4Q15 32 27 4"/></svg>
-        <span><b>${unit === "XLM" ? end.label : `Fee ${end.label.toLowerCase()}`}</b><small>${heldNote(D, id, end)}</small></span>${heldMoney(held, unit)}</li>`; })}</ul><p>${check(partial ? null : 0n)}</p></section></header>
-    <section class="desk" aria-label="Aliran uang">
-      <div class="bar"><h2>Fee masuk</h2><a class="more" href="${href(base, { key: "fees" })}">Buka fee masuk →</a></div>
-      ${flow(D, "fees", fees, base, { budget: 84, top: 4 })}${rest("fees")}
-      <div class="bar second"><h2>Gas fee keluar</h2><a class="more" href="${href(base, { key: "gas" })}">Buka gas fee →</a></div>
-      ${flow(D, "gas", gas, base, { budget: 132, top: 5, fold: ["donate", "claim_username", "vault_gift"] })}${rest("gas")}
-    </section>
-    <section aria-labelledby="ov-new"><h2 id="ov-new">Transaksi terakhir</h2>${latest.length ? html`<ul class="recent">${latest.map(({ line, key }) => html`<li><i class="k-${FLOWS[key].kinds[line.kind].hue}"></i><span>${personLink(line, base, key)} <span class="did">${did(line)}</span><small>${short(line.day)}, ${CLOCK.format(line.at)} WIB · ${proof(line.hash)}</small></span><span class="n">${key === "fees" ? "+" : "−"}${money(line.u, FLOWS[key].unit)}</span></li>`)}</ul>` : html`<p class="none">${partial ? `Transaksi dari orang asli ${UNREAD}` : "Belum ada transaksi dari orang asli"}.</p>`}</section>
-    <section class="desk" id="users" aria-labelledby="ov-ppl"><div class="bar"><h2 id="ov-ppl">Orang asli di Salapi</h2><a class="more" href="/?section=users">Buka daftar pengguna →</a></div>
-      <div class="chan"><svg viewBox="0 0 ${steps.length * 100} 100" preserveAspectRatio="none" aria-hidden="true"><path class="k-tip" d="M0 ${edge(0)}${upper}V${100 - edge(steps.length)}${lower}Z"/></svg><ol style="--steps:${steps.length}">${steps.map(([label, n]) => html`<li><b>${int(n)}</b><span>${label}</span></li>`)}</ol></div>
-      <p class="quiet">${snapshot ? `Username dan transaksi dari catatan harian ${moment(snapshot.capturedAt)}.` : "Catatan harian belum terbaca, jadi jumlah yang punya username dan yang bertransaksi tidak ditampilkan."}</p>
-      <div class="bar strip-bar"><h2>Pendaftar baru, 31 hari terakhir</h2></div>
-      ${strip({ rows: real, all: real, groups: [["tip", "Orang asli", () => true]], q: base, by: "hari", today: D.today, first: real.reduce((day, item) => item.day < day ? item.day : day, D.today), say: n => `${persons(n)} orang`, tick: persons })}
-      <p class="quiet">${left.length ? `Tidak ikut: ${int(accounts.length - real.length)} akun (${listed(left.map(name => name.replace(/^akun /, "")))}).` : "Tidak ada akun yang dikeluarkan."}</p>
-    </section>`;
-}
-
 /** The whole answer to `/`, `?section=fee-wallets` and `?section=gas-fee`: a 503 and no figure when the ledger or the accounts could not be read. */
 export function renderMoneyPage(viewer: AdminViewer, data: MoneyData, params: URLSearchParams): { title: string; status: 200 | 503; body: SafeHtml } {
   const q = readQuery(params), D = data.ledger && data.accounts && deskOf(data, data.ledger, data.accounts);
@@ -651,14 +253,16 @@ export function renderMoneyPage(viewer: AdminViewer, data: MoneyData, params: UR
   const readable = D && (["fees", "gas"] as const).every(flow => D.rows[flow].length || !D.partial[flow] || q.key && q.key !== flow);
   // Moving a wallet's contents has its own table and reads the balance itself, so it stays on Fee masuk without the ledger.
   const main = !D || !readable ? html`${broken(q, data)}${q.key === "fees" && data.moves && renderFeeMoves(data.moves, () => null, data.asked)}` : q.key ? moneyPage(D, q.key, q) : overview(D, q);
-  return { title: `${q.key ? FLOWS[q.key].name : "Ringkasan"} · Salapi Admin`, status: D && readable ? 200 : 503, body: renderShell(viewer, q.key ? FLOWS[q.key].section : "", html`<style>${new SafeHtml(STYLES)}</style>${main}`) };
+  return { title: `${q.key ? FLOWS[q.key].name : "Ringkasan"} · Salapi Admin`, status: D && readable ? 200 : 503, body: renderShell(viewer, q.key ? FLOWS[q.key].section : "", html`<style>${new SafeHtml(STYLES)}</style>${main}`,
+    // Drawn from the table alone: the script gets the same page read fresh.
+    data.ledger?.stored ? `/?${new URLSearchParams([...params].filter(([name]) => name !== "fresh").concat([["fresh", "1"]]))}` : "") };
 }
 
 // ---------- look ----------
 // On top of the panel's own styles (lib/admin-view.ts), and only on these pages: this stands inside their <main>.
 /** A wallet's figures under its name, each with its own label, for a table whose columns do not fit. */
-const stackedTable = (table: string) => `${table},${table} tbody,${table} caption{display:block}${table} thead{display:none}${table} tr{display:flex;flex-wrap:wrap;gap:4px 16px;padding:14px 0;border-top:1px solid var(--line)}${table} td{min-width:min(110px,33% - 16px);border:0;padding:0;text-align:left}${table} .w0{flex:0 0 100%;max-width:none}${table} .is{margin-left:auto;text-align:right}${table} td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink3)}`;
-const STYLES = `
+export const stackedTable = (table: string) => `${table},${table} tbody,${table} caption{display:block}${table} thead{display:none}${table} tr{display:flex;flex-wrap:wrap;gap:4px 16px;padding:14px 0;border-top:1px solid var(--line)}${table} td{min-width:min(110px,33% - 16px);border:0;padding:0;text-align:left}${table} .w0{flex:0 0 100%;max-width:none}${table} .is{margin-left:auto;text-align:right}${table} td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink3)}`;
+export const STYLES = `
 main{--tip:#5b8cff;--gift:#2eb599;--cause:#b42c92;--donate:#e5667f;--user:#a462f0;--etc:#7f8fae}
 h1,h2,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}h2{font-size:17px;font-weight:600}
 .quiet{color:var(--ink3);font-size:13px;max-width:92ch}
