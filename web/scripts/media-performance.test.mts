@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { appRequire } from "./app-require.ts";
 import { MEDIA_WIDTHS, isOptimizableMedia, mediaSources, optimizedMediaUrl, publicMediaOrigin } from "../lib/ui/optimized-media.ts";
 
 // Performance pass 2 (5 Dec 2026): cause photos were drawn from their ~1500 px, 180–350 KB uploads on a 393 px phone
@@ -88,7 +91,7 @@ test("the Donate list's first pick asks for its cover at once and ahead of the r
   assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" unoptimized=\{!optimize\} loading=\{first \? "eager" : undefined\}\s*fetchPriority=\{first \? "high" : undefined\}/);
   // The cover only (the collage's other panels get their own width as sizes), and only the first slide of the picks.
   assert.match(cards, /<CardImage src=\{src\} sizes=\{[^}]*\} live=\{live\} first=\{first && sizes === null\} \/>/);
-  assert.match(cards, /<CausePhoto cause=\{cause\} width=\{[^}]*\} live=\{live\} first=\{first\} \/>/);
+  assert.match(cards, /<CausePhoto cause=\{cause\} width=\{[^}]*\} live=\{live\} first=\{first\} far=\{far\} \/>/);
   assert.match(cards, /reason=\{current\.reasons\?\.get\(cause\.id\)\} first=\{index === 0\} \/>/);
   // The picks' first card, and the first result of a search or a category; no other card is marked first.
   assert.equal((cards.match(/first=\{index === 0\}/g) ?? []).length, 2);
@@ -264,4 +267,25 @@ test("a cause's cover photos play as a story, each photo resized and fetched one
   assert.match(css, /\.storyBars\[data-paused\] i\.storyNow \{ animation-play-state: paused; \}/);
   // Reduced motion: no auto-advance and no pause button; a swipe still moves it.
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.storySlide \{ transition: none; \}\s*\.storyBars i\.storyNow \{ animation: none; transform: none; \}\s*\.storyPause \{ display: none; \}/);
+});
+
+// Phone check, 25 Dec 2026: the browser asked for 19 covers at the start, most of them below or beside the screen, and they
+// shared a slow line with the app's own code: Donate answered its first tap seconds later.
+test("the Donate page the server sends carries the covers of the first screen, and the rest wait for the app", () => {
+  const draw = (search: string) => {
+    const { default: Donate } = appRequire({ stubs: {
+      "@/components/I18nProvider": { useT: () => ({ locale: "en", t: (key: string) => key }) },
+      "next/navigation": { useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }), usePathname: () => "/causes", useSearchParams: () => new URLSearchParams(search) },
+    } })<{ default: ComponentType }>("@/components/screens/PrototypeCausesScreen");
+    return renderToStaticMarkup(createElement(Donate));
+  };
+  const cards = (html: string) => html.split("<li>").slice(1), covers = (html: string) => cards(html).map(card => /data-nimg="fill"/.test(card) ? 1 : 0);
+  const [picks, first, second] = draw("").split("<ul").slice(1);
+  assert.deepEqual(covers(picks).slice(0, 3), [1, 1, 0], "the pick on screen and the one that shows its edge");
+  assert.ok(covers(first).slice(0, 2).every(Boolean) && covers(first).slice(2).every(cover => !cover), "the first category's row");
+  assert.ok(cards(second).length > 0 && covers(second).every(cover => !cover), "no row further down");
+  assert.match(picks, /<img[^>]*sizes="312px"/, "a pick asks for its own width, not the page's");
+  const list = covers(draw("q=a"));
+  assert.ok(list.length > 5);
+  assert.equal(list.reduce<number>((sum, cover) => sum + cover, 0), 3, "a search draws the first three");
 });

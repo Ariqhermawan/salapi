@@ -21,7 +21,7 @@ import { formatUsdcList } from "@/lib/usdc-money";
 import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
-  CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
+  CAUSE_STATUS_TONE, type StatusLine, causeStoryStart, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
   causeV2ProofDue, causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
@@ -261,8 +261,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
   // bytes, not a line of its own, so it is not repeated above it.
   const story = causeV2StoryText(display?.story, campaign.summary);
-  const storyIsLong = story.length > 360;
-  const storyBody = !more && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
+  const storyStart = causeStoryStart(story);
+  const storyBody = !more && storyStart || story;
   const usdcCause = asset === "USDC";
   const amounts = causeAmountDisplay({ netTotal: campaign.netTotal, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null,
     ...(usdcCause ? { asset: "USDC" as const } : {}) }, market);
@@ -281,6 +281,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     const value = usdc(stroops);
     return value === null ? xlmHidden ? noValue : `${formatXlmDisplay(stroops)} XLM` : `${xlmHidden ? "≈ " : ""}${value} USDC`;
   }, [usdc, xlmHidden, noValue]);
+  /** An amount in a line of text: "$400.82", or an XLM cause's estimate, "Value unavailable" or XLM. */
+  const lineAmount = (stroops: string) => usdcCause ? formatUsdcList(stroops)
+    : usdc(stroops) ? `${xlmHidden ? "≈ " : ""}$${usdc(stroops)}` : xlmHidden ? noValue : `${formatXlmDisplay(stroops)} XLM`;
   const raisedFigure = usdc(campaign.netTotal);
   // A USDC viewer's goal for an XLM cause with no USD goal of its own: the same market estimate as its raised figure.
   const goalFigure = xlmHidden && amounts.targetCents === 0 && BigInt(campaign.goal) > 0n ? amountWords(campaign.goal) : null;
@@ -525,7 +528,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <section className={`${styles.card} ${styles.story}`}>
         <h2 className={styles.cardTitle}>{t("Story")}</h2>
         <p className={styles.storyBody}>{storyBody}</p>
-        {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
+        {storyStart && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
         {showcase && <ShowcaseStoryNote showcase={showcase} copy={vaultCopy} />}
         <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
         {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>
@@ -547,7 +550,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
 
-  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
+  // Refunds are open and some of them still wait: the way to them stands where Donate was (its card is the last of the page).
+  const refunds = campaign.state === "Refundable" && BigInt(campaign.escrow) > 0n;
+  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy && !refunds) || undefined}>
     <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
       aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
       {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
@@ -559,6 +564,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
     {closedCopy && <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/causes" data-testid="legacy-xlm-browse">
       {closedCopy.browse}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
+    {refunds && <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/manage/${routeId}/refund`}>{t("Review refund")}</Link>}
     {paused && <p>{t("Donations are paused.")}</p>}
   </div>;
 
@@ -688,11 +694,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       {tab === "Activity" && <ActivitySection only="User" donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden}
+        raisedNote={t(campaign.config.organizerFeeBps > 0 ? "The raised figure is after the 2% and organizer fees." : "The raised figure is after the 2% fee.")}
         outsideUrl={campaign.state === "Funding" ? undefined : `https://stellar.expert/explorer/testnet/contract/${contractId}`} />}
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>
-          {([["confirmed", campaign.netTotal], ["escrow", escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
+          {/* Confirmed is every settled donation in full, as escrow is; what the page calls raised is the line under it. */}
+          {([["confirmed", campaign.total], ["escrow", escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
             <p className={styles.statLabel}>{kind === "escrow" ? t("Held in escrow") : t("Confirmed contributions")}
               <button type="button" className={styles.info} aria-haspopup="dialog"
                 aria-label={kind === "escrow" ? t("What is escrow?") : t("What is a confirmed contribution?")} onClick={() => setInfo(kind)}>
@@ -701,12 +709,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
               : <p className={styles.statTotal}>{usdc(stroops) ?? formatXlmDisplay(stroops)} <small>{usdc(stroops) ? "USDC" : "XLM"}</small></p>}
             {!usdcCause && !xlmHidden && <p className={styles.statLine}>{formatXlmDisplay(stroops)} XLM</p>}
             {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
-              {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`,
-                amount: usdc(organizerFee) ? `${xlmHidden ? "≈ " : ""}$${usdc(organizerFee)}` : xlmHidden ? noValue : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
+              {t(campaign.config.organizerFeeBps > 0 ? "After the 2% and organizer fees · {amount}" : "After the 2% fee · {amount}", { amount: lineAmount(campaign.netTotal) })}</p>}
+            {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
+              {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`, amount: lineAmount(organizerFee) })}</p>}
             {kind === "confirmed" && feeClaim && <p className={styles.statNote} data-testid="cause-fee-claim">{feeClaim.claimedAt
               ? <>{t("Organizer fee claimed")} · <LocalDate seconds={feeClaim.claimedAt} locale={locale} />
                 <CausePayoutLink activity={activity} action="claim_fee" stageIndex={campaign.feeClaims?.lastIndexOf(feeClaim.claimedAt) ?? -1} /></> : t("Organizer fee not claimed yet")}</p>}
-            {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
+            {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was donated", { n: escrowPart })}</p>}
           </div>)}
         </div>
         {(BigInt(campaign.netTotal) > 0n || BigInt(escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
@@ -853,8 +862,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
     <CauseSheet open={info !== null} onClose={() => setInfo(null)} title={info === "escrow" ? t("Held in escrow") : t("Confirmed contributions")} closeLabel={t("Close")}>
       <p className={styles.sheetText}>{info === "escrow"
-        ? t("Donations are not paid to the organizer at once. They wait in escrow on Stellar until the organizer uploads proof of delivery and donors rate it. The percentage is the part of everything raised that is still waiting.")
-        : t("Every donation that has settled on Stellar. A donation still on its way is not counted yet. The organizer fee under it is the part the organizer keeps for running the cause, at the rate donors saw before they gave.")}</p>
+        ? t("Donations are not paid to the organizer at once. They wait in escrow on Stellar until the organizer uploads proof of delivery and donors rate it. The percentage is the part of everything donated that is still waiting.")
+        : t("Every donation that has settled on Stellar, counted in full. A donation still on its way is not counted yet. The organizer fee under it is the part the organizer keeps for running the cause, at the rate donors saw before they gave.")}</p>
       <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} onClick={() => setInfo(null)}>{t("Got it")}</button>
     </CauseSheet>
 

@@ -100,12 +100,12 @@ function OrganizerPic({ cause }: { cause: PrototypeCause }) {
     : <span className={styles.initials} aria-hidden="true">{initials(cause.organizer)}</span>;
 }
 
-/** The words after the raised figure: "raised of 1,540.00", "raised", or, when the raised figure is unavailable, "Goal
- *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". */
+/** The words after the raised figure: "raised of $1,540.00", "raised", or, when the raised figure is unavailable, "Goal
+ *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". An earlier cause's goal in XLM has no sign. */
 export function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, namesAsset = false) {
   if (cause.raisedUnavailable) return target ? causesCopy(locale, "Goal {goal}").replace("{goal}", target) : null;
   // On the web version's wide rows the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
-  const goal = target && namesAsset && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
+  const goal = target && usdcAsDollars(raisedText(cause)) !== null ? namesAsset ? `${target} USDC` : `$${target}` : target;
   return goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised");
 }
 
@@ -126,11 +126,18 @@ export function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: 
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
-function CausePhoto({ cause, width = "180px", live, first = false }: { cause: PrototypeCause; width?: string; live: boolean; first?: boolean }) {
+const noSubscription = () => () => undefined;
+
+function CausePhoto({ cause, width = "180px", live, first = false, far = false }: { cause: PrototypeCause; width?: string; live: boolean; first?: boolean;
+  /** Not on the first screen: left out of the server's HTML, where the browser asks for every photo within some 1,250 px
+   *  while the app's code is still coming, and drawn once the page answers taps. Reached by a tap it is drawn at once. */
+  far?: boolean;
+}) {
+  const awake = useSyncExternalStore(noSubscription, () => true, () => false);
   // The cover, joined side by side by the cause's next photos when the card fits more than one (Opsi 3 Kolase).
   const photos = cause.image ? [cause.image, ...(cause.photos ?? []).filter(src => src !== cause.image)].slice(0, COLLAGE_MAX) : [];
   return <span className={styles.photo}>
-    {photos.length ? <CauseCollage photos={photos} draw={(src, sizes) =>
+    {far && !awake ? null : photos.length ? <CauseCollage photos={photos} draw={(src, sizes) =>
       <CardImage src={src} sizes={sizes ?? width} live={live} first={first && sizes === null} />} />
       : <span className={styles.photoEmpty} aria-hidden="true" />}
   </span>;
@@ -222,10 +229,15 @@ type SaveProps = { live: boolean; saved: string[]; pending: string | null; onSav
 /** A cause on the phone's Donate (owner pick "Geser", 23 Dec 2026): Home's card with its bookmark beside it, never on the
  *  photo. A category's row (`row`) shows the organizer's rating where the others show the category, or its donors while the
  *  organizer has none. */
-function DonateCard({ cause, live, saved, pending, onSave, row = false, first = false, reason }: SaveProps & {
+function DonateCard({ cause, live, saved, pending, onSave, row = false, first = false, far = false,
+  width = row ? "244px" : "(max-width: 500px) 100vw, 360px", reason }: SaveProps & {
   cause: PrototypeCause; row?: boolean; reason?: ForYouReason;
   /** The first pick on the page: its cover loads eagerly, at high priority (C50). */
   first?: boolean;
+  /** Past the first screen of a phone: its cover waits for the app (CausePhoto). */
+  far?: boolean;
+  /** The card's own width (SwipeStrip.module.css), or as wide as the page. */
+  width?: string;
 }) {
   const { locale } = useT();
   // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
@@ -237,7 +249,7 @@ function DonateCard({ cause, live, saved, pending, onSave, row = false, first = 
   const dollars = cause.raisedUnavailable || usdcAsDollars(raisedText(cause)) !== null;
   return <li>
     <Link href={causeHref(cause.id, live)} className={causeSwipeCardClass} prefetch={prefetch ? undefined : false} draggable={false} onClick={event => keepCard(cause, event.currentTarget)}>
-      <CauseSwipeCard title={cause.title} photo={<CausePhoto cause={cause} width={row ? "244px" : "(max-width: 500px) 100vw, 360px"} live={live} first={first} />}
+      <CauseSwipeCard title={cause.title} photo={<CausePhoto cause={cause} width={width} live={live} first={first} far={far} />}
         organizer={cause.organizer} photoUrl={cause.avatar ?? null} place={row ? undefined : cause.place}
         tag={row ? rating ? <OrganizerRating figure={rating.figure} count={rating.count} /> : donorsLine(locale, cause) : <><CategoryArt name={category} size={18} />{causesCopy(locale, category)}</>}
         note={row ? whenLine(locale, cause) : reachLine(locale, cause)}
@@ -422,15 +434,15 @@ function DonatePicks({ picks, kind, onKind, live, saved, pending, onSave }: {
           <span>{homeCount(locale, current.causes.length, "{count} cause", "{count} causes")}</span></p>
         <SwipeStrip key={current.causes.map(cause => cause.id).join(",")} size="pick">
           {current.causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} live={live} saved={saved} pending={pending} onSave={onSave}
-            reason={current.reasons?.get(cause.id)} first={index === 0} />)}
+            far={index > 1} width={current.causes.length > 1 ? "312px" : undefined} reason={current.reasons?.get(cause.id)} first={index === 0} />)}
         </SwipeStrip>
       </div>
     </div>
   </section>;
 }
 
-function CategoryRow({ category, causes, restore, onSeeAll, ...save }: SaveProps & {
-  category: string; causes: PrototypeCause[]; restore?: number; onSeeAll: () => void;
+function CategoryRow({ category, causes, restore, far, onSeeAll, ...save }: SaveProps & {
+  category: string; causes: PrototypeCause[]; restore?: number; far: boolean; onSeeAll: () => void;
 }) {
   const { locale } = useT();
   const ref = useRef<HTMLUListElement>(null);
@@ -448,7 +460,7 @@ function CategoryRow({ category, causes, restore, onSeeAll, ...save }: SaveProps
       </Link>
     </header>
     <SwipeStrip list={ref} size="row" data-category-row={category} aria-label={name}>
-      {causes.map(cause => <DonateCard key={cause.id} cause={cause} row {...save} />)}
+      {causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} row far={far || index > 1} {...save} />)}
     </SwipeStrip>
   </section>;
 }
@@ -723,11 +735,11 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     </header>}
     {loading && !savedOnly && !showGrid && !categorySlugParam && <CatalogSkeleton part="rows" />}
     {ready && !categorySlugParam && rows.length > 0 && <div className={styles.rows}>
-      {rows.map(row => <CategoryRow key={row.category} {...row} {...save} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
+      {rows.map((row, index) => <CategoryRow key={row.category} {...row} {...save} far={index > (picks.length ? 0 : 1)} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
     </div>}
     {ready && !savedOnly && showGrid && shown.length > 0 && (!categorySlugParam || pageCategory) &&
       // The cards on screen as Causes is opened follow one another in (RouteMotion, owner 10 Dec 2026); a page read later stays still.
-      <ul className={`${causeListClass} sl-stagger`} aria-label={copy("Causes")}>{shown.map((cause, index) => <DonateCard key={cause.id} cause={cause} {...save} first={index === 0} />)}</ul>}
+      <ul className={`${causeListClass} sl-stagger`} aria-label={copy("Causes")}>{shown.map((cause, index) => <DonateCard key={cause.id} cause={cause} {...save} far={index > 2} first={index === 0} />)}</ul>}
 
     {savedOnly && ready && (savedCauseList.status === "loading" || savedCauseList.status === "guest") &&
       <div className={styles.notice} role="status"><p>{copy("Loading saved causes…")}</p></div>}

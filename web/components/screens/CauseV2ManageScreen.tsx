@@ -552,9 +552,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <p className={styles.standing}>{c(standing(campaign))}</p>
           <div className={styles.goalLine}><span>{c("Goal")}</span><span>{goalUsdCents !== null ? `${formatUsdCents(goalUsdCents).slice(1)} USDC`
             : asset === "USDC" ? `${formatUsdcExact(campaign.goal).slice(1)} USDC` : dollarsOnly ? amount(campaign.goal).primary : `${formatStroops(campaign.goal)} XLM`}</span></div>
-          <div className={styles.progress} role="img" aria-label={c("{percent} of goal", { percent: `${goalPercent.toFixed(2)}%` })}><span style={{ width: `${goalPercent}%` }} /></div>
+          <div className={styles.progress} role="img" aria-label={c("{percent} of goal", { percent: `${Number(goalPercent.toFixed(2))}%` })}><span style={{ width: `${goalPercent}%` }} /></div>
           <p className={styles.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
-            : "unknown" in raised ? raised.primary : c("{percent} of goal · {raised} raised", { percent: `${goalPercent.toFixed(2)}%`, raised: raised.primary })}</p>
+            : "unknown" in raised ? raised.primary : c("{percent} of goal · {raised} raised", { percent: `${Number(goalPercent.toFixed(2))}%`, raised: raised.primary })}</p>
           {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
         </section>
         {usdcWarning}

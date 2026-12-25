@@ -22,8 +22,8 @@ export const CAUSE_V5_RETURNS_COPY = {
     "Phần của bạn trong số tiền chưa đến tay người tổ chức."],
   "Take it by {date}. After that, {amount} of it goes to Salapi.": [
     "Kunin ito hanggang {date}. Pagkatapos niyon, mapupunta sa Salapi ang {amount} nito.",
-    "Ambil sebelum {date}. Setelah itu, {amount} dari dana ini masuk ke Salapi.",
-    "Hãy lấy trước {date}. Sau đó {amount} trong số này sẽ chuyển cho Salapi."],
+    "Ambil paling lambat {date}. Setelah itu, {amount} dari dana ini masuk ke Salapi.",
+    "Hãy lấy chậm nhất là {date}. Sau đó {amount} trong số này sẽ chuyển cho Salapi."],
   "There may be more for you here, from a withdrawal Salapi stopped. It can't be read right now.": [
     "Baka may dagdag ka pang mababawi rito, mula sa withdrawal na itinigil ng Salapi. Hindi ito mabasa ngayon.",
     "Mungkin masih ada bagianmu dari penarikan yang dihentikan Salapi. Sekarang belum bisa dibaca.",
