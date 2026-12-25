@@ -8,6 +8,7 @@ import { moneyMessage } from "../lib/i18n/revamp-money.ts";
 import { walletMessage } from "../lib/i18n/wallet-parity.ts";
 import { causeOrganizerText } from "../lib/i18n/cause-organizer.ts";
 import { balanceMessage } from "../lib/i18n/insufficient-balance.ts";
+import { actionErrorRow } from "../lib/action-errors.ts";
 import { appRequire } from "./app-require.ts";
 
 // Network fee sponsorship (docs/usdc-migration/FEE-SPONSORSHIP.md). Isolated fixtures only: no request leaves the
@@ -351,16 +352,20 @@ const accountEntryXdr = (account: Keypair, native: string, numSponsoring: number
     ext: { v: 1, v1: { liabilities: { buying: 0n, selling: sellingStroops },
       ext: { v: 2, v2: { numSponsored: 0, numSponsoring, signerSponsoringIDs: [], ext: { v: 0 } } } } } },
 } as never).toXDR("base64");
-function policySetup(options: { native?: string; numSponsoring?: number; sellingStroops?: bigint; entryOf?: Keypair; baseReserve?: number; rpc?: { data?: unknown; error?: unknown }; offered?: { data?: unknown; error?: unknown }; readsDown?: boolean; record?: unknown } = {}) {
+function policySetup(options: { native?: string; numSponsoring?: number; sellingStroops?: bigint; entryOf?: Keypair; baseReserve?: number; rpc?: { data?: unknown; error?: unknown }; offered?: { data?: unknown; error?: unknown }; readsDown?: boolean; record?: unknown;
+  /** How many of the first asks get no answer; the reservation's first one is recorded all the same. */ silent?: Partial<Record<"getLedgerEntries" | "ledgers" | "offered" | "reserve", number>> } = {}) {
+  const silent = { ...options.silent }, recorded = new Set<unknown>(), logs: string[] = [], notes: string[] = [];
+  const noAnswer = (what: keyof typeof silent) => { const left = silent[what] ?? 0; silent[what] = left - 1; return left > 0; };
   const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const offeredReads: unknown[][] = [];
   const requests: string[] = [];
-  const api = appRequire({ globals: { process: { env: {} },
+  const api = appRequire({ globals: { process: { env: {} }, console: { ...console, error: (...parts: unknown[]) => { logs.push(parts.join(" ")); } },
     fetch: async (url: string, init?: { method?: string; body?: string }) => {
       // An RPC read is named by its method (its URL is the RPC's own), a Horizon read by its URL.
       const method = init?.method === "POST" ? JSON.parse(init.body ?? "{}").method as string : null;
       requests.push(method ? `rpc:${method}` : url);
-      if (options.readsDown) return { ok: false, json: async () => ({}) };
+      if (options.readsDown) return { ok: false, status: 503, json: async () => ({}) };
+      if (noAnswer(method === "getLedgerEntries" ? method : "ledgers")) throw new Error("The operation was aborted due to timeout");
       // The balance as it is when the read starts (a warmed read is started before the check uses it).
       const native = options.native ?? "1000.0000000";
       if (method === "getLedgerEntries") return { ok: true, json: async () => ({ jsonrpc: "2.0", id: 1, result: { latestLedger: 100,
@@ -371,19 +376,31 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
       throw new Error(`Unexpected read: ${url}`);
     },
   }, stubs: {
-      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ rpc: async (fn: string, args: Record<string, unknown>) => {
-        rpcCalls.push({ name: fn, args }); return { data: options.rpc?.data ?? "reserved", error: options.rpc?.error ?? null };
-      }, from(table: string) {
+      "@/lib/server/actionErrors": { noteActionFailure: (action: string, why: string) => { notes.push(`${action}: ${why}`); } },
+      // Every ask has a deadline: without abortSignal there is no answer here.
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ rpc: (fn: string, args: Record<string, unknown>) => ({ abortSignal: async (signal: unknown) => {
+        assert.ok(signal instanceof AbortSignal);
+        rpcCalls.push({ name: fn, args });
+        const known = recorded.has(args.p_outer_hash) ? "existing" : "reserved";
+        if (!options.rpc) recorded.add(args.p_outer_hash);
+        if (noAnswer("reserve")) return { data: null, error: { message: "upstream request timeout" } };
+        return { data: options.rpc?.data ?? known, error: options.rpc?.error ?? null };
+      } }), from(table: string) {
         const step = (call: string) => (...args: unknown[]) => {
           offeredReads.push([call, ...args]);
-          return call === "limit" ? Promise.resolve({ data: options.offered?.data ?? [], error: options.offered?.error ?? null }) : query;
+          return call === "limit" ? { abortSignal: async (signal: unknown) => {
+            assert.ok(signal instanceof AbortSignal);
+            return noAnswer("offered") ? { data: null, error: { message: "Bad Gateway" } } : { data: options.offered?.data ?? [], error: options.offered?.error ?? null };
+          } } : query;
         };
         const query = { select: step("select"), eq: step("eq"), neq: step("neq"), gt: step("gt"), limit: step("limit") };
         offeredReads.push(["from", table]);
         return query;
       } }) },
   } })<PolicyApi>("@/lib/server/networkFeeSponsor");
-  return { api, rpcCalls, requests, offeredReads };
+  return { api, rpcCalls, requests, offeredReads, recorded, logs, notes,
+    asked: () => ({ getLedgerEntries: requests.filter(read => read === "rpc:getLedgerEntries").length, ledgers: requests.filter(read => read.includes("/ledgers")).length,
+      offered: offeredReads.filter(([call]) => call === "from").length, reserve: rpcCalls.length }) };
 }
 const envelope = (extra: Partial<Envelope> = {}): Envelope => ({ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(),
   outerHash: "c".repeat(64), innerHash: "d".repeat(64), feeStroops: 200n, newReserves: 0, kind: "fee_bump", ...extra });
@@ -465,6 +482,15 @@ test("policy: one wallet's envelopes offer at most 200 XLM in 24 hours, however 
   }
 });
 
+test("Cause v5 has one sentence for every refusal of the sponsor, so its log says which one it was", () => {
+  const logs: string[] = [];
+  const load = appRequire({ globals: { process: { env: {} }, console: { ...console, error: (...parts: unknown[]) => { logs.push(parts.join(" ")); } } } });
+  const { causeV5Failure } = load<{ causeV5Failure(error: unknown): unknown }>("@/lib/server/causeV5Request");
+  const { NETWORK_FEE_SPONSOR_UNAVAILABLE: unusable, NETWORK_FEE_SPONSOR_FEE_CAP: cap } = load<Api>("@/lib/server/stellar");
+  for (const refusal of [unusable, cap]) assert.deepEqual(causeV5Failure(new Error(refusal)), { ok: false, code: "network_fee" });
+  assert.deepEqual(logs, [`[cause-v5] ${unusable}`, `[cause-v5] ${cap}`]);
+});
+
 test("the sponsor's refusals read in four languages wherever a write can be refused", () => {
   const { api } = setup(ON);
   for (const refusal of [api.NETWORK_FEE_SPONSOR_DAILY_LIMIT, api.NETWORK_FEE_SPONSOR_UNAVAILABLE, api.NETWORK_FEE_SPONSOR_FEE_CAP])
@@ -534,7 +560,82 @@ test("policy: the base reserve is read once an hour (a failed read is not kept);
   assert.deepEqual(await failing.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "unavailable" });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(await failing.api.authorizeSponsoredEnvelope(envelope(), policy, now), { ok: false, reason: "unavailable" });
-  assert.equal(failing.requests.filter(read => read.includes("/ledgers")).length, 2);
+  assert.equal(failing.requests.filter(read => read.includes("/ledgers")).length, 4, "twice in each check");
+});
+
+const once = { getLedgerEntries: 1, ledgers: 1, offered: 1, reserve: 1 };
+const checks = ["getLedgerEntries", "ledgers", "offered", "reserve"] as const;
+/** The real submit of one reviewed write, and how often the sponsor's key signed. */
+async function submitUnder(t: import("node:test").TestContext, run: ReturnType<typeof policySetup>) {
+  const write = setup(ON, { authorize: value => run.api.authorizeSponsoredEnvelope(value as Envelope) });
+  const { intent, expected } = await prepared(write.api);
+  const signs = t.mock.method(Keypair.prototype, "sign");
+  const result = await write.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected);
+  const bySponsor = signs.mock.calls.filter(call => (call.this as Keypair).publicKey() === sponsor.publicKey()).length;
+  signs.mock.restore();
+  return { result, bySponsor, sent: write.sent.length, refusal: write.api.NETWORK_FEE_SPONSOR_UNAVAILABLE };
+}
+
+test("a check that gives no answer is asked once more, and the write goes on: signed and sent once", async t => {
+  const calm = policySetup();
+  assert.deepEqual(await submitUnder(t, calm).then(({ result, bySponsor, sent }) => [result.ok, bySponsor, sent]), [true, 1, 1]);
+  assert.deepEqual(calm.asked(), once, "a check that answers is asked once");
+  for (const check of checks) {
+    const run = policySetup({ silent: { [check]: 1 } });
+    const { result, bySponsor, sent } = await submitUnder(t, run);
+    assert.deepEqual([result.ok, bySponsor, sent], [true, 1, 1], check);
+    assert.equal(run.asked()[check], 2, check);
+    assert.equal(run.logs.length, 1, check); assert.deepEqual(run.notes, [], "nothing was refused");
+  }
+  // A read warmed while the caller did its own steps is the first ask.
+  const warm = policySetup({ silent: { getLedgerEntries: 1 } });
+  warm.api.warmSponsorBalance(sponsor.publicKey());
+  assert.deepEqual(await warm.api.authorizeSponsoredEnvelope(envelope()), { ok: true });
+  assert.equal(warm.asked().getLedgerEntries, 2);
+});
+
+test("a check that gives no answer twice refuses the write: not signed, not sent, and the team reads which one it was", async t => {
+  for (const [check, why] of [["getLedgerEntries", "sponsor balance"], ["ledgers", "sponsor balance"], ["offered", "wallet's day"], ["reserve", "record"]] as const) {
+    const run = policySetup({ silent: { [check]: 2 } });
+    const { result, bySponsor, sent, refusal } = await submitUnder(t, run);
+    assert.deepEqual([result, bySponsor, sent], [{ ok: false, error: refusal }, 0, 0], check);
+    assert.equal(run.asked()[check], 2, "never a third time");
+    assert.equal(run.asked().reserve, check === "reserve" ? 2 : 0, "nothing is recorded before every read answered");
+    assert.deepEqual(run.notes, [`network_fee: no answer: ${why}`]);
+    assert.equal(run.logs.length, 3); assert.equal(run.logs[2], `[fee-sponsor] refused: no answer: ${why}`);
+    assert.doesNotMatch(run.logs.join("\n"), /[GS][A-Z2-7]{55}|[a-f0-9]{64}/, "no wallet, key or hash");
+    assert.ok(actionErrorRow("network_fee", `no answer: ${why}`, "b"), "kept in app_error_logs");
+  }
+});
+
+test("an answer that refuses is final: a low sponsor or a used-up day is never asked again", async () => {
+  const policy = { dailyLimit: 3, minXlmStroops: 100_000_000n };
+  const low = policySetup({ native: "5.0000000" });
+  assert.deepEqual(await low.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "sponsor_low" });
+  assert.deepEqual(low.asked(), { ...once, reserve: 0 }); assert.deepEqual(low.notes, ["network_fee: sponsor below its floor"]);
+  const spent = policySetup({ offered: { data: [{ fee_stroops: 2_000_000_000 }] } });
+  assert.deepEqual(await spent.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "daily_limit" });
+  assert.deepEqual(spent.asked(), { ...once, reserve: 0 });
+  const limited = policySetup({ rpc: { data: "limited" } });
+  assert.deepEqual(await limited.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "daily_limit" });
+  assert.deepEqual(limited.asked(), once);
+  // A wallet's own limit is in the server log, not among the failures the team is told about.
+  for (const run of [spent, limited]) {
+    assert.match(run.logs.join("\n"), /^\[fee-sponsor\] refused: today's limit/);
+    const [action, why] = run.notes[0].split(": "); assert.equal(actionErrorRow(action, why, "b"), null);
+  }
+});
+
+test("a record whose answer was lost is counted once: the same outer hash again adds no row", async () => {
+  const run = policySetup({ silent: { reserve: 1 } });
+  assert.deepEqual(await run.api.authorizeSponsoredEnvelope(envelope()), { ok: true });
+  assert.equal(run.rpcCalls.length, 2); assert.deepEqual(run.rpcCalls[1], run.rpcCalls[0], "the identical envelope");
+  assert.equal(run.recorded.size, 1);
+  // What makes that so in the database: one lock per wallet, then a known outer hash answers before any count or insert.
+  const sql = readFileSync(new URL("../supabase/migrations/20261219130000_passkey_wallets.sql", import.meta.url), "utf8");
+  const body = sql.slice(sql.indexOf("function public.reserve_network_fee_sponsorship("));
+  const steps = ["pg_advisory_xact_lock(", "where outer_hash = p_outer_hash", "return 'existing'", "select count(*)", "insert into public.network_fee_sponsorships"].map(step => body.indexOf(step));
+  assert.ok(steps[0] > 0); assert.deepEqual(steps, [...steps].sort((a, b) => a - b));
 });
 
 test("prewarm: off loads no policy and warms only the network read; on also warms the sponsor; each is used once", async () => {
