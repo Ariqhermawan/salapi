@@ -65,9 +65,7 @@ export function data(rows: readonly FeeRow[] = seven(), over: Partial<MoneyData>
     const found = everyone.find(item => item.wallet === address);
     return { wallet: address, userId: found?.user?.id ?? null, username: found?.name ?? null, segment: found?.user ? accountSegment(found.user) : found?.wallet === MAIN ? "salapi" : "unknown" };
   };
-  const latest = new Map(users.map(item => [item.id, { wallet: null, username: "x", txSent: item.id === id(1) ? 9 : 1 }]));
-  return { ledger: ledger(rows), accounts: { users, person }, causes: new Map([["CCAUSE:7", "Buku untuk <b>desa</b>"]]), now: NOW, limits: LIMITS, moves: MOVES,
-    snapshot: { day: "2026-12-25", capturedAt: "2026-12-24T17:20:00Z", latest, weekAgoDay: null, weekAgoAt: null, weekAgo: null }, ...over };
+  return { ledger: ledger(rows), accounts: { users, person }, causes: new Map([["CCAUSE:7", "Buku untuk <b>desa</b>"]]), now: NOW, limits: LIMITS, moves: MOVES, ...over };
 }
 /** More real people, `real(3)` is @orang3. */
 export const real = (n: number) => ({ name: `orang${n}`, wallet: wallet(`orang${"abcdefghij"[n]}`), user: user(10 + n) });

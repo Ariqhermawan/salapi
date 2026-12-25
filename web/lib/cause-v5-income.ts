@@ -68,7 +68,7 @@ function arrivalBlock(rows: CauseV5WithdrawalRow[], campaignId: bigint): CauseV5
   return incomeDestination(rows, campaignId) ? null : "address_not_confirmed";
 }
 
-type IncomeInput = Pick<CauseV5OrganizerInput, "rows" | "reports" | "passkey"> & { income: CauseV5IncomeRecords };
+type IncomeInput = Pick<CauseV5OrganizerInput, "rows" | "reports" | "held" | "passkey"> & { income: CauseV5IncomeRecords };
 
 /** Why the open fee and tips can't go to the exchange now. They can still move to Personal: `claimBlock` alone says that. */
 export function incomeSendBlock(campaign: CauseV5Campaign, input: IncomeInput): CauseV5BlockReason | null {

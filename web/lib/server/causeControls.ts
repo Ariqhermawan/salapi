@@ -1,6 +1,6 @@
 import "server-only";
 import { parseAdminIds } from "@/lib/admin-users";
-import { causeControlsNow, CONTROL_ACTIONS, controlKey, type CauseControl, type ControlAction, type ControlRow } from "@/lib/cause-controls";
+import { CAUSE_HELD, CAUSE_HOLD_UNREAD, causeControlsNow, CONTROL_ACTIONS, controlKey, type CauseControl, type ControlAction, type ControlRow } from "@/lib/cause-controls";
 import { isLocalPreview } from "@/lib/local-preview";
 import { everyRow } from "@/lib/server/causeV5Withdrawals";
 import { dropCatalogSnapshotsNow } from "@/lib/server/publicCatalogSnapshot";
@@ -25,10 +25,29 @@ export const readCauseControls = async (): Promise<ReadonlyMap<string, CauseCont
 
 /** Is this cause held now? Throws when nobody can say. */
 export async function causeHeld(contractId: string, campaignId: string | bigint): Promise<boolean> {
-  const { data, error } = await createSupabaseAdmin().from(TABLE).select("action").eq("contract_id", contractId).eq("campaign_id", String(campaignId))
-    .in("action", ["hold", "release"]).order("id", { ascending: false }).limit(1).abortSignal(AbortSignal.timeout(WAIT_MS));
-  if (error || !Array.isArray(data)) throw new Error("Whether this cause is on hold could not be checked. Nothing was sent. Try again.");
+  const { data, error } = await (async () => createSupabaseAdmin().from(TABLE).select("action").eq("contract_id", contractId).eq("campaign_id", String(campaignId))
+    .in("action", ["hold", "release"]).order("id", { ascending: false }).limit(1).abortSignal(AbortSignal.timeout(WAIT_MS)))().catch(cause => ({ data: null, error: cause as unknown }));
+  if (error || !Array.isArray(data)) throw new Error(CAUSE_HOLD_UNREAD, { cause: error });
   return data[0]?.action === "hold";
+}
+
+/** Throws what people read when this cause is held, or when nobody can say. */
+export async function refuseHeldCause(contractId: string, campaignId: string | bigint): Promise<void> {
+  if (await causeHeld(contractId, campaignId)) throw new Error(CAUSE_HELD);
+}
+
+type Page<P> = { ok: true; page: P; partial?: true } | { ok: false; error: string };
+/** One page of a public list as visitors get it: without the causes an admin hid, and with one that is held as paused, for it
+ *  takes no gift. The controls are read once, beside the page. Unread, the page says it is short, so nobody keeps it
+ *  (lib/server/publicCatalogSnapshot.ts). The landing page's totals read the lists themselves: hiding a cause changes none. */
+export async function listedPage<C extends { id: string; paused: boolean }, P extends { contractId: string; causes: C[] }>(read: Promise<Page<P>>, browse: boolean): Promise<Page<P>> {
+  const [answer, controls] = await Promise.all([read, readCauseControls().catch(() => null)]);
+  if (!answer.ok) return answer;
+  if (!controls) return { ...answer, partial: true };
+  return { ...answer, page: { ...answer.page, causes: answer.page.causes.flatMap(cause => {
+    const now = controls.get(controlKey(answer.page.contractId, cause.id));
+    return now?.hidden || now?.held && !browse ? [] : [now?.held ? { ...cause, paused: true } : cause];
+  }) } };
 }
 
 /** The form's four fields, each exactly once and nothing else. Null: not a form this panel sent. */

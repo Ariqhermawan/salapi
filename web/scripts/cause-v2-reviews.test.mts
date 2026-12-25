@@ -393,7 +393,7 @@ test("moderators page through reviews, filter by cause and state, link by route 
   assert.match(view, /href="\$\{viewer\.appUrl\}\/cause\/\$\{review\.routeId\}\?tab=reviews"/);
   assert.doesNotMatch(view, /\/cause\/v2-/, "no hardcoded route prefix");
   assert.match(view, /<form method="post" action="\$\{adminCauseReviewsUrl\(filter\)\}">/, "a moderator stays on their filter and page");
-  assert.match(read("../lib/admin-view.ts"), /<a href="\/\?section=cause-reviews">Ulasan cause<\/a>/);
+  assert.match(read("../lib/admin-view.ts"), /<a href="\/\?section=cause-reviews">Ulasan<\/a>/);
 });
 
 test("the rating sheet takes an optional comment, stores it only after the rating is confirmed, and stops retrying on a final answer", () => {

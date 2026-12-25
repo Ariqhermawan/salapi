@@ -5,6 +5,7 @@ import { parseCausePartner } from "@/lib/cause-partner";
 import { createHash, randomBytes } from "node:crypto";
 import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
 import { parseCauseFeeClaims, parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { controlKey } from "@/lib/cause-controls";
 import { isMissingCause } from "@/lib/cause-deployment";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { causeV1RatingTotals } from "@/lib/cause-v1-detail";
@@ -18,6 +19,7 @@ import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2Catal
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
 import { readCauseV2Trending } from "@/lib/server/causeV2Trending";
 import { causeTrendStats } from "@/lib/cause-trending";
+import { causeHeld, readCauseControls } from "@/lib/server/causeControls";
 import { causeDeployment, causeDeploymentByContract, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
 import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
@@ -205,6 +207,9 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
   // the organizer route shows them (lib/server/causeOrganizer.ts). Null on failure: the initials, as before.
   const creator = campaign.config.creator;
   const photoRead = readPublicAccountPhotos([creator]).then(({ photos }) => photos.get(creator) ?? null, () => null);
+  // An admin holds it (lib/server/causeControls.ts): the page offers no Donate. Unread it says nothing special: the donation
+  // itself asks again, and is refused.
+  const heldRead = causeHeld(contractId, campaign.id).catch(() => false);
   const publication = await verifiedCauseV2Publication(campaign, contractId);
   if (!publication) return undefined;
   let organizerUsername: string | null = null;
@@ -217,6 +222,7 @@ export async function publicCauseV2Display(campaign: CauseV2Campaign, contractId
     // The verified public media manifest (cover first) and the published USD goal, as the catalog card reads them.
     media: publication.projected.media.map(({ url, type, cover }) => ({ url, type, cover })),
     goalUsdCents: publication.projected.goalUsdCents, organizerUsername, organizerPhotoUrl: await photoRead,
+    ...(await heldRead ? { held: true as const } : {}),
     // K13: the organizer's published budget; none (or one that is not a budget) shows no card.
     budget: parseCauseBudget(publication.metadata.budget) ?? [],
     // K7: the partner NGO the organizer named, as they wrote it; none (or an invalid one) shows no card.
@@ -338,6 +344,8 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
     // The clock and the first page do not depend on each other: one round trip, not two.
     const firstPage = readPublishedCauseV2CatalogMetadata(contractId, 0, 40);
     firstPage.catch(() => undefined);
+    // Beside them: the causes an admin holds or keeps out of the lists. With that unread the feed is short, and not kept.
+    const controlsRead = readCauseControls().catch(() => null);
     const now = await readContract(contractId, "clock");
     if (typeof now !== "bigint" || now <= 0n) throw new Error("The Cause v2 clock is unavailable.");
     // One registry read per organizer, started as each cause passes and awaited once at the end. A failed read is no
@@ -354,7 +362,8 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
     };
     const found: Array<Omit<CauseV2FeaturedDisaster, "organizer" | "organizerPhoto"> & { organizer: Promise<string | null>; creator: string }> = [];
     // One of the disaster causes could not be read, so the feed is short and is not kept for the next visitor.
-    let partial = false;
+    const controls = await controlsRead;
+    let partial = !controls;
     const answer = async () => {
       // Every card's organizer photo in one read, as the cause page shows it; a failed read is initials, never a failed feed.
       const photos = await readPublicAccountPhotos([...new Set(found.map(item => item.creator))])
@@ -391,7 +400,8 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
         const detail = await details.get(record.draftId);
         if (!detail || detail.contractId !== contractId) continue;
         const campaign = detail.campaign;
-        if (!isActiveDisasterCause(campaign, now, disasterShowcase({ contractId, id: campaign.id }, campaign.title) !== null)) continue;
+        if (!isActiveDisasterCause(campaign, now, disasterShowcase({ contractId, id: campaign.id }, campaign.title) !== null)
+          || controls?.has(controlKey(contractId, campaign.id))) continue;
 
         const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").origin;
         const ref = causeV2DraftIdFromMetadataUri(campaign.metadataUri, origin);

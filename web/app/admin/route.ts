@@ -28,9 +28,9 @@ import { getCauseReportForModerators, listCauseReportsForModerators, reportedCau
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 import { renderMoneyPage, type MoneyData } from "@/lib/admin-money-view";
-import { FeeLedgerMissing, loadFeeLedger } from "@/lib/server/feeLedger";
-import { loadSponsorLimits } from "@/lib/server/adminGasFee";
-import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, type FeeMoveProblem } from "@/lib/admin-fee-wallets";
+import { FeeLedgerMissing, forgetFeeLedger, isRecent, loadFeeLedger } from "@/lib/server/feeLedger";
+import { lastSponsorLimits, loadSponsorLimits } from "@/lib/server/adminGasFee";
+import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, type FeeMoveProblem, type FeeWalletsData } from "@/lib/admin-fee-wallets";
 import { loadFeeWallets } from "@/lib/server/adminFeeWallets";
 import { confirmFeeWalletMove, prepareFeeWalletMove, readFeeWalletMove } from "@/lib/server/feeWalletMoves";
 import { renderRampPanel } from "@/lib/admin-ramp";
@@ -72,21 +72,32 @@ const orNull = <T,>(what: string, read: Promise<T>): Promise<T | null> => read.c
 /** The daily snapshot: null when there is none yet, undefined when it could not be read. */
 const readSnapshot = () => readSnapshotState().catch(error => { console.error("[admin] snapshot read failed", error instanceof Error ? error.message : "unknown error"); return undefined; });
 
+/** On a page that does not wait for Stellar: what is not read by then is undefined, and comes with the fresh page behind it. */
+const soon = <T,>(read: Promise<T>): Promise<T | undefined> =>
+  Promise.race([read, new Promise<undefined>(done => { AbortSignal.timeout(300).addEventListener("abort", () => done(undefined)); })]);
+/** A move under way, or sent less than a minute before the ledger was read: what the wallet holds may still have changed. */
+const movedSince = (moves: FeeWalletsData | undefined, readAt: string) => !moves || Array.isArray(moves.moves)
+  && moves.moves.some(move => move.status === "sending" || Date.parse(move.sentAt ?? "") > Date.parse(readAt) - 60_000);
+
 /** Ringkasan, Fee masuk or Gas fee (lib/admin-money-view.ts): the stored ledger, who is behind each wallet, and what that one
- *  page adds, all read side by side. `asked`: a Prepare that was refused, shown with what was typed. */
+ *  page adds, all read side by side. It opens from what is stored and waits for nobody but the database; its script asks for the
+ *  same address with fresh=1, which copies what is new from Horizon. `asked`: a Prepare that was refused, shown with what was
+ *  typed and, because it is about money leaving, read fresh at once. */
 async function moneyPage(doc: Doc, access: Admin, params: URLSearchParams, asked?: MoneyData["asked"]): Promise<Response> {
-  const section = params.get("section"), now = new Date();
+  const section = params.get("section"), now = new Date(), quick = params.get("fresh") !== "1" && !asked?.form;
   let noTable = false;
-  // Opens from what is stored; the page's script asks for the same address with fresh=1, which copies what is new from Horizon.
-  const stored = orNull("fee ledger", loadFeeLedger({ stored: params.get("fresh") !== "1" }).catch(error => { noTable = error instanceof FeeLedgerMissing; throw error; }));
-  const [ledger, accounts, causes, snapshot, moves, limits] = await Promise.all([
-    stored, orNull("accounts", readAccounts()), orNull("cause titles", loadCauseTitles()),
-    section === "fee-wallets" || section === "gas-fee" ? undefined : readSnapshot(),
-    section === "fee-wallets" ? loadFeeWallets(now) : undefined,
-    section === "gas-fee" ? orNull("sponsor", loadSponsorLimits(stored, now)) : undefined,
+  const last = section !== "fee-wallets" && quick ? lastSponsorLimits() : null;
+  const reading = orNull("fee ledger", loadFeeLedger({ stored: quick }).catch(error => { noTable = error instanceof FeeLedgerMissing; throw error; }));
+  const [read, accounts, causes, moves, limits] = await Promise.all([
+    reading, orNull("accounts", readAccounts()), orNull("cause titles", loadCauseTitles()),
+    section !== "fee-wallets" ? undefined : quick ? soon(loadFeeWallets(now)) : loadFeeWallets(now),
+    quick ? last?.limits : section !== "gas-fee" ? undefined : orNull("sponsor", loadSponsorLimits(reading, now)),
   ]);
+  // A ledger that was just proven needs no fresh page behind it, unless the rest of this page does.
+  const behind = read && quick && (section === "gas-fee" ? !last || !isRecent(last.at) : section === "fee-wallets" && movedSince(moves, read.readAt));
+  const ledger = behind ? { ...read, stored: true } : read;
   const page = renderMoneyPage(viewerOf(access),
-    { ledger, accounts, noTable, causes: causes ?? new Map(), feeBps: salapiFeeBps(), now, snapshot, moves, limits, asked }, params);
+    { ledger, accounts, noTable, causes: causes ?? new Map(), feeBps: salapiFeeBps(), now, moves, limits, asked }, params);
   return new Response(doc(page.title, page.body), { status: asked?.form ? 422 : page.status, headers: HEADERS });
 }
 
@@ -167,7 +178,7 @@ export async function GET(request: Request): Promise<Response> {
       const invalidCause = Boolean(filter.cause) && !cause;
       const result = invalidCause ? { ok: true as const, reviews: [], more: false }
         : await listCauseV2ReviewsForModerators({ offset: filter.offset, cause, state: filter.state });
-      return new Response(doc("Cause reviews · Salapi Admin", renderCauseReviewsQueue(viewer, {
+      return new Response(doc("Ulasan cause · Salapi Admin", renderCauseReviewsQueue(viewer, {
         reviews: result.ok ? result.reviews : [], more: result.ok && result.more, error: !result.ok, invalidCause,
         filter: cause ? { ...filter, cause: cause.routeId } : filter,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
@@ -182,7 +193,7 @@ export async function GET(request: Request): Promise<Response> {
       const invalidCause = Boolean(filter.cause) && !cause;
       const result = invalidCause ? { ok: true as const, comments: [], more: false }
         : await listCauseDonorCommentsForModerators({ offset: filter.offset, cause, state: filter.state });
-      return new Response(doc("Cause comments · Salapi Admin", renderCauseCommentsQueue(viewer, {
+      return new Response(doc("Komentar cause · Salapi Admin", renderCauseCommentsQueue(viewer, {
         comments: result.ok ? result.comments : [], more: result.ok && result.more, error: !result.ok, invalidCause,
         filter: cause ? { ...filter, cause: cause.routeId } : filter,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
@@ -199,24 +210,24 @@ export async function GET(request: Request): Promise<Response> {
         || params.getAll("report").length > 1
         || rawStatus !== null && !isCauseReportStatus(rawStatus)
         || offsetText !== null && (!/^\d{1,5}$/.test(offsetText) || offset > 10000);
-      if (invalidFilter) return new Response(doc("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, { error: "invalid_filter" })), { status: 400, headers: HEADERS });
+      if (invalidFilter) return new Response(doc("Laporan cause · Salapi Admin", renderCauseReportsInbox(viewer, { error: "invalid_filter" })), { status: 400, headers: HEADERS });
 
       const reportId = params.get("report");
       if (reportId !== null) {
         const result = await getCauseReportForModerators(reportId);
-        if (!result.ok) return new Response(doc("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, {
+        if (!result.ok) return new Response(doc("Laporan cause · Salapi Admin", renderCauseReportsInbox(viewer, {
           error: result.code === "not_found" ? "not_found" : "unavailable", status, offset,
         })), { status: result.code === "not_found" ? 404 : 503, headers: HEADERS });
         const report = result.report as AdminCauseReport;
         const [evidence, cause] = await Promise.all([signedCauseReportEvidence(reportId), reportedCauseV5(report.causeId)]);
         const files = evidence.ok ? evidence.files.map(file => file.url) : [];
-        return new Response(doc("Review report · Salapi Admin", renderCauseReportsInbox(viewer, {
+        return new Response(doc("Tinjau laporan · Salapi Admin", renderCauseReportsInbox(viewer, {
           report, cause, files, status, offset, notice: params.get("notice") ?? undefined,
         })), { headers: HEADERS });
       }
 
       const result = await listCauseReportsForModerators({ status, limit: 50, offset });
-      return new Response(doc("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, result.ok ? {
+      return new Response(doc("Laporan cause · Salapi Admin", renderCauseReportsInbox(viewer, result.ok ? {
         reports: result.reports as AdminCauseReport[], status, offset, more: result.reports.length === 50,
         notice: params.get("notice") ?? undefined,
       } : { error: "unavailable", status, offset, notice: params.get("notice") ?? undefined })), {
@@ -330,7 +341,11 @@ export async function POST(request: Request): Promise<Response> {
     const known = step === "confirm" ? ["step", "move"] : ["step", "wallet", "destination", "memo", "amount", "all"];
     if (step !== "prepare" && step !== "confirm" || [...fields.keys()].some(key => !known.includes(key) || fields.getAll(key).length !== 1))
       return new Response("Bad Request", { status: 400, headers: HEADERS });
-    if (step === "confirm") return go(one("move"), await confirmFeeWalletMove(access.userId, one("move")) ?? undefined);
+    if (step === "confirm") {
+      const problem = await confirmFeeWalletMove(access.userId, one("move"));
+      forgetFeeLedger();
+      return go(one("move"), problem ?? undefined);
+    }
     const form = { wallet: one("wallet"), destination: one("destination"), memo: one("memo"), amount: one("amount"), all: one("all") === "1" };
     const prepared = await prepareFeeWalletMove(access.userId, form);
     if (prepared.ok) return go(prepared.id);

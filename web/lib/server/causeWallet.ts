@@ -6,6 +6,7 @@ import { CauseV5Refusal, forwardMark, type CauseV5WithdrawalRow } from "@/lib/ca
 import { isLocalPreview } from "@/lib/local-preview";
 import { type CauseForwardPayment, parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeHeld } from "@/lib/server/causeControls";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { destinationRefusal } from "@/lib/server/causeV5Destination";
 import { networkFeeRefused } from "@/lib/server/causeV5Request";
@@ -171,7 +172,7 @@ async function signAndSend(wallet: ReadyWallet, to: Omit<CauseForwardPayment, "s
  * memo come from the saved row, which has to stand as it was `reviewed` (forwardMark), and the payment's hashes are saved
  * before it is submitted: a request that loses that save sends nothing. The address is read again first: it may have
  * started to ask for a memo, or lost its USDC line, since the review. So is the cause, last of all: Salapi may have stopped
- * it while the payment was signed. True when Stellar confirmed the payment. One that never left is `held` again at once, and
+ * or held it while the payment was signed. True when Stellar confirmed the payment. One that never left is `held` again at once, and
  * refused as "network_fee" when Salapi could not pay its fee. Any other outcome is unknown here: the caller settles the row
  * (lib/server/causeV5Withdrawals.ts).
  */
@@ -186,7 +187,8 @@ export async function sendCauseForward({ withdrawalId, ownerId, reviewed }: { wi
   return signAndSend(wallet, { destination: row.destination, amountStroops: row.arrive, memo }, row.forwardSequence, async payment => {
     const saved = await saveForward(row, payment);
     // Saved and not sent, it expires within minutes, and then the money is known to be in the cause wallet still.
-    return saved && await readCauseV5(row.campaignId).then(cause => cause?.campaign.frozenAt === null, () => false) ? () => forwardNeverLeft(saved) : null;
+    const goes = async () => { const [cause, held] = await Promise.all([readCauseV5(row.campaignId), causeHeld(row.contractId, row.campaignId)]); return cause?.campaign.frozenAt === null && !held; };
+    return saved && await goes().catch(() => false) ? () => forwardNeverLeft(saved) : null;
   });
 }
 

@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appRequire } from "./app-require.ts";
-import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
+import { causeDeploymentsStub, controlsStub } from "./cause-deployments-stub.mts";
 
 function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registered_handle",
   options: { failVerify?: "v1" | "v2" | "v3" | "v5" | "both"; pinned?: { v1?: string | null; v2?: string | null; v3?: string | null; v5?: string | null };
-    phase?: "off" | "preview" | "default"; /** Changes one Cause v5 record. */ v5?: (id: bigint) => Record<string, unknown>; v3Token?: string; d4?: { id: string }[] | null } = {}) {
+    phase?: "off" | "preview" | "default"; /** Changes one Cause v5 record. */ v5?: (id: bigint) => Record<string, unknown>; v3Token?: string; d4?: { id: string }[] | null;
+    /** What an admin did, by `<contract>:<id>`; null: not readable. */ controls?: Parameters<typeof controlsStub>[0] } = {}) {
   let release: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const count = { username: 0, campaign: 0, publications: 0, verify: 0, v2Reviews: [] as [string | null, string[]][] };
@@ -38,6 +39,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     "@/lib/server/causeV5Pages": { causeV5PageOf: () => ({ photos: ["/cover.webp"], location: "Cebu" }) },
     // Every pinned deployment is read; an unpinned one is skipped (lib/server/causeDeployments.ts).
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "v1", v2: "v2", tokenXlmSac: "token", ...options.pinned }),
+    "@/lib/server/causeControls": controlsStub(options.controls === undefined ? [] : options.controls),
     "@/lib/server/d4CreatorCampaigns": { publicD4CreatorCampaigns: async () => options.d4 === null ? { ok: false, error: "Campaigns unavailable" }
       : { ok: true, contractId: "d4", now: "0", campaigns: options.d4 ?? [] } },
     "@/lib/server/causeV1RatingReviews": { readOrganizerV1Reviews: async () => [] },
@@ -288,6 +290,17 @@ test("two Cause v5 causes with a wallet each are one organizer's, and what the c
   assert.deepEqual(await left({ state: "Ended" }), ["1", "2"], "one that raised something stays, as finished");
   const refunds = await profileOf({ phase: "default", pinned: only, v5: () => ({ state: "Refunding", pool: 1n }) });
   assert.equal(refunds.profile?.causes[0]?.state, "Refundable", "its card says refunds are open, as in the Causes list");
+});
+
+test("a cause an admin hid is not on the public profile, one that is held reads as paused, and unread controls make the profile not whole", async () => {
+  const shown = async (controls: Parameters<typeof controlsStub>[0]) => {
+    const { profile, rating } = await profileOf({ phase: "default", pinned: { v5: "v5" }, controls });
+    return [profile?.causes.map(cause => `${cause.version}${cause.paused ? " paused" : ""}`).sort(), profile?.degraded, rating === null];
+  };
+  assert.deepEqual(await shown([]), [["v1", "v2", "v5"], false, false]);
+  assert.deepEqual(await shown([["v2:1", "hide"]]), [["v1", "v5"], false, false]);
+  assert.deepEqual(await shown([["v5:1", "hold"], ["v1:1", "hide"]]), [["v2", "v5 paused"], false, false]);
+  assert.deepEqual(await shown(null), [["v1", "v2", "v5"], true, true], "shown for now, said to be not whole, and never kept");
 });
 
 test("Stellar failing on Cause v5 alone keeps the earlier causes and says the profile is not whole", async () => {

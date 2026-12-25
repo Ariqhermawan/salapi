@@ -17,7 +17,7 @@ function taken(index: number, arrive: number, note: string, at: number, forwarde
     organizerUnits: String(parts.organizer), note, at, hash: HASH };
 }
 
-/** `new`, `goal`, `way`, `many`, `paused`, `ended`, `closed`, `frozen`, `unread`, `own`; anything else is a cause that is open.
+/** `new`, `goal`, `way`, `many`, `paused`, `held`, `ended`, `closed`, `frozen`, `unread`, `own`; anything else is a cause that is open.
  *  `closed` and `frozen` take a refund's own sample after a dash (`closed-guest`, see `refundStatus`). In a `frozen` one with
  *  a `back` sample the last withdrawal never reached the organizer. */
 export function giveView(sample: string): CauseV5PublicView {
@@ -38,7 +38,7 @@ export function giveView(sample: string): CauseV5PublicView {
     routeId: "v5-1", title: "Solar lamps for Sitio Malinis", category: "Community", summary: "Solar lamps for forty homes with no power since the storm.",
     photoUrl: "/circles/generated/cebu-community-water.png", page: name === "unread" ? null : page, network: "testnet",
     state: name === "paused" ? "Paused" : name === "ended" ? "Ended" : name === "closed" ? "Refunding" : name === "frozen" ? "Frozen" : "Open",
-    unlisted: false, kycWaived: true, creator: PREVIEW_ADDRESS, createdAt: GIVE_NOW - (name === "closed" ? 80 : 9) * DAY,
+    ...(name === "held" ? { held: true as const } : {}), unlisted: false, kycWaived: true, creator: PREVIEW_ADDRESS, createdAt: GIVE_NOW - (name === "closed" ? 80 : 9) * DAY,
     deadlineAt: GIVE_NOW + (name === "ended" ? -2 * DAY : name === "closed" ? -62 * DAY : 21 * DAY), goalUnits: String(usd(300)), donatedUnits: String(donated),
     donorCount: name === "new" ? 0 : 9, withdrawnUnits: String(withdrawn), poolUnits: String(donated - withdrawn), organizerFeeBps: 500,
     proofCount: outs.length ? 1 : 0, lastProofAt: outs.length ? GIVE_NOW - DAY - 7_200_000 : null,

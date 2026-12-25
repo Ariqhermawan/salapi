@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
+import { controlsStub } from "./cause-deployments-stub.mts";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 import { givingSummary, storedGift, storedGiftTip, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY, youCopy } from "../lib/i18n/you-profile.ts";
@@ -291,13 +292,13 @@ test("You's reads wait on Stellar once, not three times one after another (17 De
   assert.equal(tabs.match(/href=\{causeHref\(cause\.route\)\} prefetch=\{false\}/g)?.length, 2);
 });
 
-type YouCausesExports = { readYouCauses(supported: string[], saved: string[]): Promise<{ ok: boolean; news?: unknown;
+type YouCausesExports = { readCauseCards(routes: string[]): Promise<Array<{ route: string }> | null>; readYouCauses(supported: string[], saved: string[]): Promise<{ ok: boolean; news?: unknown;
   causes?: Array<{ route: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null } }> }> };
 
 /** lib/server/youCauses.ts with Stellar, Supabase and the shared snapshot replaced. `campaign` answers per cause id;
  *  `username` per wallet (a throw is the registry not answering); `releases`: confirmed payout rows News finds. */
 function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = () => "GORG", username = async () => "organizer",
-  title = id => `Cause ${id}`, cover = null, releases = [], phase = "off", v5News = async () => [] }: { title?: (id: string) => string; cover?: string | null; creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>>;
+  title = id => `Cause ${id}`, cover = null, releases = [], phase = "off", v5News = async () => [], controls = [] }: { controls?: Parameters<typeof controlsStub>[0];  title?: (id: string) => string; cover?: string | null; creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>>;
   phase?: string; v5News?: (read: { campaign: { id: bigint } }) => Promise<unknown[]> } = {}) {
   const calls: string[] = [];
   const snapshots: Array<{ key: string[]; args: unknown[]; answer: unknown }> = [];
@@ -305,6 +306,7 @@ function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = (
   const query = (data: unknown[]) => { const chain: Record<string, unknown> = new Proxy({}, { get: (_target, prop) =>
     prop === "then" ? (resolve: (value: unknown) => void) => resolve({ data, error: null }) : () => chain }); return chain; };
   const exports = appRequire({ stubs: {
+    "@/lib/server/causeControls": controlsStub(controls),
     "@/lib/organizer-activity": { organizerActivityItems: (input: unknown) => { feeds.push(input); return []; } },
     "@/lib/server/causeCampaignV2": {
       checkedCauseV2Campaign: (id: bigint) => { calls.push(`campaign ${id}`); return campaign(String(id)); },
@@ -388,6 +390,16 @@ test("a cause that could not be read is left out; when none could, the tab says 
   assert.deepEqual((await some.exports.readYouCauses(["v3-1", "v3-2"], [])).causes?.map(cause => cause.route), ["v3-2"]);
   const none = youCausesWith(async () => { throw new Error("down"); });
   assert.deepEqual(await none.exports.readYouCauses(["v3-1", "v3-2"], []), { ok: false });
+});
+
+test("a cause an admin hid leaves the causes shown on a public profile, and stays in its donor's own lists", async () => {
+  const answer = async () => ({ ok: true, contractId: "CV3", campaign: { stages: [] } }), routes = ["v3-1", "v3-2", "v5-7"];
+  const { exports } = youCausesWith(answer, { phase: "default", controls: [["CV3:2", "hide"], ["CV3:1", "hold"], ["CV5:2", "hide"]] });
+  assert.deepEqual((await exports.readCauseCards(routes))?.map(cause => cause.route), ["v3-1", "v5-7"]);
+  assert.deepEqual((await exports.readYouCauses(routes, ["v3-2"])).causes?.map(cause => cause.route), routes);
+  const unread = youCausesWith(answer, { phase: "default", controls: null });
+  assert.equal(await unread.exports.readCauseCards(routes), null, "said to be unread, never shown whole");
+  assert.equal((await unread.exports.readYouCauses(routes, [])).causes?.length, 3);
 });
 
 test("a Cause v5 cause someone gave to or saved is listed beside the others, and is not read while the switch is off", async () => {

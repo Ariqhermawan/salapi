@@ -28,6 +28,7 @@ import source from "@/components/cause/CauseSource.module.css";
 import styles from "@/components/screens/PrototypeDonationScreen.module.css";
 import { donationParams, expectConversion, trackExpected } from "@/lib/analytics";
 import type { AvailableBalance } from "@/lib/available-balance";
+import { CAUSE_HELD, CAUSE_HOLD_UNREAD } from "@/lib/cause-controls";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "@/lib/cause-v2-route";
@@ -59,8 +60,8 @@ export type DonateCause = {
   /** The organizer's @username without the @. */
   organizer: string | null;
   organizerFeeBps: number;
-  /** As the server's clock and the contract had it when the page was read; the server checks again at every step. */
-  taking: "open" | "paused" | "closed";
+  /** As the server's clock and the contract had it when the page was read (`held`: by Salapi); the server checks again at every step. */
+  taking: "open" | "paused" | "held" | "closed";
 };
 /** Reads the route starts on the server; each stands in for the screen's first call only. */
 export type DonateReads = { spending: Promise<unknown> | null; pending: ReturnType<CauseV5GiftActions["pendingGift"]> | null;
@@ -320,6 +321,8 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       case "invalid_tip": return v("The tip can't be sent right now, and nothing was sent. You can still donate without it.");
       case "paused": return t("The organizer isn't taking donations right now.");
       case "closed": return t("It no longer takes donations.");
+      case "held": return t(CAUSE_HELD);
+      case "hold_unread": return t(CAUSE_HOLD_UNREAD);
       case "own_wallet": return v("This wallet belongs to the cause, so it can't donate to it.");
       case "no_wallet": return v("Your wallet could not be opened, and nothing was sent.");
       case "expired": return v("That took too long, and nothing was sent. Tap Donate again.");
@@ -421,8 +424,8 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   if (cause.taking !== "open") return <div className={styles.screen} data-testid="cause-v5-donate-closed">
     {header}
     <section className={source.middle} style={{ padding: "40px 4px" }}>
-      <h2>{cause.taking === "paused" ? t("Donations are paused") : t("This cause has ended")}</h2>
-      <p>{cause.taking === "paused" ? t("The organizer isn't taking donations right now.") : t("It no longer takes donations.")}</p>
+      <h2>{cause.taking === "closed" ? t("This cause has ended") : t("Donations are paused")}</h2>
+      <p>{refusal(cause.taking)}</p>
       <div className={source.middleAction}><button type="button" onClick={toCause} className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</button></div>
     </section>
   </div>;

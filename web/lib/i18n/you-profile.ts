@@ -1,8 +1,10 @@
+import { CAUSE_HOLD_COPY } from "./cause-hold.ts";
 import type { Locale } from "./config";
 
 /** You as a profile (owner decision 14 Dec 2026, boards Y1v2 and Y3; not in source v4.2). English is the key; each row
  *  is [Tagalog, Indonesian, Vietnamese]. `{name}` holes are filled by `youCopy`. */
 export const YOU_COPY = {
+  ...CAUSE_HOLD_COPY,
   "You": ["Ikaw", "Kamu", "Bạn"],
   "Settings": ["Mga Setting", "Pengaturan", "Cài đặt"],
   "Close": ["Isara", "Tutup", "Đóng"],
@@ -167,6 +169,7 @@ export const YOU_COPY = {
   "Donors checked your proof. The money is ready to claim.": ["Na-check na ng donors ang proof mo. Puwede nang i-claim ang pera.", "Donatur sudah memeriksa buktimu. Uangnya siap diklaim.", "Người ủng hộ đã xem bằng chứng. Bạn có thể nhận tiền."],
   "Donors checked your proof.": ["Na-check na ng donors ang proof mo.", "Donatur sudah memeriksa buktimu.", "Người ủng hộ đã xem bằng chứng."],
   "Salapi is checking a report about this cause. The payout opens by {date}.": ["Sinusuri ng Salapi ang isang report tungkol sa cause na ito. Magbubukas ang payout nang hindi lalampas sa {date}.", "Salapi sedang memeriksa laporan tentang galang dana ini. Pencairan dibuka paling lambat {date}.", "Salapi đang kiểm tra một báo cáo về mục này. Giải ngân mở chậm nhất vào {date}."],
+  "Salapi paused this cause": ["Pinause muna ng Salapi ang fundraiser na ito", "Salapi menjeda galang dana ini", "Salapi tạm dừng mục đích này"],
   "Salapi is checking a report": ["Sinusuri ng Salapi ang isang report", "Salapi memeriksa laporan", "Salapi đang kiểm tra báo cáo"],
   "Donors checked your proof. The payout opens {date}.": ["Na-check na ng donors ang proof mo. Magbubukas ang payout sa {date}.", "Donatur sudah memeriksa buktimu. Pencairan dibuka {date}.", "Người ủng hộ đã xem bằng chứng. Giải ngân mở vào {date}."],
   "The payout opens {date}": ["Payout sa {date}", "Pencairan dibuka {date}", "Giải ngân mở {date}"],

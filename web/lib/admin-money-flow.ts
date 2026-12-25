@@ -1,10 +1,14 @@
-// The two drawings of the admin's money pages: who the money came from and where it went (flow), and when (strip).
-import { html, type SafeHtml } from "./admin-html.ts";
-import type { Real } from "./admin-users.ts";
-import { type By, count, DAY, dayMs, type Desk, drawnMoney, type FlowKey, FLOWS, href, type Hue, int, isFiltered, money, type MoneyRow, month, msDay, nameOf, nodeMoney, onlyReal, picker, type Query, type RealRow, short, span, split, sum, tally, text, UNREAD, whoSet, whoValue } from "./admin-money-desk.ts";
+// The drawing of the admin's money pages: who the money came from, through what, and where it went (flow). And the days, weeks
+// or months the bars above it stand for (buckets), with the colours both share (groupsOf).
+import { html, SafeHtml } from "./admin-html.ts";
+import { type By, count, DAY, dayMs, type Desk, type FlowKey, FLOWS, href, type Hue, int, isFiltered, type MoneyRow, msDay, nameOf, picker, type Query, type RealRow, rounded, sum, tally, text, whoSet, whoValue } from "./admin-money-desk.ts";
 
 // ---------- the flow ----------
-export const LABEL = 21, INSIDE = 40;
+/** What a name and its amount take above their stream: under each other on a phone, side by side with air on a computer.
+ *  `LINE`: one more line of a long name. A stream at least `ROOM` thicker than that carries them itself: the first of a person's streams, all of a kind's. */
+export const LABEL = 34, LINE = 15, ROOM = 4;
+/** Thinner than this a stream is a hair that says nothing: its node's tip has the amount. */
+const HAIR = .6;
 export type Ribbon = { a: string; b: string; kind: string; on: boolean; rows: RealRow[]; u: bigint; t: number; y0: number; y1: number };
 export type Node = { id: string; u: bigint; ribbons: Ribbon[]; t: number; h: number; band: number; y: number; at: number };
 export const px = (value: number) => Math.round(value * 100) / 100;
@@ -22,15 +26,20 @@ export function bowl(node: Node, id: string, hue: (kind: string) => Hue): SafeHt
 }
 /**
  * People on the left, the kind in the middle, Salapi's wallet on the right, whichever way the money goes. Thickness is the
- * amount, on one scale per drawing. `rows` are already cut to the period; `fold`: the kinds drawn by name, the others as one.
+ * amount, on one scale per drawing. `rows` are already cut to the period. A side has `top` names at most and one line for the
+ * rest, nothing for what did not happen; `fold`: the kinds drawn by name instead of the biggest. Every stream says its amount
+ * on hover, and every name lists the amounts of its streams on hover and focus, so the keyboard needs no stop per stream.
  */
-export function flow(D: Desk, key: FlowKey, rows: readonly RealRow[], q: Query, { budget, top, fold }: { budget: number; top: number; fold?: readonly string[] }): SafeHtml {
+export function flow(D: Desk, key: FlowKey, rows: readonly RealRow[], q: Query, { budget, top = 5, fold }: { budget: number; top?: number; fold?: readonly string[] }): SafeHtml {
+  if (!rows.length) return html``;
   const F = FLOWS[key], gas = key === "gas", ends = D.ends[key], total = sum(rows), set = whoSet(D, key, q.who), hit = picker(q, set), some = isFiltered({ ...q, from: "", to: "" });
   // A ratio for the drawing only, never an amount.
   const thick = (units: bigint) => total ? Number(units * 1_000_000n / total) / 1_000_000 * budget : 0;
-  const kindKey = (row: MoneyRow) => fold && !fold.includes(row.kind) ? "other" : row.kind, ranked = tally(rows, row => row.pid);
-  const lead = ranked.filter(([pid], i) => i < top || ranked.length === top + 1 || set && set.size <= 3 && set.has(pid)).map(([pid]) => pid);
-  const rest = ranked.length - lead.length, whoKey = (row: MoneyRow) => lead.includes(row.pid) ? row.pid : "rest";
+  /** The biggest `top` and whatever the filter asks for; one more than that is no rest of one. */
+  const biggest = (keyOf: (row: MoneyRow) => string, asked: (id: string) => boolean) => { const all = tally(rows, keyOf).map(([id]) => id); return { all, lead: all.filter((id, i) => i < top || all.length === top + 1 || asked(id)) }; };
+  const kindsOf = biggest(row => row.kind, kind => kind === q.src), named = (fold ?? kindsOf.lead).filter(kind => kind !== "other"), others = kindsOf.all.filter(kind => !named.includes(kind));
+  const kindKey = (row: MoneyRow) => named.includes(row.kind) ? row.kind : "other";
+  const { all: persons, lead } = biggest(row => row.pid, pid => Boolean(set && set.size <= 3 && set.has(pid))), rest = persons.length - lead.length, whoKey = (row: MoneyRow) => lead.includes(row.pid) ? row.pid : "rest";
   const ribbons = (a: (row: MoneyRow) => string, b: (row: MoneyRow) => string): Ribbon[] => {
     const map = new Map<string, Ribbon>();
     for (const row of rows) {
@@ -41,17 +50,18 @@ export function flow(D: Desk, key: FlowKey, rows: readonly RealRow[], q: Query, 
   };
   const left = ribbons(whoKey, kindKey), right = ribbons(kindKey, row => row.end);
   const byKind = new Map(tally(rows, kindKey)), byEnd = new Map(tally(rows, row => row.end)), byWho = new Map(tally(rows, whoKey));
-  const ever = new Set(onlyReal(D.rows[key]).map(kindKey));
-  // Every way a fee can come in stays on the page, also before its first one; a refund and the acts behind gas once they happened.
-  const kindOrder = Object.keys(F.kinds).filter(kind => ever.has(kind) || !gas && kind !== "cause_refund"), at = (kind: string) => kindOrder.indexOf(kind);
-  const node = (id: string, u: bigint, list: Ribbon[], t: number, tall = 0): Node => {
-    const h = tall ? Math.max(tall, t + 16) : t >= INSIDE ? t : LABEL + Math.max(t, u ? 1 : 9);
-    return { id, u, ribbons: list, t, h, band: tall ? (h - t) / 2 : t >= INSIDE ? 0 : LABEL, y: 0, at: 0 };
+  const kindOrder = [...Object.keys(F.kinds).filter(kind => kind !== "other"), "other"].filter(kind => byKind.has(kind)), at = (kind: string) => kindOrder.indexOf(kind);
+  const whoName = (pid: string) => pid === "rest" ? `${int(rest)} orang lain` : nameOf(D.people.get(pid)!), kindName = (kind: string) => F.kinds[kind].label;
+  const node = (id: string, name: string, u: bigint, list: Ribbon[], t: number, tall = 0, solid = t): Node => {
+    // About 13 letters fit a line beside each other on a phone.
+    const label = LABEL + LINE * (Math.ceil(name.length / 15) - 1), fits = solid >= label + ROOM, h = tall ? Math.max(tall, t + 16) : fits ? t : label + Math.max(t, 1);
+    return { id, u, ribbons: list, t, h, band: tall ? (h - t) / 2 : fits ? 0 : label, y: 0, at: 0 };
   };
   const stacked = (list: Ribbon[]) => list.reduce((height, ribbon) => height + ribbon.t, 0) + 2 * Math.max(0, list.length - 1);
-  const kinds = kindOrder.map(kind => node(kind, byKind.get(kind)?.u ?? 0n, [], thick(byKind.get(kind)?.u ?? 0n)));
-  const who = [...lead, ...(rest ? ["rest"] : [])].map(pid => { const mine = left.filter(g => g.a === pid).sort((x, y) => at(x.b) - at(y.b)); return node(pid, byWho.get(pid)!.u, mine, stacked(mine)); });
-  const wallets = Object.keys(ends).map(end => { const mine = right.filter(g => g.b === end).sort((x, y) => at(x.a) - at(y.a)); return node(end, byEnd.get(end)?.u ?? 0n, mine, stacked(mine), 64); });
+  const drawn = (list: Ribbon[]) => { const most = list.reduce((big, g) => g.u > big.u ? g : big); return list.filter(g => g.t >= HAIR || g === most || some && g.on); };
+  const kinds = kindOrder.map(kind => node(kind, kindName(kind), byKind.get(kind)!.u, [], thick(byKind.get(kind)!.u)));
+  const who = [...lead, ...(rest ? ["rest"] : [])].map(pid => { const mine = drawn(left.filter(g => g.a === pid)).sort((x, y) => at(x.b) - at(y.b)); return node(pid, whoName(pid), byWho.get(pid)!.u, mine, stacked(mine), 0, mine[0].t); });
+  const wallets = Object.keys(ends).filter(end => byEnd.has(end)).map(end => { const mine = right.filter(g => g.b === end).sort((x, y) => at(x.a) - at(y.a)); return node(end, "", byEnd.get(end)!.u, mine, stacked(mine), 64); });
   const need = (list: Node[], air: number) => list.reduce((height, item) => height + item.h, 0) + air * Math.max(0, list.length - 1);
   const H = Math.ceil(Math.max(need(who, 10), need(kinds, 12), need(wallets, 14), 120));
   for (const list of [who, kinds, wallets]) place(list, H);
@@ -62,80 +72,48 @@ export function flow(D: Desk, key: FlowKey, rows: readonly RealRow[], q: Query, 
     let y = item.at; for (const person of who) for (const g of person.ribbons) if (g.b === item.id) { g.y1 = y; y += g.t; }
     y = item.at; for (const end of wallets) for (const g of end.ribbons) if (g.a === item.id) { g.y0 = y; y += g.t; }
   }
-  const hue = (kind: string) => F.kinds[kind].hue, kindName = (kind: string) => F.kinds[kind].label;
-  const go = (patch: Partial<Query>) => href({ ...q, key }, patch), srcOf = (kind: string) => fold && kind === "other" ? "" : kind;
-  const whoName = (pid: string) => pid === "rest" ? `${int(rest)} orang lain` : nameOf(D.people.get(pid)!);
-  const layer = (name: string, body: unknown) => html`<svg class="lay ${name}" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false">${body}</svg>`;
-  const path = (g: Ribbon, title: string, link: string) => html`<a href="${link}" tabindex="-1"><path class="k-${hue(g.kind)}${g.on ? "" : " off"}${g.t < 1 ? " hair" : ""}" d="${ribbonPath(g.y0, g.y1, g.t)}"><title>${title}: ${text(g.u)} ${F.unit}, ${int(count(g.rows))} transaksi</title></path></a>`;
-  const bar = (g: Ribbon, y: number) => html`<rect class="k-${hue(g.kind)}${g.on ? "" : " off"}" x="0" width="100" y="${px(y)}" height="${px(g.t)}"/>`;
-  const box = (item: Node, dim: boolean) => html`class="nd${item.t >= INSIDE ? " in" : ""}${item.u ? "" : " dry"}${dim ? " dim" : ""}" style="top:${px(item.y)}px;height:${px(Math.max(item.h, 24))}px"`;
-  const lit = (list: readonly Ribbon[]) => !some || list.some(g => g.on), none = D.partial[key] ? UNREAD : q.from || q.to ? "tidak ada" : "belum ada";
+  const hue = (kind: string) => F.kinds[kind].hue, /** From a thousand up no decimals: a phone has no room for them, and the tip has them all. */
+    amount = (units: bigint) => html`<span class="amt">${units >= 10_000_000_000n ? int((units + 5_000_000n) / 10_000_000n) : rounded(units)}</span>`;
+  const go = (patch: Partial<Query>) => href({ ...q, key }, patch), srcOf = (kind: string) => kind === "other" && others.length > 1 ? "" : kind === "other" ? others[0] : kind;
+  /** The whole list under the drawing: on its own page the browser opens the fold around a table a link points to. */
+  const whole = (list: "orang" | "jenis") => `${key}-${list}${q.key && "-semua"}`;
+  /** "Donasi 0,3, Username 0,05": what a name's streams carry, the hairs that are not drawn too. */
+  const inside = (list: readonly Ribbon[], nameIt: (g: Ribbon) => string) => { const by = new Map<string, bigint>(); for (const g of list) by.set(nameIt(g), (by.get(nameIt(g)) ?? 0n) + g.u); return by.size > 1 ? `. ${[...by].sort(([, a], [, b]) => a < b ? 1 : a > b ? -1 : 0).map(([name, u]) => `${name} ${text(u)}`).join(", ")}` : ""; };
+  const layer = (name: string, body: unknown) => html`<svg class="lay ${name}" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${body}</svg>`;
+  const stream = (g: Ribbon, layerName: string, from: string, names: string, link: string) => html`<a class="rb k-${hue(g.kind)}${g.on ? "" : " off"}${g.t < 1.5 ? " hair" : ""}" href="${link}" tabindex="-1" aria-hidden="true" data-f="${from}" data-tip="${names}: ${text(g.u)} ${F.unit}, ${int(count(g.rows))} transaksi" style="--y:${px(Math.max(34, (g.y0 + g.y1 + g.t) / 2))}px">${layer(layerName, html`<path d="${ribbonPath(g.y0, g.y1, g.t)}"/>`)}</a>`;
+  const bar = (g: Ribbon, y: number) => html`<rect class="k-${hue(g.kind)}${g.on ? "" : " off"}" x="0" width="100" y="${px(y)}" height="${px(Math.max(g.t, 1))}"/>`;
+  const lit = (list: readonly Ribbon[]) => !some || list.some(g => g.on), ways = (list: readonly Node[], id: string, side: string) => `${side}${list.findIndex(item => item.id === id)}`;
+  /** A name with its amount: a link that filters, and says its streams. */
+  const label = (item: Node, id: string, name: string, link: string, on: boolean, dim: boolean, tip: string) => html`<li><a class="nd${item.band ? "" : " in"}${dim ? " dim" : ""}" data-n="${id}" href="${link}"${on && html` aria-current="true"`} data-tip="${tip}" aria-label="${tip}" style="top:${px(item.y)}px;height:${px(item.h)}px;--b:${item.band}px"><span class="lb"><span class="nm">${name}</span>${amount(item.u)}</span></a></li>`;
   return html`<div class="flow ${key}" style="--h:${H}px">
     <div class="fhead"><span>${F.heads[0]}</span><b aria-hidden="true"></b><span>${F.heads[1]}</span><b aria-hidden="true"></b><span>${F.heads[2]}</span></div>
     <div class="fbody">
       <div class="col c-who">${layer("l1", who.flatMap(item => item.ribbons.map(g => bar(g, g.y0))))}
-        <ul aria-label="${F.heads[0]}">${who.map(item => { const picked = set?.has(item.id);
-          return html`<li><a ${box(item, !lit(item.ribbons))} href="${item.id === "rest" ? href({ ...q, key }, {}, `${key}-orang`) : go({ who: picked ? "" : whoValue(D.people.get(item.id)!) })}"${picked && html` aria-current="true"`} title="${whoName(item.id)}: ${text(item.u)} ${F.unit}"><span>${whoName(item.id)}</span>${nodeMoney(item.u)}</a></li>`; })}</ul></div>
-      <div class="gap">${layer("l2", left.map(g => path(g, `${whoName(g.a)}, ${kindName(g.b)}`, go({ ...(g.a !== "rest" && srcOf(g.b) ? { who: whoValue(D.people.get(g.a)!) } : {}), src: srcOf(g.b) }))))}</div>
+        <ul aria-label="${F.heads[0]}">${who.map((item, i) => { const picked = Boolean(set?.has(item.id)), mine = left.filter(g => g.a === item.id);
+          return label(item, `w${i}`, whoName(item.id), item.id === "rest" ? href({ ...q, key }, {}, whole("orang")) : go({ who: picked ? "" : whoValue(D.people.get(item.id)!) }), picked, !lit(mine), `${whoName(item.id)}: ${text(item.u)} ${F.unit}${inside(mine, g => kindName(g.b))}`); })}</ul></div>
+      <div class="gap g1">${who.flatMap(item => item.ribbons).map(g => stream(g, "l2", `${ways(who, g.a, "w")} ${ways(kinds, g.b, "k")}`, `${whoName(g.a)}, ${kindName(g.b)}`, go({ ...(g.a !== "rest" && srcOf(g.b) ? { who: whoValue(D.people.get(g.a)!) } : {}), src: srcOf(g.b) })))}</div>
       <div class="col c-kind">${layer("l3", kinds.flatMap(item => [true, false].flatMap(on => right.filter(g => g.a === item.id && g.on === on).map(g => bar(g, g.y0)))))}
-        <ul aria-label="${F.heads[1]}">${kinds.map(item => { const { brief: small } = F.kinds[item.id], src = srcOf(item.id);
-          return html`<li><a ${box(item, !lit(right.filter(g => g.a === item.id)))} href="${go({ src: q.src === src ? "" : src })}"${q.src && q.src === src && html` aria-current="true"`} title="${kindName(item.id)}: ${item.u ? `${text(item.u)} ${F.unit}, ${int(byKind.get(item.id)!.hashes.size)} transaksi` : `${none}${D.partial[key] ? "" : " dari orang asli"}`}"><span>${small ? html`<span class="roomy">${kindName(item.id)}</span><span class="tight">${small}</span>` : kindName(item.id)}</span>${item.u ? nodeMoney(item.u) : html`<small>${none}</small>`}</a></li>`; })}</ul></div>
-      <div class="gap">${layer("l4", right.map(g => path(g, `${kindName(g.a)}, ${gas ? "" : "wallet "}${ends[g.b].label}`, go({ src: srcOf(g.a), wallet: gas ? "" : g.b }))))}</div>
-      <div class="col c-end"><ul aria-label="${F.heads[2]}">${wallets.map(item => { const end = ends[item.id], { held } = D.held[item.id];
-        const body = html`${bowl(item, `${key}-${item.id}`, hue)}<span class="el"><b>${end.label}</b>${end.owner && html`<em>milik anggota tim</em>`}${item.u ? html`<span>${gas ? "keluar" : "masuk"} ${nodeMoney(item.u)}</span>` : html`<span>${gas && !D.partial.gas ? "tidak ada yang keluar" : none}</span>`}${!end.owner && html`<small>${held === null ? `isi ${UNREAD}` : html`isi ${drawnMoney(held, F.unit)}`}</small>`}</span>`;
-        const cls = `nd end${item.u ? "" : " dry"}${lit(item.ribbons) ? "" : " dim"}`, style = `top:${px(item.y)}px;height:${px(item.h)}px`;
-        return html`<li>${gas ? html`<div class="${cls}" style="${style}">${body}</div>` : html`<a class="${cls}" style="${style}" href="${go({ wallet: q.wallet === item.id ? "" : item.id })}"${q.wallet === item.id && html` aria-current="true"`}>${body}</a>`}</li>`; })}</ul></div>
+        <ul aria-label="${F.heads[1]}">${kinds.map((item, i) => { const src = srcOf(item.id), mine = right.filter(g => g.a === item.id), on = Boolean(q.src) && q.src === src;
+          const parts = item.id === "other" && others.length > 1 ? `. ${tally(rows.filter(row => others.includes(row.kind)), row => row.kind).map(([kind, { u }]) => `${kindName(kind)} ${text(u)}`).join(", ")}` : inside(mine, g => ends[g.b].label);
+          return label(item, `k${i}`, kindName(item.id), src ? go({ src: on ? "" : src }) : href({ ...q, key }, {}, whole("jenis")), on, !lit(mine), `${kindName(item.id)}: ${text(item.u)} ${F.unit}, ${int(byKind.get(item.id)!.hashes.size)} transaksi${parts}`); })}</ul></div>
+      <div class="gap g2">${right.map(g => stream(g, "l4", `${ways(kinds, g.a, "k")} ${ways(wallets, g.b, "e")}`, `${kindName(g.a)}, ${gas ? "" : "wallet "}${ends[g.b].label}`, go({ src: srcOf(g.a), wallet: gas ? "" : g.b })))}</div>
+      <div class="col c-end"><ul aria-label="${F.heads[2]}">${wallets.map((item, i) => { const end = ends[item.id], tip = `${end.label}: ${text(item.u)} ${F.unit} ${gas ? "keluar" : "masuk"}${inside(item.ribbons, g => kindName(g.a))}`;
+        const body = html`${bowl(item, `${key}-${item.id}`, hue)}<span class="el"><b>${end.label}</b>${end.owner && html`<em>milik anggota tim</em>`}<span><span class="roomy">${gas ? "keluar" : "masuk"} </span>${amount(item.u)}</span></span>`;
+        const at = html`class="nd end${lit(item.ribbons) ? "" : " dim"}" data-n="e${i}" data-tip="${tip}" style="top:${px(item.y)}px;height:${px(item.h)}px"`;
+        return html`<li>${gas ? html`<div ${at}>${body}</div>` : html`<a ${at} aria-label="${tip}" href="${go({ wallet: q.wallet === item.id ? "" : item.id })}"${q.wallet === item.id && html` aria-current="true"`}>${body}</a>`}</li>`; })}</ul></div>
     </div></div>`;
 }
 
-// ---------- the time strip ----------
-export const PLOT = 112;
-export type Bucket = { a: string; b: string; before: boolean };
-/** The first record's day to today, in days, weeks (from Monday) or months. At least `min` columns; the ones before the first record say so. */
-export function buckets(by: By, first: string, today: string): Bucket[] {
-  const start = (day: string) => by === "bulan" ? `${day.slice(0, 7)}-01` : by === "minggu" ? msDay(dayMs(day) - (new Date(dayMs(day)).getUTCDay() + 6) % 7 * DAY) : day;
-  const before = (day: string) => by === "bulan" ? start(msDay(dayMs(day) - DAY)) : msDay(dayMs(day) - (by === "minggu" ? 7 : 1) * DAY);
-  const out: Bucket[] = [], cap = by === "hari" ? 31 : 12, min = by === "hari" ? 14 : 6;
-  let a = start(today), end = today;
-  while (out.length < cap && (a >= start(first) || out.length < min)) { out.unshift({ a, b: end, before: end < first }); end = msDay(dayMs(a) - DAY); a = before(a); }
+// ---------- the days ----------
+export type Bucket = { a: string; b: string };
+/** The days, weeks (from Monday) or months from `first` to `last`: the newest 31 or 12 of them. */
+export function buckets(by: By, first: string, last: string): Bucket[] {
+  const start = (day: string) => by === "bulan" ? `${day.slice(0, 7)}-01` : by === "minggu" ? msDay(dayMs(day) - (new Date(dayMs(day)).getUTCDay() + 6) % 7 * DAY) : day, out: Bucket[] = [];
+  for (let a = start(last), b = last; out.length < (by === "hari" ? 31 : 12) && a >= start(first); b = msDay(dayMs(a) - DAY), a = start(b)) out.unshift({ a, b });
   return out;
 }
-/** A click cuts to one column; a second click on another column stretches the cut to it; the same column again lets go. */
-export function cutTo(q: Query, { a, b }: Bucket, list: readonly Bucket[]): { from: string; to: string } {
-  if (!q.from && !q.to) return { from: a, to: b };
-  if (q.from === a && q.to === b) return { from: "", to: "" };
-  return list.some(item => item.a === q.from && item.b === q.to) ? { from: q.from < a ? q.from : a, to: q.to > b ? q.to : b } : { from: a, to: b };
-}
-export function ticks(max: bigint): bigint[] {
-  for (let base = 1n; ; base *= 10n) for (const m of [1n, 2n, 5n]) if (base * m * 4n >= max) return Array.from({ length: Number(max / (base * m)) }, (_, i) => base * m * BigInt(i + 1));
-}
-export type Dated = { day: string; u: bigint };
 /** [colour class, name, belongs(row)], in stacking order. */
 export type Group<T> = readonly [Hue, string, (row: T) => boolean];
-/** `all` sets the scale, `rows` are drawn on it. `say`: how an amount reads. `unread`: a day that is not known to be zero. */
-export function strip<T extends Dated>({ rows, all, groups, q, by, today, first, say, tick, link, unread = () => false }: {
-  rows: readonly Real<T>[]; all: readonly Real<T>[]; groups: readonly Group<T>[]; q: Query; by: By; today: string; first: string;
-  say: (units: bigint) => string; tick: (units: bigint, full?: boolean) => string; link?: (cut: { from: string; to: string }) => string; unread?: (day: string) => boolean;
-}): SafeHtml {
-  const list = buckets(by, first, today), of = (set: readonly Real<T>[], { a, b }: Bucket) => set.filter(row => row.day >= a && row.day <= b);
-  const totals = list.map(bucket => sum(of(all, bucket))), max = totals.reduce((most, units) => units > most ? units : most, 0n), peak = totals.indexOf(max);
-  // Heights only: a ratio for the drawing, never an amount.
-  const high = (units: bigint) => max ? Math.max(units ? 2 : 0, Number(units * 10_000n / max) / 10_000 * PLOT) : 0;
-  const label = (bucket: Bucket) => by === "bulan" ? month(bucket.a) : span(bucket.a, bucket.b), monthOf = (day: string) => short(day).split(" ")[1], narrow = list.length > 20;
-  const cut = Boolean(link && (q.from || q.to)), marks = list.map(bucket => (!q.to || bucket.a <= q.to) && (!q.from || bucket.b >= q.from)), i0 = marks.indexOf(true), i1 = marks.lastIndexOf(true);
-  return html`<div class="strip" style="--n:${list.length};--plot:${PLOT}px">
-    <div class="ticks" aria-hidden="true">${max > 0n && ticks(max).map(units => html`<span style="bottom:${px(high(units))}px">${tick(units)}</span>`)}</div>
-    <ol>${list.map((bucket, i) => {
-      const mine = of(rows, bucket), parts = groups.map(([hue, name, has]) => ({ hue, name, u: sum(mine.filter(has)) })).filter(item => item.u > 0n), u = sum(parts), dark = !bucket.before && unread(bucket.b);
-      const tip = `${label(bucket)}: ${bucket.before ? "sebelum catatan pertama" : dark ? "belum terbaca, bukan nol" : !u ? "tidak ada" : `${say(u)}${parts.length > 1 ? ` (${parts.map(item => `${item.name} ${say(item.u)}`).join(", ")})` : ""}`}`;
-      const tallest = parts.reduce<(typeof parts)[number] | null>((most, item) => item.u > (most?.u ?? -1n) ? item : most, null), size = (item: (typeof parts)[number]) => high(item.u) - (item === tallest ? 2 * (parts.length - 1) : 0);
-      const body = html`<span class="plot">${totals[i] > u && !dark && html`<s style="height:${px(high(totals[i]))}px"></s>`}${!dark && parts.map(item => html`<i class="k-${item.hue}" style="height:${px(Math.max(2, size(item)))}px"></i>`)}${i === peak && max > 0n && !dark && u === max && html`<em style="bottom:${px(high(max))}px">${tick(max, true)}</em>`}</span>
-        <b>${by === "hari" ? html`${Number(bucket.a.slice(8))}${(i === 0 || bucket.a.endsWith("-01")) && html`<small>${monthOf(bucket.a)}</small>`}` : by === "bulan" ? monthOf(bucket.a) : html`${Number(bucket.a.slice(8))}-${Number(bucket.b.slice(8))}<small>${[...new Set([bucket.a, bucket.b].map(monthOf))].join("-")}</small>`}</b>`;
-      const cls = [bucket.before && "before", dark && "dark", !u && !dark && !bucket.before && "nil", cut && !marks[i] && "out", narrow && i % 5 && "sparse"].filter(Boolean).join(" ");
-      return html`<li class="${cls}">${link && !bucket.before ? html`<a href="${link(cutTo(q, bucket, list))}" data-tip="${tip}" aria-label="${tip}">${body}</a>` : html`<span data-tip="${tip}" title="${tip}">${body}</span>`}</li>`; })}</ol>
-    ${cut && i0 >= 0 && html`<div class="cut" style="--a:${i0};--w:${i1 - i0 + 1}" aria-hidden="true"></div>`}</div>`;
-}
 /** The legend's parts, in stacking order. A refund shares the colour of a withdrawal, so it is named with it once there is one. */
 export const groupsOf = (key: FlowKey, rows: readonly RealRow[]): Group<MoneyRow>[] => FLOWS[key].legend.map(([hue, name]) =>
   [hue, hue === "cause" && rows.some(row => row.kind === "cause_refund") ? "Penarikan dan refund cause" : name, row => FLOWS[key].kinds[row.kind].hue === hue]);
-export const legend = (groups: readonly Group<MoneyRow>[], note: string) => html`<ul class="legend">${groups.map(([hue, name]) => html`<li><i class="k-${hue}"></i>${name}</li>`)}<li class="muted">${note}</li></ul>`;

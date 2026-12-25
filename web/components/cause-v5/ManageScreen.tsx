@@ -141,9 +141,9 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
       <p>{b("Salapi stopped this cause before this money reached {ex}. It is still in this cause's own wallet, and each donor takes back their part.", { ex })}</p>
       <Link className={cx(kit.btn, kit.btnFull, kit.btnSecondary, styles.linkButton)} data-kind="secondary" href="/you/feedback">{t("Ask Salapi for help")}</Link>
     </Standing>
-    : last?.state === "not_sent" && stop === "under_review" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
+    : last?.state === "not_sent" && (stop === "under_review" || stop === "held") ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
       <p>{t("It is not lost. It is still in this cause's own wallet.")}</p>
-      <p>{t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })}</p>
+      <p>{stop === "held" ? blockLine(stop) : t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })}</p>
       <Link className={cx(kit.btn, kit.btnFull, kit.btnSecondary, styles.linkButton)} data-kind="secondary" href="/you/feedback">{t("Ask Salapi for help")}</Link>
     </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>

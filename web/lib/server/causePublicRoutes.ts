@@ -6,6 +6,7 @@ import { parseTickerCauseIds } from "@/lib/cause-v2-recent-donations";
 import { CAUSE_POPUP_ROWS, homeCatalogFromSets, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { publicCauseV2Catalog, publicCauseV2Detail, publicCauseV2FeaturedDisaster, publicCauseV2Metadata, publicCauseV2Proof,
   publicCauseV2ProofImage } from "@/lib/server/causeCampaignV2";
+import { causeHeld, listedPage } from "@/lib/server/causeControls";
 import { causeDeployment, causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
 import { causeV2HarnessCatalogPage, harnessDrawsFirstList, harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { publicCauseV2TickerPage } from "@/lib/server/causeV2Ticker";
@@ -51,7 +52,7 @@ function catalogSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployme
   let read = catalogSnapshots.get(name);
   if (!read) {
     read = publicCatalogSnapshot(["cause-catalog", deployment.key, String(deployment.contractId)],
-      (offset: number, browse: boolean) => publicCauseV2Catalog(offset, browse, deployment));
+      (offset: number, browse: boolean) => listedPage(publicCauseV2Catalog(offset, browse, deployment), browse));
     catalogSnapshots.set(name, read);
   }
   return read;
@@ -167,8 +168,9 @@ export async function causeDetailGET(request: Request, id: string, key: CauseV2R
   if (new URL(request.url).search) return Response.json({ ok: false, error: "Invalid cause request." }, { status: 400, headers: noSniff });
   const deployment = causeDeployment(key);
   if (!deployment) return unpinned(noSniff);
-  const result = await publicCauseV2Detail(id, { allowUnlisted: true, deployment });
-  return Response.json(result, { status: result.ok ? 200 : 503, headers: noSniff });
+  // `held`: an admin holds it, so the page offers no Donate. Unread it says nothing: the donation itself asks again.
+  const [result, held] = await Promise.all([publicCauseV2Detail(id, { allowUnlisted: true, deployment }), causeHeld(String(deployment.contractId), id).catch(() => false)]);
+  return Response.json(result.ok && held ? { ...result, held } : result, { status: result.ok ? 200 : 503, headers: noSniff });
 }
 
 /** A stage's verified proof record. */

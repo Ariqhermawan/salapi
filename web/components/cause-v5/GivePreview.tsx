@@ -23,5 +23,5 @@ function Sample({ name, donate }: { name: string; donate?: Donate }) {
     refund={view.state === "Refunding" || view.state === "Frozen" ? { status: refundStatus(name), actions: refunds } : undefined} />;
   return <DonateScreen actions={actions} initialAmount={donate.amount} initialTyped={donate.typed} transactionHash={donate.tx} sample={giveSample(name)}
     cause={{ routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page?.organizer ?? null,
-      organizerFeeBps: view.organizerFeeBps, taking: view.state === "Paused" ? "paused" : view.state === "Open" ? "open" : "closed" }} />;
+      organizerFeeBps: view.organizerFeeBps, taking: view.state === "Paused" ? "paused" : view.state !== "Open" ? "closed" : view.held ? "held" : "open" }} />;
 }

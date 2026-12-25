@@ -115,13 +115,20 @@ function sponsorSetting() {
   return { sponsor, setting: { mode, capStroops, dailyLimit: policy.dailyLimit, floorStroops: policy.minXlmStroops, signupFloorStroops: NEW_ACCOUNT_MIN_XLM * 10_000_000n } };
 }
 
+/** The limits as they were last read with a balance, for a page that opens from what is stored and does not wait for Horizon. */
+const KEPT_MS = 5 * 60_000;
+let kept: { at: string; limits: SponsorLimits } | null = null;
+export const lastSponsorLimits = () => kept && Date.now() - Date.parse(kept.at) < KEPT_MS ? kept : null;
+
 /** The Gas fee page's: `ledger` is the one the page is reading at the same moment, and says which envelopes landed. */
 export async function loadSponsorLimits(ledger: Promise<FeeLedger | null>, now = new Date()): Promise<SponsorLimits> {
   const { sponsor, setting } = sponsorSetting();
   // No address: nothing was read, so nothing is claimed.
   if (!sponsor) return { ...setting, account: null, unlanded: null };
   const [account, recorded, stored] = await Promise.all([readAccount(sponsor), readRecorded(gasFeeWindowStart(now)), ledger]);
-  return { ...setting, account, unlanded: neverLanded(recorded, stored?.caughtUp ? new Set(stored.rows.map(row => row.hash)) : null, now) };
+  const limits = { ...setting, account, unlanded: neverLanded(recorded, stored?.caughtUp ? new Set(stored.rows.map(row => row.hash)) : null, now) };
+  if (account) kept = { at: new Date().toISOString(), limits };
+  return limits;
 }
 
 export async function loadGasFeeData(now = new Date()): Promise<GasFeeData> {

@@ -4,6 +4,7 @@ import * as sdk from "@stellar/stellar-sdk";
 import { causeHasRoom } from "../lib/cause-deployment.ts";
 import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
 import { appRequire } from "./app-require.ts";
+import { controlsStub, noControls } from "./cause-deployments-stub.mts";
 import { IDS, loadRegistry, strict } from "./usdc-registry-fixture.mts";
 
 // Where the public lists take Cause v5 from the server: the first list `/causes`, Home and Sign in are drawn with, and
@@ -23,7 +24,7 @@ function routes(setting: string | undefined, v5: (offset: number) => Page | Prom
   const registry = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, v5: IDS.v5, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default", SALAPI_CAUSE_V5: setting } });
   const reads: string[] = [];
   const load = appRequire({ globals: { process: { env: registry.env } }, stubs: {
-    "next/cache": { unstable_cache: (read: unknown) => read },
+    "next/cache": { unstable_cache: (read: unknown) => read }, "@/lib/server/causeControls": noControls,
     "@/lib/server/stellar": strict("stellar", registry.stellar), "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/usdcRollout": registry.rollout, "@/lib/server/causeV5Rollout": registry.causeV5Rollout,
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", { publicCauseV2Catalog: async (_offset: number, _browse: boolean, deployment: { key: string }) => {
@@ -126,21 +127,25 @@ test("the LIVE strip has the newest gifts of open v5 causes, past their goal too
       } };
     return query;
   } };
-  const { publicCauseV2TickerPage } = appRequire({ globals: { process: { env: registry.env } }, stubs: {
+  const strips = (controls: ReturnType<typeof controlsStub>) => appRequire({ globals: { process: { env: registry.env } }, stubs: {
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/causeV5Rollout": registry.causeV5Rollout, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin }, "@/lib/server/causeControls": controls,
     "@/lib/server/publicAccountPhoto": strict("photos", {}), "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}),
     "@/lib/server/causeCampaignV5": strict("causeCampaignV5", { verifiedCauseV5: async () => ({ contractId: IDS.v5 }) }),
     "@/lib/server/stellar": strict("stellar", { ...registry.stellar, sc: { u64: (value: bigint) => value }, async readContract(contractId: string, method: string, args: bigint[]) {
       assert.equal(contractId, IDS.v5);
       return method === "clock" ? NOW : chain[String(args[0])];
     } }),
-  } })<typeof import("../lib/server/causeV2Ticker.ts")>("@/lib/server/causeV2Ticker");
-  const strip = await publicCauseV2TickerPage(Object.keys(chain), registry.causes.causeDeployment("v5"));
+  } })<typeof import("../lib/server/causeV2Ticker.ts")>("@/lib/server/causeV2Ticker").publicCauseV2TickerPage;
+  const strip = await strips(noControls)(Object.keys(chain), registry.causes.causeDeployment("v5"));
   assert.deepEqual(strip, { ok: true, page: { now: String(NOW), causes: [{ id: "1", recentDonors: [{ id: "1", amountStroops: "50000000", createdAt: String(NOW - 60n), display: { kind: "anonymous" } }] }] } },
     "paused, unlisted, ended, past its deadline, frozen or in another token: not on the strip");
   assert.deepEqual(asked, ["1"], "a cause that is not open is never read from the database");
   for (const secret of [HASH, DONOR, OWNER]) assert.ok(!JSON.stringify(strip).includes(secret));
+  const deployment = registry.causes.causeDeployment("v5");
+  const hidden = await strips(controlsStub([[`${IDS.v5}:1`, "hide"]]))(["1"], deployment);
+  assert.deepEqual(hidden.ok && hidden.page.causes, [], "one an admin hid is not on it");
+  assert.equal((await strips(controlsStub(null))(["1"], deployment)).ok, false, "and with that unread the strip is unread");
 });
 
 const USD = 10_000_000n;

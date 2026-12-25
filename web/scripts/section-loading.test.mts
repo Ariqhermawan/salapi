@@ -7,6 +7,7 @@ import { splitStroopsEqually } from "../lib/split-stroops.ts";
 import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
 import { connectionAllowsExtras, whenScreenSettled, type SettleEnv } from "../lib/ui/screen-settled.ts";
 import { appRequire } from "./app-require.ts";
+import { noControls } from "./cause-deployments-stub.mts";
 import { keepCauseCard, keptCauseCard } from "../lib/ui/cause-card-handoff.ts";
 
 // Owner feedback (4 Dec 2026): sections load on their own and nothing makes the whole screen wait. These tests pin the
@@ -40,7 +41,7 @@ function causeRoute(path: string, reader: string, read: () => Promise<unknown>) 
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v2" ? v2 : null,
       causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3", causeDeploymentListingRole: () => "current" },
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null },
-    "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: read }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" },
+    "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: read }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" }, "@/lib/server/causeControls": noControls,
   });
 }
 function deferred<T>() {
@@ -103,7 +104,7 @@ test("public reads let Vercel's edge keep only verified answers, and browsers al
     const get = module === "@/lib/server/causeCampaignV2" ? causeRoute(path, name, async () => result)
       : route(path, { [module]: { [name]: async () => result }, "@/lib/server/causeDeployments": { causeDeploymentListed: () => true,
         causeDeploymentListingRole: () => "current" }, "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
-      "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" } });
+      "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" }, "@/lib/server/causeControls": noControls });
     const good = await get(new Request("https://fixture.invalid/api/catalog"));
     assert.equal(good.status, 200);
     assert.equal(good.headers.get("Cache-Control"), "no-store");

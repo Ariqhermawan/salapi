@@ -37,6 +37,7 @@ export function IncomeStatus({ view, actions, busy, act, problem, open, setOpen 
   const { last, sentUnits } = view.income, ex = exchangeName(t, last?.exchange ?? "other", view.network === "testnet"), amount = money(last?.amountUnits ?? "0");
   const reason = !last || last.again.allowed ? null : last.again.reason;
   const why = reason === "frozen" ? t("Salapi stopped this cause, so it can't send this to {ex}. It stays in your Personal wallet.", { ex })
+    : reason === "held" ? problemText(t, reason, ex)
     : reason === "under_review" ? t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })
       : reason === "address_not_confirmed" ? t("You withdraw to a different address now, so Salapi won't send this to the old one.")
         : reason === "passkey_wallet" ? t("Your wallet uses a passkey now, so Salapi can't send this for you.")

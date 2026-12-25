@@ -13,11 +13,11 @@ import { ledgerMs } from "./ledger-time.ts";
 
 /** The cause as anyone may see it. A null list could not be read; a cause that has none says so either way. */
 export function causeV5PublicView(campaign: CauseV5Campaign,
-  { page, withdrawals, proofs, gifts }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
-    gifts: CauseV5PublicGift[] | null }): CauseV5PublicView {
+  { page, withdrawals, proofs, gifts, held }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
+    gifts: CauseV5PublicGift[] | null; held?: boolean }): CauseV5PublicView {
   return {
     routeId: `v5-${campaign.id}`, title: campaign.title, category: campaign.category, summary: campaign.summary, photoUrl: page?.photos[0] ?? null, page,
-    network: "testnet", state: campaign.state, unlisted: campaign.unlisted, kycWaived: campaign.kycWaived,
+    network: "testnet", state: campaign.state, ...(held ? { held } : {}), unlisted: campaign.unlisted, kycWaived: campaign.kycWaived,
     creator: campaign.creator, createdAt: ledgerMs(campaign.createdAt), deadlineAt: ledgerMs(campaign.deadline),
     goalUnits: campaign.goal.toString(), donatedUnits: campaign.donated.toString(), donorCount: campaign.donorCount,
     withdrawnUnits: campaign.withdrawn.toString(), poolUnits: campaign.pool.toString(),
@@ -37,7 +37,7 @@ export type CauseV5Reports = {
   oldest: bigint | null;
 };
 
-/** What the organizer screen needs beside the contract record. Null `rows` or `reports`: they could not be read. */
+/** What the organizer screen needs beside the contract record. Null `rows`, `reports` or `held`: they could not be read. */
 export type CauseV5OrganizerInput = {
   photoUrl: string | null;
   /** All of this organizer's saved withdrawals on the contract, newest first: an address is verified across causes. */
@@ -45,6 +45,8 @@ export type CauseV5OrganizerInput = {
   /** The wallet is signed by a passkey, so the server cannot sign a withdrawal for it. */
   passkey: boolean;
   reports: CauseV5Reports | null;
+  /** An admin holds this cause (lib/server/causeControls.ts). */
+  held: boolean | null;
   practiceDestination: { address: string; memo: string } | null;
   nowSeconds: bigint;
 };
@@ -66,14 +68,19 @@ export function verifiedDestinations(rows: CauseV5WithdrawalRow[]): Set<string> 
 export const withdrawalsOver = ({ state }: Pick<CauseV5Campaign, "state">): boolean =>
   state === "Frozen" || state === "Refunding" || state === "Closed";
 
+/** While an admin holds the cause, no money of it goes to the organizer, the fee and tips included. Unread is never "not held". */
+const holdBlock = (held: boolean | null): CauseV5BlockReason | null => held === null ? "hold_unread" : held ? "held" : null;
+
 /**
- * Why no money of this cause may go to an exchange now, whichever of the two payments it is: Salapi stopped the cause, or
+ * Why no money of this cause may go to an exchange now, whichever of the two payments it is: Salapi stopped or holds the cause, or
  * is reviewing a report on it (Ariq, 23 Dec 2026: from "Under review" on, not from the moment a report comes in). The
  * exchange payment asks it right before it is signed, on fresh reads.
  */
-export function sendBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, reports }: Pick<CauseV5OrganizerInput, "rows" | "reports">): CauseV5BlockReason | null {
+export function sendBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, reports, held }: Pick<CauseV5OrganizerInput, "rows" | "reports" | "held">): CauseV5BlockReason | null {
   if (rows === null) return "unavailable";
   if (campaign.frozenAt !== null) return "frozen";
+  const hold = holdBlock(held);
+  if (hold) return hold;
   return reports === null ? "unavailable" : reports.underReview ? "under_review" : null;
 }
 
@@ -87,10 +94,10 @@ function waitsToBeSeen(rows: CauseV5WithdrawalRow[], key: string | null): boolea
  * Why the money of `row` may not go to another address now. All of it goes there at once, also above the first small
  * payment (Ariq, 24 Dec 2026), so an address still waiting for "Yes, I see it" gets no second payment nobody has seen.
  */
-export function addressBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, reports }: Pick<CauseV5OrganizerInput, "rows" | "reports">,
+export function addressBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, reports, held }: Pick<CauseV5OrganizerInput, "rows" | "reports" | "held">,
   row: CauseV5WithdrawalRow, destination: { address: string; memo: string }): CauseV5BlockReason | null {
   if (row.status !== "held") return row.status === "returning" ? "frozen" : "withdrawal_in_flight";
-  return sendBlock(campaign, { rows, reports })
+  return sendBlock(campaign, { rows, reports, held })
     ?? (waitsToBeSeen(rows!.filter(other => other.id !== row.id), destinationKey(destination.address, destination.memo)) ? "arrival_not_confirmed" : null);
 }
 
@@ -98,13 +105,13 @@ export function addressBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows
  * Why this cause cannot be withdrawn from now, for one destination (null: none saved yet). Prepare and Confirm ask it
  * again on fresh reads, so a stale screen can never take a step the server would refuse.
  */
-export function withdrawBlock(campaign: CauseV5Campaign, { rows, reports, passkey, nowSeconds }: Pick<CauseV5OrganizerInput, "rows" | "reports" | "passkey" | "nowSeconds">,
+export function withdrawBlock(campaign: CauseV5Campaign, { rows, reports, held, passkey, nowSeconds }: Pick<CauseV5OrganizerInput, "rows" | "reports" | "held" | "passkey" | "nowSeconds">,
   destination: { address: string; memo: string } | null): CauseV5BlockReason | null {
   if (rows === null) return "unavailable";
   if (campaign.state === "Frozen") return "frozen";
   if (withdrawalsOver(campaign) || nowSeconds >= withdrawClosesAt(campaign)) return "withdrawals_closed";
   if (passkey) return "passkey_wallet";
-  const stopped = sendBlock(campaign, { rows, reports });
+  const stopped = sendBlock(campaign, { rows, reports, held });
   if (stopped) return stopped;
   if (rows.some(row => row.campaignId === campaign.id && withdrawalInFlight(row))) return "withdrawal_in_flight";
   if (campaign.pool <= 0n) return "nothing_to_withdraw";
@@ -128,10 +135,10 @@ export function proofBlock(campaign: CauseV5Campaign, { rows, reports, passkey, 
   return reports.oldest !== null && nowSeconds < reports.oldest + REPORT_HOLD_SECONDS ? "open_report" : null;
 }
 
-export function claimBlock(campaign: CauseV5Campaign, { rows, passkey }: Pick<CauseV5OrganizerInput, "rows" | "passkey">): CauseV5BlockReason | null {
+export function claimBlock(campaign: CauseV5Campaign, { rows, passkey, held }: Pick<CauseV5OrganizerInput, "rows" | "passkey" | "held">): CauseV5BlockReason | null {
   if (passkey) return "passkey_wallet";
   if (rows === null) return "unavailable";
-  if (campaign.incomeClaimable > 0n) return null;
+  if (campaign.incomeClaimable > 0n) return holdBlock(held);
   return campaign.incomeHeld > 0n && takesProofs(campaign) ? "proof_needed" : "nothing_to_claim";
 }
 

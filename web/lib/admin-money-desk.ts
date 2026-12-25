@@ -4,7 +4,7 @@ import { FEE_WALLETS, type FeeMoveForm, type FeeMoveProblem, type FeeWalletsData
 import type { SponsorLimits } from "./admin-gas-fee.ts";
 import { html, type SafeHtml } from "./admin-html.ts";
 import type { Accounts, FeeLedger, Person, Segment } from "./admin-money.ts";
-import { onlyReal as realOf, wibDay, type Real, type SnapshotState } from "./admin-users.ts";
+import { onlyReal as realOf, wibDay, type Real } from "./admin-users.ts";
 
 export type MoneyData = {
   /** null, either of them: it could not be read, so no figure is shown and the answer is a 503. */
@@ -17,8 +17,6 @@ export type MoneyData = {
   now: Date;
   /** What Salapi gets of a donation, in basis points, by the cause contract it went to. It arrives when the organizer withdraws. */
   feeBps?: ReadonlyMap<string, number>;
-  /** Ringkasan: the daily snapshot behind the funnel. null: none yet, undefined: not read. */
-  snapshot?: SnapshotState | null;
   /** Gas fee: null when it could not be read. Without it there is no days-left estimate. */
   limits?: SponsorLimits | null;
   /** Fee masuk: moving a wallet's USDC, and what stopped the last Prepare. */
@@ -34,7 +32,7 @@ export const onlyReal = <T extends { segment: Segment }>(rows: readonly T[]): Re
 export type FlowKey = "fees" | "gas";
 /** The colour class. It follows the kind on every screen and is never handed out by rank. */
 export type Hue = "tip" | "gift" | "cause" | "donate" | "user" | "etc";
-export type Kind = { label: string; brief?: string; hue: Hue; phrase: string };
+export type Kind = { label: string; hue: Hue };
 /** `owner`: the team member whose own wallet it is. */
 export type End = { label: string; address: string; about: string; owner: string | null };
 export type Flow = { section: "fee-wallets" | "gas-fee"; unit: "USDC" | "XLM"; name: string; heads: readonly [string, string, string]; kinds: Record<string, Kind>; legend: readonly (readonly [Hue, string])[] };
@@ -42,31 +40,31 @@ export const FLOWS: Record<FlowKey, Flow> = {
   fees: {
     section: "fee-wallets", unit: "USDC", name: "Fee masuk", heads: ["Dari siapa", "Lewat apa", "Ke wallet"],
     kinds: {
-      tip: { label: "Tip", hue: "tip", phrase: "lewat tip" },
-      gift_tip: { label: "Tip saat donasi", hue: "gift", phrase: "lewat tip saat donasi" },
-      cause_withdrawal: { label: "Penarikan cause", hue: "cause", phrase: "lewat penarikan cause" },
-      cause_refund: { label: "Refund cause", hue: "cause", phrase: "lewat refund cause" },
-      withdrawal_fee: { label: "Biaya tarik", hue: "etc", phrase: "lewat biaya tarik" },
+      tip: { label: "Tip", hue: "tip" },
+      gift_tip: { label: "Tip saat donasi", hue: "gift" },
+      cause_withdrawal: { label: "Penarikan cause", hue: "cause" },
+      cause_refund: { label: "Refund cause", hue: "cause" },
+      withdrawal_fee: { label: "Biaya tarik", hue: "etc" },
     },
     legend: [["tip", "Tip"], ["gift", "Tip saat donasi"], ["cause", "Penarikan cause"], ["etc", "Biaya tarik"]],
   },
   gas: {
     section: "gas-fee", unit: "XLM", name: "Gas fee", heads: ["Untuk siapa", "Saat apa", "Dibayar dari"],
     kinds: {
-      donate: { label: "Donasi", hue: "donate", phrase: "saat berdonasi" },
-      claim_username: { label: "Username", hue: "user", phrase: "saat klaim username" },
-      vault_gift: { label: "Disaster Vault", hue: "etc", phrase: "saat memberi ke Disaster Vault" },
-      send: { label: "Kirim uang", hue: "etc", phrase: "saat mengirim uang" },
-      open_account: { label: "Buat akun", hue: "etc", phrase: "saat membuat akun" },
-      tip: { label: "Tip", hue: "etc", phrase: "saat memberi tip" },
-      trustline: { label: "Aktifkan USDC", brief: "Aktif USDC", hue: "etc", phrase: "saat mengaktifkan USDC" },
-      create_cause: { label: "Buat cause", hue: "etc", phrase: "saat membuat cause" },
-      post_proof: { label: "Unggah bukti", hue: "etc", phrase: "saat mengunggah bukti" },
-      cause_setting: { label: "Atur cause", hue: "etc", phrase: "saat mengatur cause" },
-      withdraw: { label: "Cairkan dana", hue: "etc", phrase: "saat mencairkan dana" },
-      refund: { label: "Refund cause", hue: "etc", phrase: "saat mengembalikan donasi" },
-      claim: { label: "Ambil bagian", hue: "etc", phrase: "saat mengambil bagiannya" },
-      other: { label: "Lainnya", hue: "etc", phrase: "saat melakukan hal lain" },
+      donate: { label: "Donasi", hue: "donate" },
+      claim_username: { label: "Username", hue: "user" },
+      vault_gift: { label: "Disaster Vault", hue: "etc" },
+      send: { label: "Kirim uang", hue: "etc" },
+      open_account: { label: "Buat akun", hue: "etc" },
+      tip: { label: "Tip", hue: "etc" },
+      trustline: { label: "Aktifkan USDC", hue: "etc" },
+      create_cause: { label: "Buat cause", hue: "etc" },
+      post_proof: { label: "Unggah bukti", hue: "etc" },
+      cause_setting: { label: "Atur cause", hue: "etc" },
+      withdraw: { label: "Cairkan dana", hue: "etc" },
+      refund: { label: "Refund cause", hue: "etc" },
+      claim: { label: "Ambil bagian", hue: "etc" },
+      other: { label: "Lainnya", hue: "etc" },
     },
     legend: [["donate", "Donasi"], ["user", "Username"], ["etc", "Lainnya"]],
   },
@@ -78,7 +76,8 @@ export const SEGMENT_HEAD: Record<Segment, string> = { real: "Orang asli", team:
 /** Acts that move no money: the others without an amount say it was not recorded. */
 export const NO_VALUE = new Set(["claim_username", "open_account", "trustline", "create_cause", "post_proof", "cause_setting", "other"]);
 export const EXPLORER = "https://stellar.expert/explorer/testnet";
-export const PAGE = 40, DAY_ROWS = 8;
+/** Transactions on one page of the history. */
+export const PAGE = 100;
 
 /** What a page says where it found nothing while the ledger is not complete: that is not a zero. */
 export const UNREAD = "belum terbaca";
@@ -99,24 +98,14 @@ export function money(units: bigint, unit?: string): SafeHtml {
   const [head, rest] = split(units);
   return html`<span class="amt">${head}${rest && html`<i>${rest}</i>`}${unit && html` <small>${unit}</small>`}</span>`;
 }
-/** Rounded to the digits `split` would show first, for the places that have no room for the rest. */
+/** Rounded to the digits `split` would show first, for a figure and a label: the exact amount is in its title or tip. */
 export function rounded(units: bigint): string {
   const [head, rest] = split(units);
   if (!rest) return head;
   const step = 10n ** BigInt(7 - head.split(",")[1].length);
-  return split((units + step / 2n) / step * step)[0];
+  const near = split((units + step / 2n) / step * step)[0];
+  return near.includes(",") ? near : `${near},00`;
 }
-/** The headline figure: the readable digits only, the exact ones in the sum beside it. */
-export const about = (units: bigint, unit: string) => html`<span class="amt" title="${text(units)} ${unit}">${rounded(units)} <small>${unit}</small></span>`;
-/** All seven decimals, so a column of them adds up by eye. */
-export function exact(units: bigint): SafeHtml {
-  const all = `${int(units / 10_000_000n)},${String(units % 10_000_000n).padStart(7, "0")}`, cut = Math.max(all.indexOf(",") + 3, all.replace(/0+$/, "").length);
-  return html`<span class="amt">${all.slice(0, cut)}${cut < all.length && html`<i>${all.slice(cut)}</i>`}</span>`;
-}
-/** The drawing has no room for the rest from 10,000 up. The titles and the tables have it. */
-export const drawnMoney = (units: bigint, unit?: string) => units < 100_000_000_000n ? money(units, unit) : html`<span class="amt">${rounded(units)}${unit && html` <small>${unit}</small>`}</span>`;
-export const nodeMoney = (units: bigint) => html`<span class="roomy">${drawnMoney(units)}</span><span class="tight amt">${rounded(units)}</span>`;
-export const listed = (names: readonly string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} dan ${names.at(-1)}`;
 export const DAY = 86_400_000;
 export const dayMs = (day: string) => Date.parse(`${day}T00:00:00Z`), msDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const dayFormat = (options: Intl.DateTimeFormatOptions) => { const format = new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", ...options }); return (day: string) => format.format(new Date(dayMs(day))); };

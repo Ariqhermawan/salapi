@@ -9,6 +9,7 @@ import * as usdcLines from "../lib/cause-usdc-lines.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
 import { IDS, loadRegistry, source, type Registry } from "./usdc-registry-fixture.mts";
+import { CAUSE_HELD, CAUSE_HOLD_UNREAD } from "../lib/cause-controls.ts";
 import { causeV2ClaimHold, causeV2ReportHoldDays } from "../lib/cause-v2-manage.ts";
 
 // DESIGN.md PR-08 (create and edit on the current deployment) and PR-09 (donate in USDC, trustline pre-checks for
@@ -32,8 +33,9 @@ function load(path: string, stubs: Record<string, unknown>, env: Record<string, 
     Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>> & Record<string, unknown>>(path);
 }
 
-/** A Supabase admin client whose queries resolve with `list` (awaited) or `row` (single/maybeSingle), recording each call. */
-function supabase(options: { list?: unknown[]; row?: unknown; listError?: boolean } = {}, log: Array<[string, ...unknown[]]> = []) {
+/** A Supabase admin client whose queries resolve with `list` (awaited) or `row` (single/maybeSingle), recording each call.
+ *  `hold`: what an admin did about the cause last, or a table that cannot be read. */
+function supabase(options: { list?: unknown[]; row?: unknown; listError?: boolean; hold?: Hold } = {}, log: Array<[string, ...unknown[]]> = []) {
   const chain: Record<string, unknown> = new Proxy({}, {
     get(_target, key) {
       if (key === "then") return (resolve: (value: unknown) => void) => resolve(options.listError ? { data: null, error: { message: "unreachable" } } : { data: options.list ?? [], error: null });
@@ -41,8 +43,11 @@ function supabase(options: { list?: unknown[]; row?: unknown; listError?: boolea
       return (...args: unknown[]) => { log.push([String(key), ...args]); return chain; };
     },
   });
-  return { createSupabaseAdmin: () => ({ from(table: string) { log.push(["from", table]); return chain; } }) };
+  const controls: Record<string, unknown> = new Proxy({}, { get: (_target, key) => key === "then" ? undefined : () => key !== "abortSignal" ? controls
+    : Promise.resolve(options.hold === "unread" ? { data: null, error: { message: "unreachable" } } : { data: [{ action: options.hold }], error: null }) });
+  return { createSupabaseAdmin: () => ({ from(table: string) { log.push(["from", table]); return options.hold && table === "cause_controls" ? controls : chain; } }) };
 }
+type Hold = "hold" | "release" | "unread";
 
 function campaignFixture(overrides: Record<string, unknown> = {}) {
   const stage = { amount: "1000000000", dueDate: "0", title: "One-time goal", funded: "0", grossFunded: "0", vaultFee: "0", salapiFee: "0",
@@ -68,6 +73,7 @@ type ActionOptions = { unreadableCause?: string;
   lines?: Record<string, unknown>;
   pending?: unknown[];
   unreadable?: boolean;
+  hold?: Hold;
 };
 
 /** app/cause-v2-actions.ts with its edges stubbed: a campaign of the named deployment, scripted balances and lines. */
@@ -78,7 +84,7 @@ function causeV2Actions(options: ActionOptions = {}) {
   const balances = [...(options.balances ?? [])];
   const modules: Record<string, unknown> = {
     "@/lib/cause-v2-kyc-mode": { selectCauseV2PayoutKycMode: async () => { calls.kyc += 1; return "testnet_waiver"; } },
-    "@/lib/supabase/admin": supabase({ list: options.pending ?? [], listError: options.unreadable }, calls.queries),
+    "@/lib/supabase/admin": supabase({ list: options.pending ?? [], listError: options.unreadable, hold: options.hold }, calls.queries),
     "@/lib/server/confirmationIntent": {
       async getConfirmationWallet() { return { ownerId, address: wallet }; },
       async createConfirmationIntent(input: Record<string, unknown>) { calls.intents.push(input); return { id: "intent-1", feeStroops: input.feeStroops, expiresAt: "2026-12-05T00:00:00.000Z" }; },
@@ -326,8 +332,9 @@ test("Review and Confirm of a payout and of the separate organizer fee check the
   const held = causeV2Actions({ campaign: rated, pending: report });
   assert.match(String((await held.api.causeV2PrepareRelease("v3-5", true)).error), /checking a report about this cause/);
   for (const run of [wait, held]) { assert.equal(run.calls.kyc, 0); assert.deepEqual(run.calls.prepares, []); }
-  assert.deepEqual(plain(held.calls.queries), [["from", "cause_reports"], ["select", "id"], ["eq", "cause_id", "v3-5"],
+  assert.deepEqual(plain(held.calls.queries).slice(0, 5), [["from", "cause_reports"], ["select", "id"], ["eq", "cause_id", "v3-5"],
     ["in", "status", ["received", "under_review"]], ["limit", 1]]);
+  assert.deepEqual(held.calls.queries[5], ["from", "cause_controls"], "and whether an admin holds the cause (cause-controls.test.mts)");
   const free = causeV2Actions({ campaign: rated });
   assert.equal((await free.api.causeV2PrepareRelease("v3-5", true)).ok, true);
   const { transactionXdr, feeStroops, payload } = free.calls.intents[0];
@@ -361,6 +368,45 @@ test("Review and Confirm of a payout and of the separate organizer fee check the
     feeStroops: saved.feeStroops, payload: saved.payload }, pending: report });
   assert.match(String((await feeLate.api.causeV2ConfirmClaimFee("intent-1")).error), /checking a report about this cause/);
   assert.equal(feeLate.calls.submits, 0);
+});
+
+test("a cause an admin holds, or whose hold nobody can read: no gift, payout or separate fee at Review or Confirm; the refund stays open", async () => {
+  const registry = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, usdcVault: IDS.usdcVault } }), xlmFunded = { ok: true, ownerId, balance: xlm("100000000000") };
+  const approved = { state: "Approved", escrow: "100000000", stages: [ratedStage(2)] };
+  const paid = { state: "Released", currentStage: 0, stages: [ratedStage(2, { released: true, organizerFee: "5000000" })], feeClaims: [null] };
+  const steps: Array<[string, string, Omit<ActionOptions, "hold">, (api: ReturnType<typeof causeV2Actions>["api"], id: string) => Promise<Record<string, unknown>>, string]> = [];
+  for (const id of ["v2-5", "v3-5", "v4-5"]) {
+    steps.push([id, "a gift", { balances: [id === "v2-5" ? xlmFunded : funded] }, (api, route) => api.causeV2PrepareDonation(route, "10.00"), "causeV2ConfirmDonation"]);
+    steps.push([id, "a payout", { campaign: approved }, (api, route) => api.causeV2PrepareRelease(route, true), "causeV2ConfirmRelease"]);
+  }
+  steps.push(["v4-5", "the separate fee", { campaign: paid }, (api, route) => api.causeV2PrepareClaimFee(route, 0), "causeV2ConfirmClaimFee"]);
+  for (const [id, what, options, prepare, confirm] of steps) {
+    // Released: the same step goes through, and leaves the review a later hold must stop.
+    const free = causeV2Actions({ ...options, registry, hold: "release" });
+    assert.equal((await prepare(free.api, id)).ok, true, `${id} ${what}, released`);
+    const { transactionXdr, feeStroops, payload } = free.calls.intents[0], intent = { ownerId, walletAddress: wallet, transactionXdr, feeStroops, payload };
+    for (const [hold, sentence] of [["hold", CAUSE_HELD], ["unread", CAUSE_HOLD_UNREAD]] as const) {
+      const run = causeV2Actions({ ...options, registry, hold, intent }), label = `${id} ${what}, ${hold}`;
+      const review = await prepare(run.api, id);
+      assert.deepEqual([review.ok, review.error, run.calls.intents], [false, sentence, []], `${label}: Review`);
+      const sent = await run.api[confirm]("intent-1", false);
+      assert.deepEqual([sent.ok, sent.error, run.calls.submits, run.calls.queries.some(([call]) => call === "insert" || call === "upsert")], [false, sentence, 0, false], `${label}: Confirm`);
+    }
+    const go = causeV2Actions({ ...options, registry, hold: "release", intent });
+    await go.api[confirm]("intent-1", false);
+    assert.equal(go.calls.submits, 1, `${id} ${what}: sent once it is released`);
+  }
+  for (const hold of ["hold", "unread"] as const) for (const id of ["v2-5", "v3-5", "v4-5"]) {
+    const open = causeV2Actions({ registry, campaign: { state: "Refundable" }, hold });
+    assert.equal((await open.api.causeV2PrepareRefund(id)).ok, true, `${id} refund, ${hold}`);
+    const { transactionXdr, feeStroops, payload } = open.calls.intents[0];
+    const back = causeV2Actions({ registry, campaign: { state: "Refundable" }, hold, intent: { ownerId, walletAddress: wallet, transactionXdr, feeStroops, payload } });
+    await back.api.causeV2ConfirmRefund("intent-1");
+    assert.equal(back.calls.submits, 1, `${id} refund sent, ${hold}`);
+  }
+  // Manage says why the payout and the separate fee wait.
+  assert.deepEqual(plain((await causeV2Actions({ registry, campaign: approved, hold: "hold" }).api.causeV2ReadPayout("v3-5")).claimHold), { reason: "held", until: null });
+  assert.deepEqual(plain((await causeV2Actions({ registry, campaign: paid, hold: "hold" }).api.causeV2ReadPayout("v4-5")).feeHold), { reason: "held", until: null });
 });
 
 test("PR-09: release and refund on a USDC cause stop at a missing recipient line with typed copy; nothing is written or prepared", async () => {

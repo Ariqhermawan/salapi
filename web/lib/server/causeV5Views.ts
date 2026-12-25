@@ -9,6 +9,7 @@ import { causeV5OrganizerView, causeV5PublicView, type CauseV5Reports } from "@/
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { ledgerMs } from "@/lib/ledger-time";
 import { CAUSE_V5_UNAVAILABLE, readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeHeld } from "@/lib/server/causeControls";
 import { practiceExchange } from "@/lib/server/causeV5Destination";
 import { publicCauseV5Gifts } from "@/lib/server/causeV5Gifts";
 import { readIncomeSends } from "@/lib/server/causeV5Income";
@@ -38,9 +39,9 @@ export async function causeV5ToShow(id: bigint): Promise<CauseV5ForPage> {
   try {
     const read = await readCauseV5(id);
     if (!read) return null;
-    const [withdrawals, proofs, pages, gifts] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
-      causeV5Pages(read.contractId, [read.campaign]), publicCauseV5Gifts(read.contractId, id)]);
-    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs, gifts });
+    const [withdrawals, proofs, pages, gifts, held] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
+      causeV5Pages(read.contractId, [read.campaign]), publicCauseV5Gifts(read.contractId, id), causeHeld(read.contractId, id).catch(() => false)]);
+    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs, gifts, held });
   } catch (error) { return whyNot(error); }
 }
 
@@ -48,7 +49,9 @@ export async function causeV5ToShow(id: bigint): Promise<CauseV5ForPage> {
 export async function causeV5ToDonate(id: bigint): Promise<CauseV5ForPage> {
   try {
     const read = await readCauseV5(id);
-    return read && causeV5PublicView(read.campaign, { page: (await causeV5Pages(read.contractId, [read.campaign])).get(id) ?? null, withdrawals: null, proofs: null, gifts: null });
+    if (!read) return null;
+    const [pages, held] = await Promise.all([causeV5Pages(read.contractId, [read.campaign]), causeHeld(read.contractId, id).catch(() => false)]);
+    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals: null, proofs: null, gifts: null, held });
   } catch (error) { return whyNot(error); }
 }
 
@@ -63,6 +66,8 @@ export type OrganizerCause = {
   passkey: boolean;
   /** The reports on this cause the team has not closed; null when they could not be read. */
   reports: CauseV5Reports | null;
+  /** An admin holds this cause; null when that could not be read. */
+  held: boolean | null;
   photoUrl: string | null;
 };
 
@@ -91,6 +96,12 @@ export async function readCauseV5Reports({ id, createdAt }: Pick<CauseV5Campaign
   } catch { return null; }
 }
 
+/** What may keep this cause's money from its organizer beside the contract, read now: the reports on it, and an admin's hold. */
+export async function readCauseV5Stops({ contractId, campaign }: { contractId: string; campaign: Pick<CauseV5Campaign, "id" | "createdAt"> }): Promise<Pick<OrganizerCause, "reports" | "held">> {
+  const [reports, held] = await Promise.all([readCauseV5Reports(campaign), causeHeld(contractId, campaign.id).catch(() => null)]);
+  return { reports, held };
+}
+
 /** The rows, with money that waits for a cause Salapi stopped as its donors' (`returning`), also before the first of them came
  *  and that was saved: it never reaches the exchange, so nobody can confirm it did, and it must not hold another cause back. */
 async function withStopped(rows: CauseV5WithdrawalRow[]): Promise<CauseV5WithdrawalRow[]> {
@@ -107,17 +118,17 @@ export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCau
   const read = await readCauseV5(route.id);
   if (!read) throw new CauseV5Refusal("unavailable");
   if (read.campaign.creator !== wallet.address) throw new CauseV5Refusal("not_owner");
-  const [rows, income, passkey, reports, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).then(withStopped).catch(() => null),
-    readIncomeSends(wallet.ownerId, read.contractId, route.id).catch(() => null), passkeyWallet(wallet.ownerId), readCauseV5Reports(read.campaign), causeV5Pages(read.contractId, [read.campaign])]);
-  return { wallet, ...read, rows, income, passkey, reports, photoUrl: pages.get(route.id)?.photos[0] ?? null };
+  const [rows, income, passkey, stops, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).then(withStopped).catch(() => null),
+    readIncomeSends(wallet.ownerId, read.contractId, route.id).catch(() => null), passkeyWallet(wallet.ownerId), readCauseV5Stops(read), causeV5Pages(read.contractId, [read.campaign])]);
+  return { wallet, ...read, rows, income, passkey, ...stops, photoUrl: pages.get(route.id)?.photos[0] ?? null };
 }
 
 export const nowSeconds = (): bigint => BigInt(Date.now()) / 1000n;
 
-export function organizerCauseV5View({ wallet, campaign, rows, income, passkey, reports, photoUrl }: OrganizerCause): CauseV5OrganizerView {
-  return { ...causeV5OrganizerView(campaign, { photoUrl, rows, passkey, reports,
+export function organizerCauseV5View({ wallet, campaign, rows, income, passkey, reports, held, photoUrl }: OrganizerCause): CauseV5OrganizerView {
+  return { ...causeV5OrganizerView(campaign, { photoUrl, rows, passkey, reports, held,
     practiceDestination: practiceExchange(wallet.ownerId), nowSeconds: nowSeconds() }),
-  income: causeV5IncomeView(campaign, { rows, income, passkey, reports }) };
+  income: causeV5IncomeView(campaign, { rows, income, passkey, reports, held }) };
 }
 
 /** The same refusal with the cause as it is now, so a stale screen catches up. */

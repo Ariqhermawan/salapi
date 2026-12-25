@@ -19,7 +19,7 @@ import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeV5Failure as failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
-import { failureOn, latest, nowSeconds, readCauseV5Reports, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
+import { failureOn, latest, nowSeconds, readCauseV5Stops, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
 import { changeDestination, markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
 import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
@@ -83,8 +83,8 @@ async function refuseReceivers(cause: OrganizerCause, destination: ExchangeDesti
 type WithdrawTerms = { gross: bigint; note: string; first: boolean; vault: bigint; salapi: bigint; organizer: bigint; toCause: bigint };
 
 /** What this organizer may withdraw to this address now, worked out from fresh reads. The amounts are the server's. */
-function withdrawTerms({ campaign, rows, reports, passkey }: OrganizerCause, destination: ExchangeDestination, grossUnits: unknown, noteText: unknown): WithdrawTerms {
-  const block = withdrawBlock(campaign, { rows, reports, passkey, nowSeconds: nowSeconds() }, destination);
+function withdrawTerms({ campaign, rows, reports, held, passkey }: OrganizerCause, destination: ExchangeDestination, grossUnits: unknown, noteText: unknown): WithdrawTerms {
+  const block = withdrawBlock(campaign, { rows, reports, held, passkey, nowSeconds: nowSeconds() }, destination);
   if (block) throw new CauseV5Refusal(block);
   const verified = verifiedDestinations(rows ?? []).has(destinationKey(destination.address, destination.memo));
   const rule = withdrawRule({ pool: campaign.pool, verified, organizerFeeBps: campaign.organizerFeeBps });
@@ -144,12 +144,12 @@ async function settled(row: CauseV5WithdrawalRow, causeWallet: string, landed: b
   }
 }
 
-/** Pays the exchange once from a `held` row and records the outcome. The cause and the reports on it are read again first:
- *  while Salapi reviews one, and once it stopped the cause, that money stays in the cause wallet. */
+/** Pays the exchange once from a `held` row and records the outcome. The cause, the reports on it and an admin's hold are read
+ *  again first: while Salapi reviews one or holds the cause, and once it stopped it, that money stays in the cause wallet. */
 async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<CauseV5WithdrawalRow> {
   const cause = await readCauseV5(row.campaignId);
   if (!cause) throw new CauseV5Refusal("unavailable");
-  const block = sendBlock(cause.campaign, { rows: [row], reports: await readCauseV5Reports(cause.campaign) });
+  const block = sendBlock(cause.campaign, { rows: [row], ...await readCauseV5Stops(cause) });
   if (block) throw new CauseV5Refusal(block);
   const landed = await sendCauseForward({ withdrawalId: row.id, ownerId: row.ownerId, reviewed: forwardMark(row) });
   const now = await readWithdrawal(row.id, row.ownerId);
@@ -397,12 +397,12 @@ async function stepCause(routeId: unknown): Promise<OrganizerCause> {
   return cause;
 }
 
-/** Pays the exchange once from a `held` send, as `forward` does for a withdrawal: the cause and the reports on it are read
+/** Pays the exchange once from a `held` send, as `forward` does for a withdrawal: the cause and what may hold it are read
  *  again first, and money that may not go out now stays in the Personal wallet. */
 async function payIncome(row: CauseV5IncomeRow, claimSequence?: bigint): Promise<CauseV5IncomeRow> {
   const cause = await readCauseV5(row.campaignId);
   if (!cause) throw new CauseV5Refusal("unavailable");
-  const block = sendBlock(cause.campaign, { rows: [], reports: await readCauseV5Reports(cause.campaign) });
+  const block = sendBlock(cause.campaign, { rows: [], ...await readCauseV5Stops(cause) });
   if (block) throw new CauseV5Refusal(block);
   return sendIncome(row, cause.campaign.causeWallet, claimSequence);
 }
@@ -421,7 +421,7 @@ async function takeStep(intentId: string, kind: "proof" | "claim" | "send"): Pro
     const { wallet, contractId, campaign } = cause;
     if (intent.used && kind === "send") throw new CauseV5Refusal("checking");
     const block = kind === "proof" ? proofBlock(campaign, { ...cause, nowSeconds: nowSeconds() }) : kind === "send" ? incomeSendBlock(campaign, cause) : claimBlock(campaign, cause);
-    if (intent.used && (!block || block === "unavailable")) throw new CauseV5Refusal("checking");
+    if (intent.used && (!block || block === "unavailable" || block === "hold_unread")) throw new CauseV5Refusal("checking");
     if (block) throw new CauseV5Refusal(block);
     const to = kind === "send" ? await checkedIncomeDestination(cause) : null;
     const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;

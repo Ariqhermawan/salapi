@@ -83,8 +83,8 @@ test("moderator inbox renders private detail safely and exposes only valid next 
   }).value;
   assert.match(page, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
   assert.doesNotMatch(page, /<script>alert/);
-  assert.match(page, /Report status updated/);
-  assert.match(page, /Evidence photo 1/);
+  assert.match(page, /Status laporan tersimpan/);
+  assert.match(page, /Foto bukti 1/);
   assert.match(page, /name="status" value="resolved"/);
   assert.match(page, /name="status" value="no_action"/);
   assert.doesNotMatch(page, /name="status" value="received"/);

@@ -7,7 +7,7 @@ import type { CauseV5SettingChange } from "./cause-v5-settings.ts";
 import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5IncomeSend, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
-export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "not-sent-more", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "reviewing-held", "frozen", "frozen-held", "closed", "no-records", "no-fee",
+export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "not-sent-more", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "reviewing-held", "held", "held-waits", "frozen", "frozen-held", "closed", "no-records", "no-fee",
   "income-unconfirmed", "income-reviewing", "income-checking", "income-not-sent", "income-old-address", "income-stopped", "income-failed", "income-sent", "income-unread", "income-refused", "income-unknown-amount"] as const;
 export type PreviewState = (typeof PREVIEW_STATES)[number];
 
@@ -57,12 +57,12 @@ function booksFor(state: PreviewState, network: CauseV5Network): Books {
   const tips = state === "empty" ? 0n : usd(2.94);
   const books: Books = { donated, feeBps: state === "no-fee" ? 0 : 500, tips, network, withdrawals: [], provenUntil: 0, proofs: 0, moved: 0n, held: tips, feeHeld: 0n, claimable: 0n, verified: false, flag: state, standing: "Open", unlisted: false, income: null, sentOn: 0n };
   const first = grossForArrival(MIN_WITHDRAW, books.feeBps), second = grossForArrival(usd(50), books.feeBps);
-  if (["checking", "not-sent", "reviewing-held", "frozen-held", "failed", "sent", "income-unconfirmed"].includes(state)) withdraw(books, first, FIRST_WITHDRAWAL_NOTE, ["not-sent", "reviewing-held", "frozen-held"].includes(state) ? "not_sent" : state === "income-unconfirmed" ? "sent" : state as "checking", STARTED);
-  if (["not-sent-more", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "frozen"].includes(state) || state.startsWith("income-") && state !== "income-unconfirmed") {
+  if (["checking", "not-sent", "reviewing-held", "held-waits", "frozen-held", "failed", "sent", "income-unconfirmed"].includes(state)) withdraw(books, first, FIRST_WITHDRAWAL_NOTE, ["not-sent", "reviewing-held", "held-waits", "frozen-held"].includes(state) ? "not_sent" : state === "income-unconfirmed" ? "sent" : state as "checking", STARTED);
+  if (["not-sent-more", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "held", "frozen"].includes(state) || state.startsWith("income-") && state !== "income-unconfirmed") {
     withdraw(books, first, FIRST_WITHDRAWAL_NOTE, "arrived", STARTED);
     withdraw(books, second, "20 lamp heads, first batch", state === "not-sent-more" ? "not_sent" : "arrived", STARTED + 5 * hour);
   }
-  if (["f2", "moved", "again"].includes(state) || state.startsWith("income-")) prove(books, STARTED + 48 * hour);
+  if (["f2", "held", "moved", "again"].includes(state) || state.startsWith("income-")) prove(books, STARTED + 48 * hour);
   if (["moved", "again"].includes(state)) { books.moved = books.claimable; books.claimable = 0n; }
   const on = ({ "income-checking": "checking", "income-not-sent": "not_sent", "income-old-address": "not_sent", "income-stopped": "not_sent", "income-failed": "failed", "income-sent": "sent", "income-unread": "sent", "income-refused": "not_sent", "income-unknown-amount": "unknown_amount" } as const)[state as "income-sent"];
   if (on) sendIncome(books, on, STARTED + 49 * hour);
@@ -83,6 +83,7 @@ function viewOf(books: Books): CauseV5OrganizerView {
   const stopped = books.flag === "no-records" ? no("unavailable") : null;
   const frozen = books.flag === "frozen" || books.flag === "frozen-held", closed = frozen || books.flag === "closed";
   const reviewing = books.flag === "reviewing" || books.flag === "reviewing-held" || books.flag === "income-reviewing" || books.flag === "income-stopped";
+  const held = books.flag === "held" || books.flag === "held-waits";
   const row = last ?? null;
   const unread = books.flag === "income-unread", again = reviewing ? no("under_review") : books.flag === "income-old-address" ? no("address_not_confirmed") : { allowed: true as const };
   const sending = books.income?.state === "checking" || books.income?.state === "not_sent";
@@ -97,10 +98,10 @@ function viewOf(books: Books): CauseV5OrganizerView {
       share: books.claimable > 0n ? "open" : books.moved > 0n && books.held === 0n ? "done" : "locked",
     },
     can: {
-      withdraw: stopped ?? (frozen ? no("frozen") : books.flag === "closed" ? no("withdrawals_closed") : reviewing ? no("under_review") : pool === 0n ? no("nothing_to_withdraw") : open === "sent" ? no("arrival_not_confirmed") : open ? no("withdrawal_in_flight") : { allowed: true }),
-      send: stopped ?? (frozen ? no("frozen") : reviewing ? no("under_review") : { allowed: true }),
+      withdraw: stopped ?? (frozen ? no("frozen") : books.flag === "closed" ? no("withdrawals_closed") : held ? no("held") : reviewing ? no("under_review") : pool === 0n ? no("nothing_to_withdraw") : open === "sent" ? no("arrival_not_confirmed") : open ? no("withdrawal_in_flight") : { allowed: true }),
+      send: stopped ?? (frozen ? no("frozen") : held ? no("held") : reviewing ? no("under_review") : { allowed: true }),
       proof: stopped ?? (books.flag === "report" || reviewing ? no("open_report") : frozen ? no("frozen") : unproven ? { allowed: true } : no("nothing_new_to_prove")),
-      claim: stopped ?? (books.claimable > 0n ? { allowed: true } : no("proof_needed")),
+      claim: stopped ?? (books.claimable > 0n ? held ? no("held") : { allowed: true } : no("proof_needed")),
     },
     settings: { unlisted: books.unlisted, donations: frozen ? no("frozen") : closed || books.standing === "Ended" ? no("ended") : { allowed: true },
       listing: frozen ? no("frozen") : { allowed: true } },
@@ -110,7 +111,7 @@ function viewOf(books: Books): CauseV5OrganizerView {
     withdrawals: books.withdrawals,
     share: { heldUnits: String(books.held), feeHeldUnits: String(books.feeHeld), claimableUnits: String(books.claimable), claimedUnits: String(books.moved) },
     income: {
-      can: stopped ?? (books.claimable === 0n ? no("proof_needed") : frozen ? no("frozen") : reviewing ? no("under_review") : sending ? no("withdrawal_in_flight")
+      can: stopped ?? (books.claimable === 0n ? no("proof_needed") : frozen ? no("frozen") : held ? no("held") : reviewing ? no("under_review") : sending ? no("withdrawal_in_flight")
         : books.verified ? { allowed: true } : no("address_not_confirmed")),
       destination: row && books.verified ? { exchange: row.exchange, address: row.address, memo: row.memo, practice: books.network === "testnet" } : null,
       recordsAvailable: !unread, last: unread || !books.income ? null : { ...books.income, again }, sentUnits: unread ? "0" : String(books.sentOn),

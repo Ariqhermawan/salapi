@@ -154,6 +154,9 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
     admin.salapi.app has no freeze button: Ariq freezes a cause himself, with the
     commands its report page writes out
     (`docs/operations/cause-v5-money-rules.md`, "Stopping a cause for good").
+    What the panel can do is hold a cause off chain and release it again: the
+    app then prepares and sends no gift to it and no money to its organizer, and
+    refunds go on. The contract's own freeze stays Ariq's command.
   - **How the split works (Ariq, 21 Dec 2026).** A split of all held income
     by lifetime gifts (the first version, 20 Dec) let anyone give a large gift
     just before a freeze: a frozen refund has no cut, so the gift came back

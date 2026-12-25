@@ -23,6 +23,7 @@ export function parseFold(fields: URLSearchParams): { id: string; open: boolean 
  *  ponytail: two clicks in the same instant can lose one of them; the next click says it again. */
 export async function setAdminFold(userId: string, folded: ReadonlySet<string>, { id, open }: { id: string; open: boolean }): Promise<boolean> {
   if (isLocalPreview || !supabaseAdminConfigured()) return false;
+  if (folded.has(id) !== open) return true;
   const next = new Set(folded);
   if (open) next.delete(id); else next.add(id);
   // GoTrue merges app_metadata by key, so provider and the rest stay.

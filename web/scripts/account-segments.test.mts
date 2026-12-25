@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import { ACCOUNT_MARKS, accountMark, accountSegment, activationFunnel, asksForUsers, dailySignups, markTeam, monthlySignups, onlyReal, ruleSegment, storedRows, type AdminAuthUser, type SnapshotState } from "../lib/admin-users.ts";
 import { renderAccountMark } from "../lib/admin-detail-view.ts";
-import { renderAdminPanel, renderShell } from "../lib/admin-view.ts";
+import { causeTabs, renderAdminPanel, renderShell } from "../lib/admin-view.ts";
 import { html } from "../lib/admin-html.ts";
 import { countSignups } from "../lib/landing-stats.ts";
 import { row, ledger, gas, wallet as named } from "./admin-money-fixture.ts";
@@ -55,12 +55,14 @@ test("real only: every headline and chart of Pengguna counts the real account, a
   activationFunnel(users, null, NOW);
   const page = renderAdminPanel({ users, rows: storedRows(users, snapshot(users)), query: { segment: "all", q: "", page: 1, month: "", sort: "daftar" }, page: 1, pages: 1, matches: 8,
     adminIds: new Set([ADMIN]), viewerId: ADMIN, viewerEmail: null, snapshot: snapshot(users), now: NOW, appUrl: "https://salapi.app" }).value;
-  for (const label of ["Pengguna asli", "Daftar bulan ini", "Pernah bertransaksi", "Punya wallet"])
-    assert.match(page, new RegExp(`<span class="eyebrow">${label}</span><strong>1</strong>`), label);
+  for (const [key, figure] of [["daftar-hari", 0], ["daftar-kemarin", 1], ["daftar-bulan", 1], ["asli", 1]] as const) assert.ok(page.includes(`data-n="${key}">${figure}<`), key);
+  assert.match(page, /1 punya wallet · 1 pernah bertransaksi/); assert.match(page, /Sejak 00\.00 WIB · 1 dalam 7 hari/);
   assert.match(page, /Tidak ikut: <a [^>]*>3 akun tim<\/a>, <a [^>]*>1 akun simulasi<\/a>, <a [^>]*>1 akun load test<\/a>, <a [^>]*>2 akun QA<\/a>\.<\/p>/);
-  const chart = page.slice(page.indexOf('id="months-title"'), page.indexOf('id="users"'));
-  assert.deepEqual([...chart.matchAll(/data-v="(\d+)"/g)].map(found => found[1]), ["1"]);
+  const chart = page.slice(page.indexOf('id="pendaftaran"'), page.indexOf('id="aktivasi"'));
+  assert.deepEqual([...chart.matchAll(/<b>(\d*)<\/b><span class="stack"/g)].map(found => found[1]).filter(Boolean), ["1", "1"], "one month, one day");
   assert.match(chart, /Pendaftaran harian 30 hari terakhir: 1 orang asli/);
+  const recent = page.slice(page.indexOf('id="baru"'), page.indexOf('id="aktif"'));
+  assert.ok(!recent.includes("/?user="), "nobody signed up today"); assert.match(recent, /Hari ini <span>0<\/span>[^]*Kemarin <span>1<\/span>[^]*7 hari <span>1<\/span>/);
   // The directory still holds everyone.
   for (let n = 1; n <= 8; n++) assert.ok(page.includes(`href="/?user=${id(n)}"`));
   // The landing page keeps counting real and team accounts and leaves test accounts out, marked ones included.
@@ -191,14 +193,15 @@ test("the server's team list is read in one place", () => {
 test("the menu marks the page's own entry, keeps every section, and old links still name Pengguna", () => {
   const shell = (current: Parameters<typeof renderShell>[1]) => renderShell({ viewerId: ADMIN, viewerEmail: null, appUrl: "https://salapi.app" }, current, html`x`).value;
   const links = [...shell("").slice(0, shell("").indexOf("<details")).matchAll(/<a (?:aria-current="page" )?href="(\/[^"]*)">([^<]+)</g)].map(found => [found[1], found[2]]);
-  assert.deepEqual(links, [["/", "Ringkasan"], ["/?section=fee-wallets", "Fee masuk"], ["/?section=gas-fee", "Gas fee"], ["/?section=users", "Pengguna"], ["/?section=verifications", "Verifikasi"],
-    ["/?section=ramp", "Isi saldo &amp; Tarik dana"], ["/?section=receipts&amp;state=attention", "Receipts"], ["/?section=cause-reports", "Laporan cause"], ["/?section=cause-reviews", "Ulasan cause"],
-    ["/?section=cause-comments", "Komentar cause"], ["/?section=feedback&amp;state=open", "Feedback"]]);
-  for (const [current, label] of [["", "Ringkasan"], ["fee-wallets", "Fee masuk"], ["gas-fee", "Gas fee"]] as const)
-    assert.deepEqual([...shell(current).matchAll(/aria-current="page" href="[^"]*">([^<]+)/g)].map(found => found[1]), [label]);
+  assert.deepEqual(links, [["/", "Ringkasan"], ["/?section=causes", "Cause"], ["/?section=users", "Pengguna"], ["/?section=fee-wallets", "Fee masuk"], ["/?section=gas-fee", "Gas fee"],
+    ["/?section=verifications", "Verifikasi"], ["/?section=ramp", "Isi saldo &amp; Tarik dana"], ["/?section=receipts&amp;state=attention", "Receipts"], ["/?section=feedback&amp;state=open", "Feedback"]]);
+  const on = (current: Parameters<typeof renderShell>[1]) => [...shell(current).matchAll(/aria-current="page" href="[^"]*">([^<]+)/g)].map(found => found[1]);
+  // The pages about causes are one entry of the menu, and are told apart on the page itself.
+  for (const [current, label] of [["", "Ringkasan"], ["users", "Pengguna"], ["fee-wallets", "Fee masuk"], ["gas-fee", "Gas fee"], ["causes", "Cause"], ["cause-reports", "Cause"], ["cause-reviews", "Cause"], ["cause-comments", "Cause"]] as const)
+    assert.deepEqual(on(current), [label], current);
+  assert.match(causeTabs("cause-reviews").value, /<a aria-current="page" href="\/\?section=cause-reviews">Ulasan<\/a>/); assert.equal(causeTabs("causes").value.match(/<a /g)?.length, 4);
   // The rest of the menu is on the page twice: in the sidebar, and folded on a phone.
-  for (const [current, label] of [["users", "Pengguna"], ["receipts", "Receipts"], ["feedback", "Feedback"], ["cause-comments", "Komentar cause"]] as const)
-    assert.deepEqual([...shell(current).matchAll(/aria-current="page" href="[^"]*">([^<]+)/g)].map(found => found[1]), [label, label]);
+  for (const [current, label] of [["verifications", "Verifikasi"], ["ramp", "Isi saldo &amp; Tarik dana"], ["receipts", "Receipts"], ["feedback", "Feedback"]] as const) assert.deepEqual(on(current), [label, label]);
   for (const link of ["section=users", "q=a", "segment=team", "month=2026-10", "from=2026-10-01", "sort=tx", "check=none", "page=2", "format=xlsx"]) assert.ok(asksForUsers(new URLSearchParams(link)), link);
   for (const link of ["", "section=gas-fee&from=2026-10-01&page=2", "section=receipts&q=a", "notice=updated"]) assert.ok(!asksForUsers(new URLSearchParams(link)), link);
 });
@@ -266,8 +269,9 @@ test("the route: each address opens its page, old links still open Pengguna, and
   }
   const { page } = await get("/");
   assert.ok(figures(page)!.length > 20, "what the broken pages are checked against");
-  assert.match(page, /menerima fee [^]*?0,02[^]*? dari 1 orang/); assert.match(page, /membayar gas fee [^]*?0,12[^]*? untuk 1 orang/);
-  assert.match(page, /id="users"[^]*?<a class="more" href="\/\?section=users">/, "the old address /#users lands beside the way to the list");
+  // The teammate's 7 USDC tip and 9 XLM of gas are in neither.
+  assert.match(page, /data-n="ov-fee">0,02</); assert.match(page, /data-n="ov-gas">0,12<[^]*?untuk 1 orang\./);
+  assert.match(page, /<a href="\/\?section=users#baru">Pendaftar baru hari ini: /);
   // A refused move is said on Fee masuk, whose menu entry is marked.
   assert.match((await get("/?section=fee-wallets&notice=busy")).page, /role="alert">/);
   assert.match((await get("/?section=gas-fee")).page, /<a aria-current="page" href="\/\?section=gas-fee">/);

@@ -14,10 +14,12 @@ export type CauseV5Network = "testnet" | "mainnet";
 export type CauseV5Exchange = "binance" | "other";
 
 /** Why an action is off. `under_review`: the team is reviewing a report, so no money goes out. `open_report`: any report
- *  is open, which holds the photos for at most 23 days. `ended`: donations are over, so they cannot be paused or ended. */
+ *  is open, which holds the photos for at most 23 days. `ended`: donations are over, so they cannot be paused or ended.
+ *  `held`: an admin holds the cause (lib/server/causeControls.ts), so neither the withdrawal nor the fee and tips go out.
+ *  `hold_unread`: nobody could say whether one does. */
 export type CauseV5BlockReason =
   | "not_owner" | "nothing_to_withdraw" | "withdrawal_in_flight" | "arrival_not_confirmed" | "withdrawals_closed"
-  | "under_review" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
+  | "under_review" | "held" | "hold_unread" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
   | "proof_needed" | "nothing_to_claim" | "address_not_confirmed" | "ended" | "unavailable";
 export type CauseV5Capability = { allowed: true } | { allowed: false; reason: CauseV5BlockReason };
 
@@ -81,6 +83,8 @@ export type CauseV5PublicView = {
   page: CauseV5Page | null;
   network: CauseV5Network;
   state: CauseV5State;
+  /** Salapi holds it: no donation is taken now. Left out when it could not be read, and the server refuses all the same. */
+  held?: true;
   unlisted: boolean;
   /** The organizer check was waived on Testnet: never show it as a real identity check. */
   kycWaived: boolean;
@@ -263,7 +267,7 @@ export type CauseV5GiftReceipt = CauseV5GiftFigures & { hash: string; at: number
 export type CauseV5Gift = { state: "confirmed"; receipt: CauseV5GiftReceipt } | { state: "checking"; hash: string | null } | { state: "failed"; hash: string };
 export type CauseV5GiftCode =
   | "signed_out" | "no_wallet" | "not_found" | "unavailable" | "invalid_amount" | "invalid_tip" | "own_wallet"
-  | "paused" | "closed"
+  | "paused" | "closed" | "held" | "hold_unread"
   /** An earlier gift to this cause comes first: show it (`gift`, or `pendingGift` without one), do not offer a new one. */
   | "gift_checking" | "expired" | "network_fee" | "too_many_reviews" | "passkey_signature_needed";
 /** The last four carry their own figures: lib/ui/shortfall-line.ts puts them into words. */
@@ -356,7 +360,7 @@ export type CauseV5HomeRow = {
   money: CauseV5HomeMoney;
   /** What a report on it holds back, by the rules the server refuses by (sendBlock and proofBlock, lib/cause-v5-view-model.ts).
    *  `unread`: the reports could not be read, so nothing may say that money is ready. Absent when there is nothing to hold. */
-  held?: { withdraw: boolean; proof: boolean } | "unread";
+  held?: { withdraw: boolean; proof: boolean; /** An admin holds the cause itself: nothing goes out and no gift comes in. */ paused?: true } | "unread";
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
 export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };

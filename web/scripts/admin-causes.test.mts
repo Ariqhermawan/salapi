@@ -1,0 +1,155 @@
+// The panel's page about causes: what lib/server/adminCauses.ts reads, and what lib/admin-causes-view.ts says and sends.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { StrKey } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
+import { createMemorySupabase } from "./seed/memory-supabase.ts";
+
+type Load = ReturnType<typeof appRequire>;
+const USD = 10_000_000n, HOUR = 3_600_000, REAL = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 1)), TESTER = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 2)), CAUSE_WALLET = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 3)), PASSKEY = StrKey.encodeContract(Buffer.alloc(32, 4));
+const ADMIN = "11111111-1111-4111-8111-111111111111", OWNER = "22222222-2222-4222-8222-222222222222", ORIGIN = "https://project.supabase.co";
+const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * HOUR).toISOString(), seconds = (hoursAgo: number) => BigInt(Math.floor((Date.now() - hoursAgo * HOUR) / 1000));
+const viewer = { viewerId: ADMIN, viewerEmail: null, appUrl: "https://salapi.app" };
+
+/** The real loader and page over a chain, a database and accounts kept here. `down`: what does not answer ("v3", "accounts", a table). */
+function world() {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = ORIGIN;
+  const db = createMemorySupabase(), down = new Set<string>(), reads: string[] = [], chain: Record<string, Record<string, unknown>[]> = {};
+  const people: Record<string, { username: string; segment: string }> = { [REAL]: { username: "dewi", segment: "real" }, [TESTER]: { username: "qa.one", segment: "qa" }, [PASSKEY]: { username: "passkey", segment: "real" } };
+  const load: Load = appRequire({ stubs: {
+    "@/lib/server/stellar": { sc: { u64: (value: bigint) => value, u32: (value: number) => value }, readContract: async (contractId: string, method: string, [before, limit]: [bigint, number]) => {
+      const key = keyOf(contractId); reads.push(`${key} ${method} ${before}`);
+      if (down.has(key) || down.has("chain")) throw new Error("RPC down");
+      return (chain[key] ?? []).filter(row => before === 0n || (row.id as bigint) < before).slice(0, limit);
+    } },
+    "@/lib/server/accountSegments": { readAccounts: async () => { if (down.has("accounts")) throw new Error("no accounts"); return { users: [{ id: ADMIN, wallet: { username: "ariq" } }],
+      person: (wallet: string) => ({ wallet, userId: people[wallet] ? OWNER : null, username: people[wallet]?.username ?? null, segment: people[wallet]?.segment ?? "unknown" }) }; } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => { reads.push(table); if (down.has(table)) throw new Error(`${table} down`); return db.from(table); } }) },
+  }, globals: { console: { ...console, error() {} } } });
+  const { pinnedCauseDeployments } = load<typeof import("../lib/server/causeDeployments.ts")>("@/lib/server/causeDeployments"), pins = Object.fromEntries(pinnedCauseDeployments().map(pin => [pin.key, pin]));
+  const keyOf = (contractId: string) => Object.keys(pins).find(key => pins[key].contractId === contractId)!;
+  const add = (key: string, row: Record<string, unknown>) => { (chain[key] ??= []).push(row); chain[key].sort((a, b) => Number((b.id as bigint) - (a.id as bigint))); };
+  /** A cause of the contracts before v5, as they answer it. */
+  const old = (key: string, id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add(key, { id, title: `Old ${id}`, category: "Medical", state: ["Funding"], paused: false, unlisted: false, goal: 100n * USD, net_total: 40n * USD, donor_count: 4, created_at: seconds(500),
+    stages: [{ funded: 30n * USD, released: true }, { funded: 10n * USD, released: false }], config: { creator: TESTER, token: pins[key].tokenSac, organizer_fee_bps: 300, funding_deadline: seconds(-500), ...config }, ...change });
+  const v5 = (id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add("v5", { id, config: { creator: REAL, cause_wallet: CAUSE_WALLET, token: pins.v5.tokenSac, organizer_fee_bps: 300, goal: 100n * USD, deadline: seconds(-240), ...config },
+    title: `Books ${id}`, category: "Education", summary: "New school books for sixty children in Barangay Malaya.", metadata_uri: "https://x.test/m", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: seconds(48), kyc_waived: true, state: ["Open"], donated: 50n * USD, donor_count: 2,
+    tips: 0n, withdrawn: 0n, withdrawal_count: 0, forfeited: 0n, income_held: 0n, fee_held: 0n, fee_base: 0n, income_claimable: 0n, income_claimed: 0n, proof_count: 0, last_proof_at: null, refunded: 0n, swept_at: null, frozen_at: null, unlisted: false, ...change });
+  const step = (key: string, campaign_id: number, action: string, reason = "", hoursAgo = 1) => { const rows = db.memory.rows("cause_controls"); rows.push({ id: rows.length + 1, contract_id: pins[key].contractId, campaign_id, action, reason, actor_id: ADMIN, created_at: at(hoursAgo) }); };
+  const report = (id: string, cause_id: string, hoursAgo: number, status = "received") => db.memory.rows("cause_reports").push({ id, cause_id, status, created_at: at(hoursAgo) });
+  const { loadAdminCauses } = load<typeof import("../lib/server/adminCauses.ts")>("@/lib/server/adminCauses"), view = load<typeof import("../lib/admin-causes-view.ts")>("@/lib/admin-causes-view");
+  const page = async (query = "") => { const { status, body } = view.renderCausesPage(viewer, await loadAdminCauses(), new URLSearchParams(`section=causes&${query}`)); return { status, text: body.value }; };
+  return { db, down, reads, pins, chain, old, v5, step, report, loadAdminCauses, view, page, parse: load<typeof import("../lib/server/causeControls.ts")>("@/lib/server/causeControls").parseCauseControl };
+}
+/** The rows of the list, by address, and a tile's figure. */
+const rows = (text: string) => new Map([.../<ul class="cz"[\s\S]*?<\/ul>/.exec(text)?.[0].matchAll(/<li id="c-[\s\S]*?\n {2}<\/li>/g) ?? []].map(([row]) => [/\/cause\/(v\d-\d+)"/.exec(row)![1], row]));
+const tile = (text: string, key: string) => new RegExp(`data-n="cause-${key}">([^<]*)<`).exec(text)?.[1];
+
+test("every cause of every contract is in the list: page after page, hidden, paused, ended, frozen, and one made with a contract wallet", async () => {
+  const w = world();
+  for (let id = 1n; id <= 45n; id++) w.old("v2", id, { unlisted: true });
+  w.old("v3", 1n, { state: ["Released"] }); w.old("v3", 2n, { state: ["Refundable"] }); w.old("v3", 3n, { paused: true }); w.old("v3", 4n, {}, { creator: PASSKEY });
+  // Text the contract never checked, and a proof link the app's strict reader refuses: a list to moderate from still shows it.
+  w.old("v3", 5n, { title: new TextEncoder().encode("Bytes"), stages: [{ funded: 1n, released: false, proof_uri: "not a link" }] });
+  w.v5(1n, { state: ["Paused"] }); w.v5(2n, { state: ["Ended"], donated: 10n * USD, withdrawn: 10n * USD }); w.v5(3n, { state: ["Frozen"], frozen_at: seconds(1) }); w.v5(4n, { state: ["Refunding"] }); w.v5(5n);
+  const { causes, partial, problems } = await w.loadAdminCauses(), by = new Map(causes!.map(cause => [cause.routeId, cause]));
+  assert.deepEqual([causes!.length, partial, problems], [55, false, []]);
+  assert.deepEqual(["v3-1", "v3-2", "v3-3", "v3-4", "v2-7", "v5-1", "v5-2", "v5-3", "v5-4", "v5-5"].map(id => by.get(id)!.state), ["paid", "refunding", "paused", "funding", "funding", "paused", "paid", "frozen", "refunding", "funding"]);
+  assert.deepEqual([by.get("v3-4")!.organizer, by.get("v3-5")!.title, by.get("v2-1")!.asset], [{ wallet: PASSKEY, username: "passkey", userId: OWNER, segment: "real" }, "Bytes", "XLM"]);
+  assert.deepEqual([by.get("v3-3")!.raised, by.get("v3-3")!.withdrawn, by.get("v5-2")!.withdrawn], [40n * USD, 30n * USD, 10n * USD]);
+  assert.deepEqual(w.reads.filter(read => read.startsWith("v2 ")), ["v2 campaigns 0", "v2 campaigns 26", "v2 campaigns 6"]);
+});
+
+test("what cannot be read is said, and never looks like none", async () => {
+  const w = world();
+  w.v5(1n); w.old("v3", 1n); w.old("v3", 2n, { goal: "a lot" });
+  const short = await w.loadAdminCauses();
+  assert.deepEqual([short.partial, short.causes!.length, short.problems], [true, 2, ["1 cause di kontrak v3 tidak bisa dibaca dan tidak ada di daftar ini."]]);
+
+  const x = world(); x.v5(1n); x.old("v3", 1n); x.step("v5", 1, "hold", "Under check");
+  for (const part of ["v3", "accounts", "cause_reports", "cause_controls", "cause_campaign_v2_drafts"]) x.down.add(part);
+  const { status, text } = await x.page("status=semua");
+  assert.equal(status, 200);
+  for (const line of ["Cause di kontrak v3 belum terbaca", "Akun belum terbaca", "Foto cause belum terbaca", "Laporan belum terbaca. Itu bukan berarti tidak ada laporan.", "Status ditahan dan disembunyikan belum terbaca"]) assert.ok(text.includes(line), line);
+  assert.deepEqual(["aktif", "tahan", "uang", "lapor"].map(key => tile(text, key)), ["?", "?", "?", "?"]);
+  assert.doesNotMatch(text, /Tidak ada yang (ditahan|menunggu)|Riwayat tindakan|class="bars|method="post"/, "nothing is called none, and nothing can be changed blind");
+  assert.match(text, /status=ditahan">Ditahan <span>\?<\/span>/); assert.match((await x.page("status=ditahan")).text, /belum terbaca, jadi daftar ini belum bisa disaring begitu/);
+  assert.match(text, /Status cause ini belum terbaca, jadi belum bisa diubah/);
+  const y = world(); y.down.add("chain");
+  assert.equal((await y.page()).status, 503);
+});
+
+test("the contracts are asked at most once a minute; reports and what an admin did are read every time", async () => {
+  const w = world(); w.v5(1n);
+  await w.loadAdminCauses(); w.step("v5", 1, "hold", "Under check"); w.report("r1", "v5-1", 1);
+  const again = (await w.loadAdminCauses()).causes![0];
+  assert.deepEqual([w.reads.filter(read => read === "v5 campaigns 0").length, again.control!.held!.reason, again.reports], [1, "Under check", ["r1"]]);
+  // A failure is not kept.
+  const x = world(); x.v5(1n); x.down.add("v5"); assert.equal((await x.loadAdminCauses()).causes!.length, 0); x.down.clear(); assert.equal((await x.loadAdminCauses()).causes!.length, 1);
+});
+
+test("a report counts for the cause it is about: a bare number is Cause v1, and one from before a v5 launch is about an earlier cause", async () => {
+  const w = world(); w.v5(3n); w.old("v1", 3n); w.old("v3", 3n);
+  w.report("late", "v5-3", 1); w.report("early", "v5-3", 60); w.report("bare", "3", 1, "under_review"); w.report("ngo", "vault", 1); w.report("closed", "v3-3", 1, "resolved");
+  const data = await w.loadAdminCauses(), of = (id: string) => data.causes!.find(cause => cause.routeId === id)!.reports;
+  assert.deepEqual([of("v5-3"), of("v1-3"), of("v3-3"), data.reports], [["late"], ["bare"], [], { open: 4, review: 1 }]);
+  const list = rows((await w.page("status=semua")).text);
+  assert.match(list.get("v5-3")!, /href="\/\?section=cause-reports&amp;report=late">1 laporan terbuka/);
+  assert.doesNotMatch(list.get("v3-3")!, /laporan terbuka →/);
+});
+
+test("figures and the chart are of real people's causes, exact, with the assets apart; the list has everyone's", async () => {
+  const w = world();
+  w.v5(1n, { donated: 12_345_6789012n }); w.v5(2n, { donated: 1n, category: "Medical" }); w.old("v3", 1n, { net_total: 999n * USD }); w.old("v2", 1n, { net_total: 7n * USD }, { creator: REAL });
+  const { text } = await w.page();
+  assert.deepEqual([tile(text, "aktif"), tile(text, "uang")], ["3", "12.345,68"]);
+  assert.match(text, /title="12\.345,6789013 USDC"/); assert.match(text, /dan 7 XLM di cause lama/); assert.match(text, /Tidak dihitung: 1 dari akun tes\./);
+  assert.match(text, /data-tip="Pendidikan: 12\.345,6789012 USDC"/); assert.match(text, /data-tip="Kesehatan: 0,0000001 USDC"[^>]*><b>&lt;1<\/b>/);
+  const list = rows(text); assert.deepEqual([...list.keys()].sort(), ["v2-1", "v3-1", "v5-1", "v5-2"]);
+  assert.match(list.get("v5-1")!, /<b>12\.345,6789012<\/b> dari 100 USDC<\/p>[\s\S]*?<\/span>12\.345%<\/p>/); assert.match(list.get("v3-1")!, /@qa\.one<\/a> \(akun tes\)/);
+});
+
+test("the filters: a category by its button or bar, a status, a search and an order, and a count is what the click shows", async () => {
+  const w = world();
+  w.v5(1n); w.v5(12n, { category: "Medical", title: "Klinik", donated: 90n * USD }); w.v5(2n, { state: ["Paused"] }); w.old("v3", 1n, { unlisted: true }); w.step("v5", 12, "hold", "Foto orang lain"); w.report("r", "v3-1", 1);
+  const ids = async (query: string) => [...rows((await w.page(query)).text).keys()];
+  assert.deepEqual([await ids(""), await ids("status=ditahan"), await ids("status=dijeda"), await ids("status=tersembunyi"), await ids("status=selesai"), await ids("status=apa")], [["v5-1"], ["v5-12"], ["v5-2"], ["v3-1"], [], ["v5-1"]]);
+  assert.deepEqual([await ids("status=semua&kategori=Medical"), await ids("status=semua&q=%40QA.one"), await ids("status=semua&q=v5-1"), await ids("status=semua&q=klin"), await ids(`status=semua&q=${TESTER.slice(0, 9)}`)], [["v5-12", "v3-1"], ["v3-1"], ["v5-1"], ["v5-12"], ["v3-1"]]);
+  assert.equal((await ids("status=semua&urut=terkumpul"))[0], "v5-12"); assert.equal((await ids("status=semua&urut=laporan"))[0], "v3-1");
+  const { text } = await w.page("status=semua&kategori=Medical&q=klin&urut=laporan");
+  assert.match(text, /aria-current="true">Kesehatan <span>1<\/span>/); assert.match(text, /href="\/\?section=causes&amp;status=ditahan&amp;kategori=Medical&amp;q=klin&amp;urut=laporan">Ditahan <span>1</);
+  for (const field of [`name="status" value="semua"`, `name="kategori" value="Medical"`, `name="urut" value="laporan"`]) assert.match(text, new RegExp(`<form class="find"[^]*?${field}`), "a search keeps the other filters");
+});
+
+test("a form sends exactly what the server reads, and its answer comes back at that cause with the same filters", async () => {
+  const w = world(); w.v5(1n); w.v5(2n); w.step("v5", 2, "hold", "Foto <b>orang</b> lain"); w.step("v5", 2, "hide");
+  const { text } = await w.page("status=semua&kategori=Education&q=books&tampil=80"), list = rows(text), contractId = w.pins.v5.contractId!;
+  const forms = (row: string) => [...row.matchAll(/<form method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].map(([, action, body]) => ({ action: action.replaceAll("&amp;", "&"),
+    fields: new URLSearchParams([...body.matchAll(/<input[^>]* name="([a-z]+)"(?: value="([^"]*)")?/g)].map(([, name, value = ""]) => [name, value])) }));
+  const sent = [...forms(list.get("v5-1")!), ...forms(list.get("v5-2")!)];
+  assert.deepEqual(sent.map(({ fields }) => w.parse(fields)), [["1", "hold"], ["1", "hide"], ["2", "release"], ["2", "show"]].map(([campaignId, action]) => ({ contractId, campaignId, action, reason: "" })));
+  for (const { action } of sent) assert.equal(action, "/?section=causes&status=semua&kategori=Education&q=books&tampil=80");
+  assert.match(list.get("v5-1")!, /name="reason" required minlength="5" maxlength="300"/);
+  assert.match(list.get("v5-2")!, /class="held"/); assert.match(list.get("v5-2")!, /<b>Ditahan oleh @ariq<\/b>, \d+ \w+ 20\d\d, \d\d\.\d\d WIB: Foto &lt;b&gt;orang&lt;\/b&gt; lain/);
+
+  // Held now, so it no longer fits "Aktif": it stays in view all the same, at the anchor the address names.
+  const back = w.view.causesHref(new URLSearchParams("section=causes&kategori=Education&evil=1"), { contractId, campaignId: "2" }, "updated");
+  assert.equal(back, `/?section=causes&kategori=Education&cause=${contractId}%3A2&notice=updated#c-${contractId}-2`);
+  const after = (await w.page(back.slice(back.indexOf("&") + 1, back.indexOf("#")))).text, row = rows(after).get("v5-2")!;
+  assert.ok(row.startsWith(`<li id="c-${contractId}-2"`)); assert.match(row, /role="status">Tersimpan\. Cause ini tidak muncul lagi di daftar\./); assert.equal(after.split("Tersimpan.").length, 2);
+  for (const [notice, words] of [["same", "Tidak ada yang diubah"], ["reason", "Belum ditahan. Tulis alasannya"], ["unavailable", "Belum tersimpan"]]) assert.ok(rows((await w.page(`cause=${contractId}:1&notice=${notice}`)).text).get("v5-1")!.includes(words), words);
+  assert.match(rows((await w.page(`cause=${contractId}:1&notice=reason`)).text).get("v5-1")!, /<details class="act" id="k-v5-1" open data-as="1">/, "the form that was refused is open again");
+  // The log, newest first.
+  assert.deepEqual([...after.matchAll(/<b>@ariq<\/b> (\w+) <b>([^<]+)</g)].map(([, did, title]) => `${did} ${title}`), ["menyembunyikan Books 2", "menahan Books 2"]);
+});
+
+test("freezing in the contract is explained and never a button, and what people typed is text", async () => {
+  const w = world(); w.v5(1n, { title: `<img src=x onerror="a()">` }); w.v5(2n, { state: ["Frozen"], frozen_at: seconds(1) }); w.old("v3", 1n); w.report("r", "v5-1", 1);
+  w.db.memory.rows("cause_campaign_v2_drafts").push({ draft_id: "a", status: "published", contract_id: w.pins.v5.contractId, campaign_id: "1", public_media: [{ type: "image", url: `${ORIGIN}/storage/v1/object/public/m/a.jpg` }] },
+    { draft_id: "b", status: "published", contract_id: w.pins.v5.contractId, campaign_id: "2", public_media: [{ type: "image", url: "https://elsewhere.test/a.jpg" }] });
+  const { text } = await w.page("status=semua"), list = rows(text), ice = (id: string) => /<details class="ice">([\s\S]*?)<\/details>/.exec(list.get(id)!)![1];
+  assert.match(ice("v5-1"), /Ini tidak bisa dibatalkan/); assert.match(ice("v5-1"), /report=r#bekukan"/); assert.match(ice("v5-2"), /sudah dibekukan di kontrak/); assert.match(ice("v3-1"), /\(v3\) tidak punya fungsi bekukan/);
+  for (const id of list.keys()) assert.doesNotMatch(ice(id), /<button|<form|stellar contract/);
+  assert.doesNotMatch(text, /<img src=x|<script/i); assert.match(text, /&lt;img src=x onerror=&quot;a\(\)&quot;&gt;/);
+  assert.match(list.get("v5-1")!, /src="\/_next\/image\?url=[^"]+a\.jpg&amp;w=128/); assert.doesNotMatch(text, /elsewhere\.test/, "a photo from anywhere else is not asked for");
+});

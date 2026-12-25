@@ -57,10 +57,12 @@ export async function readSnapshotState(): Promise<SnapshotState | null> {
   if (!latest.data) return null;
   const day = String(latest.data.day);
   const cutoff = new Date(Date.parse(`${day}T00:00:00Z`) - WEEK_DAYS * DAY_MS).toISOString().slice(0, 10);
-  const prior = await db.from(TABLE).select("day, captured_at").lte("day", cutoff).order("day", { ascending: false }).limit(1).maybeSingle();
+  // The run of exactly a week ago is nearly always there, so its rows are read beside the question which day it is.
+  const [prior, current, usual] = await Promise.all([
+    db.from(TABLE).select("day, captured_at").lte("day", cutoff).order("day", { ascending: false }).limit(1).maybeSingle(), readDay(day), readDay(cutoff)]);
   if (prior.error) throw new Error("Snapshot read failed.");
   const weekAgoDay = prior.data ? String(prior.data.day) : null;
-  const [current, weekAgo] = await Promise.all([readDay(day), weekAgoDay ? readDay(weekAgoDay) : Promise.resolve(null)]);
+  const weekAgo = weekAgoDay === null ? null : weekAgoDay === cutoff ? usual : await readDay(weekAgoDay);
   return { day, capturedAt: String(latest.data.captured_at), latest: current, weekAgoDay, weekAgoAt: prior.data ? String(prior.data.captured_at) : null, weekAgo };
 }
 

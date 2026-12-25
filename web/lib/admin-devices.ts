@@ -132,6 +132,13 @@ export function devicesByUser(rows: readonly UserDevice[]): Map<string, UserDevi
 
 const time = (iso: string) => { const value = Date.parse(iso); return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER; };
 
+/** When an account was last seen, in ms: its last sign-in, or the last time Supabase Auth renewed one of its sessions (what
+ *  `lastSeenAt` is). Null: never. */
+export function lastSeen(signedInAt: string | null | undefined, devices: readonly UserDevice[] = []): number | null {
+  const at = [signedInAt, ...devices.map(device => device.lastSeenAt)].map(iso => Date.parse(iso ?? "")).filter(Number.isFinite);
+  return at.length ? Math.max(...at) : null;
+}
+
 export interface DeviceShare { label: string; count: number }
 export interface DeviceSummary {
   /** Accounts in view. */

@@ -5,6 +5,7 @@ import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5Gift, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftInput, CauseV5GiftResult, CauseV5GiftReview } from "@/lib/cause-v5-view";
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeHeld } from "@/lib/server/causeControls";
 import { closeGift, donorTotal, earlierGift, giftFigures, readGift, saveGift, settleGift } from "@/lib/server/causeV5Gifts";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -54,12 +55,14 @@ function routeOf(value: unknown): { routeId: string; id: bigint } {
   return { routeId: `v5-${route.id}`, id: route.id };
 }
 
-/** Whether the cause takes this donor's gift now. The contract checks the same again, except the tip: an organizer may give to
- *  their own cause, but a tip to themselves would count as someone's thanks on their public profile. */
-function refuseGift(campaign: CauseV5Campaign, donor: string, tip: bigint): void {
+/** Whether the cause takes this donor's gift now. The contract checks the same again, except an admin's hold (null: nobody could
+ *  say) and the tip: an organizer may give to their own cause, but a tip to themselves would count as someone's thanks on their
+ *  public profile. */
+function refuseGift(campaign: CauseV5Campaign, held: boolean | null, donor: string, tip: bigint): void {
   if (campaign.causeWallet === donor) throw new GiftRefusal("own_wallet");
   if (campaign.state === "Paused") throw new GiftRefusal("paused");
   if (campaign.state !== "Open" || nowSeconds() >= campaign.deadline) throw new GiftRefusal("closed");
+  if (held !== false) throw new GiftRefusal(held ? "held" : "hold_unread");
   if (tip > 0n && campaign.creator === donor) throw new GiftRefusal("invalid_tip");
 }
 
@@ -86,12 +89,12 @@ export async function causeV5PrepareGift(input: CauseV5GiftInput): Promise<Cause
     const wallet = await getConfirmationWallet();
     const { contractId } = await verifiedCauseV5();
     // Together, because each is a round trip. They are read in order below, so the first refusal still decides.
-    const causeRead = readCauseV5(id), openRead = readGift(wallet, { campaignId: id }), balancesRead = readAccountBalances(wallet.address);
+    const causeRead = readCauseV5(id), heldRead = causeHeld(contractId, id).catch(() => null), openRead = readGift(wallet, { campaignId: id }), balancesRead = readAccountBalances(wallet.address);
     const preparing = prepareContractCallAs(wallet.address, contractId, "donate", giftArgs(id, wallet.address, amount, tip));
     for (const read of [causeRead, openRead, balancesRead, preparing]) read.catch(() => {});
     const cause = await causeRead;
     if (!cause) throw new GiftRefusal("unavailable");
-    refuseGift(cause.campaign, wallet.address, tip);
+    refuseGift(cause.campaign, await heldRead, wallet.address, tip);
     // Also when it landed after all: the donor has not heard of it yet, and a new review would ask someone who wanted to give
     // once for a second gift. The screen then shows it (`causeV5PendingGift`).
     const open = await openRead;
@@ -133,8 +136,9 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     const { publicKey, signing } = await getConfirmSigning(intent);
     prewarmSubmission();
     // A tip pays both Salapi fee wallets in the same call (Prepare's own simulation asked them). When nobody can say, Stellar does.
-    const [cause, open, tipTaken] = await Promise.all([readCauseV5(id).catch(error => { causeV5Failure(error); return null; }),
-      earlierGift({ ownerId: intent.ownerId, address: publicKey }, id, intent.transactionXdr), tip === 0n || causeV5FeeWalletsReady().catch(() => true)]);
+    const [cause, open, tipTaken, held] = await Promise.all([readCauseV5(id).catch(error => { causeV5Failure(error); return null; }),
+      earlierGift({ ownerId: intent.ownerId, address: publicKey }, id, intent.transactionXdr), tip === 0n || causeV5FeeWalletsReady().catch(() => true),
+      causeHeld(String(review.contractId), id).catch(() => null)]);
     // A gift from another tab is the answer: "try again" would ask for a second one.
     // Read, then save: two confirms in the same instant can both pass. They hold the same sequence number, so one lands.
     // One that cannot be asked about right now may still land, or did.
@@ -142,7 +146,7 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     if (earlier && earlier.state !== "failed") return { ok: false, code: "gift_checking", gift: earlier };
     if (!cause) throw new GiftRefusal("unavailable");
     const { campaign, contractId } = cause;
-    refuseGift(campaign, publicKey, tip);
+    refuseGift(campaign, held, publicKey, tip);
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token
       || review.organizerFeeBps !== campaign.organizerFeeBps) throw new GiftRefusal("expired");
     if (!tipTaken) throw new GiftRefusal("invalid_tip");

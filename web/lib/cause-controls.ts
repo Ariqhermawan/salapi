@@ -6,6 +6,10 @@ export type ControlRow = { id: number; contractId: string; campaignId: string; a
 /** `held` and `hidden` are the step that put it there, or null. */
 export type CauseControl = { held: ControlRow | null; hidden: ControlRow | null };
 
+/** What a refused step says (4 languages: lib/i18n/cause-hold.ts), and what it says when nobody could tell. */
+export const CAUSE_HELD = "Salapi paused this cause while it checks something. Donations and withdrawals wait. Refunds are not affected.";
+export const CAUSE_HOLD_UNREAD = "Whether this cause is on hold could not be checked. Nothing was sent. Try again.";
+
 export const controlKey = (contractId: string, campaignId: string | bigint) => `${contractId}:${campaignId}`;
 
 export function causeControlsNow(rows: readonly ControlRow[]): Map<string, CauseControl> {

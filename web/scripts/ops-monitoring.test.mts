@@ -502,7 +502,7 @@ test("wiring: status is additive, server-only, and only an admin POST from the p
   assert.doesNotMatch(migration, /\b(drop table|delete from|update public|truncate|to (anon|authenticated))\b/i, "additive, no client grant");
   assert.doesNotMatch(source("../app/feedback-actions.ts"), /status/, "the submit path never writes a status");
   const route = source("../app/admin/route.ts");
-  assert.match(route, /section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback"/);
+  assert.match(route, /const WRITES = new Set\(\[[^\]]*"feedback"/);
   assert.match(route, /setFeedbackHandled\(\{ id: ids\[0\], handled: handled\[0\] === "1", actorId: access\.userId \}\)/);
   const post = route.slice(route.indexOf("export async function POST"));
   assert.ok(post.indexOf('if (access.status !== "admin")') < post.indexOf("setFeedbackHandled("), "the admin gate runs first");
