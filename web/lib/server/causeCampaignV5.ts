@@ -38,11 +38,16 @@ const verifiedRead = memoizeSuccessByKey(async (contractId: string): Promise<Ver
   return { contractId, attestor: Buffer.from(attestor).toString("hex") };
 }, 60_000);
 
-/** The pinned deployment once its facts match the registry; throws while the switch is off or when it cannot be read. */
-export async function verifiedCauseV5(): Promise<VerifiedCauseV5> {
+/** The pinned contract; throws while the switch is off, before anything is read. */
+function pinnedCauseV5(): string {
   const contractId = causeDeployment("v5")?.contractId;
   if (isLocalPreview || causeV5Phase() === "off" || !contractId) throw new Error(UNAVAILABLE);
-  return verifiedRead(contractId);
+  return contractId;
+}
+
+/** The pinned deployment once its facts match the registry; throws while the switch is off or when it cannot be read. */
+export async function verifiedCauseV5(): Promise<VerifiedCauseV5> {
+  return verifiedRead(pinnedCauseV5());
 }
 
 /** Whether both Salapi fee wallets can take USDC now. The contract pays both in the same call, so one that cannot refuses the
@@ -56,8 +61,9 @@ export async function causeV5FeeWalletsReady(): Promise<boolean> {
 /** One cause, or null when Stellar answered with a record this app does not accept. Throws when it could not be read. */
 export async function readCauseV5(id: bigint): Promise<{ contractId: string; campaign: CauseV5Campaign } | null> {
   if (id < 1n || id > MAX_U64) return null;
-  const { contractId } = await verifiedCauseV5();
-  const raw = await readContract(contractId, "campaign", [sc.u64(id)]);
+  const contractId = pinnedCauseV5();
+  // Read beside the deployment's check, not after it (as checkedCauseV2Campaign), and used only once that check passes.
+  const [, raw] = await Promise.all([verifiedRead(contractId), readContract(contractId, "campaign", [sc.u64(id)])]);
   let campaign: CauseV5Campaign;
   try { campaign = parseCauseV5Campaign(raw); } catch { return null; }
   return campaign.id === id && campaign.token === causeDeployment("v5")?.tokenSac ? { contractId, campaign } : null;

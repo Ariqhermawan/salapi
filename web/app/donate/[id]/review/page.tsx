@@ -4,7 +4,7 @@ import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { causeV2DonateAmount, causeV2DonatePath } from "@/lib/cause-v2-route";
-import PrototypeDonationScreen from "@/components/screens/PrototypeDonationScreen";
+import { PrototypeDonationScreen } from "@/components/cause/CauseScreens";
 
 export const metadata = { title: "Donate · Salapi" };
 

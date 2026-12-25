@@ -3,9 +3,10 @@ import "server-only";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { causeV5CancelRefund, causeV5CheckRefund, causeV5ConfirmRefund, causeV5PrepareRefund, causeV5RefundStatus, causeV5TakeReturn } from "@/app/cause-v5-refund-actions";
-import DonorScreen from "@/components/cause-v5/DonorScreen";
+import { CauseV5DetailScreen, CauseV5GivePreview } from "@/components/cause/CauseScreens";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import type { CauseV5PublicView, CauseV5RefundActions } from "@/lib/cause-v5-view";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { publicCauseV5 } from "@/lib/server/causeV5Views";
 import { currentWalletPublicKey } from "@/lib/server/userWallet";
 
@@ -29,15 +30,14 @@ export async function causeV5Card(id: string): Promise<{ title: string; descript
 
 /** `/cause/v5-<id>`: the cause as donors see it. Its own organizer is offered the way to manage it. */
 export default async function CauseV5Detail({ id, donate }: { id: string; donate: boolean }) {
-  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1" && causeV5RouteId(id)) {
-    const { default: Preview } = await import("@/components/cause-v5/GivePreview");
-    return <Preview />;
-  }
+  const route = causeV5RouteId(id);
+  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1" && route) return <CauseV5GivePreview />;
+  // An old link to Donate: that page reads the cause itself, so nothing is read here first.
+  if (donate && route && causeV5Phase() !== "off") redirect(`/donate/${route.routeId}`);
   const view = await readCause(id);
   if (!view) notFound();
-  if (donate) redirect(`/donate/${view.routeId}`);
   // The contract closes a year after a stop. A withdrawal that was stopped waits for its donors longer than that.
   const refunding = view.state === "Refunding" || view.state === "Frozen" || !!view.withdrawals?.some(out => out.stopped);
   const [viewer, status] = await Promise.all([currentWalletPublicKey().catch(() => null), refunding ? causeV5RefundStatus(view.routeId) : null]);
-  return <DonorScreen key={view.routeId} view={view} isOwner={viewer === view.creator} now={serverNow()} refund={status ? { status, actions: REFUND } : undefined} />;
+  return <CauseV5DetailScreen key={view.routeId} view={view} isOwner={viewer === view.creator} now={serverNow()} refund={status ? { status, actions: REFUND } : undefined} />;
 }

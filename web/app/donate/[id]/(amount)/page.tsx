@@ -4,7 +4,7 @@ import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { causeV2DonateAmount, causeV2DonateTyped } from "@/lib/cause-v2-route";
-import PrototypeDonationScreen from "@/components/screens/PrototypeDonationScreen";
+import { PrototypeDonationScreen } from "@/components/cause/CauseScreens";
 import CauseV2DonationRoute from "@/components/screens/CauseV2DonationRoute";
 import CauseV5DonateRoute from "@/components/cause-v5/DonateRoute";
 
