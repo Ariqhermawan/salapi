@@ -106,9 +106,9 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
 // Owner, Galeri v2.6 (approved 16 Dec 2026): web Causes opens with the landing's live numbers, a rail that switches views
 // (All causes, For you, each category) under a sliding knob, Highlights over every category's cards on All causes, and a
 // banner with a Spotlight on a category. Saved and a category page keep the phone screen.
-test("web Causes: numbers panel, a rail of views, Highlights over the chapters, and the phone screen for Saved and categories", () => {
+test("web Causes: numbers panel, a rail of views, Highlights over the chapters, a category link opens on its view, and the phone screen for Saved", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly\s*\? <><WebCauses category=\{categorySlugParam\} causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
   // A list that misses a cause gives no total and no count: panel, rail, chapters and a category's own figures.
   for (const kept of [/const total = partial \? null : raisedSum\(/, /const count = \(n: number\) => partial \? null : /, /\{!partial && <b>\{item\.n\}<\/b>\}/, /\{!partial && <dl className=\{styles\.catStats\}>/])

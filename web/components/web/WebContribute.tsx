@@ -11,7 +11,7 @@ import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCopy } from "@/lib/i18n/web-version";
 import { forwardFrameEscape, frameSending } from "@/lib/web-view";
 import WebFrameSkeleton from "./WebFrameSkeleton";
-import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
+import { useClosesOnPageChange, useFrameReady, useOwnClicks } from "./useFrameReady";
 import styles from "./WebContribute.module.css";
 
 const CONTRIBUTE_PATH = "/vault/contribute";
@@ -54,6 +54,7 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
   const frame = useRef<HTMLIFrameElement>(null);
   // Contribute's shape until the frame shows the form itself, then a crossfade (owner, 17 Dec 2026).
   const ready = useFrameReady(frame);
+  const ownClicks = useOwnClicks();
   // Locked only while a contribution is on its way (lib/web-view.ts frameSending); Review itself closes.
   const [sending, setSending] = useState(false);
   const locked = () => frameSending(frame.current);
@@ -109,7 +110,7 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
 
   return <dialog ref={dialog} className={styles.sheet} aria-label={title} data-testid="web-contribute"
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
-    onClick={event => { if (event.target === dialog.current && !locked()) shut(); }}>
+    {...ownClicks} onClick={event => { if (event.target === dialog.current && !locked()) shut(); }}>
     {/* The frame draws Contribute's own header (Back and the title); Close sits on its empty right end. */}
     <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={shutIfIdle} disabled={sending}>
       <RiCloseLine size={20} aria-hidden="true" />

@@ -19,6 +19,7 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 import MediaImg from "@/components/ui/MediaImg";
 import { causeV2DiscardUpdatePhotos, causeV2PrepareUpdatePhotos, causeV2RemoveUpdate, causeV2SaveUpdate } from "@/app/cause-v2-updates-actions";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { PoweredByStellar } from "@/components/ui/kit";
 import { estimateUsdc } from "@/lib/market-prices";
@@ -98,6 +99,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   const [menu, setMenu] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const web = useWebView() ? { "data-web-wide": "", "data-web-manage": "" } : {};
   const [photos, setPhotos] = useState<UpdatePhoto[]>(() => keptPhotos(editing));
   const [preparing, setPreparing] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -242,7 +244,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
     const photosChanged = photos.some(photo => photo.file) || photos.length !== keptPhotos(editing).length;
     const unchanged = !!editing && title.trim() === editing.title && body.trim() === editing.body && !photosChanged;
     return <>
-      <main className={styles.screen}>
+      <main className={styles.screen} {...web}>
         <CauseScreenHeader title={editing ? c("Edit update") : c("Post an update")} onBack={back} backLabel={c("Back")} />
         <section className={styles.card}>
           <label className={styles.fieldLabel} htmlFor="update-title">{c("Title")}</label>
@@ -289,7 +291,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   }
 
   if (section === "updates") return <>
-    <main className={styles.screen}>
+    <main className={styles.screen} {...web}>
       <CauseScreenHeader title={c("Updates")} onBack={back} backLabel={c("Back")} />
       <p className={styles.sectionLine}>{c("Updates show on your cause page, in its Proof tab.")}</p>
       {owner && <button type="button" className={styles.primaryButton} onClick={() => router.push(`${listPath}/new`)}>
@@ -344,7 +346,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
     if (last?.day === label) last.rows.push(row); else days.push({ day: label, rows: [row] });
   }
   return <>
-    <main className={styles.screen}>
+    <main className={styles.screen} {...web}>
       <CauseScreenHeader title={c("Donations")} onBack={back} backLabel={c("Back")} />
       <div className={styles.stats}>
         <div className={styles.stat}><p>{c("Raised")}</p><strong>{raised.primary}{raised.secondary && <small className={styles.exact}>{raised.secondary}</small>}</strong></div>

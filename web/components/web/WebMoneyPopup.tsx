@@ -12,7 +12,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { forwardFrameEscape, frameMoneyMoved, frameSending, moneyPopupPath, moneyPopupStep } from "@/lib/web-view";
 import WebFrameSkeleton from "./WebFrameSkeleton";
-import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
+import { useClosesOnPageChange, useFrameReady, useOwnClicks } from "./useFrameReady";
 import popup from "./WebContribute.module.css";
 import styles from "./WebMoneyPopup.module.css";
 
@@ -62,6 +62,7 @@ function WebMoneyPopup({ path, onClose }: { path: string; onClose: () => void })
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useFrameReady(frame);
+  const ownClicks = useOwnClicks();
   const [sending, setSending] = useState(false);
   const locked = () => frameSending(frame.current);
   // Set when the flow itself left the popup: then the close always goes through.
@@ -134,9 +135,8 @@ function WebMoneyPopup({ path, onClose }: { path: string; onClose: () => void })
 
   return <dialog ref={dialog} className={`${popup.sheet} ${styles.sheet}`} aria-label={title} data-testid="web-money"
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={() => onClosed()}
-    // The second click of a double click on the link lands here or on Close: it opened the popup, so it does not close it.
-    onClick={event => { if (event.target === dialog.current && event.detail < 2 && !locked()) shut(); }}>
-    <button type="button" className={`${popup.close} ${styles.close}`} aria-label={homeCopy(locale, "Close")} onClick={event => { if (event.detail < 2) shutIfIdle(); }} disabled={sending}>
+    {...ownClicks} onClick={event => { if (event.target === dialog.current && !locked()) shut(); }}>
+    <button type="button" className={`${popup.close} ${styles.close}`} aria-label={homeCopy(locale, "Close")} onClick={shutIfIdle} disabled={sending}>
       <RiCloseLine size={20} aria-hidden="true" />
     </button>
     <div className={popup.frameBox} data-ready={ready || undefined}>

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
 import { readyBar } from "./helpers";
 import { screenModules } from "./screen-modules";
@@ -234,20 +234,21 @@ test("Saved causes on a computer shows Donate's cards, and a bookmark takes one 
 
 // ── Claim and refund of an earlier cause (v2 to v4): the real screen alone, its server actions answered here ─────────
 
-const manageModules = screenModules(["components/screens/CauseV2ManageScreen"], {
+const manageEdges = {
   "app/cause-v2-actions": "window.actions",
   "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
   "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: null }) }",
   "components/XlmDisplayProvider": "{ useXlmDollarsOnly: () => false }",
-  "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false }",
-  "components/screens/CauseV2EditScreen": "{ CauseV2EditTabs: () => null, causeV2EditStatus: () => '', useCauseV2EditLeft: () => ({ left: null }) }",
+  "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false, WebColumn: props => props.children }",
   "lib/passkey-approval": "{ usePasskeyCustody(){}, startPasskeyApproval: () => window.approve?.() ?? null, passkeyApprovalMessage: outcome => 'approval ' + outcome }",
   "lib/ui/private-cache": "{ invalidateMoneyReads(){} }",
   "lib/ui/useGoBack": "{ useGoBack: () => () => {} }",
   "lib/ui/useExitFlow": "{ useExitFlow: () => () => {} }",
   "next/navigation": "{ useRouter: () => router, usePathname: () => location.pathname }",
   "@stellar/stellar-sdk": "{ StrKey: {} }",
-});
+};
+const manageModules = screenModules(["components/screens/CauseV2ManageScreen"], { ...manageEdges,
+  "components/screens/CauseV2EditScreen": "{ CauseV2EditTabs: () => null, causeV2EditStatus: () => '', useCauseV2EditLeft: () => ({ left: null }) }" });
 type Section = "payout" | "refund" | "settings";
 /** `answers`: what each server action does, as page code; every call is kept in `window.asked`. */
 async function openManage(page: Page, section: Section, answers: string, locale = "en") {
@@ -353,4 +354,107 @@ test("Review whose answer is lost frees its button and says so", async ({ page }
   await page.getByRole("button", { name: "Review refund" }).click();
   await expect(page.getByRole("alert")).toHaveText("Check your connection and try again.");
   await expect(page.getByRole("button", { name: "Review refund" })).toBeEnabled();
+});
+
+// ── The same earlier causes on the web version: their computer layout (25 Dec 2026) ─────────────────────────────────
+
+// Manage of a v2 to v4 cause opened a 480 px phone column in an empty window, where Cause v5's Manage fills it. No test
+// account runs one, so the real screens are drawn into a served page (its shell, menu and styles), their own CSS beside them.
+const olderCss = { manage: "components/screens/CauseV2ManageScreen.module.css", parts: "components/screens/CauseOrganizerParts.module.css", doodle: "components/screens/PrototypeDoodle.module.css" };
+const olderScreens = screenModules(["CauseV2ManageScreen", "CauseV2EditScreen", "CauseV2ActivityManageScreen", "CauseCreateLiveScreen"].map(name => `components/screens/${name}`), { ...manageEdges,
+  "app/cause-v2-edit-actions": "window.actions", "app/cause-v2-updates-actions": "window.actions", "app/xlm-value-actions": "window.actions", "lib/supabase/client": "{}",
+  "components/WebView": "{ useWebView: () => true, useWebLayoutShown: () => true, WebColumn: ({ className, children }) => require('react').createElement('div', { className, 'data-web-column': '' }, children) }",
+  ...Object.fromEntries(Object.entries(olderCss).map(([name, file]) => [file, `{__esModule:true,default:new Proxy({},{get:(_,key)=>'${name}-'+key})}`])),
+});
+const olderStyles = () => Object.entries(olderCss).map(([name, file]) => readFileSync(file, "utf8")
+  .replace(/:global\(([^()]*)\)|\.([a-zA-Z][\w-]*)/g, (_, plain?: string, own?: string) => plain ?? `.${name}-${own}`)).join("\n");
+
+const older = (state: string) => { const wallet = "G".padEnd(56, "A"), paid = state === "Released"; return { id: "1", title: "Clean water for Leyte", category: "Community", summary: "Clean water after the storm.",
+  config: { creator: wallet, beneficiary: wallet, token: "", organizerFeeBps: 400, fundingDeadline: "4102444800", recurring: false }, metadataUri: "", metadataHash: "0".repeat(64), photoCount: 1, createdAt: "1796079291",
+  state, total: "1000000000", netTotal: "940000000", donorCount: 4, goal: "2000000000", escrow: "1000000000", currentStage: 0, fundingClosedAt: null, lastReleaseAt: null, paused: false, unlisted: false, refundStarted: false, feeClaims: [null],
+  stages: [{ amount: "2000000000", dueDate: "0", title: "One-time goal", funded: "940000000", grossFunded: "1000000000", vaultFee: "10000000", salapiFee: "10000000", organizerFee: "40000000", proofHash: paid ? "0".repeat(63) + "1" : "",
+    proofUri: "", reviewDeadline: "0", ratingsCount: 0, ratingsSum: 0, approved: paid, released: paid, approvedAt: null }] }; };
+const olderUpdates = ["The filters arrived", "Two wells are open"].map((title, index) => ({ id: `${index}`.repeat(8), title, body: "Volunteers carried them up on Saturday.", media: [], createdAt: "2026-12-20T02:00:00.000Z" }));
+/** Each screen: its component, what the page hands it, and whether its address keeps the menu (lib/ui/app-tabs.ts). */
+const OLDER = {
+  hub: ["CauseV2ManageScreen", { section: "hub" }, true], payout: ["CauseV2ManageScreen", { section: "payout" }, true],
+  updates: ["CauseV2ActivityManageScreen", { section: "updates", owner: true, updates: olderUpdates, updatesAvailable: true, editing: null, donations: [], donationsAvailable: true }, true],
+  donations: ["CauseV2ActivityManageScreen", { section: "donations", owner: true, updates: [], updatesAvailable: true, editing: null, donationsAvailable: true,
+    donations: [{ id: "1", donor: "@tester", confirmedAt: "2026-12-20T02:00:00.000Z", grossStroops: "50000000", amountUsd: "5" }] }, true],
+  edit: ["CauseV2EditScreen", { section: "edit", goalUsdCents: 20000, payoutUsername: "tester", story: "Clean water after the storm.", owner: true }, false],
+  goal: ["CauseV2EditScreen", { section: "goal", goalUsdCents: 20000, payoutUsername: "tester", story: null, owner: true }, false],
+  settings: ["CauseV2ManageScreen", { section: "settings" }, false], proof: ["CauseV2ManageScreen", { section: "proof" }, false], claim: ["CauseV2ManageScreen", { section: "claim" }, false],
+  "new update": ["CauseV2ActivityManageScreen", { section: "update-form", owner: true, updates: [], updatesAvailable: true, editing: null, donations: [], donationsAvailable: true }, false],
+} as const;
+const LIVE = ["CauseCreateLiveScreen", { causeHref: "/cause/v5-1", link: "https://salapi.app/cause/v5-1", title: "Clean water for Leyte", category: "Community", coverSrc: null,
+  summary: "Clean water after the storm.", organizer: "@tester", goalCents: 20000, endsAt: "2100-01-01T00:00:00.000Z" }, false] as const;
+async function openOlder(page: Page, name: keyof typeof OLDER | "live", locale = "en") {
+  const [component, props, menu] = name === "live" ? LIVE : OLDER[name];
+  await page.route("**/_next/static/**/*.js*", route => route.abort());
+  await page.goto(menu ? "/privacy" : "/docs", { waitUntil: "domcontentloaded" });
+  await page.addStyleTag({ content: olderStyles() });
+  await page.evaluate(`(() => { document.documentElement.lang = "${locale}"; window.locale = "${locale}"; const router = { push(){}, replace(){}, refresh(){}, prefetch(){} };
+    const campaign = ${JSON.stringify(older(name === "payout" ? "Released" : "Funding"))};
+    const answers = { causeV2ReadPayout: async () => ({ ok: true, owner: true, campaign, kycApproved: true, testnetKycWaivedAt: null, testnetKycWaiverEnabled: false, claimHold: null, feeHold: null, now: "1798000000" }) };
+    window.actions = new Proxy({}, { get: (_, name) => answers[name] ?? (async () => ({ ok: true, pending: null, link: "" })) });
+    ${olderScreens}
+    window.fetch = async () => new Response("{}");
+    document.getElementById("app-content").innerHTML = "<div id='older'></div>";
+    require("react-dom/client").createRoot(document.getElementById("older")).render(require("react").createElement(require("@/components/screens/${component}").default,
+      { routeId: "v4-1", campaign, asset: "USDC", ...${JSON.stringify(props)} })); })()`);
+  await expect(page.locator("#older h1")).toBeVisible();
+}
+const boxOf = async (at: Locator) => (await at.boundingBox())!;
+
+for (const [width, height] of [[1440, 900], [1536, 709], [1024, 700]]) test(`Manage of an earlier cause fills a computer's window: ${width} x ${height}`, async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  await webOn(page, baseURL!);
+  await page.setViewportSize({ width, height });
+  // Every language where the room beside the menu is the narrowest.
+  for (const locale of width === 1024 ? ["tl", "id", "vi", "en"] : ["en"]) for (const name of Object.keys(OLDER) as (keyof typeof OLDER)[]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    await openOlder(page, name, locale);
+    expect(await page.locator("#older :is(h1, h2, strong, small, button)").evaluateAll(all => all.filter(at => at.textContent && at.scrollWidth > at.clientWidth + 1 && getComputedStyle(at).display !== "inline").map(at => at.textContent)), `${name} ${locale}: every word fits`).toEqual([]);
+    const frame = await boxOf(page.locator(".sl-app-frame")), title = await boxOf(page.locator("#older h1"));
+    expect(frame.width, `${name}: no phone column`).toBe(width);
+    expect(await page.locator(".sl-main").evaluate(node => node.scrollWidth - node.clientWidth), `${name}: nothing runs off the side`).toBeLessThanOrEqual(0);
+    if (OLDER[name][2]) expect(title.x + title.width, `${name}: the title stands beside the menu`).toBeLessThanOrEqual((await boxOf(page.locator("nav.sl-tabbar"))).x);
+    if (name === "hub" || name === "payout") {
+      const main = await boxOf(page.locator(".manage-webMain")), side = await boxOf(page.locator(".manage-webSide"));
+      expect(side.x - (main.x + main.width), `${name}: the figures stand beside the actions`).toBe(32);
+      expect(side.y, name).toBe(main.y);
+      expect(main.width, name).toBeGreaterThan(side.width);
+      expect(main.x, `${name}: the actions start where the title's row does`).toBe((await boxOf(page.locator("#older main"))).x);
+    } else {
+      const column = await page.locator("#older main > :not(header)").evaluateAll(parts => parts.map(part => part.getBoundingClientRect()).map(at => [at.width, at.x + at.width / 2]));
+      expect(column.length, name).toBeGreaterThan(0);
+      for (const [wide, middle] of column) { expect(wide, `${name}: one column`).toBe(560); expect(middle, `${name}: in the middle`).toBeCloseTo(width / 2, 0); }
+    }
+    const bar = page.locator(".manage-cta");
+    expect(await bar.count(), `${name}: the pinned bar`).toBe(["goal", "proof", "claim", "new update"].includes(name) ? 1 : 0);
+    if (await bar.count()) expect((await boxOf(bar)).width, `${name}: as wide as the form`).toBe(560);
+  }
+});
+
+test("a question of an earlier cause's Manage is a card in the middle of a computer's window", async ({ page, baseURL }) => {
+  await webOn(page, baseURL!);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openOlder(page, "settings");
+  await page.getByRole("button", { name: "End this cause" }).click();
+  const sheet = page.getByRole("dialog", { name: "End this cause?" });
+  await expect.poll(async () => { const at = await boxOf(sheet); return [at.width, Math.round(at.x + at.width / 2), Math.round(at.y + at.height / 2)]; }).toEqual([480, 720, 450]);
+});
+
+// The same card holds the poster of a cause just launched. In a laptop's window its buttons stood on the poster's foot.
+test("the poster to share after a launch stands whole above its buttons, however low the window", async ({ page, baseURL }) => {
+  await webOn(page, baseURL!);
+  await page.setViewportSize({ width: 1366, height: 641 });
+  await openOlder(page, "live");
+  await page.getByRole("button", { name: "Share cause" }).click();
+  const poster = page.getByRole("img", { name: "The poster to share" }), download = page.getByRole("button", { name: "Download" });
+  await expect(download).toBeEnabled();
+  for (const height of [641, 560, 700, 768, 900]) {
+    await page.setViewportSize({ width: 1366, height });
+    await expect.poll(async () => { const at = await boxOf(poster); return Math.round((await boxOf(download)).y - at.y - at.height); }, { message: `${height} px high` }).toBe(12);
+  }
 });
