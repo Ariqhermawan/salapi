@@ -251,3 +251,51 @@ test("while it is on its way, or can't be read, nothing is offered as if it were
   await expect(card(page)).toContainText("There may be more for you here");
   await expect(card(page).getByRole("button")).toHaveText("Try again");
 });
+
+// Phone check, 25 Dec 2026: on a closed or stopped cause the bar held only Save and Share, and the way to the money was two
+// swipes down. The cause's own page, with the real card and the real bar.
+const causePage = screenModules(["components/cause-v5/DonorScreen", "lib/cause-v5-give-preview"], {
+  "next/navigation": "{ useRouter: (router => () => router)({ replace(){}, push(){}, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
+  "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
+  "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false, WebColumn: ({ children }) => children }",
+  "components/cause/CauseDonorComments": "{ __esModule: true, default: () => null, CauseRowComment: () => null, useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) }",
+  "app/cause-v1-actions": "{ causeV1SignedInState: async () => ({ signedIn: false }) }",
+  "components/screens/CauseV1DetailScreen": "{ CauseV1ReportSheet: () => null, submitCauseV1Report(){} }",
+  "components/ui/CauseOrganizerRow": "{ __esModule: true, default: () => null }", "components/cause/CausePartner": "{ __esModule: true, default: () => null }",
+  "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
+  "components/cause/CauseScreens": "{ loadDonateScreen(){} }",
+  "lib/ui/useSavedCauses": "{ useSavedCauses: () => ({ status: 'ready', ids: [], pending: null, toggle(){}, retry(){} }) }",
+  "lib/ui/session-owner": "{ sessionOwnerId: async () => null }", "lib/ui/private-read": "{ keepActivityAfterWrite: async () => {} }", "lib/ui/private-cache": "{ invalidateMoneyReads(){} }",
+  "lib/passkey-approval": "{ usePasskeyCustody(){}, openPasskeyApproval: () => null, passkeyApprovalMessage: () => '' }", "@stellar/stellar-sdk": "{ StrKey: {} }",
+});
+for (const locale of LOCALES) test(`money to take back stands in the cause page's bar until it is taken, and a tap on it goes to its card (${locale})`, async ({ page }) => {
+  const r = causeV5RefundCopy(locale);
+  await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  const show = async (sample: string) => {
+    await page.goto("http://cause-v5.test/cause/v5-1");
+    await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)};
+      ${causePage}
+      const sample = require('@/lib/cause-v5-give-preview');
+      require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/cause-v5/DonorScreen').default,
+        { view: sample.giveView('${sample}'), isOwner: false, now: sample.GIVE_NOW, refund: ${sample ? `{ status: sample.refundStatus('${sample}'), actions: sample.refundActions('${sample}') }` : "undefined"} }));` });
+  };
+  const bar = page.locator(".ctaBar");
+  for (const [sample, amount] of [["closed", "$12.09"], ["frozen-back", "$20.13"]]) {
+    await show(sample);
+    await bar.getByRole("button", { name: r("Take back {amount}", { amount }) }).click();
+    const review = card(page).getByRole("button", { name: r("Review refund") });
+    await expect(review).toBeFocused();
+    await expect(review).toBeInViewport();
+    await review.click();
+    await readyBar(page).getByRole("button").click();
+    await expect(card(page)).toContainText(r("Refund confirmed"));
+    await expect(bar.getByRole("button")).toHaveCount(2);
+  }
+  // Nothing of theirs, or not known: the bar says nothing of a refund.
+  for (const sample of ["closed-none", "closed-checking", "closed-guest", "closed-unread", "closed-done"]) {
+    await show(sample);
+    await expect(bar.getByRole("button"), sample).toHaveCount(2);
+  }
+  await show("");
+  await expect(bar.getByTestId("cause-v5-donate")).toBeVisible();
+});

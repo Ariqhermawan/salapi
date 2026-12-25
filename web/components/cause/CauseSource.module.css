@@ -224,6 +224,8 @@ a.organizer:active { scale: 0.98; }
 .ctaBar[data-cause] { grid-template-columns: 52px 1fr 2fr; }
 .ctaBar[data-cause][data-closed] { grid-template-columns: 52px 1fr; }
 .ctaBar .btn { padding: 0 10px; }
+/* "Ambil kembali $12.09" is wider than its place on a 320 px phone: two lines, inside the button. */
+.ctaBar[data-cause] .btnPrimary { line-height: 20px; text-align: center; white-space: normal; }
 .ctaBar > p { position: absolute; left: 50%; bottom: calc(100% + 8px); width: max-content; max-width: 100%; margin: 0; padding: 4px 12px; translate: -50% 0; border: 1px solid var(--sl-glass-line); border-radius: 14px; background: color-mix(in srgb, var(--sl-canvas) 86%, transparent); color: var(--sl-sub); font: 400 14px/20px var(--font-sans); text-align: center; -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
 
 /* ---- Bottom sheet (prototype BottomSheet) ---- */

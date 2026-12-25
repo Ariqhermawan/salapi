@@ -41,7 +41,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import MoneyWent, { galleryLabels } from "./MoneyWent";
-import RefundCard, { type RefundStatus } from "./RefundCard";
+import RefundCard, { refundUnits, type RefundStatus } from "./RefundCard";
 
 const TABS = ["Activity", "Proof"] as const;
 const usdc = (units: string) => formatUsdcList(units).replace("$", "");
@@ -73,6 +73,9 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const [reporting, setReporting] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState("");
+  // Money this reader can take back: it stands in the bar, where Donate was, as the card itself is under the first screen.
+  const [owed, setOwed] = useState(refund ? refundUnits(refund.status) : "0");
+  const takeBack = !barInCard && owed !== "0";
   const savedCauses = useSavedCauses(true);
   const saved = savedCauses.ids.includes(routeId);
 
@@ -158,13 +161,18 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   </Link>;
   const donate = <>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></>, primary = `${styles.btn} ${styles.btnPrimary}`;
   const paused = state === "Paused";
-  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!taking && !paused) || undefined}>
+  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!taking && !paused && !takeBack) || undefined}>
     <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`} aria-pressed={saved}
       aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-busy={savedCauses.pending === routeId || undefined} onClick={() => void toggleSaved()}>
       {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
     {taking ? <Link className={primary} href={`/donate/${routeId}`} data-testid="cause-v5-donate" data-quick-donate="">{donate}</Link>
-      : paused && <button type="button" className={primary} disabled>{donate}</button>}
+      : paused ? <button type="button" className={primary} disabled>{donate}</button>
+        : takeBack && <button type="button" className={primary} onClick={() => {
+          const card = document.getElementById("cause-v5-refund")?.closest("section");
+          card?.scrollIntoView({ block: "center" });
+          card?.querySelector("button")?.focus({ preventScroll: true });
+        }}>{r("Take back {amount}", { amount: formatUsdcList(owed) })}</button>}
     {paused && <p>{t("Donations are paused.")}</p>}
   </div>;
 
@@ -241,7 +249,8 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
           </div>}
           {barInCard && ctaBar}
         </section>
-        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left && !returning} status={refund.status} actions={refund.actions} onToast={toast.show} />}
+        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left && !returning} status={refund.status} actions={refund.actions} onToast={toast.show}
+          onStatus={next => setOwed(refundUnits(next))} />}
         {!web && !moved && storyBlock}
         <WebColumn className={styles.webFeed}>
           <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>

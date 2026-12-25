@@ -550,7 +550,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
 
-  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
+  // Refunds are open and some of them still wait: the way to them stands where Donate was (its card is the last of the page).
+  const refunds = campaign.state === "Refundable" && BigInt(campaign.escrow) > 0n;
+  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy && !refunds) || undefined}>
     <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`}
       aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-pressed={saved} aria-busy={savedCauses.pending === savedId || undefined} onClick={() => void toggleSaved()}>
       {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
@@ -562,6 +564,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>)}
     {closedCopy && <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/causes" data-testid="legacy-xlm-browse">
       {closedCopy.browse}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
+    {refunds && <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/manage/${routeId}/refund`}>{t("Review refund")}</Link>}
     {paused && <p>{t("Donations are paused.")}</p>}
   </div>;
 

@@ -21,12 +21,13 @@ const CAMPAIGN = {
 /** 5% to the organizer of the same gifts: 20.45 of 409.00. */
 const WITH_FEE = { ...CAMPAIGN, netTotal: "3803700000", config: { ...CAMPAIGN.config, organizerFeeBps: 500 }, stages: [{ ...stage, organizerFee: "204500000" }] };
 
-function draw(name: string, locale: string, props: Record<string, unknown>): string {
+function draw(name: string, locale: string, props: Record<string, unknown>, stubs: Record<string, unknown> = {}): string {
   const page = appRequire({ stubs: {
     "@/components/I18nProvider": { useT: () => ({ locale, t: (key: string) => key }) },
     "next/navigation": { useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }), usePathname: () => "/cause/v3-9", useSearchParams: () => new URLSearchParams() },
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false },
     "@/lib/ui/useSavedCauses": { useSavedCauses: () => ({ status: "guest", ids: [], pending: null, toggle: async () => "guest", retry() {} }) },
+    ...stubs,
   } })<{ default: ComponentType<Record<string, unknown>> }>(`@/components/screens/${name}`);
   return renderToStaticMarkup(createElement(page.default, props));
 }
@@ -63,4 +64,15 @@ test("a Cause v1 reads the same way", () => {
   const tile = proof.slice(proof.indexOf("Confirmed contributions"), proof.indexOf("Held in escrow"));
   assert.match(tile, /409 XLM/);
   assert.match(tile, /After the 2% fee · 400\.82 XLM/);
+});
+
+for (const locale of LOCALES) test(`refunds that still wait have their way in the bar of v2 to v4, beside the card at the end of the page (${locale})`, () => {
+  // The bar is drawn into the phone's frame in the browser, and in the page on the web version: the server draws that one.
+  const bar = (changes: Record<string, unknown>) => draw("CauseV2DetailScreen", locale, { routeId: "v3-9", contractId: `C${"A".repeat(55)}`, now: "1799000000", asset: "USDC",
+    campaign: { ...CAMPAIGN, state: "Refundable", ...changes } }, { "@/components/WebView": { useWebView: () => true, useWebLayoutShown: () => true, WebColumn: ({ children }: { children: unknown }) => children } })
+    .match(/<div class="[^"]*" data-cause="".*?<\/div>/)![0];
+  assert.match(bar({}), new RegExp(`href="/manage/v3-9/refund">${causeCopy(locale)("Review refund")}</a>`));
+  assert.ok(!bar({}).includes("data-closed"), "a place for it in the grid");
+  assert.ok(!bar({ escrow: "0" }).includes("/refund"), "every refund was taken");
+  assert.ok(!bar({ state: "Funding" }).includes("/refund"));
 });

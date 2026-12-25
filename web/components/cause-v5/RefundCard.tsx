@@ -28,10 +28,16 @@ export type RefundStatus = CauseV5RefundStatus | CauseV5RefundFailure;
 const APART = new Set<CauseV5RefundCode>(["network_fee", "unavailable", "too_many_reviews"]);
 /** Their part of a stopped withdrawal that can be taken now. */
 const waitingUnits = (status: RefundStatus) => status.ok && status.back !== null && status.back !== "unavailable" && status.back.state === "waiting" ? BigInt(status.back.units) : 0n;
-/** `status`: what the page already read. `stopped`: Salapi stopped the cause. `quiet`: say nothing to a reader with nothing here. */
-type Props = { routeId: string; stopped: boolean; quiet: boolean; status: RefundStatus; actions: CauseV5RefundActions; onToast: (message: string) => void };
+/** What the contract offers now: never while a refund of it is on its way. */
+const offerOf = (status: RefundStatus) => status.ok && status.last?.state !== "checking" ? status.offer : null;
+/** All this reader can take back now, "0" for nothing: the card's figure, and the button in the page's bar. */
+export const refundUnits = (status: RefundStatus) => (BigInt(offerOf(status)?.payoutUnits ?? 0) + waitingUnits(status)).toString();
+/** `status`: what the page already read, `onStatus`: told what the card reads after it. `stopped`: Salapi stopped the cause.
+ *  `quiet`: say nothing to a reader with nothing here. */
+type Props = { routeId: string; stopped: boolean; quiet: boolean; status: RefundStatus; actions: CauseV5RefundActions; onToast: (message: string) => void;
+  onStatus?: (status: RefundStatus) => void };
 
-export default function RefundCard({ routeId, stopped, quiet, status: initial, actions, onToast }: Props) {
+export default function RefundCard({ routeId, stopped, quiet, status: initial, actions, onToast, onStatus }: Props) {
   const router = useRouter();
   const path = usePathname();
   const t = useCauseCopy(), locale = useCauseLocale();
@@ -42,13 +48,12 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
   const [busy, setBusy] = useState<"reading" | "checking" | "sending" | null>(null);
   const [problem, setProblem] = useState<CauseV5RefundCode | { text: string } | null>(null);
   usePasskeyCustody();
-  // What the contract owes is never offered while a refund of it is on its way.
-  const offer = status.ok && status.last?.state !== "checking" ? status.offer : null, back = status.ok ? status.back : null;
+  const offer = offerOf(status), back = status.ok ? status.back : null;
   const returning = waitingUnits(status);
 
   const read = async () => {
     const next = await actions.refundStatus(routeId).catch((): RefundStatus => ({ ok: false, code: "unavailable" }));
-    setStatus(next);
+    setStatus(next); onStatus?.(next);
     return next;
   };
   const reload = async () => { setBusy("checking"); setProblem(null); await read(); setBusy(null); };
@@ -178,7 +183,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
   return <>
     {card(r("You can take money back"), <>
       {paid}
-      <p className={styles.figure}><b>{formatUsdcList((BigInt(offer?.payoutUnits ?? 0) + returning).toString())}</b></p>
+      <p className={styles.figure}><b>{formatUsdcList(refundUnits(status))}</b></p>
       <p className={styles.small}>{!offer ? b("Your part of a withdrawal Salapi stopped before it reached the organizer.")
         : returning > 0n ? b("Your part of the money that never reached the organizer.")
         : offer.shareUnits === "0" ? r("Your tips and the organizer's fee that were still held. Nothing is taken off now, but the 2% Salapi took from a tip when you gave it does not come back.")

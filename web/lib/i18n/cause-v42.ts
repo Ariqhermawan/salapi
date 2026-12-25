@@ -113,6 +113,7 @@ export const CAUSE_V42_COPY = {
   "{n} more donor ratings, recorded on Stellar.": ["{n} pang donor rating, naka-record sa Stellar.", "{n} penilaian donatur lagi, tercatat di Stellar.", "Thêm {n} đánh giá của người quyên góp, ghi trên Stellar."],
   "Refunds are open": ["Open na ang refund", "Refund sudah dibuka", "Đã mở hoàn tiền"],
   "Eligible donors can claim their unreleased gross allocations, including fees. Payouts already made remain final.": ["Puwedeng i-claim ng mga qualified na donor ang buong bahagi nilang hindi pa na-release, kasama ang fees. Final na ang mga payout na naibigay na.", "Donatur yang memenuhi syarat bisa klaim seluruh bagiannya yang belum dicairkan, termasuk biaya. Pencairan yang sudah terjadi tetap final.", "Người quyên góp đủ điều kiện có thể nhận lại toàn bộ phần chưa giải ngân, kể cả phí. Các khoản đã giải ngân là cuối cùng."],
+  "Review refund": ["I-review ang refund", "Tinjau refund", "Xem lại hoàn tiền"],
   "Review your refund": ["I-review ang refund mo", "Cek refund kamu", "Xem lại khoản hoàn tiền"],
   "Powered by": ["Powered by", "Didukung oleh", "Vận hành bởi"],
   "Remove from saved causes": ["Tanggalin sa saved na fundraiser", "Hapus dari galang dana tersimpan", "Bỏ khỏi mục đích đã lưu"],
