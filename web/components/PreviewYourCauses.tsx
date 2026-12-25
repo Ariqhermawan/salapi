@@ -3,6 +3,7 @@
 // The profile's tabs over sample causes, for the test-only page app/qa-your-causes, never in production. The card beside
 // them is a stand-in of its size, or with `card` its real counts and actions; the columns are the profile's own
 // (components/screens/SettingsScreen.tsx).
+import { RiFileCopyLine } from "@remixicon/react";
 import { useState } from "react";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { showSupportedTab, YouTabs } from "@/components/YouTabs";
@@ -34,6 +35,10 @@ export default function PreviewYourCauses({ causes, card }: { causes: string; ca
     {/* The page's own header row (YouHeader.tsx), which keeps the web menu off the columns. */}
     {card ? <header /> : null}
     <WebColumn className={styles.webSide}>{card ? <section className={`${styles.profile} ${you.compact}`} data-profile-state="ready">
+      <span className={`${styles.profileMain} ${you.main}`}><span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
+        <span className={`${styles.profileCopy} ${you.copy}`}><span className={styles.profileName}>@neet</span>
+          <span className={you.meta} data-testid="you-meta"><span className={styles.walletCopy}><span>GD5E…LSJG</span><RiFileCopyLine size={14} aria-hidden="true" /></span>
+            <span className={`${styles.profileSub} ${you.joined}`}>{c("Joined {date}", { date: new Intl.DateTimeFormat(locale === "tl" ? "fil" : locale, { month: "short", year: "numeric", timeZone: "UTC" }).format(Date.UTC(2026, 10, 15)) })}</span></span></span></span>
       <YouProfileExtras ownerId="qa-owner" handle="neet" {...counts} supported={SUPPORTED.length} locale={locale} c={c}
         onTotal={(kind, total) => setCounts(value => ({ ...value, [kind]: total }))} onSupported={() => showSupportedTab(webLayout)} onShare={() => {}} />
     </section> : <section data-profile-state="ready" style={{ height: 200, borderRadius: 24, background: "var(--sl-surface-alt)" }} />}</WebColumn>

@@ -428,6 +428,9 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
   const yc = youCopyFor(locale);
   const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
   // You's compact card (owner request 14 Dec 2026): the wallet and Joined share one line beside the photo.
+  // On the profile the line's room is held with words as long as the real ones, unseen, so Joined going under the wallet on
+  // a narrow phone moves nothing when the profile arrives.
+  const joinedRoom = profileView ? c.joined.replace("{date}", joinedMonth("2026-11-15T12:00:00Z", locale) ?? "") : "\u00a0";
   const metaLine = (line: ReactNode) => profileView ? <span className={you.meta}>{line}</span> : line;
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
   const chevron = Ico.chev({ size: 20, c: "var(--sl-soft)" });
@@ -477,15 +480,15 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           {/* Loading keeps the wallet and Joined lines' height, so nothing below moves when the profile arrives. */}
           {profileStatus !== "ready" ? metaLine(<>
             {/* The wallet line's own box (an inline-flex on the text's line), so the address takes its place exactly. */}
-            <span className={styles.walletCopy} aria-hidden="true">{"\u00a0"}</span>
-            <span className={styles.profileSub} aria-hidden="true">{"\u00a0"}</span>
+            <span className={styles.walletCopy} aria-hidden="true">{profileView ? <><span>{"GD5E…LSJG"}</span><CopySimple size={14} /></> : "\u00a0"}</span>
+            <span className={profileView ? `${styles.profileSub} ${you.joined}` : styles.profileSub} aria-hidden="true">{joinedRoom}</span>
           </>) : signedIn ? metaLine(<>
             <button type="button" className={styles.walletCopy} onClick={copyAddress} disabled={!addr || signOutPending} aria-label={copiedAddress ? c.walletAddressCopied : c.copyWalletAddress}>
               <span>{copiedAddress ? c.copied : shortAddr}</span>
               {copiedAddress ? Ico.check({ size: 14, c: "#fff" }) : <CopySimple size={14} aria-hidden="true" />}
             </button>
             {/* The sign-up month from the verified Auth record; its line is kept while that record is still on its way. */}
-            <span className={profileView && joined ? `${styles.profileSub} ${you.joined}` : styles.profileSub}>{joined ? c.joined.replace("{date}", joined) : "\u00a0"}</span>
+            <span className={profileView ? `${styles.profileSub} ${you.joined}` : styles.profileSub} aria-hidden={joined ? undefined : true}>{joined ? c.joined.replace("{date}", joined) : joinedRoom}</span>
           </>) : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
           {profileView && accountRows ? <YouSocials socials={youProfile?.socials ?? null} c={yc} /> : null}
         </span>
