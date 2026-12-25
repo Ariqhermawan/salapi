@@ -54,3 +54,20 @@ for (const locale of ["en", "tl", "id", "vi"] as const) test(`web Activity: a ca
     expect(at.photo[2], `${width}: no photo left to see`).toBeGreaterThanOrEqual(70);
   }
 });
+
+// 25 Dec 2026: Public proof's rows were a 640 px strip in a page up to 1296 px wide.
+test("web Activity: Public proof's rows fill the page side by side", async ({ page, baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The web version's cookie is for a local server");
+  await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+  for (const [width, across] of [[1024, 2], [1440, 3], [1536, 3]]) {
+    await page.setViewportSize({ width, height: 709 });
+    await page.goto("/activity?tab=proof");
+    const rows = page.getByRole("tabpanel", { name: "Public proof" }).getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    const at = await rows.evaluateAll(items => items.map(item => item.getBoundingClientRect()).map(({ left, top, right }) => ({ left, top, right })));
+    const page_ = (await page.locator("[data-web-activity]").boundingBox())!;
+    expect(at.filter(row => row.top === at[0].top), `${width}: beside one another`).toHaveLength(across);
+    expect(at[0].left, `${width}: from the title's edge`).toBeCloseTo(page_.x, 0);
+    expect(at[across - 1].right, `${width}: to the page's edge`).toBeCloseTo(page_.x + page_.width, 0);
+  }
+});
