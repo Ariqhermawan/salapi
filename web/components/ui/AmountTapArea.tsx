@@ -1,6 +1,6 @@
 "use client";
 
-import type { FocusEvent, HTMLAttributes, MouseEvent } from "react";
+import { useRef, type FocusEvent, type HTMLAttributes, type MouseEvent } from "react";
 
 /**
  * Whether the latest input was the keyboard. A text field matches `:focus-visible` on every focus, a tap included, so
@@ -34,26 +34,38 @@ export function collapsedCaretToEnd(input: HTMLInputElement) {
  * `suggested`: the amount is still the screen's own suggestion, so it is selected and the first digit typed replaces it.
  */
 export default function AmountTapArea({ suggested, onClick, onFocus, onBlur, ...props }: HTMLAttributes<HTMLDivElement> & { suggested?: boolean }) {
-  const click = (event: MouseEvent<HTMLDivElement>) => {
-    onClick?.(event);
-    const input = event.currentTarget.querySelector("input");
-    if (!input || input.disabled || event.target === input) return;
-    input.focus();
-    caretToEnd(input);
-  };
+  const justFocused = useRef(false);
   // A tap on the field's own text can put the caret before the digits; the next frame puts that caret back at the end,
   // and leaves any selection made in between alone.
-  const focus = (event: FocusEvent<HTMLDivElement>) => {
-    onFocus?.(event);
-    const input = event.target;
-    // No box ever (owner, 5 Dec 2026); a keyboard focus alone gets the underline under the number (CSS).
-    if (input instanceof HTMLInputElement) event.currentTarget.dataset.focus = keyboardModality ? "keyboard" : "pointer";
-    if (!(input instanceof HTMLInputElement)) return;
+  const settle = (input: HTMLInputElement) => {
     const shown = input.value;
     requestAnimationFrame(() => {
       if (document.activeElement !== input) return;
       if (suggested && input.value === shown) input.select(); else collapsedCaretToEnd(input);
     });
+  };
+  const click = (event: MouseEvent<HTMLDivElement>) => {
+    onClick?.(event);
+    const input = event.currentTarget.querySelector("input"), opened = justFocused.current;
+    justFocused.current = false;
+    if (!input || input.disabled) return;
+    if (event.target === input) {
+      // A field left while selected keeps that selection: coming back with a slow press, letting go drops it after the click.
+      if (suggested && opened) settle(input);
+      return;
+    }
+    input.focus();
+    caretToEnd(input);
+    justFocused.current = false;
+  };
+  const focus = (event: FocusEvent<HTMLDivElement>) => {
+    onFocus?.(event);
+    const input = event.target;
+    // No box ever (owner, 5 Dec 2026); a keyboard focus alone gets the underline under the number (CSS).
+    if (!(input instanceof HTMLInputElement)) return;
+    event.currentTarget.dataset.focus = keyboardModality ? "keyboard" : "pointer";
+    justFocused.current = true;
+    settle(input);
   };
   const blur = (event: FocusEvent<HTMLDivElement>) => {
     onBlur?.(event);
