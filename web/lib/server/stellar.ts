@@ -696,8 +696,13 @@ export async function submittedTransactionStatus(hash: string, maxTime?: number 
       const ended = await expiredTransaction(hash, maxTime).catch(() => null);
       if (ended) return ended;
     }
-    // While fees are sponsored, a saved hash may be the user-signed inner transaction of a fee-bump, which RPC indexes
-    // by the fee-bump's own hash only. Horizon maps one to the other; nothing is ever resubmitted from here.
+    // While fees are sponsored, a saved hash may be the user-signed inner transaction of a fee-bump. Testnet's RPC knows it
+    // and repeats the hash it was asked for; the payment's own hash, which Horizon lists it by, is the envelope's.
+    if (result.status !== "NOT_FOUND" && result.feeBump) {
+      const outer = envelopeHash(TransactionBuilder.fromXDR(result.envelopeXdr, Networks.TESTNET));
+      if (outer !== hash) return { ...confirmedTransaction(outer, result), innerHash: hash };
+    }
+    // An RPC that knows only the fee-bump's own hash: Horizon maps one to the other. Nothing is ever resubmitted from here.
     if (result.status === "NOT_FOUND" && networkFeeSponsor().state !== "off") {
       const outer = await feeBumpHashForInner(hash);
       if (outer) return { ...confirmedTransaction(outer, await server().getTransaction(outer)), innerHash: hash };

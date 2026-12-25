@@ -40,6 +40,10 @@ export function tabBarHidden(path: string, search: URLSearchParams | null = null
   return localPreview && path.startsWith("/vaults/rooms/");
 }
 
+/** The web version on a computer draws a receipt as a card under the menu, its Share and Done inside the card, so there
+ *  the menu stays (25 Dec 2026: a payment opened from Notifications read as leaving the app). */
+export const webKeepsMenu = (path: string): boolean => /^\/activity\/[^/]+$/.test(path);
+
 /** A pushed screen keeps its parent tab lit, as shipped apps do; no screen shows the bar with nothing selected
  *  (source `App.tsx`, `active`). Arisan and the Disaster Vault open from their Home tiles, so they light Home, and so
  *  do How Salapi works and Notifications. The organizer's side and the legal pages open from You. */

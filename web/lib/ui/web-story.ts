@@ -48,8 +48,8 @@ export function storyTrack(count: number, loop: boolean): number[] {
   return loop && count > 1 ? [count - 1, ...photos, 0] : photos;
 }
 
-/** Whether a photo is mounted yet: every one shown, the next one too while the story plays (`ahead`), and a looping
+/** Whether a photo is mounted yet: every one shown and, while the story plays (`ahead`), the next one too and a looping
  *  story's last for a step back from the first. */
 export function storyMounted(story: Story, count: number, loop: boolean, index: number, ahead = true): boolean {
-  return index <= story.far - (ahead ? 0 : 1) || (loop && index === count - 1);
+  return index <= story.far - (ahead ? 0 : 1) || (ahead && loop && index === count - 1);
 }

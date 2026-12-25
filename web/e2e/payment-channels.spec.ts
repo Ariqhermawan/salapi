@@ -125,8 +125,10 @@ async function openRamp(page: Page, baseURL: string, answer: (name: string, inpu
     const request = route.request(), action = request.headers()["next-action"];
     if (request.method() !== "POST" || !action) return route.fallback();
     const name = manifest.node[action]?.exportedName ?? "unknown";
-    server.calls.push(name);
-    const result = /Ramp/.test(name) ? answer(name, (JSON.parse(request.postData() ?? "[]") as Record<string, string>[])[0]) : { ok: false, error: "Not in this test" };
+    // Withdraw only asks whether a USDC withdrawal is still open: none is, and nothing moves by asking.
+    const asks = name === "checkWalletUsdcWithdrawal";
+    if (!asks) server.calls.push(name);
+    const result = asks ? null : /Ramp/.test(name) ? answer(name, (JSON.parse(request.postData() ?? "[]") as Record<string, string>[])[0]) : { ok: false, error: "Not in this test" };
     if (result === "lost") return route.abort();
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
   });

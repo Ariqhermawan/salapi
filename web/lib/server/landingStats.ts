@@ -3,8 +3,8 @@ import "server-only";
 import { after } from "next/server";
 import { isLocalPreview } from "@/lib/local-preview";
 import { rpc } from "@stellar/stellar-sdk";
-import { parseAdminIds } from "@/lib/admin-users";
 import { addVolumeUnits, countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
+import { teamIds } from "@/lib/server/accountSegments";
 import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
@@ -173,8 +173,8 @@ async function readVaultContributions(salapi: ReadonlySet<string>): Promise<stri
 async function readSignups(): Promise<number | null> {
   if (!supabaseAdminConfigured()) return null;
   try {
-    const { users } = await loadAdminDirectory();
-    return countSignups(users, new Set([...parseAdminIds(process.env.SALAPI_ADMIN_USER_IDS), ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]));
+    const { users } = await loadAdminDirectory({ wallets: false });
+    return countSignups(users, teamIds());
   } catch { return null; }
 }
 

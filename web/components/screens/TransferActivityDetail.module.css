@@ -13,9 +13,12 @@
 .rows { padding:4px 20px; border:1px solid var(--sl-line); border-radius:20px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 .row { position:relative; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:44px; padding:10px 0; color:var(--sl-ink); text-decoration:none; font-size:16px; line-height:24px; font-weight:500; letter-spacing:-.011em; }
 .row + .row { border-top:1px solid var(--sl-line); }
+/* An address or ID that does not fit beside its label goes under it, whole and at the right (25 Dec 2026: beside Tagalog's
+   "Wallet ng nagpadala" the web panel cut it, its copy button out of sight). */
+.row:has(> .copy) { flex-wrap:wrap; row-gap:0; }
 .label { flex:none; font-size:16px; line-height:24px; color:var(--sl-sub); font-weight:400; }
 .row time { text-align:right; }
-.copy { position:relative; display:inline-flex; align-items:center; gap:6px; min-width:0; padding:0; border:0; background:none; color:inherit; text-align:right; }
+.copy { position:relative; display:inline-flex; align-items:center; gap:6px; min-width:0; margin-left:auto; padding:0; border:0; background:none; color:inherit; text-align:right; }
 .copy::after { content:''; position:absolute; inset:-12px -8px; }
 .copy svg, .links svg { flex:none; color:var(--sl-soft); }
 .links { margin-top:8px; }
@@ -127,7 +130,7 @@ a.row:active { opacity: .7; }
 
 /* The web version's Activity (owner, 16 Dec 2026; design board C): the receipt as a panel beside the cards. It scrolls
    on its own if it must, its title centres between the round buttons (Done closes it, so it has no back), and its
-   pinned bar sits at its foot. */
+   pinned bar sits at its foot. On a receipt's own page (data-web-receipt, placed in globals.css) it is a card with its Back. */
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen[data-receipt-panel] { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 16px 14px; overflow-y: auto; zoom: 1; border: 1px solid var(--sl-line); border-radius: 28px; background: var(--sl-canvas); box-shadow: var(--sl-card-shadow); animation: panelIn 320ms cubic-bezier(.32, .72, 0, 1) both; }
   /* Its parts keep their height: in this flex column the blue card (overflow: hidden) was the one part allowed to shrink,
@@ -135,10 +138,17 @@ a.row:active { opacity: .7; }
      the From card. Now the panel scrolls those few pixels instead, its bar pinned at the foot. */
   :global(html[data-view="web"]) .screen[data-receipt-panel] > * { flex-shrink: 0; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header { position: static; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; min-height: 40px; margin: 0 0 8px; padding: 0; background: none; }
-  :global(html[data-view="web"]) .screen[data-receipt-panel] > .header > .back:not(.help) { visibility: hidden; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel]:not([data-web-receipt]) > .header > .back:not(.help) { visibility: hidden; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel][data-web-receipt] { animation: none; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header h1 { grid-column: 2; font-size: 17px; font-weight: 600; line-height: 22px; text-align: center; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header > .help { grid-column: 3; margin: 0; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .dock { position: sticky; inset: auto 0 0; flex: none; margin-top: auto; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel][data-web-receipt] > .dock { margin-top: 12px; }
+  /* Beside the list the rows are 224 to 244 px wide: the receipt's ID stands beside its name and "View on Stellar" under both,
+     so the row keeps its two lines. */
+  :global(html[data-view="web"]) .screen[data-receipt-panel]:not([data-web-receipt]) .row:has(> .copy) { column-gap: 8px; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel]:not([data-web-receipt]) .label:has(> .stellarLine) { display: contents; }
+  :global(html[data-view="web"]) .screen[data-receipt-panel]:not([data-web-receipt]) .label > .stellarLine { order: 1; margin-right: auto; }
 }
 /* A laptop under 761 px tall (1536 x 709 leaves the panel 567 px): a little less room above the card and between From and
    To, so the receipt fits whole above its bar there. Shorter still, the panel scrolls with the bar pinned. */
@@ -147,6 +157,19 @@ a.row:active { opacity: .7; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] > .header { margin-bottom: 4px; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] .routeArrow { height: 22px; }
   :global(html[data-view="web"]) .screen[data-receipt-panel] .links { margin-top: 6px; }
+}
+/* A transaction's own card (/tx/<hash>, TxDetailScreen): the first card, then what moved, its ID and Powered by Stellar. */
+.tx { padding: 16px 16px 24px; }
+.tx > header ~ * + * { margin-top: 18px; }
+.tx > :last-child { margin-top: 14px; }
+/* A window under 800 px tall (1024 x 768, 1536 x 709) cut its last line: tightened as the panel above is, one payment with
+   its exact amount and a memo fits down to 657 px. The kit writes its own padding inline, hence !important. */
+@media (min-width: 1024px) and (pointer: fine) and (max-height: 799px) {
+  :global(html[data-view="web"]) .tx { padding: 8px 16px 12px; }
+  :global(html[data-view="web"]) .tx > header ~ * + * { margin-top: 10px; }
+  :global(html[data-view="web"]) .tx > :global(.sl-appbar) { padding-block: 4px !important; }
+  :global(html[data-view="web"]) .tx > :global(.sl-card) { padding-block: 12px !important; }
+  :global(html[data-view="web"]) .tx .row { min-height: 32px; padding: 4px 0; }
 }
 @keyframes panelIn { from { opacity: 0; transform: translateX(16px); } }
 @media (prefers-reduced-motion: reduce) { .screen[data-receipt-panel] { animation: none; } }

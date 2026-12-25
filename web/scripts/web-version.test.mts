@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, frameShowsForm, WEB_ENTER_BOOT_SCRIPT, webViewTarget } from "../lib/web-view.ts";
+import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameMoneyMoved, frameSending, isWebView, moneyPopupPath, moneyPopupStep, quickDonateCauseId, quickDonateStep, frameShowsForm, WEB_ENTER_BOOT_SCRIPT, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -185,7 +185,8 @@ test("the money screens' web layout waits for the cookie and a computer, and mov
   assert.match(kit, /\{web \? <div className=\{styles\.webChoice\} data-web-only="">\{list\}\{phone \? null : <Doodle \/>\}<\/div> : null\}/);
   for (const [file, rule] of [["../components/wallet/WalletKit.module.css", /^ {2}(:global\(html\[data-view="web"\]\) |\.webChoice )/],
     ["../components/screens/SendRevamp.module.css", /^ {2}:global\(html\[data-view="web"\]\) /],
-    ["../components/screens/ReceiveScreen.module.css", /^ {2}:global\(html\[data-view="web"\]\) \[data-web-money\] /]] as const) {
+    ["../components/screens/ReceiveScreen.module.css", /^ {2}:global\(html\[data-view="web"\]\) \[data-web-send\] /],
+    ["../components/web/WebMoneyPanel.module.css", /^ {2}:global\(html\[data-(?:view="web"|web-popup="money")\]\) \.sides\.sides/]] as const) {
     const css = read(file);
     let from = css.indexOf("@media (min-width: 1024px) and (pointer: fine) {\n  :global(html[data-view=\"web\"])");
     assert.ok(from > 0, file);
@@ -194,7 +195,11 @@ test("the money screens' web layout waits for the cookie and a computer, and mov
       for (const line of block.split("\n").slice(1)) if (/^ {2}[^ }/]/.test(line)) assert.match(line, rule, `${file}: ${line}`);
     }
   }
-  for (const screen of ["PrototypeTopUpScreen", "UsdcWithdrawScreen", "ReceiveScreen"]) assert.match(read(`../components/screens/${screen}.tsx`), /useWebMoney\(\)/, screen);
+  for (const screen of ["PrototypeTopUpScreen", "UsdcWithdrawScreen"]) assert.match(read(`../components/screens/${screen}.tsx`), /useWebMoney\(\)/, screen);
+  // Since 25 Dec 2026 as Send's: a blue side and the form (components/web/WebMoneyPanel.tsx), only on a computer.
+  for (const screen of ["screens/ReceiveScreen", "screens/PrototypeTopUpScreen", "screens/UsdcWithdrawScreen", "screens/UsdcFaucetScreen", "ramp/RampStart", "ramp/RampOrderScreen"])
+    assert.match(read(`../components/${screen}.tsx`), /useWebSides\(\)/, screen);
+  assert.match(read("../components/web/WebMoneyPanel.tsx"), /const web = useWebLayoutShown\(\);/);
   const send = read("../components/screens/SendScreen.tsx");
   assert.match(send, /const webSend = web && \(showingForm \|\| webSending \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
   assert.match(send, /data-web-send=\{webSend \? done \? "done" : webSending \? "sending" : "form" : undefined\}/);
@@ -902,6 +907,11 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(detail, /href=\{\x60\/donate\/\$\{savedId\}\x60\} data-testid="cause-v2-donate" data-quick-donate="">/);
   const css = read("../components/cause/CauseSource.module.css");
   assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\); \}/);
+  // The strip that height leaves on a laptop keeps the faces in view (25 Dec 2026): the photo and the story's later ones alike.
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.storySlide\) \{ object-position: 50% 32%; \}/);
+  // The tapped card's photo behind the cover has the same crop, so nothing jumps when the cover is in.
+  assert.match(css, /\.screen\[data-web-cause\] \{ --cover-at: 50% 32%; \}/);
+  assert.match(read("../lib/ui/cause-card-handoff.ts"), /var\(--cover-at, center\) \/ cover url/);
   assert.match(css, /\.screen\[data-web-cause\] \.funding > \.ctaBar \{ position: static;/);
   assert.doesNotMatch(css, /\.ctaBar\[data-cause\] \{ right: max\(/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /main\[data-web-cause\]\) > \.hero \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\);/);
@@ -1035,7 +1045,7 @@ test("a popup keeps the form's shape until its frame shows the form, then fades 
 
   // Every state of both flows is the form, closed and archived included; the route skeletons (donate-loading,
   // vault-loading) are not.
-  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"]');
+  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"], [data-send-screen], [data-topup-screen], [data-withdraw-screen], [data-receive-screen="true"], [data-faucet-screen], [data-ramp-order]');
   const cause = read("../components/screens/CauseV2DonationScreen.tsx");
   for (const state of ["closed", "archived"]) assert.match(cause, new RegExp(`data-testid="cause-v2-donate-${state}"`));
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/);
@@ -1052,6 +1062,29 @@ test("a popup keeps the form's shape until its frame shows the form, then fades 
     assert.match(look, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.frameBox\[data-ready\] \.frame[^}]*\{ transition:none; \}/, css);
   }
   assert.match(read("../components/web/WebFrameSkeleton.module.css"), /@media \(prefers-reduced-motion: reduce\) \{ \.skeleton \{ transition:none; \} \}/);
+});
+
+// Owner, 25 Dec 2026: Send, Add money, Withdraw and Receive "should just be a popup, don't move to a page".
+test("the money popup takes the four screens' own links, stays with their flow, and knows when money moved", () => {
+  const here = "https://salapi.app/activity?tab=me";
+  for (const [href, to] of [["/send", "/send"], ["/send?to=rina", "/send?to=rina"], ["https://salapi.app/topup?cur=php", "/topup?cur=php"], ["/withdraw", "/withdraw"], ["/receive#qr", "/receive"]]) assert.equal(moneyPopupPath(href, here), to, href);
+  // Another flow's Add money comes back on its own page; an order, another site and the screen itself are not for the popup.
+  for (const href of ["/topup?next=%2Fdonate%2Fv2-1", "/topup/order/1", "/sender", "/username?next=/receive", "https://example.com/send", "mailto:a@b.c", "javascript:void 0", "http://"]) assert.equal(moneyPopupPath(href, here), null, href);
+  assert.equal(moneyPopupPath("/send?to=rina", "https://salapi.app/send"), null);
+  for (const [path, step] of [["/send", "stay"], ["/topup/order/1", "stay"], ["/", "close"], ["/app", "close"], ["/activity", "leave"], ["/signin", "leave"], ["/sender", "leave"]]) assert.equal(moneyPopupStep(path), step, path);
+
+  const frame = (found: Record<string, string | null>) => ({ contentDocument: { querySelector: (selector: string) => selector in found ? { getAttribute: () => found[selector] } : null } }) as never;
+  assert.equal(frameMoneyMoved(frame({ '[data-wallet-receipt="success"]': null })), "receipt");
+  for (const [stage, moved] of [["done", "done"], ["sending", "sending"], ["sent", "sent"], ["review", null], ["processing", null], ["loading", null], ["cancelled", null]]) assert.equal(frameMoneyMoved(frame({ "[data-ramp-order]": stage })), moved, String(stage));
+  assert.equal(frameMoneyMoved(null), null);
+  assert.equal(frameMoneyMoved({ get contentDocument(): never { throw new Error("cross-origin"); } }), null);
+
+  assert.match(read("../components/WebView.tsx"), /\{web \? <WebMoneyPopupHost \/> : null\}/);
+  const popup = read("../components/web/WebMoneyPopup.tsx");
+  // Never inside a popup's own frame, never over a guest's way through sign-in.
+  assert.match(popup, /if \(window\.parent !== window\) return;/);
+  assert.match(popup, /if \(!to \|\| supabaseConfigured\(\) && !hasAuthCookie\(\)\) return;/);
+  assert.match(popup, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);
 });
 
 // Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:

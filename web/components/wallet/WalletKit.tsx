@@ -211,14 +211,16 @@ export function MethodCard({ badge, name, mark, bare, note, extra, tag, disabled
   return <button type="button" className={styles.method} onClick={onClick} aria-label={label}>{body}</button>;
 }
 
-/** EmptyState: the gray drawing, what is missing, one line and at most one way out. */
-export function EmptyState({ art, title, line, children, small }: { art?: "wallet" | "missing"; title: string; line?: string; children?: ReactNode; small?: boolean }) {
-  return <div className={styles.empty}>
+/** EmptyState: the gray drawing, what is missing, one line and at most one way out. `announce` (its title): it took the place
+ *  of what the person was using, so the title takes the focus, and what changes on it later is read out. */
+export function EmptyState({ art, title, line, children, small, announce }: { art?: "wallet" | "missing"; title: string; line?: string; children?: ReactNode; small?: boolean; announce?: RefObject<HTMLHeadingElement | null> }) {
+  useEffect(() => { announce?.current?.focus(); }, [announce]);
+  return <div className={styles.empty} role={announce ? "status" : undefined}>
     {art ? <span className={cx(styles.emptyArt, small && styles.emptyArtSm)} aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={`/prototype-ui/empty-${art}.png`} alt="" />
     </span> : null}
-    <h2>{title}</h2>
+    <h2 ref={announce} tabIndex={announce ? -1 : undefined}>{title}</h2>
     {line ? <p>{line}</p> : null}
     {children ? <div className={styles.emptyActions}>{children}</div> : null}
   </div>;
@@ -278,6 +280,8 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
   if (!mounted) return null;
   return <dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId} data-closing={open ? undefined : ""} {...guard}
     onCancel={event => { event.preventDefault(); if (open && !closeDisabled) onClose(); }}
+    // Chrome closes a dialog on a repeated Esc without a cancel event: while a payment is on its way it opens again at once.
+    onClose={() => { if (!open || dialog.current?.open !== false) return; if (closeDisabled) dialog.current.showModal(); else onClose(); }}
     onPointerDown={event => { backdrop.current = event.target === event.currentTarget; }}
     onClick={event => {
       if (open && backdrop.current && event.target === event.currentTarget && !closeDisabled) onClose();

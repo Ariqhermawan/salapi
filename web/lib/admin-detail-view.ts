@@ -1,6 +1,6 @@
 // Account detail page on the admin host (/?user=<id>). Pure: data in, HTML out.
 import { html, type SafeHtml } from "./admin-html.ts";
-import { SEGMENT_LABEL, accountSegment, providerLabel, type AdminAccountRow, type Lookup } from "./admin-users.ts";
+import { SEGMENT_LABEL, accountMark, accountSegment, providerLabel, ruleSegment, type AdminAccountRow, type AdminAuthUser, type Lookup } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 import { STAGE_LABEL, type AccountIdentity } from "./admin-identity.ts";
 import { checkTable } from "./admin-verifications-view.ts";
@@ -27,9 +27,12 @@ export interface AdminUserDetail {
   donations: Lookup<AdminDonations>;
   campaigns: Lookup<{ campaignId: string; title: string; createdAt: string; archived: boolean }[]>;
   arisanRooms: Lookup<string[]>;
-  history: Lookup<{ day: string; txSent: number }[]>;
+  /** The daily snapshots of this account, oldest first: `txSent` is the running total, the page shows the differences. */
+  history: Lookup<{ capturedAt: string; txSent: number }[]>;
   /** Absent = not shown. */
   identity?: AccountIdentity;
+  /** The username of the admin who marked the account; null or absent = not marked, or unread. */
+  markedBy?: string | null;
 }
 export interface AdminDetailPage extends AdminViewer {
   detail: AdminUserDetail;
@@ -38,12 +41,14 @@ export interface AdminDetailPage extends AdminViewer {
   handles: ReadonlyMap<string, string>;
   /** This account's recorded devices, first seen first; null = the device table could not be read; absent = not shown. */
   devices?: readonly UserDevice[] | null;
+  /** After the mark form: saved, or refused with nothing written. */
+  notice?: "updated" | "unavailable";
 }
 
 const fmt = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", ...options });
 const DAY = fmt({ day: "numeric", month: "short", year: "numeric" });
+const MARKED = fmt({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const STAMP = fmt({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const DAY_SHORT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
 const number = (value: number) => value.toLocaleString("id-ID");
 const date = (iso: string | null | undefined, format = DAY) => (Number.isFinite(Date.parse(iso ?? "")) ? format.format(new Date(iso as string)) : "Tidak diketahui");
 const amount = (decimal: string) => decimal.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
@@ -71,9 +76,23 @@ function fact(label: string, value: SafeHtml | string, sub: SafeHtml | string = 
   return html`<div class="stat"><span class="eyebrow">${label}</span><strong>${value}</strong><small>${sub}</small></div>`;
 }
 
+const MARK_LABEL = { real: "Orang asli", team: "Akun tim", qa: "Akun tes" } as const;
+
+/** Who counts as a real person is changed here, on the account, and holds for every page. An account that its own data or the
+ *  server's settings decide shows that instead of a form. */
+export function renderAccountMark(user: AdminAuthUser, name: string, markedBy?: string | null): SafeHtml {
+  const rule = ruleSegment(user), mark = accountMark(user), current = mark?.as ?? "real";
+  if (rule) return html`<p class="quiet">${name} adalah akun ${rule === "qa" ? "tes" : SEGMENT_LABEL[rule].toLowerCase()} ${rule === "team" ? "dari setelan server" : "menurut data akunnya"}, jadi tidak dihitung dan tidak bisa diubah di sini.</p>`;
+  return html`<details class="mark"><summary>Dihitung sebagai <b>${MARK_LABEL[current]}</b>.${mark ? ` Ditandai ${markedBy ? `@${markedBy}` : mark.by.slice(0, 8)} pada ${date(mark.at, MARKED)} WIB.` : ""} <span>Ubah</span></summary>
+    <form method="post" action="/?section=users"><input type="hidden" name="userId" value="${user.id}">
+      <fieldset><legend>${name} adalah</legend>${(["real", "team", "qa"] as const).map(as => html`<label><input type="radio" name="as" value="${as}"${as === current ? html` checked` : ""}> ${MARK_LABEL[as]}</label>`)}</fieldset>
+      <button class="button" type="submit">Simpan</button>
+      <p>Akun tim dan akun tes keluar dari semua grafik dan total. Riwayatnya tetap ada. Akun tes juga keluar dari jumlah pendaftar di halaman depan salapi.app, akun tim tidak.</p></form></details>`;
+}
+
 /** An invalid or unknown ?user= id. */
 export function renderAdminUserMissing(viewer: AdminViewer): SafeHtml {
-  return renderShell(viewer, "/", html`<header class="head"><div><a class="back" href="/#users">← Pengguna</a><h1>Akun tidak ditemukan</h1>
+  return renderShell(viewer, "users", html`<header class="head"><div><a class="back" href="/?section=users#users">← Pengguna</a><h1>Akun tidak ditemukan</h1>
     <p>User ID ini tidak ada di Supabase Auth. Mungkin akunnya sudah dihapus.</p></div></header>`);
 }
 
@@ -87,17 +106,19 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
     const handle = page.handles.get(wallet);
     return handle ? html`<span class="handle">@${handle}</span>` : html`<code>${wallet.slice(0, 6)}…${wallet.slice(-4)}</code>`;
   };
-  return renderShell(page, "/", html`
+  return renderShell(page, "users", html`
     <header class="head"><div>
-      <a class="back" href="/#users">← Pengguna</a>
+      <a class="back" href="/?section=users#users">← Pengguna</a>
       <h1 class="detail-email">${user.email || "Tanpa email"}</h1>
       <p><span class="pill ${segment}">${SEGMENT_LABEL[segment]}</span>${page.isAdmin ? html`<span class="pill admin">Admin</span>` : ""}${providerLabel(user)} · Daftar ${date(user.created_at, STAMP)} WIB · Masuk terakhir ${user.last_sign_in_at ? html`${date(user.last_sign_in_at, STAMP)} WIB` : "belum pernah"}</p>
       <p class="viewer-line">User ID <code>${user.id}</code></p>
     </div></header>
+    ${page.notice ? html`<p class="notice${page.notice === "updated" ? "" : " warn"}" role="status">${page.notice === "updated" ? "Tersimpan. Semua angka di panel ini sudah memakainya." : "Tidak ada yang diubah. Akunnya mungkin sudah tidak ada, atau ditentukan oleh setelan server."}</p>` : ""}
+    ${renderAccountMark(user, row.username.status === "ok" ? `@${row.username.value}` : "Akun ini", page.detail.markedBy)}
     <section class="ribbon facts" aria-label="Ringkasan akun">
       ${fact("Username", show(row.username, handle => html`<span class="handle">@${handle}</span>`, "Belum dibuat"))}
       ${fact("Saldo", show(balances, list => list.length ? list.map(item => `${amount(item.amount)} ${item.asset}`).join(" · ") : "0 XLM", "Tanpa wallet"), "Stellar Testnet")}
-      ${fact("Tx terkirim", show(row.sentTx, count => number(count), "Belum aktif"), "Dari sequence number wallet")}
+      ${fact("Tx terkirim", row.sentTx.status === "later" ? "Belum dihitung" : show(row.sentTx, count => number(count), "Belum aktif"), "Dari sequence number wallet")}
       ${fact("Donasi", show(donations, total => number(total.count), "Belum ada"), donations.status === "ok" ? given(donations.value) : "")}
     </section>
     <section class="panel" aria-labelledby="wallet-title">
@@ -133,10 +154,14 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
         ${show(donations, total => total.recent.length ? html`<ul class="list">${total.recent.map(item => html`<li><span>Kampanye #${item.campaignId}${item.anonymous ? html` <small>(anonim)</small>` : ""}</span><span>${gift(item.asset, item.amountStroops)} <small>${date(item.createdAt)}</small></span></li>`)}</ul>` : html`<p class="muted">Belum berdonasi.</p>`, "Belum ada")}</section>
     </div>
     <section class="panel" aria-labelledby="history-title">
-      <div class="panel-title"><div><span class="eyebrow">SNAPSHOT HARIAN</span><h2 id="history-title">Tx terkirim per hari</h2></div></div>
-      ${show(history, days => days.length ? html`<ul class="list">${[...days].reverse().map(day => html`<li><span>${DAY_SHORT.format(new Date(`${day.day}T00:00:00Z`))}</span><b>${number(day.txSent)}</b></li>`)}</ul>` : html`<p class="muted">Belum ada snapshot untuk akun ini.</p>`, "Belum ada")}
+      <div class="panel-title"><div><span class="eyebrow">SELISIH ANTAR SNAPSHOT</span><h2 id="history-title">Tx terkirim per hari</h2></div></div>
+      ${show(history, days => days.length > 1 ? html`<ul class="list">${days.slice(1).map((day, i) => html`<li><span>${date(days[i].capturedAt, STAMP)} sampai ${date(day.capturedAt, STAMP)} WIB</span><b>${sentBetween(days[i].txSent, day.txSent)}</b></li>`).reverse()}</ul>`
+        : html`<p class="muted">${days.length ? `Baru ada satu snapshot (${date(days[0].capturedAt, STAMP)} WIB, ${number(days[0].txSent)} tx). Selisihnya muncul setelah snapshot berikutnya.` : "Belum ada snapshot untuk akun ini."}</p>`, "Belum ada")}
     </section>`);
 }
+
+/** Transactions between two snapshots. A lower total means the wallet changed or Testnet was reset, so there is nothing to compare. */
+const sentBetween = (before: number, after: number) => after < before ? "dihitung ulang" : after === before ? "0" : `+${number(after - before)}`;
 
 /** Every browser the account was seen on: type, OS, browser, first and last seen, and the raw agent. No IP address. */
 function renderDevices(devices: readonly UserDevice[] | null): SafeHtml {

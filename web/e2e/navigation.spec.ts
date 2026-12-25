@@ -68,7 +68,7 @@ test("Home shows published Cause v2 campaigns and links to their detail page", a
   await expect(peek).toBeVisible();
   await expect(page).toHaveURL(/\/app\?entry=home-cause&pick=new&cause=[^&]+$/);
   await expect(peek.getByRole("link", { name: "Full page", exact: true })).toHaveAttribute("href", "/cause/v2-12");
-  await expect(page.getByTestId("cause-peek-donate")).toHaveAttribute("href", "/cause/v2-12?donate=1");
+  await expect(page.getByTestId("cause-peek-donate")).toHaveAttribute("href", "/donate/v2-12");
   await peek.getByRole("button", { name: "Close", exact: true }).click();
   await expect(peek).toHaveCount(0);
   await expect(page).toHaveURL(/\/app\?entry=home-cause$/);

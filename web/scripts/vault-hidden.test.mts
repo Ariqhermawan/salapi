@@ -14,6 +14,8 @@ import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
 import { legalPage } from "../lib/i18n/legal.ts";
 import { docsCopy } from "../lib/i18n/docs.ts";
 import { usdcFaqCopy } from "../lib/i18n/usdc-faq.ts";
+import { LEARN } from "../lib/learn-content.ts";
+import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { activityContextHref } from "../lib/wallet-activity.ts";
 
 // Owner decision, 24 Dec 2026 (docs/product/plan-v42.md): the Disaster Vault is hidden. One switch, VAULT_HIDDEN
@@ -254,17 +256,26 @@ test("every line the Vault's screens ask for is in their dictionary, for the gua
   }
 });
 
-test("no guide, term, document or row names or links the Vault; the 1% stays in every language", () => {
+test("no guide, term, document or row names or links the Vault, and Salapi's fee is one 2% outside the Terms, in every language", () => {
   const share = { en: /1% (?:for|to) disaster relief/, tl: /1% (?:para )?sa tulong sa sakuna/, id: /1% untuk bantuan bencana/, vi: /1% cho cứu trợ thiên tai/ };
+  // Where an earlier cause is explained, one sentence says where half of the 2% goes: the contract pays it to the fund.
+  const half = { en: /half of that(?: 2%)? goes to Salapi's disaster aid fund/, tl: /kalahati (?:nito|ng 2% na iyon) ang napupunta sa pondo ng Salapi para sa tulong sa sakuna/,
+    id: /separuh(?:nya| dari 2% itu) masuk ke dana bantuan bencana Salapi/, vi: /một nửa (?:trong|của 2%) đó vào quỹ cứu trợ thiên tai của Salapi/ };
   for (const locale of LOCALES) {
     // Cause v5's own answers are not here: their words change with its next contract.
     const { rules, contracts, evidence } = docsCopy(locale);
-    const pages = { learn: learnGuidesCopy(locale).guides, terms: legalPage(locale, "terms"), docs: [rules.map(rule => rule.body), rules.map(rule => rule.title), contracts, evidence], faq: usdcFaqCopy(locale) };
+    const pages = { learn: learnGuidesCopy(locale).guides, terms: legalPage(locale, "terms"), docs: [rules, contracts, evidence], faq: usdcFaqCopy(locale), fund: LEARN[locale].fund };
     for (const [name, page] of Object.entries(pages)) {
       const words = JSON.stringify(page);
       assert.doesNotMatch(words.replace(/"Base vault[^"]*"/g, ""), /Disaster Vault|\bVault\b|"\/vault"/, `${locale} ${name}`);
-      assert.match(words, share[locale], `${locale} ${name}`);
+      if (name === "terms") { assert.match(words, share[locale], locale); continue; }
+      assert.match(words, /2%/, `${locale} ${name}`);
+      assert.doesNotMatch(words, /(?<![\d.])1%|\$0\.54/, `${locale} ${name}`);
+      assert.equal(words.match(new RegExp(half[locale], "g"))?.length ?? 0, name === "faq" ? 0 : 1, `${locale} ${name}`);
     }
+    // Docs explains the fund's payout, with its link, only while the Vault is shown.
+    const shown = docsCopy(locale, true, false).rules;
+    assert.deepEqual(shown.filter(rule => !docsCopy(locale, true).rules.some(other => other.title === rule.title)).map(rule => "href" in rule && rule.href), ["/vault"], locale);
     assert.doesNotMatch(JSON.stringify(legalPage(locale, "privacy")), /Vault/, `${locale} privacy`);
     assert.equal(learnGuidesCopy(locale, false, false).guides.length, learnGuidesCopy(locale).guides.length + 1, "the Vault's own guide comes back with the switch");
   }
@@ -272,6 +283,14 @@ test("no guide, term, document or row names or links the Vault; the 1% stays in 
   for (const file of ["fee-stories", "organizer-tip", "cause-organizer", "inbox", "cause-v42"]) {
     const lines = readFileSync(new URL(`../lib/i18n/${file}.ts`, import.meta.url), "utf8").split("\n").filter(line => /Disaster Vault/.test(line) && !/^\s*(?:\/\/|\*)/.test(line));
     assert.deepEqual(lines.map(line => line.trim().slice(0, 30)), file === "cause-v42" ? ['"Disaster Vault": ["Disaster V', '"What is the Disaster Vault?":'] : [], file);
+  }
+  // What an organizer reads before claiming a stage of an earlier cause (CauseV2ManageScreen).
+  const manage = readFileSync(new URL("../components/screens/CauseV2ManageScreen.tsx", import.meta.url), "utf8");
+  const claim = [...manage.matchAll(/\bc\("([^"]*Salapi's 2% fee[^"]*)"/g)].map(match => match[1] as keyof typeof CAUSE_ORGANIZER_COPY);
+  assert.equal(claim.length, 2);
+  for (const phrase of claim) for (const words of [phrase, ...CAUSE_ORGANIZER_COPY[phrase]]) {
+    assert.match(words, /2%.*Salapi|Salapi.*2%/, words);
+    assert.doesNotMatch(words, /1%|disaster|sakuna|bencana|thiên tai/, words);
   }
   const gift = { type: "disaster-contribution", referenceId: null, contractId: "C", title: null } as const;
   assert.equal(activityContextHref(gift), null);

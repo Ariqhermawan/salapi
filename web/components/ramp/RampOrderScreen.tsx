@@ -9,6 +9,8 @@ import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import { CopyRow, CtaBar, EmptyState, ListRow, Rows, WalletButton, WalletHeader, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { useWebSides } from "@/components/web/WebMoneyPanel";
+import WebRampPanel from "@/components/web/WebRampPanel";
 import { rampCopy, rampMethodName } from "@/lib/i18n/ramp";
 import type { RampKind, RampOrder, RampProblem, RampResult, RampStage } from "@/lib/ramp";
 import { DELETE_ACCOUNT_EMAIL } from "@/lib/i18n/account-delete";
@@ -23,10 +25,11 @@ import { useRampNav } from "./useRampNav";
 import css from "./Ramp.module.css";
 
 export default function RampOrderScreen({ kind, id, next }: { kind: RampKind; id: string; next?: string }) {
-  const c = rampCopy(useT().locale), router = useRouter(), nav = useRampNav(kind, next), look = useRampOrder(id);
+  const c = rampCopy(useT().locale), router = useRouter(), nav = useRampNav(kind, next), look = useRampOrder(id), { web, root } = useWebSides();
   const { order, status } = look, body = useRef<HTMLDivElement>(null);
-  useOnePageFit(body, !!order, order?.stage);
-  return <div className={kit.screen} data-ramp-order={order?.stage ?? status} data-one-page="">
+  useOnePageFit(body, !!order && !web, order?.stage);
+  return <div {...root} data-ramp-order={order?.stage ?? status} data-one-page="">
+    {order ? null : <WebRampPanel kind={kind} />}
     <WalletHeader title={c(kind === "deposit" ? "Add money" : "Withdraw")} backLabel={c("Back")} onBack={nav.leave} />
     {order ? <div ref={body}><Order order={order} typed={look.typed} at={look.at} slow={look.slow} next={nav.next} take={look.take} retry={look.retry} nav={nav} /></div>
       : status === "loading" ? <p className={css.note} role="status">{c("Loading your order…")}</p>
@@ -89,7 +92,8 @@ function Order({ order, typed, at, slow, next, take, retry, nav }: { order: Ramp
   return <>
     <div className={css.head}><h2 ref={head} tabIndex={-1}><BlurText key={view.title} text={c(view.title)} /></h2>
       <p>{stage === "review" && minutes ? c("Approve it within {minutes} minutes, or it ends by itself.", { minutes }) : c(view.line)}</p></div>
-    <section ref={card} className={css.card} aria-label={c("Order")}><Track steps={view.steps} at={view.at} look={view.look} /><Pair from={from} to={to} rate={oneUsdc && `1 USDC ${oneUsdc}`} look={view.look} /></section>
+    {busy === "approve" ? <span hidden data-money-sending="" /> : null}
+    <WebRampPanel kind={kind} look={view.look}><section ref={card} className={css.card} aria-label={c("Order")}><Track steps={view.steps} at={view.at} look={view.look} /><Pair from={from} to={to} rate={oneUsdc && `1 USDC ${oneUsdc}`} look={view.look} /></section></WebRampPanel>
     <div aria-live="polite">
       {view.call ? <Call state={view.look === "wait" ? "wait" : "fail"} title={view.look === "wait" ? <ShinyText>{c(view.call.title)}</ShinyText> : c(view.call.title)}>
         <p>{c(slow && view.look === "wait" ? "The connection is slow. We keep checking." : view.call.body)}</p></Call> : null}

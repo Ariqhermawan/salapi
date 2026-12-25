@@ -42,7 +42,7 @@ export function renderCauseReviewsQueue(viewer: AdminViewer, input: {
     : input.notice === "unavailable" ? html`<p class="notice warn" role="status">The review could not be updated. Reload and try again.</p>` : html``;
   const stateTab = (state: AdminCauseReviewFilter["state"], label: string) =>
     html`<a href="${adminCauseReviewsUrl({ cause: filter.cause, state })}"${filter.state === state ? html` aria-current="page"` : ""}>${label}</a>`;
-  return renderShell(viewer, "/", html`
+  return renderShell(viewer, "cause-reviews", html`
     <header class="head"><div><span class="eyebrow">MODERATION</span><h1>Cause reviews</h1><p>Written comments on Cause v2 donor ratings · newest first</p></div>
       <a class="button ghost" href="${adminCauseReviewsUrl(filter)}">Refresh</a></header>
     ${notice}

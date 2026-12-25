@@ -45,7 +45,7 @@ export function renderCauseReportsInbox(viewer: AdminViewer, input: {
   const main = input.report
     ? renderReport(viewer, input.report, input.files ?? [], notice, input.cause ?? null)
     : renderQueue({ ...input, notice });
-  return renderShell(viewer, "/", main);
+  return renderShell(viewer, "cause-reports", main);
 }
 
 function renderQueue(input: {

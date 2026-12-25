@@ -42,23 +42,23 @@ export default function TxDetailScreen({ hash }: { hash: string }) {
   const only = tx?.moves.length === 1 ? tx.moves[0] : null;
   // Read in the browser only, so this is the viewer's own zone.
   const timeZone = tx ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined;
+  // Every figure reads to the cent, as the list it was opened from; one with smaller units is written out in its own row.
+  const exactRow = (move: PublicTransaction["moves"][number]) => {
+    const exact = activityAmountText(move, "exact");
+    return exact === activityAmountText(move) ? null
+      : <div className={styles.row}><span className={styles.label}>{r("exactAmount")}</span><span>{exact}</span></div>;
+  };
   const wallet = (label: "from" | "to", address: string) => <CopyRow label={r(label)} value={address}
     copyLabel={r("copy", { what: r(label === "from" ? "senderWallet" : "recipientWallet") })} copiedLabel={r("copied")} failedLabel={r("copyFailed")} />;
 
   return (
-    <div
-      style={{
-        fontFamily: T.fontSans,
-        color: T.ink,
-        padding: "16px 16px 24px",
-      }}
-    >
+    <div data-web-wide="" data-web-receipt="" className={styles.tx} style={{ fontFamily: T.fontSans, color: T.ink }}>
       <AppBar title={t("send.receipt")} leading={<IconButton ariaLabel={m("Back to Activity")} onClick={() => router.push("/activity")}>{Ico.back({})}</IconButton>} />
       {/* The kit's card: the cream box here kept its colour in Dark, under white figures. */}
-      <Card style={{ marginBottom: 18 }}>
+      <Card>
       <Chip kind="warn">{m("STELLAR TESTNET")}</Chip>
       <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.035em", marginTop: 12 }}>
-        {only ? activityAmountText(only, "exact") : t("tx.title")}
+        {only ? activityAmountText(only) : t("tx.title")}
       </div>
       <p style={{ fontSize: 13, color: T.slate, margin: !valid || tx === null ? "4px 0 14px" : "4px 0 0" }}>
         {t("tx.sub")}
@@ -66,10 +66,11 @@ export default function TxDetailScreen({ hash }: { hash: string }) {
       {(!valid || tx === null) && <p style={{ color: T.slate, fontSize: 12, lineHeight: 1.5 }}>{m("The explorer provides transaction status, token amounts and network fees. This page identifies the receipt; it does not independently decode or validate it.")}</p>}
       </Card>
 
-      {valid && tx === undefined && <div className="sl-skel" aria-hidden="true" style={{ height: 146, borderRadius: 20, marginBottom: 18 }} />}
-      {tx && <section className={styles.rows} style={{ marginBottom: 18 }} data-testid="tx-moves">
+      {valid && tx === undefined && <div className="sl-skel" aria-hidden="true" style={{ height: 146, borderRadius: 20 }} />}
+      {tx && <section className={styles.rows} data-testid="tx-moves">
         {tx.moves.map((move, index) => <Fragment key={index}>
-          {!only && <div className={styles.row}><span className={styles.label}>{r("amount")}</span><span>{activityAmountText(move, "exact")}</span></div>}
+          {!only && <div className={styles.row}><span className={styles.label}>{r("amount")}</span><span>{activityAmountText(move)}</span></div>}
+          {exactRow(move)}
           {wallet("from", move.from)}
           {wallet("to", move.to)}
         </Fragment>)}
@@ -79,29 +80,7 @@ export default function TxDetailScreen({ hash }: { hash: string }) {
       </section>}
 
       <Card p={16}>
-        <div
-          style={{
-            fontSize: 11,
-            fontWeight: 600,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            color: T.slate,
-          }}
-        >
-          {t("tx.hashLabel")}
-        </div>
-        <div
-          style={{
-            marginTop: 6,
-            fontFamily: T.fontMono,
-            fontSize: 12,
-            lineHeight: 1.5,
-            color: T.ink,
-            wordBreak: "break-all",
-          }}
-        >
-          {hash}
-        </div>
+        <CopyRow label={t("tx.hashLabel")} value={hash} copyLabel={r("copy", { what: t("tx.hashLabel") })} copiedLabel={r("copied")} failedLabel={r("copyFailed")} />
         {valid ? <a
           href={explorer}
           target="_blank"
@@ -120,7 +99,7 @@ export default function TxDetailScreen({ hash }: { hash: string }) {
         </a> : <p role="alert" style={{ color: T.danger, fontSize: 13 }}>{m("This is not a valid Stellar transaction hash.")}</p>}
       </Card>
 
-      <div style={{ marginTop: 14, textAlign: "center" }}>
+      <div style={{ textAlign: "center" }}>
         <PoweredByStellar />
       </div>
     </div>

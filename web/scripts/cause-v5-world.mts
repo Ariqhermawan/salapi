@@ -481,6 +481,7 @@ export function world(setup: Setup = {}) {
       if (contractId === USERNAMES) return method === "resolve" ? chain.usernameHolder : chain.usernameHolder === sdk.scValToNative(args[0]) ? "books_for_malaya" : null;
       assert.equal(contractId, IDS.v5);
       if (chain.rpcDown) throw new Error("RPC down");
+      if (chain.broken.has("rpc:silent")) return new Promise(() => {});
       if (method === "version") return 5;
       if (method === "config") return [IDS.usdcSac, FEE_WALLETS[1], FEE_WALLETS[0], new Uint8Array(ATTESTOR.rawPublicKey())];
       if (method === "clock") return chain.now;
@@ -631,7 +632,9 @@ export function world(setup: Setup = {}) {
   const stubs: Record<string, unknown> = {
     "@/lib/server/landingStats": strict("landingStats", { refreshLandingStatsAfter: (change: LandingChange = {}) => { landing.push(change); } }),
     "next/navigation": { notFound: () => { throw new Gone("not found"); }, redirect: (to: string) => { throw new Gone(to); } },
-    "@/components/cause-v5/DonorScreen": { default: "DonorScreen" },
+    "@/components/cause/CauseScreens": { CauseV5DetailScreen: "DonorScreen", CauseV5DonationScreen: "DonateScreen" },
+    "@/lib/server/accountWallet": strict("accountWallet", { readAccountWallet: async () => viewer.signedIn ? wallet() : { ok: false, code: "guest" } }),
+    "@/app/actions": strict("app/actions", { myHandle: async () => null }),
     "@/components/cause-v5/ManageScreen": { default: "ManageScreen" }, "./CauseV5Unreadable": { default: "Unreadable" },
     "./organizer-server": { requireOrganizerSession: async (next: string) => { if (!viewer.signedIn) throw new Gone(`sign in, then ${next}`); return { ok: true }; } },
     "@/lib/local-preview": { isLocalPreview: false },
@@ -750,7 +753,9 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, campaign, landing, landLate, leave, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals, sends: () => tables.cause_v5_income_sends };
+  /** `/donate/<id>`. */
+  const donatePage = (id: string, query: Record<string, string> = {}) => drawn(load<typeof import("../components/cause-v5/DonateRoute.tsx")>("components/cause-v5/DonateRoute.tsx").default({ id, query }));
+  return { load, manage, donorPage, donatePage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, campaign, landing, landLate, leave, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals, sends: () => tables.cause_v5_income_sends };
 }
 export type World = ReturnType<typeof world>;
 

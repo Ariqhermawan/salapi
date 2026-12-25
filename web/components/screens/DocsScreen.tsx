@@ -25,8 +25,6 @@ export type DocsContract = [DocsContractKey, string];
 
 const REPO = "https://github.com/Ariqhermawan/salapi";
 const TX = "https://stellar.expert/explorer/testnet/tx/";
-/** No link where the Disaster Vault is hidden (lib/vault-key.ts). */
-const RULE_LINKS = ["/causes", ...VAULT_HIDDEN ? [] : ["/vault"]];
 
 function evidenceLinks(ref: string): [DocsEvidenceKey, string, ReactNode][] {
   return [
@@ -112,10 +110,10 @@ export default function DocsScreen({ active, archive, sourceRef }: { active: Doc
 
     <h2 className={kit.groupLabel}>{copy.rulesLabel}</h2>
     <div className={`${kit.card} ${learn.card}`}>
-      {copy.rules.map((rule, index) => <details className={learn.guide} key={rule.title}>
+      {copy.rules.map(rule => <details className={learn.guide} key={rule.title}>
         <summary>{rule.title}<RiArrowDownSLine size={20} aria-hidden="true" /></summary>
         {rule.body.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
-        {"link" in rule && RULE_LINKS[index] ? <Link className={`${kit.link} ${learn.link}`} href={RULE_LINKS[index]}>{rule.link}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
+        {"link" in rule ? <Link className={`${kit.link} ${learn.link}`} href={rule.href}>{rule.link}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
       </details>)}
     </div>
 
@@ -251,10 +249,10 @@ function WebDocs({ copy, active, archive, sourceRef, onBack }: { copy: DocsCopy;
 
         <section id="docs-rules" className={styles.webSection}>
           <h2>{copy.rulesLabel}</h2>
-          <div className={styles.webRules}>{copy.rules.map((rule, index) => <article key={rule.title} className={styles.webCard}>
+          <div className={styles.webRules}>{copy.rules.map(rule => <article key={rule.title} className={styles.webCard}>
             <h3>{rule.title}</h3>
             {rule.body.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
-            {"link" in rule && RULE_LINKS[index] ? <Link className={`${kit.link} ${learn.link}`} href={RULE_LINKS[index]}>{rule.link}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
+            {"link" in rule ? <Link className={`${kit.link} ${learn.link}`} href={rule.href}>{rule.link}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null}
           </article>)}</div>
         </section>
 

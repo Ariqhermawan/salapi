@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // A withdrawal to an exchange, a refund and a reward open /tx/<hash>. On 23 Dec 2026 it named only the hash: not how much
 // moved, nor where to. Horizon is answered here with what it said of that withdrawal, under made-up wallets and with the
-// longest memo number there is. A receipt shows every unit (formatUsdcExact); only lists read to the cent.
+// longest memo number there is. The figure reads to the cent, as in every list; one with smaller units has them in a row.
 
 const hash = "7e2fa92feabc65c33a38e4e9a70ea8655bb0067f374eb380b6abe74c8b806e5f";
 const cause = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", exchange = "GAOSAZ6EU2JPRNIEU4J24J4EDYVJ5RCS4QRQVE4TEUW4AUEUFMQW45AX";
@@ -19,10 +19,33 @@ test("a withdrawal's receipt shows the amount, both wallets, the memo and the da
   await page.route("https://horizon-testnet.stellar.org/**", route => route.fulfill({ json: { _embedded: { records: [payment] } } }));
   await page.goto(`/tx/${hash}`);
   const moves = page.getByTestId("tx-moves");
-  await expect(page.getByText("$31.5000003", { exact: true })).toBeVisible({ timeout: 30_000 });
-  for (const text of ["From", "To", "Memo", "17238605902238605902", "Date"]) await expect(moves.getByText(text, { exact: true })).toBeVisible();
+  await expect(page.getByText("$31.50", { exact: true })).toBeVisible({ timeout: 30_000 });
+  for (const text of ["Exact amount", "$31.5000003", "From", "To", "Memo", "17238605902238605902", "Date"]) await expect(moves.getByText(text, { exact: true })).toBeVisible();
   await expect(moves.getByRole("button", { name: /recipient/i })).toContainText(exchange.slice(-4));
+  // The ID is shortened with a copy button; the explorer's link has it in full.
+  await expect(page.getByText(hash, { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "no sideways scroll").toBeLessThanOrEqual(0);
+});
+
+test.describe("the web version on a computer", () => {
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("the receipt is a card in the middle under the web menu, not a phone in an empty window", async ({ page, baseURL }) => {
+    // In Tagalog, the longest words. The payment has every row there is: its exact amount and a memo too.
+    await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }, { name: "salapi_locale", value: "tl", url: baseURL! }]);
+    await page.route("https://horizon-testnet.stellar.org/**", route => route.fulfill({ json: { _embedded: { records: [payment] } } }));
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 1536, height: 709 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto(`/tx/${hash}`);
+      await expect(page.getByText("$31.50", { exact: true })).toBeVisible({ timeout: 30_000 });
+      const card = (await page.locator("[data-web-receipt]").boundingBox())!, menu = (await page.locator("nav.sl-tabbar").boundingBox())!;
+      expect(menu.y, "the menu stands in the top row").toBeLessThan(40);
+      expect(card.y).toBeGreaterThanOrEqual(menu.y + menu.height);
+      expect(card.y + card.height, "it ends inside the window").toBeLessThanOrEqual(viewport.height);
+      expect(Math.abs(card.x + card.width / 2 - viewport.width / 2), "in the middle").toBeLessThan(12);
+      expect(await page.locator("[data-web-receipt]").evaluate(node => [node.scrollHeight - node.clientHeight, node.scrollWidth - node.clientWidth]), `nothing cut at ${viewport.width} × ${viewport.height}`).toEqual([0, 0]);
+    }
+  });
 });
 
 test("a record that cannot be read leaves the receipt as it was: its ID and the explorer, with no figure", async ({ page }) => {

@@ -45,8 +45,10 @@ export function quickDonateStep(path: string, donatePath: string): QuickDonateSt
  *    (CauseV2DonationScreen `showSending`, and Cause v5's own, whose tip is in the same payment), which stays until Thank you or an error (owner's QA, 16 Dec 2026, 23:49 WIB: a
  *    $2 Quick donate closed mid-send). The extra tip that follows (K1) is its own send, marked on Thank you's tip line.
  *  - Vault: its Confirm stays on screen, busy while the contribution is sent, in PinnedBar's portal outside its Review
- *    screen, so the rule names the button itself (owner's QA, 16 Dec 2026, 22:42 WIB). */
-export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-tip-sending], [data-testid="cause-v5-donate-sending"], [data-testid="cause-v5-confirm-donation"][aria-busy="true"], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
+ *    screen, so the rule names the button itself (owner's QA, 16 Dec 2026, 22:42 WIB).
+ *  - Send marks its screen while the transfer is sent; Add money and Withdraw mark an approval on its way (a partner order
+ *    that runs closes: it goes on by itself). */
+export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-tip-sending], [data-testid="cause-v5-donate-sending"], [data-testid="cause-v5-confirm-donation"][aria-busy="true"], [data-testid="vault-contribute-confirm"][aria-busy="true"], [data-send-pending], [data-money-sending]';
 
 /** Read at the moment of a close, so a click on Confirm a moment ago counts; a frame this page cannot read is not sending. */
 export function frameSending(frame: { contentDocument: { querySelector(selector: string): unknown } | null } | null | undefined): boolean {
@@ -57,7 +59,7 @@ export function frameSending(frame: { contentDocument: { querySelector(selector:
  *  Review or Thank you. Until then the popup draws the form's shape where the frame goes (owner, 17 Dec 2026: "buka
  *  donasi itu ada jeda yg terlihat seperti website murahan"), so neither the frame's own blank start nor its route
  *  skeleton ever shows. */
-export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"]';
+export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"], [data-send-screen], [data-topup-screen], [data-withdraw-screen], [data-receive-screen="true"], [data-faucet-screen], [data-ramp-order]';
 
 /** How long a popup waits for its frame's form (FRAME_READY) before it shows the frame as it is: an error page, or a
  *  state the rule does not name, is never kept behind the form's shape. */
@@ -97,6 +99,37 @@ export function quickDonateCauseId(href: string, here: string, donate = false): 
   const at = new URL(here);
   if (url.origin !== at.origin || url.pathname === at.pathname) return null;
   return (donate ? /^\/(?:cause|donate)\/(v[2-5]-[^/]+)\/?$/ : /^\/cause\/(v[2-5]-[^/]+)\/?$/).exec(url.pathname)?.[1] ?? null;
+}
+
+/** The money screens that open in a popup (owner, 25 Dec 2026: "the system should just be a popup, don't move to a page"). */
+const MONEY_SCREEN = /^\/(?:send|topup|withdraw|receive)$/;
+
+/** Where the money popup goes for a link (`/send?to=rina`), when it opens another screen of this site; otherwise null. A
+ *  link with `next` belongs to another flow (Donate, Tip), which it comes back to on its own page. */
+export function moneyPopupPath(href: string, here: string): string | null {
+  let url: URL;
+  try { url = new URL(href, here); } catch { return null; }
+  const at = new URL(here);
+  return url.origin === at.origin && url.pathname !== at.pathname && MONEY_SCREEN.test(url.pathname) && !url.searchParams.has("next")
+    ? url.pathname + url.search : null;
+}
+
+/** Where a flow in the money popup is now: on one of its own screens ("stay"; Send opens Add money and comes back), back
+ *  where it came from, which is the page behind ("close"), or on another page, which the window opens ("leave"). */
+export function moneyPopupStep(path: string): "stay" | "close" | "leave" {
+  return /^\/(?:send|topup|withdraw|receive)(?:\/|$)/.test(path) ? "stay" : path === "/" || path === "/app" ? "close" : "leave";
+}
+
+/** What moved in a money popup's frame, so the page behind reads its balance again: a receipt, a partner order's stage (a
+ *  withdrawal leaves the balance before it is paid out), or a withdrawal that may have left. Null while nothing did. */
+export function frameMoneyMoved(frame: { contentDocument: Pick<Document, "querySelector"> | null } | null | undefined): string | null {
+  try {
+    const doc = frame?.contentDocument;
+    if (doc?.querySelector('[data-wallet-receipt="success"]')) return "receipt";
+    if (doc?.querySelector("[data-withdraw-unknown]")) return "unknown";
+    const stage = doc?.querySelector("[data-ramp-order]")?.getAttribute("data-ramp-order") ?? "";
+    return ["sending", "sent", "done"].includes(stage) ? stage : null;
+  } catch { return null; }
 }
 
 /** A computer that comes from the landing page to the web version's Home sees it settle into place once (owner, 23 Dec

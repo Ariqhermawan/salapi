@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { RiAddLine, RiArrowLeftSLine, RiArrowRightSLine, RiCheckboxCircleLine, RiCheckLine, RiExternalLinkLine, RiFileCopyLine, RiHandHeartLine, RiInformationFill, RiShareLine, RiTeamLine } from "@remixicon/react";
+import { RiAddLine, RiArrowRightSLine, RiCheckboxCircleLine, RiCheckLine, RiExternalLinkLine, RiFileCopyLine, RiHandHeartLine, RiInformationFill, RiShareLine, RiTeamLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue } from "@/lib/market-prices";
@@ -19,6 +19,7 @@ import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
 import VaultBalance from "@/components/vault/VaultBalance";
 import styles from "./VaultParts.module.css";
 
+export { ScreenHeaderBar } from "./ScreenHeaderBar";
 export { styles as vaultPartStyles };
 
 const noSubscribe = () => () => {};
@@ -33,14 +34,6 @@ export function usePhoneLayer() {
 export function PinnedBar({ children }: { children: ReactNode }) {
   const layer = usePhoneLayer();
   return layer ? createPortal(<div className={styles.cta} data-dock>{children}</div>, layer) : null;
-}
-
-/** Source `ScreenHeader`: a round back button and the screen title. */
-export function ScreenHeaderBar({ title, onBack, backLabel, disabled }: { title: string; onBack: () => void; backLabel: string; disabled?: boolean }) {
-  return <header className={styles.header}>
-    <button type="button" className={styles.back} aria-label={backLabel} onClick={onBack} disabled={disabled}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-    <h1>{title}</h1>
-  </header>;
 }
 
 /** Source `BottomSheet`: slides up inside the phone frame, closes on the overlay and on Escape,

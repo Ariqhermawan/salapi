@@ -70,6 +70,7 @@
 .stateCard h2 { margin: 0; }
 .bankNote { margin: 12px 4px 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
 .bankNote button { font-size: 14px; line-height: 20px; }
+.which { justify-self: stretch; margin-bottom: 8px; }
 .receiptNote { margin: 0; padding: 12px 0; border-top: 1px solid var(--sl-line); color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .explorerRow { display: flex; align-items: center; min-height: 44px; padding: 12px 0; border-top: 1px solid var(--sl-line); color: var(--sl-primary-ink); font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration: none; }
 .sheetNote { margin: 12px 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
