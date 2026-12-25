@@ -594,7 +594,7 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
       organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
     noteActionFailure("donate.prepare", error);
-    return stellarFailure(error instanceof Error ? error.message : "The donation could not be prepared.");
+    return stellarFailure(error instanceof Error ? error.message : "The donation could not be prepared.", { preparing: true });
   }
 }
 

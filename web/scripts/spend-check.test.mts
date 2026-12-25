@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { xdr } from "@stellar/stellar-sdk";
 import { BALANCE_MESSAGES, BALANCE_UNAVAILABLE, INSUFFICIENT_BALANCE, NETWORK_FEE_ESTIMATE_STROOPS, balanceUnavailableResult, insufficientBalanceResult,
   isBalanceUnavailable, isInsufficientBalance, limitAmount, limitLabel, rawStellarText, spendLimit, spendShortfall, stellarBalanceFailure,
@@ -211,6 +212,24 @@ test("raw network text never passes through; people sentences do", () => {
   }
   assert.deepEqual(stellarFailure("Cause funding is closed. Refresh before donating."), { ok: false, error: "Cause funding is closed. Refresh before donating." });
   assert.equal(rawStellarText("Transaction status is unknown. Do not resubmit. Check Testnet hash ab."), false);
+});
+
+test("a lost connection reads as a plain sentence, and only a step before Confirm says nothing was sent", () => {
+  for (const raw of ["Request failed with status code 503", "timeout of 10000ms exceeded", "The operation was aborted due to timeout", "This operation was aborted",
+    "fetch failed", "TypeError: fetch failed", "Network Error", "read ECONNRESET", "Too many requests", "Unexpected token '<', \"<html>\" is not valid JSON", "Unexpected end of JSON input"]) {
+    for (const sac of [undefined, true, "direct"] as const) {
+      assert.deepEqual(stellarFailure(raw, { sac, preparing: true }), { ok: false, error: "The connection failed. Nothing was sent. Try again." }, raw);
+      assert.deepEqual(stellarFailure(raw, { sac }), { ok: false, error: "The connection failed. Check Activity before you try again." }, raw);
+    }
+    assert.deepEqual(submitFailure(raw, { amountStroops: XLM, feeStroops: FEE, balance }), { ok: false, error: BALANCE_MESSAGES.connectionLost }, raw);
+  }
+  // Salapi's own sentences are left as they are.
+  for (const words of ["This confirmation expired or was already used. Review the action again.", "Network fees can't be covered right now. Nothing was sent. Try again later."])
+    assert.deepEqual(stellarFailure(words, { preparing: true }), { ok: false, error: words });
+  // Every step that only prepares says so; the steps after it do not.
+  const actions = ["../app/actions.ts", "../app/cause-v2-actions.ts"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
+  assert.equal((actions.match(/return stellarFailure\([^\n]*preparing: true \}\);/g) ?? []).length, 3);
+  assert.doesNotMatch(actions, /could not be confirmed\."[^\n]*preparing/);
 });
 
 test("the typed results carry the reason, the figures and an English fallback", () => {

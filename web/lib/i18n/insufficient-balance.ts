@@ -70,6 +70,16 @@ export const INSUFFICIENT_BALANCE_COPY = {
     "Dana untuk biaya jaringan hampir habis saat transaksi ini dikirim. Dana kamu tidak berpindah. Hubungi tim support Salapi.",
     "Quỹ trả phí mạng sắp hết khi gửi giao dịch này. Chưa có tiền nào được chuyển. Vui lòng liên hệ bộ phận hỗ trợ Salapi.",
   ],
+  "The connection failed. Nothing was sent. Try again.": [
+    "Naputol ang connection. Walang naipadala. Subukan ulit.",
+    "Koneksi gagal. Tidak ada yang dikirim. Coba lagi.",
+    "Kết nối bị lỗi. Chưa có gì được gửi. Hãy thử lại.",
+  ],
+  "The connection failed. Check Activity before you try again.": [
+    "Naputol ang connection. Tingnan muna ang Aktibidad bago subukan ulit.",
+    "Koneksi gagal. Cek Aktivitas dulu sebelum mencoba lagi.",
+    "Kết nối bị lỗi. Hãy xem mục Hoạt động trước khi thử lại.",
+  ],
   "A USDC trustline this transfer needs is missing or not authorized. Nothing was moved.": [
     "Wala o hindi pa authorized ang USDC trustline na kailangan ng transfer na ito. Walang nailipat na pera.",
     "Transfer ini butuh trustline USDC yang belum ada atau belum diotorisasi. Dana tidak berpindah.",
