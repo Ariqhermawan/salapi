@@ -32,3 +32,21 @@ test("a tap on a tab works before the app's code has arrived", async ({ page }) 
   await expect(page).toHaveURL(/\/app$/);
   expect(documents).toBe(1);
 });
+
+// The router's warm-up leaves out the tab on screen, so the first return to the tab a visit started on (nearly always Home)
+// asked the server again while every other tab opened at once.
+test("the tab a visit started on opens without asking the server on the first return", async ({ page }) => {
+  await mockHomeCauses(page, []);
+  await page.goto("/app");
+  const tabs = page.getByRole("navigation", { name: "Main navigation" });
+  await expect.poll(() => page.evaluate(() => Boolean(history.state?.__salapiNavigation)), { timeout: 20_000 }).toBe(true);
+  const asked: string[] = [];
+  page.on("request", request => { if (request.method() === "GET" && new URL(request.url()).pathname === "/app") asked.push(request.url()); });
+  await tabs.getByRole("link", { name: "Donate", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await tabs.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(asked).toEqual([]);
+});
