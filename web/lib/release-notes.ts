@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 244,
+    date: "2026-12-25",
+    items: {
+      en: ["An amount typed with a comma, like 1,50, is now read as 1.50 and not 150.", "Send no longer stays locked after your connection drops. Salapi checks whether the money left.", "Your phone's Back button closes the open window first, so the amount you typed stays."],
+      tl: ["Ang halagang may kuwit, gaya ng 1,50, ay binabasa nang 1.50 at hindi 150.", "Hindi na naka-lock ang Magpadala kapag naputol ang koneksyon. Tinitingnan ng Salapi kung naipadala ang pera.", "Isinasara muna ng Back ng telepono ang nakabukas na window, kaya nananatili ang halaga mo."],
+      id: ["Nominal yang diketik dengan koma, seperti 1,50, kini dibaca 1,50 dan bukan 150.", "Kirim tidak lagi terkunci setelah koneksi putus. Salapi memeriksa apakah uangnya sudah terkirim.", "Tombol Kembali di HP menutup jendela yang terbuka dulu, jadi nominalmu tetap ada."],
+      vi: ["Số tiền gõ bằng dấu phẩy, như 1,50, nay được hiểu là 1,50 chứ không phải 150.", "Gửi không còn bị khóa khi mất kết nối. Salapi kiểm tra xem tiền đã đi chưa.", "Nút Quay lại trên điện thoại đóng cửa sổ đang mở trước, nên số tiền bạn nhập vẫn còn."],
+    },
+  },
+  {
     id: 243,
     date: "2026-12-25",
     items: {
