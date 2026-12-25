@@ -461,6 +461,23 @@ for (const web of [false, true]) test.describe(web ? "on a computer" : "on a pho
   });
 });
 
+// 25 Dec 2026: with no money to send, the card that says so scrolled Send 62 px on a 360 x 640 phone.
+test("Send does not scroll with an empty wallet or under $1", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  for (const locale of [...LOCALES, "id", "vi"] as Locale[]) for (const units of ["0", "5000000"]) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await answerGift(page, baseURL!, locale, { myHandle: "rina_p", unresolvedSendReceipt: { ok: true, receipt: null } });
+    await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_usdc", units]].map(([name, value]) => ({ name, value, url: baseURL! })));
+    await page.setViewportSize(SHORT);
+    await page.goto("/send", { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await expect(page.locator("#app-content [data-send-screen] section h2")).toBeVisible({ timeout: 20_000 });
+    for (const size of [SHORT, { width: 375, height: 667 }, PHONES[2]]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => onePage(page), { message: `${locale} ${units} at ${size.width}x${size.height}` }).toBe("ok");
+    }
+  }
+});
+
 // An amount that does not fit says so under the figure, and that line, "Add money" under it and all, is part of the page:
 // "over your balance" takes two lines from $100.00 up, and scrolled a 360 x 640 phone (22 Dec 2026). A tall phone draws the
 // roomier sizes and scrolled as well, most at the first height that does (360 x 788, 390 x 764). No username is the longer text.
