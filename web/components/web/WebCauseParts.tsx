@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { preload } from "react-dom";
 import Link from "next/link";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiFireFill, RiFlag2Fill, RiGroupLine, RiMapPinLine, RiSparkling2Fill, RiStarFill,
   RiStarLine, RiTimeLine } from "@remixicon/react";
@@ -19,7 +20,7 @@ import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usdcAsDollars } from "@/lib/ui/cause-amounts";
-import type { MediaWidth } from "@/lib/ui/optimized-media";
+import { mediaSources, type MediaWidth } from "@/lib/ui/optimized-media";
 import styles from "./WebCauses.module.css";
 
 type Locale = ReturnType<typeof useT>["locale"];
@@ -41,6 +42,17 @@ export function raisedSum(causes: readonly PrototypeCause[]): string | null {
   return counted.length ? dollars(counted.reduce((sum, cause) => sum + cause.raised, 0)) : null;
 }
 const photosOf = (cause: PrototypeCause) => cause.image ? [cause.image, ...(cause.photos ?? []).filter(src => src !== cause.image)] : cause.photos ?? [];
+/** How wide a photo is drawn: on a highlight's big card, and on a cause card. */
+const BIG_PHOTO = { sizes: "(max-width: 1200px) 400px, 640px", minWidth: 828 } as const;
+const CARD_PHOTO = { sizes: "(max-width: 1200px) 360px, 520px", minWidth: 640 } as const;
+/** Starts a cause's first photo before its card is drawn, in the very file the card will ask for. */
+export function warmCausePhoto(cause: PrototypeCause, big = false) {
+  const [photo] = photosOf(cause);
+  if (!photo) return;
+  const { sizes, minWidth } = big ? BIG_PHOTO : CARD_PHOTO;
+  const { src, srcSet, sizes: imageSizes } = mediaSources(photo, sizes, { min: minWidth });
+  preload(src, { as: "image", imageSrcSet: srcSet, imageSizes, fetchPriority: big ? "high" : undefined });
+}
 const town = (place: string) => place.split(",").slice(0, 2).join(",").trim();
 
 function startedLine(locale: Locale, cause: PrototypeCause) {
@@ -99,10 +111,11 @@ function OrganizerRow({ cause }: { cause: PrototypeCause }) {
 /**
  * A cause's photos as a story (components/web/WebStory, as Home's hero and Quick donate play them). A click on the photo
  * opens Quick donate (the link under it, which WebCauseLinks takes over); the arrows and a trackpad swipe step. In a
- * highlight (`onEdge`) the last photo hands over to the next cause; a card's story loops.
+ * highlight (`onEdge`) the last photo hands over to the next cause; a card's story loops. `eager` starts the first photo
+ * as the frame is drawn, `priority` ahead of the others; until it is there its place shimmers and the next ones wait.
  */
-function StoryFrame({ cause, className, sizes, minWidth, onEdge, startLast = false, children }: {
-  cause: PrototypeCause; className: string; sizes: string; minWidth: MediaWidth;
+function StoryFrame({ cause, className, sizes, minWidth, eager = false, priority = false, onEdge, startLast = false, children }: {
+  cause: PrototypeCause; className: string; sizes: string; minWidth: MediaWidth; eager?: boolean; priority?: boolean;
   onEdge?: (by: 1 | -1) => void; startLast?: boolean; children?: ReactNode;
 }) {
   const { locale } = useT();
@@ -112,9 +125,13 @@ function StoryFrame({ cause, className, sizes, minWidth, onEdge, startLast = fal
   const edge = photos.length ? onEdge : undefined;
   const story = useWebStory(photos.length, { active: seen && !popup, onEdge: edge, entry: edge ? { visit: 0, last: startLast } : null });
   const steps = edge ? true : photos.length > 1;
+  const [waiting, setWaiting] = useState(true);
   return <div ref={box} className={`${styles.reel} ${className}`}>
     <div className={`${styles.reelFrame} ${story.frameClass}`} {...story.frame}>
-      {photos.length ? <WebStoryPhotos story={story} photos={photos} sizes={sizes} minWidth={minWidth} loading="lazy" ahead={seen} barsClassName={styles.reelBars} />
+      {/* Not on the cards still far below: their shimmer would run unseen. */}
+      {photos.length && waiting && (eager || seen) ? <i className={`${styles.reelWait} sl-skel`} aria-hidden="true" /> : null}
+      {photos.length ? <WebStoryPhotos story={story} photos={photos} sizes={sizes} minWidth={minWidth} loading="lazy" eagerFirst={eager} priority={priority}
+        onFirst={() => setWaiting(false)} ahead={seen && !waiting} barsClassName={styles.reelBars} />
         : <span className={styles.reelEmpty} aria-hidden="true" />}
       <Link href={causeHref(cause.id, true)} className={styles.reelOpen} tabIndex={-1} aria-hidden="true" draggable={false} prefetch={false} />
       {children}
@@ -182,10 +199,12 @@ function Foot({ cause }: { cause: PrototypeCause }) {
 }
 
 /** One cause card (Galeri v2.6): its photo story with the badge, days left and town, then organizer, title, money, actions. */
-export function WebCauseCard({ cause, mark, reason, toGo = false, children }: {
+export function WebCauseCard({ cause, mark, reason, toGo = false, eager = false, children }: {
   cause: PrototypeCause; mark?: CauseMark; reason?: ForYouReason;
   /** In the Closest to goal (or Almost there) chapter, what it still needs, where For you gives its reason. */
   toGo?: boolean;
+  /** Its first photo loads as the card is drawn, not once it nears the window. */
+  eager?: boolean;
   /** Drawn over the photo, above its link (Saved causes' bookmark). */
   children?: ReactNode;
 }) {
@@ -193,7 +212,7 @@ export function WebCauseCard({ cause, mark, reason, toGo = false, children }: {
   const open = cause.status === "Funding";
   const days = daysLine(locale, cause);
   return <article className={styles.card} data-reveal>
-    <StoryFrame cause={cause} className={styles.cardPhoto} sizes="(max-width: 1200px) 360px, 520px" minWidth={640}>
+    <StoryFrame cause={cause} className={styles.cardPhoto} {...CARD_PHOTO} eager={eager}>
       <span className={styles.chipsTop}>{!open ? <span className={styles.badge} data-kind="wait"><RiTimeLine size={15} aria-hidden="true" />{causesCopy(locale, cause.status)}</span>
         : mark ? <Badge kind={mark} /> : null}</span>
       {open && days ? <span className={styles.chipsEnd}><span className={styles.chip}><RiTimeLine size={14} aria-hidden="true" />{days}</span></span> : null}
@@ -255,8 +274,7 @@ export function WebHighlight({ kind, causes, head, big = false, markOf }: {
       </div>
     </header>
     <div key={cause.id} className={styles.hlBody} data-dir={move?.dir}>
-      <StoryFrame cause={cause} className={styles.hlPhoto} sizes={big ? "(max-width: 1200px) 400px, 640px" : "(max-width: 1200px) 360px, 520px"}
-        minWidth={big ? 828 : 640} onEdge={count > 1 ? by => go(by, true) : undefined} startLast={move?.edge === true && move.dir < 0} />
+      <StoryFrame cause={cause} className={styles.hlPhoto} {...(big ? BIG_PHOTO : CARD_PHOTO)} eager priority onEdge={count > 1 ? by => go(by, true) : undefined} startLast={move?.edge === true && move.dir < 0} />
       <div className={styles.hlCopy}>
         <OrganizerRow cause={cause} />
         <h3><Link href={causeHref(cause.id, true)} prefetch={false}>{cause.title}</Link></h3>
