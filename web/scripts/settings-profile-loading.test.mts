@@ -60,7 +60,7 @@ function loadScreen({
   settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
   webLayout = false,
   // The computer version's cookie; a narrow window has it without the layout.
-  webCookie = webLayout, referralHidden = REFERRAL_HIDDEN, stubs = {},
+  webCookie = webLayout, referralHidden = REFERRAL_HIDDEN, stubs = {}, globals = {},
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -81,6 +81,7 @@ function loadScreen({
   referralHidden?: boolean;
   /** Stand-ins of one test, in place of the ones below. */
   stubs?: Record<string, unknown>;
+  globals?: Record<string, unknown>;
 } = {}) {
   const box = (props: Record<string, unknown>) => React.createElement("div", null,
     props.children as React.ReactNode);
@@ -91,6 +92,7 @@ function loadScreen({
   const load = appRequire({ globals: {
     fetch: forbidden, window: { location: {} }, document: { documentElement: { dataset: { theme: "light" } }, cookie },
     localStorage: { getItem: (key: string) => { assert.equal(key, "salapi_notif"); return null; }, setItem: forbidden },
+    ...globals,
   }, stubs: {
     react: hooks,
     "@phosphor-icons/react/dist/csr/CopySimple": { CopySimple: () => null },
@@ -152,8 +154,9 @@ function loadScreen({
 // control root hook state cells and invoke the exact effect callback captured
 // from the actual screen, then SSR its actual JSX. These are unit fixtures,
 // not proof of real Supabase authentication or browser/Android E2E behavior.
-function harness({ locale = "en", preview = false, configured = true, clientThrows = false, accountPhoto }:
-  { locale?: Locale; preview?: boolean; configured?: boolean; clientThrows?: boolean; accountPhoto?: { status: string; profile: unknown } } = {}) {
+function harness({ locale = "en", preview = false, configured = true, clientThrows = false, accountPhoto, stubs, globals }:
+  { locale?: Locale; preview?: boolean; configured?: boolean; clientThrows?: boolean; accountPhoto?: { status: string; profile: unknown };
+    stubs?: Record<string, unknown>; globals?: Record<string, unknown> } = {}) {
   const identity = deferred<HandleResult>();
   const wallet = deferred<WalletResult>();
   const auth = deferred<AuthResult>();
@@ -194,7 +197,7 @@ function harness({ locale = "en", preview = false, configured = true, clientThro
     },
   } as typeof React;
   const Screen = loadScreen({
-    locale, preview, configured, clientThrows, hooks, accountPhoto,
+    locale, preview, configured, clientThrows, hooks, accountPhoto, stubs, globals,
     settingsHandle: () => { calls.handle++; return identity.promise; },
     walletState: () => { calls.wallet++; return wallet.promise; },
     getUser: () => { calls.auth++; return auth.promise; },
@@ -218,19 +221,20 @@ function harness({ locale = "en", preview = false, configured = true, clientThro
   };
   const snapshot = () => Object.fromEntries(stateNames.map((name, index) => [name, state[index]]));
   const beginSignOut = () => { refs[0].current = true; };
-  function openAccountDetails() {
+  function tap(title: string) {
     function find(node: React.ReactNode): React.ReactElement<Record<string, unknown>> | undefined {
       if (Array.isArray(node)) return node.map(find).find(Boolean);
       if (!React.isValidElement<Record<string, unknown>>(node)) return;
       if (typeof node.type === "function" && node.type.name === "SettingRow"
-        && node.props.title === accountCopy(locale).accountDetails) return node;
+        && node.props.title === title) return node;
       return find(node.props.children as React.ReactNode);
     }
-    const accountRow = find(lastTree); assert.ok(accountRow);
-    assert.equal(typeof accountRow.props.onClick, "function");
-    (accountRow.props.onClick as () => void)();
+    const row = find(lastTree); assert.ok(row, title);
+    assert.equal(typeof row.props.onClick, "function");
+    (row.props.onClick as () => void)();
   }
-  return { identity, wallet, auth, render, mount, snapshot, calls, changes, beginSignOut, routes, openAccountDetails };
+  const openAccountDetails = () => tap(accountCopy(locale).accountDetails);
+  return { identity, wallet, auth, render, mount, snapshot, calls, changes, beginSignOut, routes, openAccountDetails, tap };
 }
 
 async function flush() { for (let step = 0; step < 6; step++) await Promise.resolve(); }
@@ -789,7 +793,7 @@ test("no settings screen offers Invite friends while referral is hidden", () => 
 
 // Owner pick B (20 Dec 2026, board B1): on a computer the web drawer is short, and everything else is one tap away on the
 // Settings page's rail. The phone panel and the /settings page keep every row.
-test("the web drawer on a computer keeps only the card, All settings, Salapi app, Saved causes, Currency and Help & legal", () => {
+test("the web drawer on a computer keeps only the card, All settings, Salapi app, Saved causes, Download receipts, Currency and Help & legal", () => {
   const c = accountCopy("en");
   const p = accountParityCopy("en");
   type Props = { inPanel?: boolean };
@@ -799,7 +803,7 @@ test("the web drawer on a computer keeps only the card, All settings, Salapi app
 
   const slim = render(true, { inPanel: true });
   assert.ok(slim.includes(`>${c.allSettings}<`), "the drawer offers All settings");
-  for (const kept of [c.salapiApp, p.account, "Saved causes", p.currency, c.helpLegal, c.helpCenter, c.contactSupport, DELETE_ACCOUNT_EMAIL, c.privacy, c.terms]) {
+  for (const kept of [c.salapiApp, p.account, "Saved causes", p.receipts, p.currency, c.helpLegal, c.helpCenter, c.contactSupport, DELETE_ACCOUNT_EMAIL, c.privacy, c.terms]) {
     assert.ok(slim.includes(kept.replaceAll("&", "&amp;")), `the web drawer keeps ${kept}`);
   }
   assert.ok(!slim.includes(`>${c.accountDetails}<`), "Username, Account details and Invite friends live on the Settings page");
@@ -812,6 +816,54 @@ test("the web drawer on a computer keeps only the card, All settings, Salapi app
     assert.ok(!html.includes("Your causes") && !html.includes("Fundraising"), name);
     for (const row of hidden) assert.ok(html.includes(`>${row}<`), `the ${name} keeps ${row}`);
   }
+});
+
+// 25 Dec 2026: the owner's own receipts file (app/api/receipts/export) had no way to it in the app.
+for (const locale of LOCALES) test(`${locale}: Download receipts is in a signed-in account's settings, says what the file holds, and is never a guest's`, () => {
+  const { receipts, receiptsSub } = accountParityCopy(locale);
+  const row = (html: string) => /<button type="button" class="row"[^>]*>(?:(?!<\/button>).)*rowTitle">([^<]*)<\/span><span class="rowSub"><span class="rowWhole">([^<]*)/.exec(html)?.slice(1);
+  for (const webLayout of [false, true]) for (const inPanel of [false, true]) {
+    const render = (options: Parameters<typeof loadScreen>[0]) =>
+      renderToStaticMarkup(React.createElement(loadScreen({ locale, webLayout, ...options }) as React.ComponentType<{ inPanel?: boolean }>, { inPanel }));
+    assert.deepEqual(row(render({ preview: true })), [receipts, receiptsSub], `web ${webLayout}, panel ${inPanel}`);
+    // Held in its place, not a button yet, while the account is still on its way.
+    const held = render({ serverNoSession: false });
+    assert.ok(held.includes(`>${receipts}<`) && !row(held));
+    assert.ok(!render({ serverNoSession: true }).includes(receipts), "a guest has no receipts");
+  }
+});
+test("Download receipts names withdrawals only once the file holds the ones from a person's own balance", () => {
+  const file = ["receiptExport", "causeReceipts"].map(name => readFileSync(new URL(`../lib/server/${name}.ts`, import.meta.url), "utf8")).join("");
+  const held = ["ramp_orders", "wallet_activity_withdrawals"].every(table => file.includes(`"${table}"`));
+  for (const locale of LOCALES) assert.equal(/withdraw|tarik|rút/i.test(accountParityCopy(locale).receiptsSub), held, locale);
+});
+test("Download receipts saves the owner's own file, and an answer that is no file says so and saves nothing", async () => {
+  const p = accountParityCopy("en"), csv = '"source"\r\n"send"\r\n';
+  const file = () => new Response(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="from-the-server.csv"' } });
+  async function run(answer: () => Response, phone: object = {}) {
+    const asked: string[] = [], saved: string[] = [], said: string[] = [];
+    const h = harness({ preview: true, stubs: { "@/components/screens/AccountKit": { BottomSheet: () => null, useToast: () => [null, (text: string) => said.push(text)] } }, globals: {
+      fetch: async (path: string) => { asked.push(path); return answer(); }, navigator: phone, window: { location: {}, setTimeout: () => 0 },
+      document: { documentElement: { dataset: {} }, createElement: () => ({ href: "", download: "", click() { saved.push(this.download); URL.revokeObjectURL(this.href); } }) },
+    } });
+    h.render(); h.tap(p.receipts);
+    assert.match(h.render(), new RegExp(`aria-busy="true"(?:(?!</button>).)*>${p.receiptsSaving}<`));
+    h.tap(p.receiptsSaving); // A second tap while it is made asks for nothing.
+    while (h.snapshot().savingReceipts) await new Promise(done => setImmediate(done));
+    assert.deepEqual(asked, ["/api/receipts/export"]);
+    return { saved, said };
+  }
+  assert.deepEqual(await run(file), { saved: ["from-the-server.csv"], said: [] });
+  for (const wrong of [() => Response.json({ ok: false }, { status: 401 }), () => new Response("", { status: 503, headers: { "Content-Type": "text/csv" } }), () => new Response("<html>"),
+    () => { throw new TypeError("Failed to fetch"); }]) assert.deepEqual(await run(wrong), { saved: [], said: [p.receiptsFailed] });
+
+  // The app on an iPhone's home screen hands the file to the phone's own sheet; closing that sheet is no failure.
+  const sheet: string[] = [];
+  const iPhone = (share: (data: { files: File[] }) => Promise<void>) => ({ standalone: true, canShare: () => true, share });
+  assert.deepEqual(await run(file, iPhone(async ({ files }) => { sheet.push(files[0].name, files[0].type, await files[0].text()); })), { saved: [], said: [] });
+  assert.deepEqual(sheet, ["from-the-server.csv", "text/csv", csv]);
+  assert.deepEqual(await run(file, iPhone(async () => { throw new DOMException("closed", "AbortError"); })), { saved: [], said: [] });
+  assert.deepEqual(await run(file, iPhone(async () => { throw new DOMException("too late", "NotAllowedError"); })), { saved: ["from-the-server.csv"], said: [] });
 });
 
 // Owner pick A, 24 Dec 2026: the tab opens on what this account last saw, and never on another account's.

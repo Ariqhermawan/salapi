@@ -1,5 +1,5 @@
-// D4: the signed-in owner's own transaction receipts (Send and the Sprint 2 settlement pilot) as a safe CSV. Only this
-// account's rows for its own wallet; no other account, label or identity is readable here.
+// D4: the signed-in owner's own transaction receipts (Send, money of the causes and the Sprint 2 settlement pilot) as a safe
+// CSV. Only this account's rows for its own wallet; no other account, label or identity is readable here.
 import { receiptsCsv } from "@/lib/receipt-export";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readReceiptRows, receiptEnvironment, receiptTeam } from "@/lib/server/receiptExport";

@@ -3,7 +3,12 @@
   "network": "Testnet",
   "asset": "Circle USDC (CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA); network fees in XLM. The SOW names native XLM; see sprint-2-week-3.md.",
   "pullRequest": "https://github.com/Ariqhermawan/salapi/pull/545",
-  "migration": "web/supabase/migrations/20261217130000_transaction_receipts.sql",
+  "migrations": [
+    "web/supabase/migrations/20261217130000_transaction_receipts.sql",
+    "web/supabase/migrations/20261209123000_sprint2_settlement_receipts.sql",
+    "web/supabase/migrations/20261225181000_sprint2_settlement_expired.sql",
+    "web/supabase/migrations/20261225180000_cause_receipt_checks.sql"
+  ],
   "localTests": {
     "label": "local tests, not hosted results",
     "files": [
@@ -11,6 +16,7 @@
       "web/scripts/transaction-receipt.test.mts",
       "web/scripts/transaction-receipts-server.test.mts",
       "web/scripts/receipt-export.test.mts",
+      "web/scripts/cause-receipts.test.mts",
       "web/scripts/server-action-safety.test.mts",
       "web/scripts/sprint2-settlement.test.mts"
     ],
@@ -21,7 +27,8 @@
       "passed": 282,
       "failed": 0,
       "skipped": 0
-    }
+    },
+    "rawOutput": "docs/instawards/evidence/sprint-2-week-4-raw/"
   },
   "fixtures": {
     "label": "public third-party Testnet transfers read with getTransaction; not Salapi wallets, not acceptance runs",
@@ -31,7 +38,7 @@
   },
   "hosted": {
     "status": "partial",
-    "reason": "Both Sends and the cancelled review are done. The two pilot runs need the pilot contract on Testnet (treasury, platform fee and combined cap to be set by the product owner) and 20261209123000_sprint2_settlement_receipts.sql in its database.",
+    "reason": "Both Sends and the cancelled review are done. The two pilot runs still have to happen on the deployed pilot contract. Every null below is a value to fill in.",
     "runs": [
       {
         "id": "send-a-to-b",
@@ -51,7 +58,12 @@
           "owner /api/receipts/export",
           "Horizon Testnet transaction and operations"
         ],
-        "protocolVersion": 30
+        "protocolVersion": 30,
+        "auditTrail": [
+          "submitting 2026-12-17T18:29:49Z",
+          "pending 2026-12-17T18:29:55Z",
+          "confirmed 2026-12-17T18:29:56Z"
+        ]
       },
       {
         "id": "send-b-to-a",
@@ -76,6 +88,11 @@
           "owner /api/receipts/export",
           "Testnet RPC getTransaction",
           "Horizon Testnet transaction, operations and both accounts before and after"
+        ],
+        "auditTrail": [
+          "submitting 2026-12-25T09:46:13Z",
+          "pending 2026-12-25T09:46:15Z",
+          "confirmed 2026-12-25T09:46:15Z"
         ]
       },
       {
@@ -93,16 +110,139 @@
         "senderSequenceChanged": false,
         "checkedWith": [
           "owner /api/receipts/export before and after",
-          "Horizon Testnet accounts of A and B before, after, and past the review lifetime"
-        ]
+          "Horizon Testnet accounts of A and B before, after, and past the review lifetime",
+          "Production database, read only: both saved reviews and the receipts table"
+        ],
+        "savedReview": {
+          "openedAt": "2026-12-25T09:33:16Z",
+          "endedWithoutPayment": true,
+          "hasReceipt": false
+        },
+        "secondAccount": {
+          "openedAt": "2026-12-25T09:30:35Z",
+          "reviewedAmountUnits": "10000000",
+          "endedWithoutPayment": true,
+          "hasReceipt": false,
+          "transactionsDuringReview": 0
+        }
       },
       {
         "id": "pilot-three-way-release",
-        "status": "pending"
+        "status": "pending",
+        "environment": "production",
+        "network": "testnet",
+        "asset": "USDC",
+        "contract": "CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB",
+        "appVersion": null,
+        "protocolVersion": null,
+        "campaignId": null,
+        "organizerBps": null,
+        "totalUnits": null,
+        "receiptStatus": null,
+        "steps": {
+          "create": {
+            "hash": null,
+            "ledger": null
+          },
+          "donate": {
+            "hash": null,
+            "ledger": null
+          },
+          "submitProof": {
+            "hash": null,
+            "ledger": null
+          },
+          "firstApproval": {
+            "hash": null,
+            "ledger": null
+          },
+          "secondApproval": {
+            "hash": null,
+            "ledger": null
+          },
+          "release": {
+            "hash": null,
+            "ledger": null
+          }
+        },
+        "balancesAtRelease": {
+          "beneficiary": {
+            "beforeUnits": null,
+            "afterUnits": null
+          },
+          "organizer": {
+            "beforeUnits": null,
+            "afterUnits": null
+          },
+          "treasury": {
+            "beforeUnits": null,
+            "afterUnits": null
+          },
+          "escrow": {
+            "beforeUnits": null,
+            "afterUnits": null
+          }
+        },
+        "expected": "organizer and treasury = total x bps / 10000, each rounded down; beneficiary = the rest; escrow after = 0"
       },
       {
         "id": "pilot-eligible-refund",
-        "status": "pending"
+        "status": "pending",
+        "environment": "production",
+        "network": "testnet",
+        "asset": "USDC",
+        "contract": "CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB",
+        "appVersion": null,
+        "protocolVersion": null,
+        "campaignId": null,
+        "finalState": null,
+        "receiptStatus": null,
+        "steps": {
+          "create": {
+            "hash": null,
+            "ledger": null
+          },
+          "donor1Donate": {
+            "hash": null,
+            "ledger": null
+          },
+          "donor2Donate": {
+            "hash": null,
+            "ledger": null
+          },
+          "donor1Refund": {
+            "hash": null,
+            "ledger": null
+          },
+          "donor2Refund": {
+            "hash": null,
+            "ledger": null
+          }
+        },
+        "secondClaimRefused": null,
+        "balancesAtRefunds": {
+          "donor1": {
+            "beforeUnits": null,
+            "afterUnits": null
+          },
+          "donor2": {
+            "beforeUnits": null,
+            "afterUnits": null
+          },
+          "organizer": {
+            "beforeUnits": null,
+            "afterUnits": null
+          },
+          "treasury": {
+            "beforeUnits": null,
+            "afterUnits": null
+          },
+          "escrow": {
+            "beforeUnits": null,
+            "afterUnits": null
+          }
+        },
+        "expected": "each donor gets the full donation back; organizer and treasury change by 0; escrow after = 0"
       }
     ],
     "supplementary": [
@@ -125,25 +265,28 @@
         },
         "totalUnits": "540000000"
       }
-    ]
+    ],
+    "productionReceipts": {
+      "readAt": "2026-12-25T09:50:39Z",
+      "receipts": 13,
+      "usdcTransfers": 11,
+      "usdcTips": 2,
+      "confirmed": 13,
+      "auditRows": {
+        "submitting": 13,
+        "pending": 13,
+        "confirmed": 13
+      }
+    }
   },
-  "excluded": [
-    "secrets",
-    "tokens",
-    "session data",
-    "mappings from wallets or accounts to real identities"
-  ],
-  "followUpPullRequests": [
-    "https://github.com/Ariqhermawan/salapi/pull/560",
-    "https://github.com/Ariqhermawan/salapi/pull/751"
-  ],
   "build": {
     "commit": "d471477b2271ee24e06a362ee190d07b2ef17a21",
     "vercelDeployment": {
       "environment": "Production",
       "githubDeploymentId": 8836855408,
       "state": "success",
-      "createdAt": "2026-12-25T04:59:34Z"
+      "createdAt": "2026-12-25T04:59:34Z",
+      "id": "dpl_BqS9PGYBYrYTgUiJAZShjyMYMCPP"
     },
     "ci": "https://github.com/Ariqhermawan/salapi/actions/runs/51728256558",
     "deployedE2E": "https://github.com/Ariqhermawan/salapi/actions/runs/51728394701",
@@ -160,8 +303,54 @@
         "wasmSha256": "0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2"
       }
     },
-    "pilotContract": "sprint2-campaign is not deployed, so it has no contract ID yet"
+    "pilotContract": {
+      "id": "CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB",
+      "deployTransaction": "848437275d2c4cc75ccdaee9ddbacf445791903f07aada008dd0c84afbc710a4",
+      "deployLedger": 6433646,
+      "wasmSha256": "e2079050596b813d611cbb6d10cd74fa8c02442be00aa630c8df04aba940ba6f",
+      "wasmBuiltBy": "https://github.com/Ariqhermawan/salapi/actions/runs/51728256558",
+      "settings": {
+        "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "treasury": "GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F",
+        "platformFeeBps": 200,
+        "combinedCapBps": 700,
+        "organizerBps": "0 to 500"
+      }
+    },
+    "version": "v4.2.244"
   },
-  "rawArchive": "docs/instawards/evidence/sprint-2-week-4-d4-testnet.json",
-  "selfReview": "docs/instawards/sprint-2-week-4-self-review.md"
+  "rawArchive": [
+    "docs/instawards/evidence/sprint-2-week-4-raw/",
+    "https://github.com/Ariqhermawan/salapi/blob/cfa3b4fdf5817b9c2faf4f0dc38f1e66c2242d0a/docs/instawards/evidence/sprint-2-week-4-d4-testnet.json"
+  ],
+  "selfReview": "docs/instawards/sprint-2-self-review.md",
+  "sprintPullRequests": {
+    "D1": [
+      "https://github.com/Ariqhermawan/salapi/pull/54"
+    ],
+    "D2": [
+      "https://github.com/Ariqhermawan/salapi/pull/138",
+      "https://github.com/Ariqhermawan/salapi/pull/391"
+    ],
+    "D3": [
+      "https://github.com/Ariqhermawan/salapi/pull/316"
+    ],
+    "D4": [
+      "https://github.com/Ariqhermawan/salapi/pull/545",
+      "https://github.com/Ariqhermawan/salapi/pull/560",
+      "https://github.com/Ariqhermawan/salapi/pull/561",
+      "https://github.com/Ariqhermawan/salapi/pull/751"
+    ]
+  },
+  "causeReceipts": "Donations, withdrawals, releases, fee claims and refunds of causes are in the report since 25 Dec 2026, compared with Stellar by a scheduled check (cause_receipt_checks).",
+  "demo": {
+    "status": "pending",
+    "url": null
+  },
+  "excluded": [
+    "secrets",
+    "tokens",
+    "session data",
+    "mappings from wallets or accounts to real identities"
+  ]
 }

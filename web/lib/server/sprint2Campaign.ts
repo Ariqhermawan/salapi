@@ -2,9 +2,14 @@ import "server-only";
 
 import { StrKey } from "@stellar/stellar-sdk";
 import { campaignId, campaignStruct, parseCampaignConfig, proofHash, publicProofUrl, type Campaign } from "@/lib/campaign";
+import { creatorCutBps } from "@/lib/campaign-money";
 import { isLocalPreview } from "@/lib/local-preview";
+import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readContract, sc } from "@/lib/server/stellar";
-import { settlementPreviewAllowed, settlementSplit, SPRINT2_CAMPAIGN_VERSION, validSettlementFees } from "@/lib/sprint2-settlement";
+import { readTestnetAccount, testnetUsdcBalance } from "@/lib/server/usdcWallet";
+import {
+  maxOrganizerBps, settlementOwners, settlementSplit, settlementStep, settlementTime, SPRINT2_CAMPAIGN_VERSION, validSettlementFees,
+} from "@/lib/sprint2-settlement";
 import { USDC_TESTNET_SAC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 
 /** D4: what an action must move, fixed at review time and checked against the confirmed Testnet result
@@ -24,8 +29,11 @@ export type SettlementDeployment = {
   capBps: number;
 };
 
+const UNAVAILABLE = "The Sprint 2 Testnet pilot is unavailable.";
+
+/** Null where the pilot is closed for everyone: no settings, or nobody allowed here (settlementOwners). */
 export function settlementConfig(): SettlementDeployment | null {
-  if (isLocalPreview || !settlementPreviewAllowed(process.env.VERCEL_ENV, process.env.NODE_ENV)) return null;
+  if (isLocalPreview || !settlementOwners(process.env).length) return null;
   const contractId = process.env.SPRINT2_SETTLEMENT_CONTRACT?.trim() ?? "";
   const treasury = process.env.SPRINT2_SETTLEMENT_TREASURY?.trim() ?? "";
   const platform = process.env.SPRINT2_SETTLEMENT_PLATFORM_BPS?.trim() ?? "";
@@ -36,9 +44,24 @@ export function settlementConfig(): SettlementDeployment | null {
   return { contractId, token: USDC_TESTNET_SAC, treasury, platformBps: Number(platform), capBps: Number(cap) };
 }
 
+export function settlementOpenTo(ownerId: string): boolean {
+  const owners = settlementOwners(process.env);
+  return owners === "everyone" || owners.includes(ownerId);
+}
+
+/** The one gate every settlement action starts with: the pilot's settings and the signed-in wallet of an account that may
+ *  use it here. Anyone else hears only that it is unavailable. */
+export async function settlementSession() {
+  const config = settlementConfig();
+  if (!config) throw new Error(UNAVAILABLE);
+  const wallet = await getConfirmationWallet();
+  if (!settlementOpenTo(wallet.ownerId)) throw new Error(UNAVAILABLE);
+  return { config, wallet };
+}
+
 export async function settlementDeployment() {
   const config = settlementConfig();
-  if (!config) throw new Error("The Sprint 2 Testnet preview is unavailable.");
+  if (!config) throw new Error(UNAVAILABLE);
   const [version, raw] = await Promise.all([
     readContract(config.contractId, "version"), readContract(config.contractId, "settings"),
   ]);
@@ -80,19 +103,48 @@ export async function readSettlementCampaign(deployment: SettlementDeployment, i
   return c;
 }
 
+/** The Testnet ledger's own time in seconds: the one the contract compares its deadlines with. */
+export async function settlementClock(contractId: string): Promise<bigint> {
+  const clock = await readContract(contractId, "clock");
+  if (typeof clock !== "bigint" || clock <= 0n) throw new Error("The Testnet ledger clock is unavailable.");
+  return clock;
+}
+
+/** The USDC a wallet can spend. Without an authorized trustline it can neither hold nor receive any, and one such
+ *  recipient makes the contract's whole payout fail, so this is asked before anything is prepared. */
+async function usdcAvailable(who: string, address: string): Promise<bigint> {
+  let line: ReturnType<typeof testnetUsdcBalance> | null;
+  try {
+    const account = await readTestnetAccount(address);
+    line = account && testnetUsdcBalance(account);
+  } catch { throw new Error(`${who} could not be read on Stellar Testnet. Try again.`); }
+  if (!line?.trustline || !line.authorized) throw new Error(`${who} can't hold USDC yet. Add its Testnet USDC trustline first.`);
+  return BigInt(line.balanceUnits);
+}
+const requirePayoutLines = (creator: string, organizerBps: number, beneficiary: string, treasury: string) => Promise.all([
+  usdcAvailable("The beneficiary wallet", beneficiary), usdcAvailable("The Salapi treasury", treasury),
+  ...(organizerBps > 0 ? [usdcAvailable("The organizer wallet", creator)] : []),
+]);
+
 export async function settlementOperation(input: unknown, wallet: string, deployment: SettlementDeployment) {
   if (!input || typeof input !== "object") throw new Error("Choose a campaign action.");
   const v = input as Record<string, unknown>;
   const { contractId, token, treasury, platformBps, capBps } = deployment;
-  const clock = await readContract(contractId, "clock");
-  if (typeof clock !== "bigint" || clock <= 0n) throw new Error("The Testnet ledger clock is unavailable.");
+  const clock = await settlementClock(contractId);
   const method = v.kind;
   if (method === "create") {
-    const { title, beneficiary, approvers, funding, review, cutBps } = parseCampaignConfig(v, clock);
-    const organizerBps = Number(cutBps);
+    // Before parseCampaignConfig, whose own limit is the 10% of other contracts.
+    const most = maxOrganizerBps(platformBps, capBps);
+    let cut: bigint | null = null;
+    try { cut = creatorCutBps(v.creatorCut); } catch { /* Told below, with this deployment's limit. */ }
+    if (cut === null || cut > BigInt(most))
+      throw new Error(`The organizer share must be 0% to ${share(most)}, with at most two decimals.`);
+    const { title, beneficiary, approvers, funding, review } = parseCampaignConfig(v, clock);
+    const organizerBps = Number(cut);
     if (new Set([wallet, beneficiary, treasury]).size !== 3) throw new Error("Choose distinct organizer, beneficiary and treasury wallets.");
     settlementSplit(0n, organizerBps, platformBps, capBps);
     if (review > BigInt(Math.floor(8.64e12))) throw new Error("The review deadline is outside the supported date range.");
+    await requirePayoutLines(wallet, organizerBps, beneficiary, treasury);
     const request = { kind: method, title, beneficiary, approvers, fundingDeadline: funding.toString(),
       reviewDeadline: review.toString(), creatorCut: (organizerBps / 100).toString() };
     const args = [campaignStruct({
@@ -104,8 +156,8 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       `Create “${title}” with Circle USDC on Stellar Testnet.`,
       `Organizer ${share(organizerBps)} · ${wallet}`, `Salapi ${share(platformBps)} · ${treasury}`,
       `Beneficiary receives the remainder · ${beneficiary}`,
-      `Funding closes ${new Date(Number(funding) * 1000).toISOString()}`,
-      `Review closes ${new Date(Number(review) * 1000).toISOString()}`, `Approvers · ${approvers.join(", ")}`,
+      `Funding ends ${settlementTime(funding)}`,
+      `Review ends ${settlementTime(review)}`, `Approvers · ${approvers.join(", ")}`,
     ] };
   }
 
@@ -114,12 +166,15 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
   const header = `Campaign #${id} · ${c.title}`;
   const request = { kind: method, campaignId: id.toString() };
   const chainId = sc.u64(id);
-  const reviewEnd = c.config.review_deadline;
+  const step = settlementStep(c, clock);
+  const notNow = () => new Error(`Not possible now. ${step.text} The Testnet clock reads ${settlementTime(clock)}.`);
   switch (method) {
     case "donate": {
       const units = usdcToUnitsExact(v.amount);
       if (units === null || units <= 0n) throw new Error("Enter a positive USDC amount with up to seven decimals.");
-      if (c.state[0] !== "Funding" || clock >= c.config.funding_deadline) throw new Error("Campaign funding is closed.");
+      if (step.action !== "donate") throw notNow();
+      const available = await usdcAvailable("Your wallet", wallet);
+      if (available < units) throw new Error(`Your wallet has ${amount(available)} available.`);
       return { method, args: [chainId, sc.addr(wallet), sc.i128(units)],
         request: { ...request, amount: usdcUnitsToAmount(units) },
         expect: { credits: credit(token, contractId, units), debits: [{ token, amountUnits: units.toString() }] }, lines: [
@@ -129,23 +184,25 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
         ] };
     }
     case "submit_proof": {
+      if (step.action !== "submit_proof") throw notNow();
+      if (wallet !== c.config.creator) throw new Error("Only the organizer's wallet can submit proof.");
       const hash = proofHash(v.hash);
       const url = publicProofUrl(v.url);
-      if (wallet !== c.config.creator || c.state[0] !== "Funding" || c.proof_hash
-        || clock < c.config.funding_deadline || clock >= reviewEnd) throw new Error("This wallet cannot submit proof now.");
       return { method, args: [chainId, campaignStruct({ hash: sc.bytes(Buffer.from(hash, "hex")), url: sc.str(url) })],
         request: { ...request, hash, url }, expect: NOTHING_MOVES, lines: [header, `Submit proof ${hash}`, url] };
     }
     case "approve": {
-      if (c.state[0] !== "PendingProof" || !c.proof_hash || clock >= reviewEnd
-        || !c.config.approvers.includes(wallet) || c.approvals.includes(wallet)) throw new Error("This wallet cannot approve the current proof.");
+      // The third approver may still approve after two did, so this asks the contract's own conditions, not the step.
+      if (c.state[0] !== "PendingProof" || !c.proof_hash || clock >= c.config.review_deadline) throw notNow();
+      if (!c.config.approvers.includes(wallet)) throw new Error("Your wallet is not one of this campaign's three approvers.");
+      if (c.approvals.includes(wallet)) throw new Error("Your wallet already approved this proof. Another approver has to sign in.");
       const hash = Buffer.from(c.proof_hash).toString("hex");
       return { method, args: [chainId, sc.addr(wallet), sc.bytes(c.proof_hash)], request, expect: NOTHING_MOVES,
         lines: [header, `Approve proof ${hash} as ${wallet}.`] };
     }
     case "release": {
-      if (c.state[0] !== "PendingProof" || !c.proof_hash || c.approvals.length < 2 || c.escrow <= 0n)
-        throw new Error("A funded campaign needs two approvals on the same proof before release.");
+      if (step.action !== "release" || !c.proof_hash) throw notNow();
+      await requirePayoutLines(c.config.creator, c.config.creator_cut_bps, c.config.beneficiary, treasury);
       const split = settlementSplit(c.escrow, c.config.creator_cut_bps, platformBps, capBps);
       return { method, args: [chainId], request, expect: { debits: [], credits: [
         ...credit(token, c.config.beneficiary, split.beneficiary), ...credit(token, c.config.creator, split.organizer),
@@ -157,12 +214,14 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       ] };
     }
     case "refund": {
-      if (clock < reviewEnd || c.approvals.length >= 2 || c.state[0] === "Released" || c.state[0] === "Closed")
-        throw new Error("This campaign is not eligible for refunds.");
+      if (step.action !== "refund") throw notNow();
       const contribution = await readContract(contractId, "contribution", [chainId, sc.addr(wallet)]) as
         { amount?: unknown; refunded?: unknown } | null;
-      if (!contribution || !validUnits(contribution.amount) || contribution.amount === 0n || contribution.amount > c.escrow
-        || contribution.refunded !== false) throw new Error("This wallet has no refundable contribution.");
+      if (contribution?.refunded === true) throw new Error("Your wallet already claimed its refund.");
+      if (contribution?.amount === 0n) throw new Error("Your wallet did not donate to this campaign.");
+      if (!contribution || !validUnits(contribution.amount) || contribution.amount > c.escrow
+        || contribution.refunded !== false) throw new Error("Your wallet's contribution could not be read.");
+      await usdcAvailable("Your wallet", wallet);
       return { method, args: [chainId, sc.addr(wallet)], request,
         expect: { credits: credit(token, wallet, contribution.amount), debits: [] }, lines: [
         header, `Refund the full ${amount(contribution.amount)} to ${wallet}.`, "Organizer and Salapi allocations are 0 USDC.",

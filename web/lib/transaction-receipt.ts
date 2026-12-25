@@ -187,15 +187,22 @@ export function envelopeFeePayer(envelopeXdr: { toXdr(format: "base64"): string 
   } catch { return null; }
 }
 
+/** Longer than any review's envelope lives (minutes): RPC must still hold this much history before the time bound. */
+const ENVELOPE_HISTORY_SECONDS = 3_600;
+
 /**
  * An envelope that RPC cannot find and whose upper time bound is already behind a closed ledger can never be included:
- * only then may its receipt become 'expired' and the wallet submit a new review. Any doubt (no close time, a time bound
- * still ahead, a lookup error) keeps it unresolved.
+ * only then may its receipt become 'expired' and the wallet submit a new review. RPC forgets a transaction after about
+ * seven days, so its "not found" counts only while its oldest ledger is from before the envelope existed. Any doubt (no
+ * close time, a time bound still ahead, history already gone, a lookup error) keeps it unresolved.
  */
-export function envelopeExpired(input: { rpcStatus: string; maxTime: number; latestLedgerCloseTime: number | null }): boolean {
+export function envelopeExpired(input: { rpcStatus: string; maxTime: number; latestLedgerCloseTime: number | null;
+  oldestLedgerCloseTime: number | null }): boolean {
   return input.rpcStatus === "NOT_FOUND" && Number.isSafeInteger(input.maxTime) && input.maxTime > 0
     && typeof input.latestLedgerCloseTime === "number" && Number.isSafeInteger(input.latestLedgerCloseTime)
-    && input.latestLedgerCloseTime > input.maxTime;
+    && input.latestLedgerCloseTime > input.maxTime
+    && typeof input.oldestLedgerCloseTime === "number" && Number.isSafeInteger(input.oldestLedgerCloseTime)
+    && input.oldestLedgerCloseTime > 0 && input.oldestLedgerCloseTime <= input.maxTime - ENVELOPE_HISTORY_SECONDS;
 }
 
 /** The envelope's upper time bound in Unix seconds, read from the saved prepared XDR; null if it has none. */

@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 246,
+    date: "2026-12-25",
+    items: {
+      en: ["Download receipts is new in Settings: one file with your saved receipts for Send, tips and causes, each with its Stellar transaction.", "A payment that failed on Stellar now keeps its real record instead of reading as never sent."],
+      tl: ["May bagong Download receipts sa Settings: isang file ng mga na-save na receipt mo sa Send, tip at fundraiser, kasama ang Stellar transaction ng bawat isa.", "Ang bayad na pumalya sa Stellar ay may tunay nang record, hindi na lumalabas na hindi naipadala."],
+      id: ["Baru di Pengaturan, Unduh bukti transaksi: satu berkas berisi bukti tersimpan untuk Kirim, tip, dan galang dana, lengkap dengan transaksi Stellar-nya.", "Pembayaran yang gagal di Stellar kini menyimpan catatan aslinya, bukan lagi tertulis tidak pernah terkirim."],
+      vi: ["Mới trong Cài đặt, Tải xuống biên lai: một tệp gồm các biên lai đã lưu cho gửi tiền, tip và mục đích gây quỹ, kèm giao dịch Stellar của từng khoản.", "Khoản thanh toán thất bại trên Stellar giờ giữ đúng hồ sơ thật, không còn hiện là chưa từng gửi."],
+    },
+  },
+  {
     id: 245,
     date: "2026-12-25",
     items: {

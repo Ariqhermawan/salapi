@@ -62,6 +62,7 @@ const EVENT_LABEL: Record<string, string> = { ...STATUS_LABEL, review: "Review",
 const REASON_LABEL: Record<string, string> = {
   rpc_unreachable: "RPC tidak bisa dihubungi",
   not_found_within_time_bounds: "Belum ditemukan, masih dalam batas waktu",
+  rpc_history_gone: "Terlalu lama, RPC sudah tidak menyimpan ledger waktu itu",
   not_confirmed: "Belum terkonfirmasi",
   hash_mismatch: "Hash tidak cocok",
   network_or_hash_mismatch: "Jaringan atau hash tidak cocok",
@@ -120,7 +121,7 @@ export function adminReceiptsFilter(params: URLSearchParams): AdminReceiptFilter
 
 function head(): SafeHtml {
   return html`<header class="head"><div><span class="eyebrow">PANTAU</span><h1>Receipts</h1>
-      <p>Struk Send yang dicatat sebelum dikirim dan dicocokkan dengan Stellar Testnet · hanya baca</p></div>
+      <p>Struk Send yang dicatat sebelum dikirim dan dicocokkan dengan Stellar Testnet · hanya baca · CSV dan Ringkasan juga memuat donasi, penarikan, klaim, dan refund cause</p></div>
     <span><a class="button ghost" href="/api/admin/receipts/export">Download CSV</a> <a class="button ghost" href="/api/admin/receipts/summary">Ringkasan JSON</a></span></header>`;
 }
 

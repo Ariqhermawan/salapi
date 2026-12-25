@@ -112,14 +112,14 @@ test("identical transfer events keep distinct identities and both count in total
   assert.equal(transferEvents("not-a-hash", [[event]]), null);
 });
 
-test("an envelope expires only when RPC cannot find it and a closed ledger is past its upper time bound", () => {
-  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: 1001 }), true);
-  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: 1000 }), false);
-  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: 999 }), false);
-  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 1000, latestLedgerCloseTime: null }), false);
-  assert.equal(envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime: 0, latestLedgerCloseTime: 5 }), false);
-  assert.equal(envelopeExpired({ rpcStatus: "SUCCESS", maxTime: 1000, latestLedgerCloseTime: 2000 }), false);
-  assert.equal(envelopeExpired({ rpcStatus: "UNREACHABLE", maxTime: 1000, latestLedgerCloseTime: 2000 }), false);
+test("an envelope expires only when RPC cannot find it, a closed ledger is past its upper time bound and RPC still holds that history", () => {
+  const gone = { rpcStatus: "NOT_FOUND", maxTime: 1_800_000_000, latestLedgerCloseTime: 1_800_000_001, oldestLedgerCloseTime: 1_800_000_000 - 3_600 };
+  assert.equal(envelopeExpired(gone), true);
+  for (const doubt of [{ latestLedgerCloseTime: gone.maxTime }, { latestLedgerCloseTime: gone.maxTime - 1 }, { latestLedgerCloseTime: null }, { maxTime: 0 },
+    { rpcStatus: "SUCCESS" }, { rpcStatus: "UNREACHABLE" },
+    // RPC forgets a payment after about seven days: its "not found" then says nothing, also for one that succeeded.
+    { oldestLedgerCloseTime: gone.maxTime + 1 }, { oldestLedgerCloseTime: gone.maxTime - 3_599 }, { oldestLedgerCloseTime: null }, { oldestLedgerCloseTime: NaN }, { oldestLedgerCloseTime: 0 }])
+    assert.equal(envelopeExpired({ ...gone, ...doubt }), false, JSON.stringify(doubt));
 });
 
 test("the reviewed call and time bound are read from the saved prepared envelope", () => {
