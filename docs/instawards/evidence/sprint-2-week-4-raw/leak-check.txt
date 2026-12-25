@@ -1,4 +1,4 @@
-2026-12-25T14:45:28.816Z  https://salapi.app v4.2.247, commit f03ca21, build dpl_GaFrxQnL5xR7B7XZr4i6RypiWNJR
+2026-12-25T14:59:38.298Z  https://salapi.app v4.2.247, commit f03ca21, build dpl_GaFrxQnL5xR7B7XZr4i6RypiWNJR
 
 Pages, without signing in
   200  /, 62,592 bytes
@@ -19,9 +19,9 @@ Files they lead to
   19 style sheets, 959,267 bytes
   0 named but not served
 Published evidence in docs/instawards
-  31 files, 1,072,574 bytes
+  32 files, 1,075,953 bytes
 
-The scan works: it caught four planted fakes and refused a seed with a wrong checksum.
+The scan works: it caught a planted fake for each search and refused a seed with a wrong checksum.
 It also reads the public values that belong there: 7 contract and 28 account addresses with a right checksum, 0 publishable keys, 2 tokens (anon).
 
 PASS  salapi.app: 0 files with Stellar secret seeds (S..., checksum right)
@@ -32,7 +32,7 @@ PASS  docs/instawards: 0 files with Stellar secret seeds (S..., checksum right)
 PASS  docs/instawards: 0 files with Supabase secret keys (sb_secret_...)
 PASS  docs/instawards: 0 files with signed tokens with a role other than anon
 PASS  docs/instawards: 0 files with private key blocks
-PASS  salapi.app: 0 of 69 server-only variables have a value there
-NOTE  the bare name, without a value, of 2
+PASS  salapi.app: 0 of 73 names of server settings and constants have a value of 16 or more characters there
+NOTE  a name appears without such a value in 2
         SALAPI_CAUSE_V5 in /landing/comic-words.js
         SUPABASE_SERVICE_ROLE_KEY in /_next/static/immutable/chunks/35bjbfh6ebr08.js

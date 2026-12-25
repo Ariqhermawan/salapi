@@ -104,6 +104,18 @@ The accounts were read again after the two-minute life of the review and had not
 
 A second account did the same check a few minutes earlier. It opened the review of a 1.00 USDC Send at 09:30:35 UTC and closed it. That review is also marked as ended without a payment and has no receipt. Horizon shows no transaction from that account while the review was open or in the 20 minutes after it.
 
+### Done: receipts after signing out and in again (Production, 25 Dec 2026)
+
+Both accounts belong to the team. Sign-in times come from the Production database.
+
+| Check | Account A | Donor 2 of the pilot refund |
+|---|---|---|
+| Made before signing out | the Send of 17 Dec, 18:29:49 UTC | a donation of 22 Dec, 22:30:48 UTC, and 14 older ones |
+| Signed in again | 18 Dec, 06:41:43 UTC | 25 Dec, 09:50:36 UTC |
+| Its own export, read on 25 Dec | lists that Send, `confirmed` | lists all of them, each hash once, with the results Stellar has |
+
+The sign-ins used on 17 and 22 Dec are no longer in the records. Signing out removes them, so both accounts had signed out in between.
+
 ### Done: account A registers a name, account B pays it (Testnet, 7 and 25 Dec 2026)
 
 | Field | Value |
@@ -185,7 +197,7 @@ Campaign 1 on the pilot contract, opened and run on `salapi.app/sprint-2/settlem
 | Campaign's recorded escrow | 2.0000000 | 0.0000000 | -2.0000000 | minus the total, to 0 |
 | Pilot contract, both campaigns | 3.0000000 | 1.0000000 | -2.0000000 | minus the total |
 
-The release closed at 2026-12-25 14:20:24 UTC. All six receipts are `confirmed`. The [raw record](evidence/sprint-2-week-4-raw/pilot-release.json) holds each envelope, result and balance change. The contract still held 1.0000000 USDC of the refund campaign below, which ran at the same time. The team ran every account in both runs, so the approvals show that the rule works, not an independent opinion on the proof. The first approver is also the organizer, and the second is also the donor.
+The release closed at 2026-12-25 14:20:24 UTC. All six receipts are `confirmed`. The [raw record](evidence/sprint-2-week-4-raw/pilot-release.json) holds each envelope, result, event and balance change. Its `created` event names the token, both rates, the cap, the treasury, the approvers and the beneficiary. The contract still held 1.0000000 USDC of the refund campaign below, which ran at the same time. The team ran every account in both runs, so the approvals show that the rule works, not an independent opinion on the proof. Salapi's sponsor account `GB7IAQ…RJDU` paid the network fees of all six transactions, 281,970 stroops of XLM. The first approver is also the organizer, and the second is also the donor.
 
 ### Done: pilot refund (Production, 25 Dec 2026)
 
@@ -208,7 +220,7 @@ Campaign 2, app version v4.2.246. The review deadline passed without a proof or 
 | Campaign's recorded escrow, both refunds | 2.0000000 | 0.0000000 | -2.0000000 | minus both donations, to 0 |
 | Pilot contract at the last refund | 1.0000000 | 0.0000000 | -1.0000000 | nothing is left in the contract |
 
-No fee was taken. A second claim was refused with "Your wallet already claimed its refund.", and the campaign's state is Closed. All five receipts are `confirmed`. Donor 1's first donation was refused before it was sent, because Salapi's fee sponsor could not be checked at that moment. That receipt is `failed`, no transaction reached Stellar, and the donation above is the second, separately reviewed one. The [raw record](evidence/sprint-2-week-4-raw/pilot-refund.json) holds each envelope, result and balance change.
+No Salapi or organizer fee was taken. The sponsor account paid the network fees of all five transactions, 184,043 stroops of XLM. Donor 1 tried a second claim before donor 2 had claimed, and the app refused it with "Your wallet already claimed its refund." After the last refund the campaign's state is Closed. All five receipts are `confirmed`. Donor 1's first donation was refused before it was sent, because Salapi's fee sponsor could not be checked at that moment. That receipt is `failed`, no transaction reached Stellar, and the donation above is the second, separately reviewed one. The [raw record](evidence/sprint-2-week-4-raw/pilot-refund.json) holds each envelope, result, event and balance change.
 
 ### Still pending
 

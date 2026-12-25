@@ -21,7 +21,7 @@ Built in [PR 54](https://github.com/Ariqhermawan/salapi/pull/54).
 | A1 A payment and a campaign action with sign-in and Confirm only | **Live** | Payment: [both Sends in Production](sprint-2-week-4.md#live-reruns). Campaign action: create, donate, proof, two approvals, release and refund [on salapi.app](sprint-2-week-4.md#done-pilot-release-to-three-recipients-production-25-dec-2026), each with a review and one Confirm. |
 | A2 Only the participant's own wallet signs | **Tested** | [`week1-d1.txt`](evidence/sprint-2-week-4-raw/week1-d1.txt): sign-in and wallet ownership, no fallback to a shared wallet. [`contracts.txt`](evidence/sprint-2-week-4-raw/contracts.txt): `creator_donor_refund_and_approver_require_real_authorization`. |
 | A3 Changed, expired or replayed reviews are refused | **Tested** | [`week1-d1.txt`](evidence/sprint-2-week-4-raw/week1-d1.txt): the review binds owner, wallet, action, transaction and fee, and works once. Closing a review sends nothing: [two live checks](sprint-2-week-4.md#done-confirm-then-cancel-on-a-second-review-production-25-dec-2026). |
-| A4 Named tests, hosted success and cancel, check for leaked secrets | **Partly** | The tests run on SDK 17.3.0, and the hosted success and cancel are recorded. [`leak-check.txt`](evidence/sprint-2-week-4-raw/leak-check.txt) found no secret key or token in six public pages, every script and style sheet they lead to, and the published evidence. Every commit passes the `secret-scan` job. Wallet keys are [encrypted on Salapi's server](../../README.md#who-holds-the-keys). For the logs, only [the code that writes them](evidence/sprint-2-week-4-raw/README.md#leak-check) was read. Still open: a search of the Production logs themselves and of the answers a signed-in account gets. |
+| A4 Named tests, hosted success and cancel, check for leaked secrets | **Live** | The tests run on SDK 17.3.0, and the hosted success and cancel are recorded. No secret key or token was found in [the public pages, their scripts and the published evidence](evidence/sprint-2-week-4-raw/leak-check.txt), nor in [seven days of Production logs, the saved error log and the answers to a signed-in account](evidence/sprint-2-week-4-raw/leak-check-logs.txt). Every commit passes the `secret-scan` job. Wallet keys are [encrypted on Salapi's server](../../README.md#who-holds-the-keys). |
 
 ## D2 · Names and Sends
 
@@ -29,7 +29,7 @@ Built in [PR 138](https://github.com/Ariqhermawan/salapi/pull/138) and [PR 391](
 
 | Criterion | Status | Proof |
 |---|---|---|
-| A1 Register a name, another person resolves it | **Live** | Account A [registered its name on Testnet](sprint-2-week-4.md#done-account-a-registers-a-name-account-b-pays-it-testnet-7-and-25-dec-2026) on 7 Dec 2026 with its own wallet. Account B then sent USDC to that name, and it reached account A. Uniqueness, renames and old names are tested in [`contracts.txt`](evidence/sprint-2-week-4-raw/contracts.txt) (`username_registry`). |
+| A1 Register a name, another person resolves it | **Live** | Account A [registered its name on Testnet](sprint-2-week-4.md#done-account-a-registers-a-name-account-b-pays-it-testnet-7-and-25-dec-2026) on 7 Dec 2026 with its own wallet. Account B then sent USDC to that name, and it reached account A. The transaction shows the registration, not the screen it was made on. Uniqueness, renames and old names are tested in [`contracts.txt`](evidence/sprint-2-week-4-raw/contracts.txt) (`username_registry`). |
 | A2 Two hosted Sends, A to B and B to A | **Live** | [17 Dec and 25 Dec 2026](sprint-2-week-4.md#live-reruns), 1 USDC each, with hash, ledger and both balance changes |
 | A3 A changed recipient, amount or name ends the review | **Tested** | [`week1-d1.txt`](evidence/sprint-2-week-4-raw/week1-d1.txt): Confirm checks the name again and sends only the saved transaction |
 | A4 Bad amounts, own wallet, low balance, wrong network, expired session, cancel | **Tested** | [`money.txt`](evidence/sprint-2-week-4-raw/money.txt), [`transfer-recipient.txt`](evidence/sprint-2-week-4-raw/transfer-recipient.txt), [`week1-d1.txt`](evidence/sprint-2-week-4-raw/week1-d1.txt). Cancel is also live, see D1 A3. |
@@ -46,10 +46,10 @@ Built in [PR 316](https://github.com/Ariqhermawan/salapi/pull/316) and opened fo
 
 | Criterion | Status | Proof |
 |---|---|---|
-| A1 Settings readable, split shown before Confirm | **Live** | Token, treasury, 2% fee and 7% cap are [read from the contract](evidence/sprint-2-week-4-raw/live-reads.txt). The review before the release named all three amounts and wallets, and the release [paid exactly those](sprint-2-week-4.md#done-pilot-release-to-three-recipients-production-25-dec-2026). |
+| A1 Settings readable, split shown before Confirm | **Live** | Token, treasury, 2% fee and 7% cap are [read from the contract](evidence/sprint-2-week-4-raw/live-reads.txt). Both `created` events, archived for the [release](evidence/sprint-2-week-4-raw/pilot-release.json) and the [refund](evidence/sprint-2-week-4-raw/pilot-refund.json) campaign, name these settings, the organizer's share, the approvers and the beneficiary. The review before Confirm lists each amount with its wallet ([code](../../web/lib/server/sprint2Campaign.ts)), and the release [paid exactly those](sprint-2-week-4.md#done-pilot-release-to-three-recipients-production-25-dec-2026). |
 | A2 One hosted release to three recipients | **Live** | [2 USDC in one transaction](sprint-2-week-4.md#done-pilot-release-to-three-recipients-production-25-dec-2026): 1.86 to the beneficiary, 0.10 to the organizer, 0.04 to Salapi's treasury, escrow 0. The two approvals came from two accounts, which were also the organizer's and the donor's. Rounding, tiny amounts and a zero organizer share are tested: `exact_split_zero_dust_and_double_release_rejected`. |
 | A3 Wrong rates, too few approvals, repeats and failed transfers | **Tested** | [`contracts.txt`](evidence/sprint-2-week-4-raw/contracts.txt), for example `failure_of_last_transfer_rolls_back_fees_and_terminal_state` |
-| A4 One hosted full refund | **Live** | [Two donors got back 1 USDC each](sprint-2-week-4.md#done-pilot-refund-production-25-dec-2026), with no fee, and a second claim was refused. Tested: `full_recorded_pull_refund_no_cut_and_double_refund_rejected`. |
+| A4 One hosted full refund | **Live** | [Two donors got back 1 USDC each](sprint-2-week-4.md#done-pilot-refund-production-25-dec-2026), with no Salapi or organizer fee, and a second claim was refused. Salapi's sponsor account paid the network fees in XLM. Tested: `full_recorded_pull_refund_no_cut_and_double_refund_rejected`. |
 | A5 New contract, settings, PR, tests and receipts | **Done** | The [deployment](evidence/sprint-2-week-4-raw/pilot-deployment.json), the [release](evidence/sprint-2-week-4-raw/pilot-release.json) and the [refund](evidence/sprint-2-week-4-raw/pilot-refund.json) are archived. The pilot is a separate contract, so older campaigns keep their terms and refunds. |
 | A6 One second before, at and after each deadline | **Tested** | `thresholds_use_second_boundaries_even_when_two_ledgers_share_a_timestamp`, `release_refund_races_and_timely_quorum_after_deadline` |
 
@@ -59,7 +59,7 @@ Built in [PR 545](https://github.com/Ariqhermawan/salapi/pull/545), [PR 560](htt
 
 | Criterion | Status | Proof |
 |---|---|---|
-| A1 Each action is recorded once and stays visible | **Partly** | Sends and tips: 13 receipts in Production at 09:50 UTC on 25 Dec 2026, all confirmed, each with one row per step ([audit trail](sprint-2-week-4.md#audit-trail-of-both-sends)). Account A's receipt of 17 Dec was still in its own export that day. Pilot: 12 receipts, 11 confirmed and one `failed` that was refused before it was sent. Repeated and concurrent requests and a restore after sign-out are tested. Still open: a recorded live look at the receipts right after signing out and in again. |
+| A1 Each action is recorded once and stays visible | **Live** | Sends and tips: 13 receipts in Production at 09:50 UTC on 25 Dec 2026, all confirmed, each with one row per step ([audit trail](sprint-2-week-4.md#audit-trail-of-both-sends)). Two accounts [still had their earlier receipts](sprint-2-week-4.md#done-receipts-after-signing-out-and-in-again-production-25-dec-2026) after signing out and in again. Pilot: 12 receipts, 11 confirmed and one `failed` that was refused before it was sent. Repeated and concurrent requests are tested. |
 | A2 A hash counts only if it matches the review | **Live** | Both Sends match Testnet field by field. Unrelated, forged and changed results are refused in [`sprint2-receipts.txt`](evidence/sprint-2-week-4-raw/sprint2-receipts.txt). |
 | A3 Timeouts and unknown results keep the hash | **Tested** | [`sprint2-receipts.txt`](evidence/sprint-2-week-4-raw/sprint2-receipts.txt) (A3 cases), [`week1-d1.txt`](evidence/sprint-2-week-4-raw/week1-d1.txt). A receipt older than Stellar's RPC history, about seven days, stays unresolved instead of being called expired. No receipt in Production has stayed unresolved, so there is no live example. |
 | A4 Private receipts, safe CSV, labels set by the server | **Tested** | [`sprint2-receipts.txt`](evidence/sprint-2-week-4-raw/sprint2-receipts.txt). The summary counts wallets and accounts, never people, and keeps campaign fees that were charged apart from those only agreed. |
@@ -71,11 +71,11 @@ Built in [PR 545](https://github.com/Ariqhermawan/salapi/pull/545), [PR 560](htt
 
 - **Asset.** The SOW names native XLM. The Sends, the pilot and the receipts here use Circle USDC on Testnet, [decided on 10 Dec 2026](sprint-2-week-3.md). Send still supports XLM.
 - **Domain.** Names are served on `salapi.app`, not on a separate Testnet hostname. The discovery file names the Testnet network.
-- **Organizer share.** The approved cap allows 0% to 5%, inside the 0% to 10% the SOW proposed.
+- **Network fees.** The SOW left fee sponsorship out. Salapi's sponsor account paid the network fee of every live run here, in XLM.
 
 ## Not checked
 
 - Payments of deleted accounts. Most of them are deleted with the account, so the report can hold less than the chain.
 - The admin export and summary in Production. They are covered by tests only.
 - XLM Sends in Production after 17 Dec 2026. The 13 receipts read on 25 Dec 2026 are all USDC.
-- The Production logs, and the answers to a signed-in account, for leaked secrets.
+- The admin pages for leaked secrets.

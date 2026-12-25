@@ -51,13 +51,25 @@ Object.values(SECRETS).forEach((find, i) => { if (find(planted[i]) !== 1) throw 
 const broken = seed.slice(0, 55) + (seed[55] === "A" ? "B" : "A");
 if (strKeys(broken, "S").size) throw new Error("The scan accepts a seed with a wrong checksum.");
 
-// --- The names of variables only the server may read -----------------------------------------------------------------
+/** A server-only name with 16 or more characters after it, as code, as a page writes it (\"NAME\":\"...\") or as HTML. */
+const QUOTE = "(?:\\\\*[\"'`]|&quot;|&#34;)?";
+const hasValue = (text, name) => new RegExp(`\\b${name}${QUOTE}\\s*[:=]\\s*${QUOTE}[\\w+/=.:-]{16,}`).test(text);
+const long = "x".repeat(16);
+for (const text of [`CRON_SECRET=${long}`, `{"CRON_SECRET":"${long}"}`, String.raw`{\"CRON_SECRET\":\"${long}\"}`, `CRON_SECRET&quot;:&quot;${long}`]) {
+  if (!hasValue(text, "CRON_SECRET")) throw new Error(`The scan misses a value in ${text}`);
+}
+if (hasValue("env.CRON_SECRET, other", "CRON_SECRET")) throw new Error("The scan sees a value where there is only a name.");
+
+// --- The names of settings only the server may read ------------------------------------------------------------------
 const files = (folder, keep) => readdirSync(`${REPO}${folder}`, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile() && keep.test(entry.name)).map(entry => `${entry.parentPath}/${entry.name}`);
 const source = folders => folders.flatMap(folder => files(folder, /\.tsx?$/)).map(path => readFileSync(path, "utf8")).join("\n");
 const serverNames = [...new Set([
   ...[...source(["web/app", "web/lib", "web/components"]).matchAll(/\benv\.([A-Z][A-Z0-9_]+)/g)].map(match => match[1]),
   ...source(["web/app/api", "web/lib/server"]).match(/\b[A-Z][A-Z0-9_]*_(?:SECRET|KEY|TOKEN)(?:_[A-Z0-9]+)*\b/g),
+  // Read through a variable: attestorEnv and secretEnv hold the name, and didit.ts puts it together from a prefix.
+  ...[...source(["web/lib"]).matchAll(/\b(?:attestorEnv|secretEnv)\s*:\s*"([A-Z0-9_]+)"/g)].map(match => match[1]),
+  "DIDIT_API_KEY", "DIDIT_LIVE_API_KEY",
 ])].filter(name => !/^(NEXT_PUBLIC_|VERCEL|NODE_ENV$|CI$)/.test(name)).sort();
 
 // --- Download --------------------------------------------------------------------------------------------------------
@@ -101,7 +113,7 @@ console.log(`Files they lead to\n  ${js.length} scripts, ${size(js)} bytes\n  ${
 console.log(`Published evidence in docs/instawards\n  ${evidence.length} files, ${size(evidence)} bytes`);
 
 const site = [...pages, ...answers, ...scripts];
-console.log("\nThe scan works: it caught four planted fakes and refused a seed with a wrong checksum.");
+console.log("\nThe scan works: it caught a planted fake for each search and refused a seed with a wrong checksum.");
 const all = site.map(file => file.text).join("\n"), roles = tokenRoles(all);
 console.log(`It also reads the public values that belong there: ${strKeys(all, "C").size} contract and ${strKeys(all, "G").size} account addresses with a right checksum, ${count(all, /sb_publishable_[\w-]{10,}/g)} publishable keys, ${roles.length} tokens${roles.length ? ` (${[...new Set(roles)].join(", ")})` : ""}.\n`);
 for (const [label, list] of [["salapi.app", site], ["docs/instawards", evidence]]) for (const [what, find] of Object.entries(SECRETS)) {
@@ -110,8 +122,8 @@ for (const [label, list] of [["salapi.app", site], ["docs/instawards", evidence]
   console.log(`${hits.length ? "FAIL" : "PASS"}  ${label}: ${hits.length} files with ${what}${hits.length ? `: ${hits.map(file => file.path.replaceAll("\\", "/").split("/docs/").pop()).join(", ")}` : ""}`);
 }
 const named = serverNames.flatMap(name => site.filter(file => new RegExp(`\\b${name}\\b`).test(file.text)).map(file => ({ name, path: file.path,
-  value: new RegExp(`\\b${name}["'\`]?\\s*[:=]\\s*["'\`]?[\\w+/=.:-]{16,}`).test(file.text) })));
+  value: hasValue(file.text, name) })));
 const valued = named.filter(found => found.value);
 if (valued.length) process.exitCode = 1;
-console.log(`${valued.length ? "FAIL" : "PASS"}  salapi.app: ${valued.length} of ${serverNames.length} server-only variables have a value there${valued.map(found => `\n        ${found.name} in ${found.path}`).join("")}`);
-console.log(`NOTE  the bare name, without a value, of ${named.length - valued.length}${named.filter(found => !found.value).map(found => `\n        ${found.name} in ${found.path}`).join("")}`);
+console.log(`${valued.length ? "FAIL" : "PASS"}  salapi.app: ${valued.length} of ${serverNames.length} names of server settings and constants have a value of 16 or more characters there${valued.map(found => `\n        ${found.name} in ${found.path}`).join("")}`);
+console.log(`NOTE  a name appears without such a value in ${named.length - valued.length}${named.filter(found => !found.value).map(found => `\n        ${found.name} in ${found.path}`).join("")}`);

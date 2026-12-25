@@ -1,0 +1,27 @@
+25 Dec 2026, 14:50 to 15:00 UTC  https://salapi.app v4.2.247, commit f03ca21
+The same search as leak-check.mjs, on what only the team can read. Nothing below was saved here: the lines hold addresses and hashes.
+
+Console output of Production, read with the Vercel CLI
+  18 Dec 2026 00:00 to 25 Dec 2026 14:55 UTC: 89 lines, 82 errors and 7 warnings, in 23 windows of 8 hours (none reached the limit of 50 lines per read)
+  The app has only console.error and console.warn: 31 and 3 calls in web/app, web/lib and web/components.
+PASS  0 lines with Stellar secret seeds (S..., checksum right)
+PASS  0 lines with Supabase secret keys (sb_secret_...)
+PASS  0 lines with signed tokens with a role other than anon
+PASS  0 lines with private key blocks
+
+Saved error log (app_error_logs), read from the database
+  11 Dec 2026 11:49 to 24 Dec 2026 17:41 UTC: 70 rows, every column
+PASS  0 rows with a text shaped like a Stellar secret seed
+PASS  0 rows with a Supabase secret key
+PASS  0 rows with a signed token
+PASS  0 rows with a private key block
+
+Answers to a signed-in account, one of the team's
+  36 answers, 1,488,641 bytes: 18 screens and files, each as a page and as the data a tap loads (four of them were 404)
+  41 answers, 169,726 bytes: everything the app fetched while moving between Home, Donate, Activity and Profile, 10 of them actions on the server
+PASS  0 answers with Stellar secret seeds, after the search first caught a planted fake
+PASS  0 answers with Supabase secret keys, after the search first caught a planted fake
+PASS  0 answers with private key blocks, or with the column that holds an encrypted wallet key
+NOTE  3 answers carry a signed link to the account's own profile photo. It opens that one file, for one hour.
+
+Not covered: the admin pages, and lines Production no longer keeps.

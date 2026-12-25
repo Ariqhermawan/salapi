@@ -353,13 +353,13 @@
     "deployedE2E": "https://github.com/Ariqhermawan/salapi/actions/runs/51775615201"
   },
   "leakCheck": {
-    "status": "partial",
+    "status": "done",
     "script": "docs/instawards/evidence/sprint-2-week-4-raw/leak-check.mjs",
     "output": "docs/instawards/evidence/sprint-2-week-4-raw/leak-check.txt",
+    "logsAndSignedInAnswers": "docs/instawards/evidence/sprint-2-week-4-raw/leak-check-logs.txt",
     "found": 0,
-    "open": [
-      "Production logs",
-      "answers to a signed-in account"
+    "notCovered": [
+      "admin pages"
     ]
   },
   "rawArchive": [
