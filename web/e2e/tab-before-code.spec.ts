@@ -58,6 +58,8 @@ for (const [screen, path, field, typed, kept] of [
   ["Send", "/send?to=rina", "#send-amount", "25", "25"],
   ["Tip", "/organizer/e2e_tip_organizer/tip", "#tip-amount", "12.50", "12.50"],
   ["Add money", "/topup?cur=idr", "#ramp-amount", "75000", "75.000"],
+  // Dollars are drawn as typed: they are the person's own, not the suggested amount that the next key replaces.
+  ["Add money in dollars", "/topup?cur=usd", "#ramp-amount", "25", "25"],
 ] as const) test(`${screen}: an amount typed before the app's code has arrived is kept`, async ({ page, baseURL }) => {
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The flow harness runs only on a local dev or CI server");
   await page.context().addCookies(Object.entries({ salapi_e2e_balance: "5000000000", salapi_e2e_usdc: "1000000000", salapi_e2e_phase: "default", salapi_e2e_ramp: "1" })
