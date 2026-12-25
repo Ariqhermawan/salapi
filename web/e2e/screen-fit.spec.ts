@@ -1,4 +1,5 @@
 import { test, expect, type FrameLocator, type Page } from "@playwright/test";
+import { shellCopy } from "../lib/i18n/app-shell";
 import { LOCALE_COOKIE, LOCALES } from "../lib/i18n/config";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
 
@@ -125,6 +126,19 @@ test("a page or a cause that does not exist fits a short phone, its button above
     await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight), { message: `${path} at ${size.height}` }).toBe(0);
     const box = (await way.boundingBox())!, bar = page.locator(".sl-tabbar"), menu = await bar.count() ? await bar.boundingBox() : null;
     expect(box.y + box.height).toBeLessThanOrEqual((menu?.y ?? size.height) - 8);
+  }
+});
+
+// 25 Dec 2026: "See what changed in recent updates" lost up to half its words. A row is one size, so its line must be short.
+test("no line under a row of the Settings panel is cut on a narrow phone", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (const locale of LOCALES) {
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    await page.goto("/you", { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await page.getByTestId("you-menu").click();
+    const panel = page.getByTestId("settings-panel"), news = panel.getByText(shellCopy(locale, "See recent changes"), { exact: true });
+    await expect(news).toBeVisible({ timeout: 20_000 });
+    expect(await panel.locator("button span > span + span").evaluateAll(lines => lines.filter(line => line.scrollWidth > line.clientWidth).map(line => line.textContent)), locale).toEqual([]);
   }
 });
 

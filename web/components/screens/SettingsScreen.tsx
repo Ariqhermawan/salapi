@@ -523,7 +523,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
             className={styles.installRow}
             icon={doodle("install")}
             title={shellCopy(locale, "Install Salapi")}
-            sub={shellCopy(locale, "Open it from your home screen")}
+            sub={shellCopy(locale, "Open from home screen")}
             trailing={chevron}
             onClick={() => {
               const help = installHelp(navigator.userAgent, navigator.maxTouchPoints ?? 0);
@@ -565,7 +565,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           {RELEASE_NOTES.length ? <SettingRow
             icon={doodle("whats-new")}
             title={shellCopy(locale, "What's new")}
-            sub={shellCopy(locale, "See what changed in recent updates")}
+            sub={shellCopy(locale, "See recent changes")}
             trailing={chevron}
             onClick={() => { markRead(localStore()); setWhatsNewOpen(true); }}
           /> : null}
