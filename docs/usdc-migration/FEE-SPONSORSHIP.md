@@ -96,6 +96,11 @@ Order for each envelope (`submitUserSigned` in `stellar.ts`, `authorizeSponsored
    that does not exist yet when its grant runs is still created by the sponsor, as at sign-in.
 5. Only then does the sponsor sign the fee-bump, and it is submitted once.
 
+A read of step 3 or 4, or the record, that gives no answer (an error, or nothing within 4 s) is asked once more before the
+write is refused; the record is safe to ask twice because of `existing`. An answer that refuses is never asked again, and
+no answer never counts as a yes. At worst the check takes 16 s. Every refusal of steps 3 and 4 is in the server log
+(`[fee-sponsor]`) with its reason, and in `app_error_logs` as `network_fee` unless it is the wallet's own daily limit.
+
 A refusal answers before anything is submitted, with copy that says nothing was sent:
 "Salapi can't cover the network fee right now. Nothing was sent. Try again later." (or the daily-limit variant). The
 fee-cap refusal, "The network fee for this transaction is higher than Salapi covers. Nothing was sent.", does not

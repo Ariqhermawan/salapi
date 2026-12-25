@@ -19,7 +19,9 @@
 :global([data-waves]) .balance { --waves:url('/illustrations/home-card-pattern.webp'); }
 .balance:has(.liveGuest) { min-height:154px; }
 .balanceHeader { display:flex; align-items:center; justify-content:space-between; min-height:24px; gap:8px; font-size:16px; line-height:24px; }
-.balanceHeader > span { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+.balanceHeader > span { display:flex; flex:none; align-items:center; gap:8px; white-space:nowrap; }
+/* Beside a long label (Tagalog at 360 px) Stellar's mark is drawn smaller, never cut by the card. */
+.balanceHeader > .stellar { flex:0 1 68px; min-width:36px; }
 .balanceLabel { letter-spacing:-.011em; }
 .balanceHeader img { width:68px; height:17px; object-fit:contain; opacity:.88; }
 /* K11: the eye after "Total balance", the Testnet chip's glass, a 28 px circle that keeps the 24 px header row (negative

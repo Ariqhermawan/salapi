@@ -4,7 +4,8 @@
 // A receipt is accepted only when the confirmed Testnet transaction is the exact envelope the participant reviewed:
 // its hash (which commits to the Testnet passphrase), source, contract, method and arguments match the saved prepared
 // envelope, and its SAC transfer events move exactly the reviewed integer amounts. An unrelated or forged hash fails.
-import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, Asset, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { activityXlmToStroops } from "./wallet-activity.ts";
 
 export const RECEIPT_STATUSES = ["review", "cancelled", "submitting", "pending", "confirmed", "failed", "expired"] as const;
 export type ReceiptStatus = typeof RECEIPT_STATUSES[number];
@@ -28,7 +29,8 @@ export type ReceiptSnapshot = {
   feePayer: string;
   contractId: string;
   method: string;
-  /** The call's integer return value as text (a created campaign's id), when it returned one. */
+  /** The call's integer return value as text (a created campaign's id), when it returned one. Null too when the result was
+   *  read from Horizon, which does not keep it. */
   result: string | null;
   transfers: ReceiptTransfer[];
 };
@@ -48,13 +50,16 @@ export type ConfirmedTransaction = {
   status: string;
   txHash: string;
   ledger: number;
-  createdAt: number;
+  /** Unix seconds; RPC really answers them as text. */
+  createdAt: number | string;
   applicationOrder: number;
   feeBump: boolean;
   envelopeXdr: { toXdr(format: "base64"): string };
   resultXdr: xdr.TransactionResult;
   returnValue?: xdr.ScVal;
   events?: { contractEventsXdr?: xdr.ContractEvent[][] };
+  /** The transfers themselves, from a source that lists them in place of its events (horizonTransaction); null if unreadable. */
+  transfers?: ReceiptTransfer[] | null;
 };
 
 export type ReceiptCheck = { ok: true; snapshot: ReceiptSnapshot } | { ok: false; reason: string };
@@ -113,6 +118,44 @@ export function transferEvents(hash: string, events: xdr.ContractEvent[][] | und
   return transfers;
 }
 
+/** The same transfers as Horizon lists them on the operation, read from those events: every movement of an asset by its
+ *  Stellar asset contract, or null where there was none. The last part of an id is the place in that list. */
+function listedTransfers(hash: string, changes: unknown): ReceiptTransfer[] | null {
+  if (changes === null) return [];
+  if (!Array.isArray(changes)) return null;
+  const transfers: ReceiptTransfer[] = [];
+  for (const [index, change] of (changes as Record<string, string>[]).entries()) {
+    if (change.type !== "transfer") continue;
+    const amountUnits = activityXlmToStroops(change.amount), asset = change.asset_type === "native" ? Asset.native() : new Asset(change.asset_code, change.asset_issuer);
+    if (!amountUnits || !change.from || !change.to) return null;
+    transfers.push({ id: `${hash}:0:${index}`, token: asset.contractId(Networks.TESTNET), from: change.from, to: change.to, amountUnits });
+  }
+  return transfers;
+}
+
+/**
+ * Horizon's answer about one hash (transactions/<hash>/operations?join=transactions) in the shape RPC gives, so the same
+ * checks judge both. The hash is computed here from the envelope, never taken from the answer. Horizon keeps neither the
+ * events nor the return value: the transfers come from its list. Null when the answer cannot be read.
+ */
+export function horizonTransaction(body: unknown): ConfirmedTransaction | null {
+  try {
+    const [operation] = (body as { _embedded: { records: Record<string, unknown>[] } })._embedded.records;
+    const record = operation.transaction as Record<string, unknown>, envelope = String(record.envelope_xdr);
+    const txHash = Buffer.from(TransactionBuilder.fromXDR(envelope, Networks.TESTNET).hash()).toString("hex");
+    const createdAt = Date.parse(String(record.created_at)) / 1000;
+    if (typeof record.successful !== "boolean" || typeof record.ledger !== "number" || !Number.isSafeInteger(createdAt)) return null;
+    return {
+      status: record.successful ? "SUCCESS" : "FAILED", txHash, ledger: record.ledger, createdAt,
+      // A paging token holds the ledger (32 bits), the transaction's place in it (20 bits) and the operation (12 bits).
+      applicationOrder: Number(BigInt(String(record.paging_token)) >> 12n & 0xfffffn),
+      feeBump: !!record.fee_bump_transaction, envelopeXdr: xdr.TransactionEnvelope.fromXdr(envelope, "base64"),
+      resultXdr: xdr.TransactionResult.fromXdr(String(record.result_xdr), "base64"),
+      transfers: listedTransfers(txHash, operation.asset_balance_changes),
+    };
+  } catch { return null; }
+}
+
 /** Totals in integer units, keyed by `token|address`. */
 function totals(transfers: ReceiptTransfer[], side: "from" | "to"): Map<string, bigint> {
   const sums = new Map<string, bigint>();
@@ -153,7 +196,7 @@ export function verifyConfirmedReceipt(response: ConfirmedTransaction | null, ex
       || call.args.length !== reviewed.args.length || call.args.some((arg, index) => arg !== reviewed.args[index]))
       return { ok: false, reason: "action_mismatch" };
     if (!successful(response.resultXdr, outer, inner)) return { ok: false, reason: "not_successful" };
-    const transfers = transferEvents(expected.hash, response.events?.contractEventsXdr);
+    const transfers = response.transfers === undefined ? transferEvents(expected.hash, response.events?.contractEventsXdr) : response.transfers;
     if (!transfers) return { ok: false, reason: "invalid_events" };
     const credited = totals(transfers, "to"), debited = totals(transfers, "from");
     for (const credit of expected.credits) {
@@ -172,7 +215,7 @@ export function verifyConfirmedReceipt(response: ConfirmedTransaction | null, ex
     return { ok: true, snapshot: {
       network: "testnet", hash: expected.hash,
       innerHash: outer instanceof FeeBumpTransaction ? Buffer.from(inner.hash()).toString("hex") : null,
-      ledger: response.ledger, closedAt: response.createdAt, applicationOrder: response.applicationOrder,
+      ledger: response.ledger, closedAt: Number(response.createdAt), applicationOrder: response.applicationOrder,
       feeChargedStroops: fee, feePayer: outer instanceof FeeBumpTransaction ? outer.feeSource : inner.source, contractId: call.contractId, method: call.method, result, transfers,
     } };
   } catch { return { ok: false, reason: "invalid_result" }; }

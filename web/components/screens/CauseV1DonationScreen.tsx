@@ -22,6 +22,8 @@ import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { VAULT_HIDDEN } from "@/lib/vault-key";
 import { useT } from "@/components/I18nProvider";
 import { causeCopy } from "@/lib/i18n/cause-v42";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
+import { failureSentence } from "@/lib/spend-check";
 
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV1PrepareDonation>>, { ok: true }>;
 type DonationReceipt = {
@@ -131,7 +133,9 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
   const [receiptError, setReceiptError] = useState("");
   const [story, setStory] = useState<StoryKey | null>(null);
   const [vaultInfo, setVaultInfo] = useState(false);
-  const t = causeCopy(useT().locale);
+  const { locale } = useT();
+  const t = causeCopy(locale);
+  const said = (text: string) => t.text(balanceMessage(locale, text));
   const [copied, setCopied] = useState(false);
   const focusReturnRef = useRef<HTMLElement | null>(null);
   const overlayWasOpen = useRef(false);
@@ -278,7 +282,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
       }
     } catch (error) {
       setReceiptState("unavailable");
-      setReceiptError(error instanceof Error ? error.message : "Donation status could not be checked.");
+      setReceiptError(failureSentence(error, "Donation status could not be checked."));
     } finally { statusLock.current = false; setBusy(false); }
   }, [auth, campaign.id, tx]);
 
@@ -326,7 +330,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
       setPreview(result);
       router.push(causeV1DonationPath(campaign.id, "review", { amount }));
     } catch (error) {
-      setRecoveryError(error instanceof Error ? error.message : "The donation could not be prepared.");
+      setRecoveryError(failureSentence(error, "The donation could not be prepared."));
     } finally { setBusy(false); }
   };
 
@@ -347,7 +351,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
       else if (result.pending) router.replace(causeV1DonationPath(campaign.id, "success", { tx: result.pending.transactionHash }));
       else { setRecovery("ready"); setRecoveryError(""); }
     } catch (error) {
-      setRecovery("blocked"); setRecoveryError(error instanceof Error ? error.message : "Donation status could not be verified.");
+      setRecovery("blocked"); setRecoveryError(failureSentence(error, "Donation status could not be verified. Try again before donating."));
     }
   };
 
@@ -404,7 +408,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
         } else if (pending.ok) {
           try { sessionStorage.removeItem(previewKey(campaign.id)); } catch { /* The consumed intent cannot be used again. */ }
           setPreview(null); setReviewLoaded(true);
-          setRecoveryError(error instanceof Error ? error.message : "The donation was not confirmed. Review it again.");
+          setRecoveryError(failureSentence(error, "Donation status could not be verified. Check it before trying again."));
         } else {
           setRecovery("blocked"); setRecoveryError("Donation status could not be verified. Check it before trying again.");
         }
@@ -475,7 +479,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
         {auth === "signedIn" && spending.status === "unavailable" && <p className={styles.error} role="alert">
           Your balance could not be verified. <button type="button" className={styles.v1Link} onClick={spending.refresh}>Try again</button>
         </p>}
-        {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
+        {recoveryError && <p className={styles.error} role="alert">{said(recoveryError)}</p>}
         {auth === "unavailable" ? <button type="button" className={styles.v1Link} onClick={() => void retrySignInCheck()}>Retry sign-in check</button>
           : recovery === "blocked" && <button type="button" className={styles.v1Link} onClick={() => void resumePending()}>Check donation status</button>}
       </>}
@@ -512,7 +516,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
           <h2>{reviewLoaded ? "This review expired" : "Loading donation review…"}</h2>
           <p>{reviewLoaded ? "Go back and review the amount again. No donation was submitted." : "Checking the saved donation review."}</p>
         </section>}
-        {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
+        {recoveryError && <p className={styles.error} role="alert">{said(recoveryError)}</p>}
         {auth === "unavailable" ? <button type="button" className={styles.v1Link} onClick={() => void retrySignInCheck()}>Retry sign-in check</button>
           : recovery === "blocked" && <button type="button" className={styles.v1Link} onClick={() => void resumePending()}>Check donation status</button>}
       </>}
@@ -534,7 +538,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
             : <Clock size={66} weight="fill" data-pending="true" />}
           <h2>{receiptState === "pending" ? "Donation is confirming" : receiptState === "failed" ? "Donation not confirmed" : "Checking donation"}</h2>
           <p>{receiptState === "pending" ? "The transaction may still be settling. Do not submit another donation." : receiptState === "failed" ? "The transaction failed on Stellar. No donation was confirmed." : "Check the transaction status before trying again."}</p>
-          {receiptError && <p role="status">{receiptError}</p>}
+          {receiptError && <p role="status">{said(receiptError)}</p>}
           {tx && <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">View transaction on Stellar Testnet</a>}
         </>}
       </section>}

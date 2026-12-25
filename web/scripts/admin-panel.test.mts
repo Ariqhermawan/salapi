@@ -191,7 +191,7 @@ test("the panel is only reachable as / on the admin host, and /admin is 404 ever
   for (const host of ["admin.salapi.app", "ADMIN.salapi.app", "admin.localhost"]) {
     assert.equal(adminHostRoute(host, "/"), "admin");
     assert.equal(adminHostRoute(host, "/admin"), "not-found");
-    for (const path of ["/signin", "/auth/callback", "/api/market-prices", "/_vercel/insights/script.js", "/sw.js", "/icon.svg", "/icon-192.png",
+    for (const path of ["/signin", "/auth/callback", "/api/market-prices", "/_vercel/insights/script.js", "/sw.js", "/icon.svg", "/icon-192.png", "/icon-maskable-512.png",
       "/apple-icon.png", "/stellar-white.png", "/manifest.webmanifest"])
       assert.equal(adminHostRoute(host, path), "pass", path);
     // The rest of the app, its APIs and public HTML never share the admin origin,

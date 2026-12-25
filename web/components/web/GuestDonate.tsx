@@ -13,7 +13,7 @@ import { usdShort } from "@/lib/ui/usd-short";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeCopy } from "@/lib/i18n/cause-v42";
 import { welcomeCopy } from "@/lib/i18n/welcome";
-import { amountInput } from "@/lib/ui/amount-input";
+import { amountGo, amountInput } from "@/lib/ui/amount-input";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { formatLocalText, usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { WELCOME_AMOUNTS } from "@/lib/welcome";
@@ -82,7 +82,7 @@ export default function GuestDonate({ cause, onSignIn, mini = true, heading = tr
       <label htmlFor={field} className={short ? styles.error : undefined} aria-live="polite">
         {short ? typed.minimum(t("Enter $1 or more.")) : welcomeCopy(locale, "Amount · USD").replace("USD", typed.code)}</label>
       <AmountTapArea className={styles.big} {...figure.row}><span>{typed.symbol}</span><input id={field} data-testid="guest-donate-amount" inputMode="decimal"
-        autoComplete="off" placeholder="0" {...figure.field} aria-invalid={short || undefined} /></AmountTapArea>
+        autoComplete="off" placeholder="0" {...figure.field} {...amountGo(ready ? () => setGate(true) : null)} aria-invalid={short || undefined} /></AmountTapArea>
       <TypeInRow typed={typed} units={cents ? usdCentsToUsdcUnits(BigInt(cents)) : null} typing onFlip={() => typed.flip()} />
       <div className={styles.chips} role="group" aria-label={welcomeCopy(locale, "Choose an amount")} data-local={presets ? "" : undefined}>
         {presets ? presets.map(({ label, text }) => <button key={text} type="button" aria-pressed={typed.text === text}

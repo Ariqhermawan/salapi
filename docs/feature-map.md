@@ -30,6 +30,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Sebutan:** side bar, laci, drawer, garis tiga. **Buka:** foto akun di header Beranda, atau garis tiga di Profil; panel masuk dari kanan di HP dan komputer.
 - **Rute:** `/settings`, `/settings/account`, `/settings/language`, `/settings/currency`, `/settings/appearance`, `/settings/security`.
 - **Berkas:** `components/SettingsPanel.tsx`, `components/screens/SettingsScreen.tsx`, `components/HomeAccountButton.tsx`, `components/YouHeader.tsx`. Halaman penuh di komputer: `components/web/WebSettings.tsx`.
+- **Unduh bukti transaksi (Download receipts):** baris di `components/screens/SettingsScreen.tsx` yang mengunduh CSV milik akun sendiri dari `/api/receipts/export`; bukti Kirim, tip, dan galang dana. Bukti yang belum selesai dicek di `lib/server/transactionReceipts.ts`. Halaman uji settlement Sprint 2 ada di `/sprint-2/settlement`, hanya untuk akun yang terdaftar.
 - **Cek:** pilihan langsung terasa di semua layar dan tetap ada sesudah dimuat ulang; Esc dan ketukan di luar menutup panel. `e2e/web-settings.spec.ts`.
 
 ## 5. Daftar galang dana

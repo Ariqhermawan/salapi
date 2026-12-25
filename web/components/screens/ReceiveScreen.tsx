@@ -37,6 +37,11 @@ const USDC_MARK = { src: "/prototype-money/usdc.svg", width: 52, height: 52, exc
 // A Stellar text memo holds 28 bytes; usernames are ASCII ([a-z0-9_]{3,32}), so a longer one offers no memo.
 const MEMO_BYTES = 28;
 type UsdcWalletState = Awaited<ReturnType<typeof walletUsdcState>>;
+/** Whether this USDC state leaves the account's own address on screen: it was read for that wallet, the network does not know
+ *  the wallet yet, or only the balance could not be read. The address is the account's, not this read's. */
+const keepsAddress = (usdc: UsdcWalletState, address: string | null) =>
+  usdc.ok ? usdc.address === address : usdc.code === "wallet-not-ready" || usdc.code === "unavailable";
+const notShown = (usdc: UsdcWalletState) => usdc.ok ? "Your signed-in wallet changed. Try again before you share your address." : usdc.error;
 type ReceiveRead = { ok: true; ownerId: string } & Awaited<ReturnType<typeof receiveWalletState>>;
 const receiveRead = (owner: string) => (value: unknown): value is ReceiveRead => !!value && typeof value === "object"
   && (value as { ok?: unknown }).ok === true && (value as { ownerId?: unknown }).ownerId === owner
@@ -60,6 +65,9 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     ? { ok: true, address: PREVIEW_WALLET.address, trustlineEnabled: true, trustlineAuthorizationBlocked: false, balance: "0", balanceUnits: "0", networkFeeReady: false, trustlineSetupReady: false, withdrawalAvailable: false, withdrawalUnavailable: "", withdrawalFeeUnits: "2500000" }
     : null);
   const [settingUpUsdc, setSettingUpUsdc] = useState(false);
+  /** Try again on the balance alone (the address stays), and on everything (`attempt` starts the reads over). */
+  const [checking, setChecking] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "guest" | "error">(isLocalPreview ? "ready" : "loading");
   const [copied, setCopied] = useState(false);
   // The switch over the code: the address, or the optional memo (the @username) for apps that ask for one.
@@ -88,7 +96,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     let unsubscribe = () => {};
     function unavailable() {
       setStatus("error");
-      setShareError("Your wallet could not be loaded. Reload this page before sharing a receive link.");
+      setShareError("Your wallet could not be loaded. Try again before you share your address.");
     }
     function applyOwner(nextOwner: string | null) {
       if (!alive || !active.current) return;
@@ -145,23 +153,9 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
         if (address && !receiveDestination(address, username, SITE) || !address && identityUnavailable) return false;
         if (!address) { setIdentity({ address: null, username }); setStatus("ready"); return true; }
         if (!usdcState) return false;
-        const usdc = usdcState;
-        // A saved wallet Horizon does not know yet still shows its own verified address, with the way to activate it
-        // (Receive49.tsx "Before you send": activate the account first). The address is the account's, not the read's.
-        if (!usdc.ok && usdc.code === "wallet-not-ready") {
-          setIdentity({ address, username, identityUnavailable });
-          setWalletState(usdc);
-          setStatus("ready");
-          return true;
-        }
-        if (!usdc.ok || usdc.address !== address) {
-          setWalletState(usdc);
-          setStatus("error");
-          setShareError(usdc.ok ? "Your signed-in wallet changed. Reload this page before sharing a receive link." : usdc.error);
-          return true;
-        }
+        setWalletState(usdcState);
+        if (!keepsAddress(usdcState, address)) { setStatus("error"); setShareError(notShown(usdcState)); return true; }
         setIdentity({ address, username, identityUnavailable });
-        setWalletState(usdc);
         setStatus("ready");
         return true;
       }
@@ -194,15 +188,18 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       unsubscribe();
       if (timer.current !== null) clearTimeout(timer.current);
     };
-  }, []);
+  }, [attempt]);
 
   const usernameLink = status === "ready" && identity.username
     ? receiveDestination(identity.address, identity.username, base)
     : null;
   // A saved wallet Horizon has no account for yet: its address shows, but it is not shared until setup activates it.
   const inactive = !isLocalPreview && status === "ready" && walletState?.ok === false && walletState.code === "wallet-not-ready";
+  // Only the balance could not be read: receiving needs the address alone, so it stays, with a way to read again. The same read
+  // tells whether the wallet takes USDC, so the line says that this is not known.
+  const unread = !isLocalPreview && status === "ready" && walletState?.ok === false && walletState.code === "unavailable";
   // The address is shown, coded and shared for every verified signed-in wallet, whatever its USDC state.
-  const destination = status === "ready" && (isLocalPreview || walletState?.ok || inactive) ? receiveDestination(identity.address, null, base) : null;
+  const destination = status === "ready" ? receiveDestination(identity.address, null, base) : null;
   // Server and client messages, in the chosen language when either dictionary knows them.
   const message = (text: string) => {
     const wallet = walletMessage(locale, text);
@@ -213,7 +210,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
   // A wallet needs its @username first (Figma 06): the claim opens and comes back here.
   const needsUsername = !isLocalPreview && status === "ready" && !!identity.address && !identity.username && !identity.identityUnavailable;
   useEffect(() => { if (needsUsername) router.replace("/username?next=/receive"); }, [needsUsername, router]);
-  const usdcReady = isLocalPreview || (walletState?.ok === true && walletState.trustlineEnabled);
+  const usdcReady = isLocalPreview || unread || (walletState?.ok === true && walletState.trustlineEnabled);
   const usdcBlocked = !isLocalPreview && walletState?.ok === true && walletState.trustlineAuthorizationBlocked;
   const note = inactive ? w("This wallet is not active on Stellar Testnet yet. Finish wallet setup before sharing this address.")
     : usdcViewer ? usdcReady ? w("Send only USDC on Stellar Testnet to this address.")
@@ -222,6 +219,27 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
     : usdcReady ? w("Send only XLM or USDC on Stellar Testnet to this address.")
     : usdcBlocked ? w("Send only XLM on Stellar Testnet to this address.")
       : w("Send only XLM on Stellar Testnet to this address. Enable USDC below to receive USDC.");
+
+  function showUsdc(next: UsdcWalletState) {
+    setWalletState(next);
+    if (!keepsAddress(next, identity.address)) { setStatus("error"); setShareError(notShown(next)); }
+  }
+
+  async function readBalance() {
+    const request = revision.current;
+    setChecking(true);
+    // Without an answer (no connection) the line and its button stay.
+    const next = await walletUsdcState().catch(() => null);
+    if (!active.current) return;
+    setChecking(false);
+    if (next && revision.current === request) showUsdc(next);
+  }
+
+  function startOver() {
+    setShareError("");
+    setStatus("loading");
+    setAttempt(current => current + 1);
+  }
 
   async function setupUsdc() {
     if (isLocalPreview || !active.current) return;
@@ -236,12 +254,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
       if (!result.ok) { setShareError(result.error); return; }
       const refreshed = await walletUsdcState();
       if (!active.current || revision.current !== request) return;
-      if (!refreshed.ok || refreshed.address !== identity.address) {
-        setWalletState(refreshed);
-        setShareError(refreshed.ok ? "Your signed-in wallet changed. Reload this page before sharing a receive link." : refreshed.error);
-        return;
-      }
-      setWalletState(refreshed);
+      showUsdc(refreshed);
     } catch {
       if (active.current && revision.current === request) setShareError("USDC setup could not be confirmed. Refresh the wallet state before trying again.");
     } finally {
@@ -348,7 +361,8 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
             <span><strong>{isLocalPreview ? deposit.previewTitle : note}</strong><span>{isLocalPreview ? deposit.previewBody : deposit.warnBody}</span></span>
           </div>
           {inactive ? <p className={styles.note}><Link href="/wallet/setup?next=%2Freceive">{w("Finish wallet setup")}</Link></p> : null}
-          {handle ? <p className={styles.onSalapi}>{deposit.onSalapi} <strong>@{handle}</strong>.</p>
+          {unread ? <p className={styles.note} role="status">{c.usdcUnread} <button type="button" className={styles.again} disabled={checking} onClick={() => void readBalance()}>{w("Try again")}</button></p>
+            : handle ? <p className={styles.onSalapi}>{deposit.onSalapi} <strong>@{handle}</strong>.</p>
             : !isLocalPreview ? <p className={styles.note}>{c.addressHint}</p> : null}
         </> : <Card center>
           <p className={styles.status} role="status">{status === "loading" || needsUsername ? m("Loading receive code…") : m("Receive code unavailable")}</p>
@@ -357,6 +371,7 @@ export default function ReceiveScreen({ previewUsername }: { previewUsername?: s
           {!isLocalPreview && <p className={styles.note}>{m("Testnet only · no real money")}</p>}
         </Card>}
         {shareError && <p className={styles.error} role="alert">{message(shareError)}</p>}
+        {status === "error" ? <WalletButton kind="secondary" onClick={startOver}>{w("Try again")}</WalletButton> : null}
         {!isLocalPreview && destination && walletState?.ok && !walletState.trustlineEnabled ? <Card className={styles.usdcCard}>
           {walletState.trustlineAuthorizationBlocked ? <>
             <h2 className={kit.labelMd}>{w("USDC unavailable for this wallet")}</h2>

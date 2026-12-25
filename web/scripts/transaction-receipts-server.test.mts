@@ -14,11 +14,14 @@ type Raw = { source: string; to: string; amountUnits: string; preparedXdr: strin
 const golden = JSON.parse(readFileSync(new URL("./transaction-receipts-testnet.golden.json", import.meta.url), "utf8")) as
   { usdcSac: string; plain: Raw; feeBump: Raw };
 const USDC = golden.usdcSac;
+/** What Horizon answers about the same two transactions, and about a public fee-bumped call that failed. */
+const horizonGolden = JSON.parse(readFileSync(new URL("./transaction-receipts-horizon.golden.json", import.meta.url), "utf8")) as Record<"plain" | "feeBump" | "failed", {
+  _embedded: { records: { asset_balance_changes: Record<string, string>[] | null; transaction: { hash: string; ledger: number; fee_charged: string; fee_account: string } }[] } }>;
 const owner = "00000000-0000-4000-8000-000000000001";
 const intentId = "11111111-1111-4111-8111-111111111111";
 
 const parsed = (c: Raw) => ({
-  ...c.raw, createdAt: Number(c.raw.createdAt),
+  ...c.raw, createdAt: c.raw.createdAt,
   envelopeXdr: xdr.TransactionEnvelope.fromXdr(c.raw.envelopeXdr, "base64"),
   resultXdr: xdr.TransactionResult.fromXdr(c.raw.resultXdr, "base64"),
   events: { contractEventsXdr: c.raw.events.contractEventsXdr.map(group => group.map(event => xdr.ContractEvent.fromXdr(event, "base64"))) },
@@ -61,14 +64,30 @@ function database(failInsert: string[] = [], missing: string[] = []) {
   return { tables, client: { from } };
 }
 
-function server(options: { reads?: unknown[]; failInsert?: string[]; missing?: string[] } = {}) {
+/** Horizon Testnet: its newest and oldest ledger, and what it has under a hash (its own "not found" for any other). */
+type Horizon = { newest: number; oldest?: number; found?: Record<string, unknown>; fails?: (path: string) => Response | null };
+
+function server(options: { reads?: unknown[]; failInsert?: string[]; missing?: string[]; horizon?: Horizon } = {}) {
   const db = database(options.failInsert, options.missing);
-  const calls = { reads: 0, after: 0, hashes: 0 };
+  const calls = { reads: 0, after: 0, hashes: 0, horizon: [] as string[] };
   const reads = [...(options.reads ?? [])];
-  const api = appRequire({ stubs: {
+  async function fetch(url: string, init?: RequestInit): Promise<Response> {
+    const path = String(url).replace("https://horizon-testnet.stellar.org/", ""), { horizon } = options;
+    assert.ok(!init?.method && !init?.body, "Horizon is only read");
+    calls.horizon.push(path);
+    if (!horizon) throw new Error("network");
+    const failed = horizon.fails?.(path);
+    if (failed) return failed;
+    const ledger = /^ledgers\?order=(desc|asc)&limit=1$/.exec(path)?.[1];
+    if (ledger) return Response.json({ _embedded: { records: [{ sequence: ledger === "desc" ? 7_000 : 2, closed_at: new Date((ledger === "desc" ? horizon.newest : horizon.oldest ?? 1_700_000_000) * 1000).toISOString() }] } });
+    const body = horizon.found?.[/^transactions\/([a-f0-9]{64})\/operations\?join=transactions&limit=1$/.exec(path)?.[1] ?? ""];
+    return body ? Response.json(body) : Response.json({ type: "https://stellar.org/horizon-errors/not_found", status: 404 }, { status: 404 });
+  }
+  const api = appRequire({ globals: { fetch }, stubs: {
     "next/server": { after() { calls.after++; } },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => db.client },
     "@/lib/server/stellar": {
+      HORIZON: "https://horizon-testnet.stellar.org",
       preparedContractCallHashAs() { calls.hashes++; return golden.plain.raw.txHash; },
       async readTransactionForReceipt() { calls.reads++; const next = reads.length > 1 ? reads.shift() : reads[0]; return next ?? null; },
     },
@@ -165,13 +184,91 @@ test("A3: expired only once the latest ledger closed after the envelope's max ti
   assert.deepEqual(events(db), ["pending->pending:NOT_FOUND", "pending->expired:NOT_FOUND"]);
 });
 
-test("A3: a receipt left unresolved past RPC's history stays pending, never expired: the payment may have succeeded", async () => {
-  const maxTime = 1_797_497_000, later = maxTime + 8 * 86_400;
-  const { api, db } = server({ reads: [notFound(later)] });
-  const row = seed(db, { max_time: new Date(maxTime * 1000).toISOString() });
-  assert.equal(await api.reconcileSendReceipt(copy(row)), "pending");
-  assert.deepEqual(events(db), ["pending->pending:NOT_FOUND"]);
-  assert.match(JSON.stringify(db.tables), /rpc_history_gone/);
+// Past RPC's history (about a week) only Horizon still knows how a transaction ended.
+const maxTime = 1_797_497_000, later = maxTime + 8 * 86_400;
+const PLAIN = golden.plain.raw.txHash;
+/** One receipt that RPC no longer keeps, reconciled once with this Horizon. */
+async function past(horizon: Horizon | undefined, change: Row = {}, preparedXdr = golden.plain.preparedXdr) {
+  const { api, db, calls } = server({ reads: [notFound(later)], horizon });
+  const row = seed(db, { max_time: new Date(maxTime * 1000).toISOString(), ...change });
+  db.tables.wallet_confirmation_intents[0].transaction_xdr = preparedXdr;
+  const status = await api.reconcileSendReceipt(copy(row)), [event] = db.tables.transaction_receipt_events;
+  return { status, calls, saved: db.tables.wallet_send_receipts[0], events: events(db), ledger: event.ledger, reason: (event.detail as { reason: string } | null)?.reason };
+}
+
+test("A3: while Horizon does not answer, a receipt past RPC's history stays pending: the payment may have succeeded", async () => {
+  const down = (response: () => Response, only = /./) => ({ newest: later, fails: (path: string) => only.test(path) ? response() : null });
+  for (const horizon of [undefined, down(() => { throw new DOMException("timed out", "TimeoutError"); }), down(() => new Response("busy", { status: 503 })),
+    down(() => Response.json({}, { status: 429 }), /^transactions/), down(() => new Response("<html>", { status: 200 }), /^transactions/),
+    // A 404 from anything in front of Horizon says nothing about the transaction, whatever its body.
+    down(() => new Response("<html>", { status: 404 }), /^transactions/), down(() => Response.json({ error: "no route" }, { status: 404 }), /^transactions/),
+    down(() => Response.json({}), /^ledgers/)]) {
+    const seen = await past(horizon);
+    assert.deepEqual([seen.status, seen.saved.status, seen.saved.receipt, seen.reason], ["pending", "pending", null, "rpc_history_gone"]);
+    assert.deepEqual(seen.events, ["pending->pending:NOT_FOUND"]);
+  }
+});
+
+test("A3: a transfer that RPC no longer keeps is confirmed from Horizon by the same checks, with the same receipt", async () => {
+  const found = { [PLAIN]: horizonGolden.plain, [golden.feeBump.raw.txHash]: horizonGolden.feeBump };
+  // The fee-bumped one is saved, looked up and confirmed by its outer hash.
+  for (const [c, change] of [[golden.plain, {}], [golden.feeBump, { wallet_address: golden.feeBump.source, recipient: golden.feeBump.to, amount_units: golden.feeBump.amountUnits, transaction_hash: golden.feeBump.raw.txHash }]] as const) {
+    const seen = await past({ newest: later, found }, change, c.preparedXdr);
+    assert.equal(seen.status, "confirmed", seen.reason);
+    // The audit trail says who answered what: RPC did not have it, Horizon did.
+    assert.deepEqual([seen.events, seen.ledger, seen.reason], [["pending->confirmed:NOT_FOUND"], c.raw.ledger, "read_on_horizon"]);
+    const direct = server({ reads: [parsed(c)] }), row = seed(direct.db, change);
+    direct.db.tables.wallet_confirmation_intents[0].transaction_xdr = c.preparedXdr;
+    assert.equal(await direct.api.reconcileSendReceipt(copy(row)), "confirmed");
+    assert.deepEqual(JSON.parse(JSON.stringify(seen.saved.receipt)), JSON.parse(JSON.stringify(direct.db.tables.wallet_send_receipts[0].receipt)), "the receipt RPC would have given");
+    assert.deepEqual(direct.calls.horizon, [], "Horizon is not asked while RPC knows the transaction");
+    assert.deepEqual(seen.calls.horizon, ["ledgers?order=desc&limit=1", "ledgers?order=asc&limit=1", `transactions/${c.raw.txHash}/operations?join=transactions&limit=1`]);
+  }
+});
+
+test("A2: a hash Horizon knows never confirms a receipt whose review, amount or receiver is another", async () => {
+  const other = { newest: later, found: { [PLAIN]: horizonGolden.feeBump } }, same = { newest: later, found: { [PLAIN]: horizonGolden.plain } };
+  const [operation] = horizonGolden.plain._embedded.records;
+  const without = { newest: later, found: { [PLAIN]: { _embedded: { records: [{ ...operation, asset_balance_changes: undefined }] } } } };
+  const unread = { newest: later, found: { [PLAIN]: { _embedded: { records: [{ ...operation, transaction: { ...operation.transaction, envelope_xdr: "AAAA" } }] } } } };
+  for (const [horizon, change, reason, preparedXdr] of [[same, { amount_units: "40000001" }, "amount_mismatch"], [same, { recipient: golden.feeBump.to }, "amount_mismatch"],
+    [same, {}, "invalid_review", golden.feeBump.preparedXdr], [other, {}, "hash_mismatch"], [without, {}, "invalid_events"], [unread, {}, "invalid_result"]] as const) {
+    const seen = await past(horizon, change, preparedXdr);
+    assert.deepEqual([seen.status, seen.saved.receipt, seen.reason], ["pending", null, reason]);
+  }
+});
+
+test("A3: a call Horizon shows as failed is failed, with its ledger, its fee and who paid it", async () => {
+  const { hash, ledger, fee_charged, fee_account } = horizonGolden.failed._embedded.records[0].transaction;
+  const seen = await past({ newest: later, found: { [hash]: horizonGolden.failed } }, { transaction_hash: hash });
+  assert.deepEqual([seen.status, seen.events, seen.ledger], ["failed", ["pending->failed:NOT_FOUND"], ledger]);
+  const { closedAt, ...receipt } = seen.saved.receipt as Row;
+  assert.deepEqual(receipt, { network: "testnet", hash, ledger, feeChargedStroops: fee_charged, feePayer: fee_account }); assert.ok(Number.isSafeInteger(closedAt));
+  // The failure of another transaction is not this one's.
+  assert.equal((await past({ newest: later, found: { [PLAIN]: horizonGolden.failed } })).status, "pending");
+});
+
+test("A3: a hash Horizon does not have is expired only an hour past the envelope's last second, with all its ledgers at hand", async () => {
+  for (const horizon of [{ newest: maxTime + 3_599 }, { newest: maxTime - 60 }, { newest: later, oldest: maxTime - 3_599 }, { newest: later, oldest: maxTime + 86_400 }]) {
+    const seen = await past(horizon);
+    assert.deepEqual([seen.status, seen.saved.receipt, seen.reason], ["pending", null, "rpc_history_gone"], JSON.stringify(horizon));
+  }
+  const seen = await past({ newest: maxTime + 3_600 });
+  assert.deepEqual([seen.status, seen.events, seen.reason], ["expired", ["pending->expired:NOT_FOUND"], "read_on_horizon"]);
+  assert.deepEqual({ ...(seen.saved.receipt as Row) }, { network: "testnet", hash: PLAIN, maxTime, checkedLedger: 7_000, checkedLedgerCloseTime: maxTime + 3_600 });
+});
+
+test("the settlement pilot reads Horizon by the same rule: a call that moves nothing is confirmed, one that moved something else is not", async () => {
+  // Its reviews that move no money (create, submit proof, approve) expect no transfer. Horizon lists none as null.
+  const [operation] = horizonGolden.plain._embedded.records, nothing = { _embedded: { records: [{ ...operation, asset_balance_changes: null }] } };
+  const expected = { hash: PLAIN, source: golden.plain.source, preparedXdr: golden.plain.preparedXdr, credits: [], debits: [] };
+  const observe = (body: unknown) => server({ reads: [notFound(later)], horizon: { newest: later, found: { [PLAIN]: body } } }).api.observeReceipt(expected, maxTime);
+  const quiet = await observe(nothing);
+  assert.equal(quiet.status, "confirmed");
+  // Horizon does not keep what the call returned, so the receipt names no campaign rather than a guessed one.
+  assert.equal((quiet as { receipt: Row }).receipt.result, null);
+  const moved = await observe(horizonGolden.plain);
+  assert.deepEqual([moved.status, (moved as { detail: Row }).detail.reason], ["pending", "unexpected_transfer"]);
 });
 
 test("A3: a failed result is final and keeps the ledger and fee charged", async () => {
@@ -215,6 +312,17 @@ test("the scheduled reconcile settles every unresolved receipt and reports what 
   seed(db);
   assert.deepEqual({ ...(await api.reconcileUnresolvedSendReceipts(25)) }, { checked: 1, changed: 1, ok: true });
   assert.deepEqual({ ...(await api.reconcileUnresolvedSendReceipts(25)) }, { checked: 0, changed: 0, ok: true });
+});
+
+test("a scheduled run asks a Horizon that does not answer once, however many old receipts wait, and still settles the others", async () => {
+  const { api, db, calls } = server({ reads: [notFound(later), notFound(later), parsed(golden.plain)], horizon: { newest: later, fails: () => { throw new DOMException("timed out", "TimeoutError"); } } });
+  for (const id of [1, 2, 3].map(n => intentId.replace(/^1/, String(n)))) {
+    seed(db, { intent_id: id, max_time: new Date(maxTime * 1000).toISOString() });
+    db.tables.wallet_confirmation_intents.at(-1)!.id = id;
+  }
+  assert.deepEqual({ ...(await api.reconcileUnresolvedSendReceipts(25)) }, { checked: 3, changed: 1, ok: true });
+  assert.deepEqual(db.tables.wallet_send_receipts.map(row => row.status), ["pending", "pending", "confirmed"]);
+  assert.deepEqual(calls.horizon, ["ledgers?order=desc&limit=1", "ledgers?order=asc&limit=1"], "10 seconds at most, not 10 for each");
 });
 
 test("deploy order: before the migration, Send keeps working without a receipt; any other database error blocks it", async () => {

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { pageLink } from "./web-money";
 
 // Owner's QA, 17 Dec 2026 (web version, signed in): from You's Supported, a cause opened Quick donate; its View profile
 // moved the address to /organizer/<handle> while the popup stayed over the page. The popups' hosts stay mounted across
@@ -78,4 +79,38 @@ test("the title and Full page open the cause's page from the photos and from the
     await expect(page).toHaveURL(/\/cause\/v3-90001$/);
     await expect(popup(page)).toHaveCount(0);
   }
+});
+
+// 25 Dec 2026: the second click of a double click on a cause landed on what the popup had just drawn there. It closed it
+// (beside it, or on Close), left for another page (Full page, View profile) or turned its photo.
+test("the rest of a double click that opens Quick donate presses nothing in it", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+  await page.route(/\/api\/public\/cause-campaign-v3\/catalog/, async route => {
+    const response = await route.fetch(), json = await response.json();
+    for (const cause of json.page?.causes ?? []) cause.media.push(...[1, 2].map(n => ({ ...cause.media[0], url: `https://salapi.invalid/more-${n}.jpg`, sha256: `${n}`.repeat(64), cover: false })));
+    await route.fulfill({ response, json });
+  });
+  await openQuickDonate(page);
+  const close = popup(page).getByRole("button", { name: "Close", exact: true }), photo = popup(page).getByRole("region", { name: "Photo 1 of 3" });
+  const middle = async (at: Locator) => { const box = (await at.boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2]; };
+  const spots = { "beside it": [20, 450], Close: await middle(close), "Full page": await middle(popup(page).getByTestId("web-quick-full-page")),
+    "View profile": await middle(popup(page).getByTestId("web-quick-organizer")), "a photo": await middle(photo) };
+  await close.click();
+  for (const [name, [x, y]] of Object.entries(spots)) {
+    await expect(popup(page), name).toHaveCount(0);
+    const link = await pageLink(page, "/cause/v3-90001");
+    await link.evaluate((node, [left, top]) => { node.style.left = `${left - 16}px`; node.style.top = `${top - 16}px`; }, [x, y]);
+    await page.mouse.click(x, y);
+    await expect.poll(() => middle(close), `${name}: the popup stands where it ends up`).toEqual(spots.Close);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(photo, name).toBeVisible();
+    await expect(popup(page), name).toHaveCount(1);
+    await expect(page, name).toHaveURL(/\/causes$/);
+    // From then on its clicks are the person's own: the next one closes it.
+    await close.click();
+  }
+  await expect(popup(page)).toHaveCount(0);
 });

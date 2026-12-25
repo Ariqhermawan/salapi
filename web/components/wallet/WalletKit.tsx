@@ -3,7 +3,7 @@
 // Thin React ports of the v4.2 source pieces the wallet screens share: ScreenHeader, Button, the pinned
 // .cta-bar, Card/Rows/ListRow, FieldHint, SuccessMark, SwapIcon, CopyRow, Chip, MethodCard, EmptyState,
 // Doodle and BottomSheet. Markup and class names follow src/components/*; styles are WalletKit.module.css.
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiCloseLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
@@ -15,14 +15,11 @@ export { styles as walletStyles };
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
 
-/** The phone's overlay layer (`#phone-layer` in app/layout.tsx), where pinned bars mount. */
+const noSubscribe = () => () => {};
+/** The phone's overlay layer (`#phone-layer` in app/layout.tsx), where pinned bars and sheets mount: there from a screen's first
+ *  render in the browser, never on the server. */
 export function usePhoneLayer() {
-  const [layer, setLayer] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setLayer(document.getElementById("phone-layer")));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-  return layer;
+  return useSyncExternalStore(noSubscribe, () => document.getElementById("phone-layer"), () => null);
 }
 
 /** The web version (owner, 16 Dec 2026): a wallet screen marked with these reads in two columns on a computer
@@ -241,13 +238,14 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
  *  a close button beside the title. Without them the sheet is drawn as before.
  *  Its button lies where the one that opened it was: a tap too soon does nothing (usePressGuard), also after another `step`
  *  (or title). The title takes the focus as it opens: no button does, so a second Enter neither approves nor closes.
- *  `returnTo` takes the focus after it closed when it is there (what went wrong), else the button that opened it does. */
+ *  `returnTo` takes the focus after it closed when it is there (what went wrong), else the button that opened it does.
+ *  Drawn in the phone's own layer, as CtaBar: a page drawn smaller to fit a short phone (useOnePageFit) shrank it too. */
 export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel, step, returnTo }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string; step?: string; returnTo?: RefObject<HTMLElement | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
   const closer = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const mounted = useExitDelay(open);
+  const layer = usePhoneLayer(), mounted = useExitDelay(open) && layer !== null;
   const [shown, setShown] = useState({ title, children, footer, step });
   if (open && (shown.title !== title || shown.children !== children || shown.footer !== footer || shown.step !== step)) setShown({ title, children, footer, step });
   const content = open ? { title, children, footer, step } : shown, page = content.step ?? content.title;
@@ -280,7 +278,7 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
     };
   }, [mounted, returnTo]);
   if (!mounted) return null;
-  return <dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId} data-closing={open ? undefined : ""} {...guard}
+  return createPortal(<dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId} data-closing={open ? undefined : ""} {...guard}
     onCancel={event => { event.preventDefault(); if (open && !closeDisabled) onClose(); }}
     // Chrome closes a dialog on a repeated Esc without a cancel event: while a payment is on its way it opens again at once.
     onClose={() => { if (!open || dialog.current?.open !== false) return; if (closeDisabled) dialog.current.showModal(); else onClose(); }}
@@ -301,7 +299,7 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
         <div className={styles.sheetFoot}>{content.footer}</div>
       </> : content.children}
     </div>
-  </dialog>;
+  </dialog>, layer);
 }
 
 /** The numbered steps of an info sheet (.steps-list). */

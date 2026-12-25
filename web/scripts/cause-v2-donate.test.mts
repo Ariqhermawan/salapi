@@ -156,7 +156,8 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.doesNotMatch(css, /\.amountInput input \{/);
   assert.match(screen, /\{!typing && <div className=\{styles\.roll\}[^>]*><MoneyFlow value=\{figure\.shown \|\| "0"\} point=\{figure\.point\} \/><\/div>\}/);
   assert.match(screen, /const PRESETS = \[200, 500, 1000, 2000\];/);
-  assert.match(screen, /disabled=\{tooSmall \|\| insufficient \|\| busy/);
+  assert.match(screen, /const donateOff = tooSmall \|\| insufficient \|\| busy/);
+  assert.match(screen, /data-testid="cause-v2-confirm-donation"\s+disabled=\{donateOff\}/);
   assert.match(screen, /t\("Enter \$1 or more\."\)/);
   assert.match(screen, /t\("That is more than your Salapi balance of \{balance\}\."/);
   // Add money goes through the Top up mark, so coming back pops to this Amount entry (prototype useAddMoney).

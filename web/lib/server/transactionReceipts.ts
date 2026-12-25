@@ -9,13 +9,15 @@ import "server-only";
 // 'expired' only when the envelope can no longer be included; any doubt keeps it unresolved. Nothing here signs,
 // prepares or resubmits.
 import { after } from "next/server";
+import { MISSING_AFTER_SECONDS } from "@/lib/cause-receipt";
 import { validConfirmationIntentId } from "@/lib/confirmation-intent";
 import { tipRouterSplit } from "@/lib/organizer-tip";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { horizon } from "@/lib/server/adminGasFee";
 import { preparedContractCallHashAs, readTransactionForReceipt, type PreparedContractCallExpectation, type UserSigning } from "@/lib/server/stellar";
 import { USDC_TESTNET_SAC } from "@/lib/usdc";
 import {
-  envelopeExpired, envelopeFeePayer, preparedMaxTime, receiptMoveAllowed, verifyConfirmedReceipt,
+  envelopeExpired, envelopeFeePayer, horizonTransaction, preparedMaxTime, receiptMoveAllowed, verifyConfirmedReceipt,
   type ConfirmedTransaction, type ReceiptExpectation, type ReceiptStatus,
 } from "@/lib/transaction-receipt";
 
@@ -89,32 +91,73 @@ export function sendExpectation(row: {
     debits: [{ token: row.contract_id, amountUnits: row.amount_units }] };
 }
 
+/** `rpc` is what RPC answered. NOT_FOUND beside a result means RPC no longer keeps it and Horizon showed it (`detail`). */
 export type Observation =
-  | { status: "confirmed"; rpc: "SUCCESS"; ledger: number; receipt: Record<string, unknown> }
-  | { status: "failed"; rpc: "FAILED"; ledger: number | null; receipt: Record<string, unknown> }
-  | { status: "expired"; rpc: "NOT_FOUND"; ledger: null; receipt: Record<string, unknown> }
+  | { status: "confirmed"; rpc: "SUCCESS" | "NOT_FOUND"; ledger: number; receipt: Record<string, unknown>; detail?: Record<string, unknown> }
+  | { status: "failed"; rpc: "FAILED" | "NOT_FOUND"; ledger: number | null; receipt: Record<string, unknown>; detail?: Record<string, unknown> }
+  | { status: "expired"; rpc: "NOT_FOUND"; ledger: null; receipt: Record<string, unknown>; detail?: Record<string, unknown> }
   | { status: "pending"; rpc: "SUCCESS" | "NOT_FOUND" | "UNREACHABLE"; ledger: number | null; detail: Record<string, unknown> };
 
+/** What a result on a ledger makes of its receipt. */
+function observeLanded(response: ConfirmedTransaction, expected: ReceiptExpectation): Observation {
+  const { ledger } = response;
+  if (response.status === "SUCCESS") {
+    const check = verifyConfirmedReceipt(response, expected);
+    // A hash whose confirmed result is not the reviewed action is never shown as that action's receipt.
+    if (!check.ok) return { status: "pending", rpc: "SUCCESS", ledger, detail: { reason: check.reason } };
+    return { status: "confirmed", rpc: "SUCCESS", ledger, receipt: check.snapshot as unknown as Record<string, unknown> };
+  }
+  return { status: "failed", rpc: "FAILED", ledger, receipt: { network: "testnet", hash: expected.hash, ledger,
+    closedAt: Number(response.createdAt), feeChargedStroops: response.resultXdr.feeCharged.toString(),
+    feePayer: envelopeFeePayer(response.envelopeXdr) } };
+}
+
+async function horizonLedger(order: "desc" | "asc"): Promise<{ sequence: number; closedAt: number }> {
+  const body = await horizon(`ledgers?order=${order}&limit=1`) as { _embedded?: { records?: { sequence?: unknown; closed_at?: unknown }[] } } | null;
+  const ledger = body?._embedded?.records?.[0];
+  return { sequence: Number(ledger?.sequence), closedAt: Math.floor(Date.parse(String(ledger?.closed_at)) / 1000) };
+}
+
+/**
+ * What Horizon, which keeps every Testnet ledger, shows for a hash that RPC no longer keeps. The same checks decide, and
+ * "not there" makes a receipt expired only when Horizon holds every ledger the envelope was valid in and is an hour past the
+ * last one. Null while it cannot say.
+ */
+async function observeOnHorizon(expected: ReceiptExpectation, maxTime: number): Promise<Observation | null> {
+  // Read before the hash, so an answer that it is not there covers these ledgers.
+  const [newest, oldest] = await Promise.all([horizonLedger("desc"), horizonLedger("asc")]);
+  const body = await horizon(`transactions/${expected.hash}/operations?join=transactions&limit=1`);
+  const rpc = "NOT_FOUND", detail = { reason: "read_on_horizon" };
+  if (body === null) {
+    if (!(newest.closedAt >= maxTime + Number(MISSING_AFTER_SECONDS)) || !envelopeExpired({ rpcStatus: "NOT_FOUND", maxTime,
+      latestLedgerCloseTime: newest.closedAt, oldestLedgerCloseTime: oldest.closedAt })) return null;
+    return { status: "expired", rpc, ledger: null, detail, receipt: { network: "testnet", hash: expected.hash,
+      maxTime, checkedLedger: newest.sequence, checkedLedgerCloseTime: newest.closedAt } };
+  }
+  const found = horizonTransaction(body);
+  if (found?.txHash !== expected.hash) return { status: "pending", rpc, ledger: null, detail: { reason: found ? "hash_mismatch" : "invalid_result" } };
+  const seen = observeLanded(found, expected);
+  return { ...seen, rpc, detail: seen.detail ?? detail };
+}
+
+/** One scheduled run over many receipts. Horizon can take 10 seconds to give no answer, and the run has 60: after the first
+ *  time it is not asked again until the next run. */
+type ReceiptRun = { horizonDown: boolean };
+
 /** Read one known hash and decide what its receipt may become. Never signs or resubmits. */
-export async function observeReceipt(expected: ReceiptExpectation, maxTime: number): Promise<Observation> {
+export async function observeReceipt(expected: ReceiptExpectation, maxTime: number, run?: ReceiptRun): Promise<Observation> {
   const response = await readTransactionForReceipt(expected.hash);
   if (!response) return { status: "pending", rpc: "UNREACHABLE", ledger: null, detail: { reason: "rpc_unreachable" } };
-  if (response.status === "SUCCESS") {
-    const check = verifyConfirmedReceipt(response as unknown as ConfirmedTransaction, expected);
-    // A hash whose confirmed result is not the reviewed action is never shown as that action's receipt.
-    if (!check.ok) return { status: "pending", rpc: "SUCCESS", ledger: response.ledger, detail: { reason: check.reason } };
-    return { status: "confirmed", rpc: "SUCCESS", ledger: response.ledger, receipt: check.snapshot as unknown as Record<string, unknown> };
-  }
-  if (response.status === "FAILED")
-    return { status: "failed", rpc: "FAILED", ledger: response.ledger, receipt: { network: "testnet", hash: expected.hash, ledger: response.ledger,
-      closedAt: response.createdAt, feeChargedStroops: response.resultXdr.feeCharged.toString(),
-      feePayer: envelopeFeePayer(response.envelopeXdr) } };
+  if (response.status === "SUCCESS" || response.status === "FAILED") return observeLanded(response as unknown as ConfirmedTransaction, expected);
   if (envelopeExpired({ rpcStatus: response.status, maxTime, latestLedgerCloseTime: Number(response.latestLedgerCloseTime),
     oldestLedgerCloseTime: Number(response.oldestLedgerCloseTime) }))
     return { status: "expired", rpc: "NOT_FOUND", ledger: null, receipt: { network: "testnet", hash: expected.hash,
       maxTime, checkedLedger: response.latestLedger, checkedLedgerCloseTime: Number(response.latestLedgerCloseTime) } };
-  return { status: "pending", rpc: "NOT_FOUND", ledger: null,
-    detail: { reason: Number(response.latestLedgerCloseTime) > maxTime ? "rpc_history_gone" : "not_found_within_time_bounds" } };
+  if (!(Number(response.latestLedgerCloseTime) > maxTime))
+    return { status: "pending", rpc: "NOT_FOUND", ledger: null, detail: { reason: "not_found_within_time_bounds" } };
+  // While Horizon does not answer, or cannot say, nothing changes.
+  const seen = run?.horizonDown ? null : await observeOnHorizon(expected, maxTime).catch(() => { if (run) run.horizonDown = true; return null; });
+  return seen ?? { status: "pending", rpc: "NOT_FOUND", ledger: null, detail: { reason: "rpc_history_gone" } };
 }
 
 /**
@@ -139,7 +182,7 @@ export async function applyObservation(source: ReceiptSource, row: {
   if (error || !data) return row.status;
   await recordReceiptEvent({ source, intentId: row.intent_id, ownerId: row.owner_id, hash: row.transaction_hash,
     from: row.status, to: seen.status, rpcStatus: seen.rpc, ledger: seen.ledger,
-    detail: seen.status === "pending" ? seen.detail : null });
+    detail: seen.detail ?? null });
   return seen.status;
 }
 
@@ -156,12 +199,12 @@ async function preparedXdrOf(intentId: string, ownerId: string): Promise<string 
   return error || typeof data?.transaction_xdr !== "string" ? null : data.transaction_xdr;
 }
 
-/** Reconcile one Send receipt. Unresolved rows are read from RPC; final rows are returned as they are. */
-export async function reconcileSendReceipt(row: SendReceiptRow): Promise<ReceiptStatus> {
+/** Reconcile one Send receipt. Unresolved rows are read from RPC, then Horizon; final rows are returned as they are. */
+export async function reconcileSendReceipt(row: SendReceiptRow, run?: ReceiptRun): Promise<ReceiptStatus> {
   if (row.status !== "submitting" && row.status !== "pending") return row.status;
   const preparedXdr = await preparedXdrOf(row.intent_id, row.owner_id);
   if (!preparedXdr) return row.status;
-  const seen = await observeReceipt(sendExpectation(row, preparedXdr), Math.floor(Date.parse(row.max_time) / 1000));
+  const seen = await observeReceipt(sendExpectation(row, preparedXdr), Math.floor(Date.parse(row.max_time) / 1000), run);
   return applyObservation("send", row, seen);
 }
 
@@ -214,8 +257,9 @@ export async function reconcileUnresolvedSendReceipts(limit = 25): Promise<{ che
   if (schemaMissing(error)) return { checked: 0, changed: 0, ok: true };
   if (error) return { checked: 0, changed: 0, ok: false };
   let changed = 0;
+  const run: ReceiptRun = { horizonDown: false };
   for (const row of (data ?? []) as SendReceiptRow[]) {
-    const now = await reconcileSendReceipt(row).catch(() => row.status);
+    const now = await reconcileSendReceipt(row, run).catch(() => row.status);
     if (now !== row.status) changed += 1;
   }
   return { checked: data?.length ?? 0, changed, ok: true };

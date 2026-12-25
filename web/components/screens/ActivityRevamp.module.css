@@ -522,7 +522,7 @@
    (components/web/WebActivity.tsx, [data-web-rail]), the movements as a table by day that scrolls on its own, and on
    the right the History of the picked row's other side, or a receipt opened from it (TransferActivityDetail, onDone).
    The dock stays in the middle of the window as on every page (app/globals.css), so the table and the right panel both
-   end above it. Public proof keeps one column. */
+   end above it. Public proof's rows stand side by side as cards. */
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity]) { --act-rail: 0px; --act-side: 0px; --act-gap: 0px; }
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 300px; --act-side: 320px; --act-gap: 24px; }
@@ -532,7 +532,10 @@
   :global(html[data-view="web"]) .screen[data-web-activity] > .tabs { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; width: 248px; margin: 0; } /* clear of the menu's words, the longest in Tagalog */
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel > [data-personal-history-state] { flex: 1; min-height: 0; margin: 0 -6px 12px; padding: 4px 6px 12px; overflow-y: auto; }
-  :global(html[data-view="web"]) .screen[data-web-activity] > .proofPanel { max-width: 640px; margin-bottom: 12px; overflow-y: auto; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .proofPanel { margin: 0 -6px 12px; padding: 4px 6px 12px; overflow-y: auto; } /* room for the cards' shadow, as the list above has */
+  :global(html[data-view="web"]) .screen[data-web-activity] .proofRows { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity] .proofRows li { padding: 4px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .screen[data-web-activity] .proofRows a { height: 100%; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .webReceipt { grid-column: 2; grid-row: 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 12px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] { grid-template-columns: var(--act-rail) minmax(0, 1fr) var(--act-side); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] > .header { grid-column: 1 / 3; }

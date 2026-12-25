@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { readyDonate } from "./helpers";
+import { webMoney } from "./web-money";
 
 // K10 past Send (Ariq, 22 Dec 2026): Donate, tips and the Vault are typed in the Currency setting too. The local amount is
 // only how it is typed: the dollars on the pay line are what the server is given, exactly, and what the donor is told.
@@ -230,6 +231,78 @@ test("a link's ?amount= stays dollars where the Currency setting is IDR", async 
   await expect(page.getByText("Amount · USD", { exact: true })).toBeVisible();
   await expect(field).toHaveValue("10");
   await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$10.00", exact: true })).toBeVisible();
+});
+
+// Donate has no review step: its button pays at once. The keyboard's own key closes the keyboard and goes to what the gift
+// comes to, above that button; however often it is pressed, nothing is prepared or paid.
+test("Donate: Enter in the amount goes to the total, and never pays", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { field, sent } = await open(page, baseURL, "donate", { currency: "en" });
+  const total = page.locator("#donate-total"), pay = page.locator("[data-testid$='-confirm-donation']");
+  await expect(field).toHaveAttribute("enterkeyhint", "go");
+  // Too little to give: the field keeps the keyboard, under the line that says so.
+  await field.fill("0.50");
+  await field.press("Enter");
+  await expect(field).toBeFocused();
+  await field.fill("25");
+  await expect(pay).toBeEnabled();
+  await field.press("Enter");
+  await expect(total).toBeFocused();
+  await expect(total).toContainText("You pay");
+  await expect(readyDonate(page)).toBeVisible();
+  for (let press = 0; press < 3; press++) await page.keyboard.press("Enter");
+  await expect(total).toBeFocused();
+  // The button is the next stop for the keyboard, and stays the only thing that pays.
+  await page.keyboard.press("Tab");
+  await expect(pay).toBeFocused();
+  await expect(field).toHaveValue("25");
+  expect(sent("causeV2PrepareDonation")).toEqual([]);
+});
+
+// Add money opens with an amount of its own. A tap put the caret behind it, so 200000 became Rp 50.200.000.000.
+test("Add money: what is typed first replaces the suggested amount, and is added to the person's own", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await webMoney(page, baseURL!, { salapi_view: "phone", salapi_locale: "id" });
+  await page.goto("/topup?cur=idr");
+  const field = page.locator("#ramp-amount"), row = page.locator("[data-amount-tap]");
+  const selected = () => field.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!));
+  await expect(field).toHaveValue("50.000");
+  for (const tap of [() => field.tap(), () => row.tap({ position: { x: 12, y: 20 } }), () => field.click({ delay: 120 })]) {
+    await tap();
+    await expect.poll(selected).toBe("50.000");
+    await field.blur();
+  }
+  await field.tap();
+  await expect.poll(selected).toBe("50.000");
+  await page.keyboard.type("200000");
+  await expect(field).toHaveValue("200.000");
+  await field.blur();
+  await row.tap({ position: { x: 12, y: 20 } });
+  await expect(field).toBeFocused();
+  expect(await selected()).toBe("");
+  await page.keyboard.type("0");
+  await expect(field).toHaveValue("2.000.000");
+  // Also an own amount that happens to be the suggested one: 50000, then one more 0.
+  await field.fill("50000");
+  await field.blur();
+  await field.tap();
+  // The caret is put in its place a frame after the tap (AmountTapArea).
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await selected()).toBe("");
+  await page.keyboard.type("0");
+  await expect(field).toHaveValue("500.000");
+});
+
+test("a tip typed in rupiah says the balance in rupiah too, then in dollars, as Send does", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const { field } = await open(page, baseURL, "tip", { currency: "id", locale: "id" });
+  await type(field, "50000", "50.000");
+  const balance = page.locator("[data-available]");
+  await expect(balance.getByRole("img", { name: "≈ Rp 8.000.000", exact: true })).toBeVisible();
+  await expect(balance.getByRole("img", { name: "$500.00", exact: true })).toBeVisible();
+  // Switched to dollars, the dollars come first.
+  await page.getByTestId("type-in-row").getByRole("button").click();
+  await expect(balance.getByRole("img").first()).toHaveAccessibleName("$500.00");
 });
 
 // Owner rule: a one-page screen never scrolls, with the longest amounts people type, over the balance too.

@@ -450,18 +450,39 @@ for (const locale of LOCALES) test(`${locale}: a saved wallet Horizon has not ac
   assert.doesNotMatch(html, /role="alert"/);
   h.cleanup();
 });
-test("a failed wallet read never shows an address, and its message is in the chosen language", async () => {
-  const message = "The Testnet USDC balance is unavailable. Retry before sending or withdrawing.";
-  const h = setup({ locale: "id", usdcState: { ok: false, code: "unavailable", error: message } });
-  await ready(h); const html = h.html();
-  assert.doesNotMatch(html, /data-qr-value/);
-  assert.notEqual(walletMessage("id", message), message);
-  assert.ok(html.includes(walletMessage("id", message)));
-  assert.equal(h.shareButton().props.disabled, true); h.cleanup();
+for (const locale of LOCALES) test(`${locale}: a balance that could not be read leaves the address, its code, Copy and Share, and can be read again`, async () => {
+  const unread = { ok: false, code: "unavailable", error: "The Testnet USDC balance is unavailable. Retry before sending or withdrawing." };
+  const options: Parameters<typeof setup>[0] = { locale, usdcState: unread };
+  const h = setup(options); await ready(h); const line = receiveCopy(locale).usdcUnread, again = walletCopy(locale)("Try again");
+  const shown = () => { const html = h.html(); assert.ok(html.includes(`data-qr-value="${address}"`)); assert.ok(html.includes(`>${address.slice(0, 28)}<`)); return html; };
+  assert.match(line, /USDC/); // the read that failed is also what tells whether this wallet takes USDC
+  assert.ok(shown().includes(line)); assert.doesNotMatch(h.html(), /role="alert"/);
+  assert.equal(h.shareButton().props.disabled, false);
+  await h.copyMainAddress(); assert.deepEqual(h.calls.copies, [address]);
+  // Still nothing, then an answer: the address never leaves the screen.
+  (h.button(again)!.props.onClick as () => void)(); assert.equal(h.button(again)!.props.disabled, true); shown(); await flush();
+  assert.ok(shown().includes(line)); assert.equal(h.button(again)!.props.disabled, false);
+  options.usdcState = undefined;
+  (h.button(again)!.props.onClick as () => void)(); shown(); await flush();
+  assert.ok(!shown().includes(line)); assert.equal(h.button(again), undefined); assert.equal(h.reads.length, 1);
+  // Read again for another wallet: this address is not shared any longer, and the way on is to start over.
+  options.usdcState = unread; const other = setup(options); await ready(other);
+  options.usdcState = { ok: true, address: otherAddress, trustlineEnabled: true, trustlineAuthorizationBlocked: false };
+  (other.button(again)!.props.onClick as () => void)(); await flush();
+  assert.doesNotMatch(other.html(), /data-qr-value/); assert.equal(other.shareButton().props.disabled, true);
+  h.cleanup(); other.cleanup();
+});
+test("a wallet that could not be loaded says so without an address, and Try again reads it all again", async () => {
+  const h = setup({ locale: "id" }); await ready(h, { ok: false, code: "unavailable" }); const again = walletCopy("id")("Try again");
+  assert.match(h.html(), /role="alert"/); assert.doesNotMatch(h.html(), /data-qr-value|Muat ulang/);
+  (h.button(again)!.props.onClick as () => void)(); assert.equal(h.button(again), undefined); await flush();
+  h.auth("INITIAL_SESSION", ownerId); await flush();
+  assert.equal(h.reads.length, 2); h.reads[1].result.resolve(account()); await flush();
+  assert.ok(h.html().includes(`data-qr-value="${address}"`)); assert.equal(h.button(again), undefined); h.cleanup();
 });
 test("wallet server messages shown on Receive, Withdraw and the faucet are translated", () => {
   for (const message of ["Your Testnet wallet is not active yet.", "The Testnet USDC balance is unavailable. Retry before sending or withdrawing.",
-    "USDC setup could not be confirmed. Refresh the wallet state before trying again.", "Your signed-in wallet changed. Reload this page before sharing a receive link.",
+    "USDC setup could not be confirmed. Refresh the wallet state before trying again.", "Your signed-in wallet changed. Try again before you share your address.",
     "Sign in to use your personal Testnet wallet."])
     for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(walletMessage(locale, message), message, `${locale}: ${message}`);
 });

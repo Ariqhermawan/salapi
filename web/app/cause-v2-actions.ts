@@ -344,7 +344,7 @@ export async function causeV2ConfirmProof(intentId: string) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) await createSupabaseAdmin().from(PROOF_TABLE).update({ status: "failed" }).eq("proof_id", p.proofId);
       if (!result.pending) noteActionFailure("proof.confirm", result.error);
-      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: peopleFailure(result.error).error };
     }
     const current = await readCauseV2Campaign(deployment, campaign.id);
     const stage = current.campaign.stages[stageIndex];
@@ -389,7 +389,7 @@ export async function causeV2ReadRatingStatus(routeIdValue: unknown) {
     const route = routeCause(routeIdValue);
     const result = await ratingEligibility(route.deployment, route.id, wallet.address);
     return { ok: true as const, eligible: true as const, stageIndex: result.stageIndex };
-  } catch (error) { return { ok: false as const, eligible: false as const, error: error instanceof Error ? error.message : "Rating eligibility is unavailable." }; }
+  } catch (error) { return { ...fail(error), eligible: false as const }; }
 }
 
 export async function causeV2PrepareRating(routeIdValue: unknown, starsValue: unknown) {
@@ -432,7 +432,7 @@ export async function causeV2ConfirmRating(intentId: string) {
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) noteActionFailure("rating.confirm", result.error);
-      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: peopleFailure(result.error).error };
     }
     const rating = await readContract(contractId, "rating", [sc.u64(BigInt(campaign.id)), sc.u32(stageIndex), sc.addr(signer.publicKey)]);
     if (!rating) throw new Error("Rating confirmed; ledger state is still syncing.");
@@ -791,7 +791,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
-      if (result.pending) return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: result.error };
+      if (result.pending) return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: peopleFailure(result.error).error };
       noteActionFailure("donate.confirm", result.error);
       // USDC: both lines are read again (the amount is USDC, the fee XLM), and nested SAC codes are never decoded.
       if (deployment.asset === "USDC") {
@@ -949,7 +949,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) noteActionFailure("release.confirm", result.error);
-      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: peopleFailure(result.error).error };
     }
     const after = await readCauseV2Campaign(deployment, campaign.id);
     if (!after.campaign.stages[stageIndex]?.released || after.campaign.currentStage <= stageIndex)
@@ -1040,7 +1040,7 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) noteActionFailure("claim_fee.confirm", result.error);
-      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: peopleFailure(result.error).error };
     }
     const after = await readCauseV2Campaign(deployment, campaign.id);
     if (after.campaign.feeClaims?.[stageIndex] === null) throw new Error("Fee claim confirmed; ledger state is still syncing.");
@@ -1113,7 +1113,7 @@ export async function causeV2ConfirmRefund(intentId: string) {
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) noteActionFailure("refund.confirm", result.error);
-      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: peopleFailure(result.error).error };
     }
     const after = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey)]);
     if (!record(after) || after.refunded !== true) throw new Error("Refund confirmed; ledger state is still syncing.");
@@ -1148,7 +1148,7 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
     const status = await submittedTransactionStatus(stored, preparedMaxTime(String(data.transaction_xdr)));
     if (!status.ok) {
       if (!status.pending) await updateOperation(wallet.ownerId, wallet.address, contractId, stored, "failed");
-      return { ok: false as const, pending: status.pending, error: status.error, hash: data.transaction_hash, link: txLink(stored) };
+      return { ok: false as const, pending: status.pending, error: peopleFailure(status.error).error, hash: data.transaction_hash, link: txLink(stored) };
     }
     sent = stored;
     const campaignId = String(data.campaign_id);
@@ -1325,7 +1325,7 @@ export async function causeV2ConfirmManageAction(intentId: string, actionValue: 
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) noteActionFailure("manage.confirm", result.error);
-      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
+      return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: peopleFailure(result.error).error };
     }
     const after = await readCauseV2Campaign(deployment, campaign.id);
     if (!causeV2ManageApplied(after.campaign, action, checked.value))
@@ -1365,7 +1365,7 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
       await updateOperation(wallet.ownerId, wallet.address, contractId, stored, status.pending ? "pending" : "failed");
       if (status.pending) return { ok: false as const, pending: true as const, hash: stored, link: txLink(stored),
         error: "Cause setting is still being confirmed. Do not submit it again." };
-      return { ok: false as const, failed: true as const, error: status.error, hash: stored };
+      return { ok: false as const, failed: true as const, error: peopleFailure(status.error).error, hash: stored };
     }
     const payload = record(data.payload) ? data.payload : {};
     const { campaign } = await readCauseV2Campaign(deployment, String(data.campaign_id));

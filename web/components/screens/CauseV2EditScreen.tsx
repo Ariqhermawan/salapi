@@ -13,6 +13,7 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_V2_EDIT_WINDOW_SECONDS, CAUSE_V2_STORY_MAX, CAUSE_V2_STORY_MIN, CAUSE_V2_TITLE_MAX } from "@/lib/cause-v2-edit";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
@@ -24,6 +25,7 @@ import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { usdcUnitsToCents, usdcUnitsToCentsExact } from "@/lib/usdc-money";
+import { peopleFailure } from "@/lib/spend-check";
 import { causeV2CheckEdit, causeV2ConfirmGoalEdit, causeV2ConfirmMetadataEdit, causeV2CreateCoverEditTicket,
   causeV2DiscardCoverEditAsset, causeV2PendingEdit, causeV2PrepareGoalEdit, causeV2PrepareMetadataEdit } from "@/app/cause-v2-edit-actions";
 import PrototypeDoodle from "./PrototypeDoodle";
@@ -101,6 +103,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const [pendingLink, setPendingLink] = useState("");
   const [pendingNote, setPendingNote] = useState("");
   const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const web = useWebView() ? { "data-web-wide": "", "data-web-manage": "" } : {};
   const file = useRef<HTMLInputElement>(null);
 
   const staged = campaign.config.recurring;
@@ -197,7 +200,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
       settle(await causeV2ConfirmMetadataEdit(prepared.intentId), c("Cover photo updated"));
     } catch (failure) {
       if (uploaded) await causeV2DiscardCoverEditAsset(routeId, uploaded).catch(() => undefined);
-      setError(known(failure instanceof Error ? failure.message : "The cause cover could not be updated."));
+      setError(known(peopleFailure(failure instanceof Error ? failure.message : "The cause cover could not be updated.").error));
     } finally { setBusy(false); }
   }
 
@@ -237,7 +240,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const pendingLine = pendingHash && <p className={styles.reason} role="status">{known(pendingNote) || c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>;
 
   if (section === "goal") return <>
-    <main className={styles.screen}>
+    <main className={styles.screen} {...web}>
       <CauseScreenHeader title={c("Edit goal")} onBack={back} backLabel={c("Back")} />
       <div className={styles.goalBody}>
         <section className={styles.card}>
@@ -283,7 +286,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const disabled = locked || busy || !!pendingHash;
 
   return <>
-    <main className={styles.screen}>
+    <main className={styles.screen} {...web}>
       <CauseScreenHeader title={c("Edit cause")} onBack={back} backLabel={c("Back")} />
       <CauseV2EditTabs hubPath={hubPath} active="details" c={c} />
       <section className={styles.card}>

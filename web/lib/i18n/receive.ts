@@ -27,6 +27,7 @@ const en = {
   guestUsdc: "Sign in to receive USDC on Stellar Testnet in your personal wallet.",
   signIn: "Sign in",
   noWallet: "No saved wallet yet. Open Send to prepare your personal Testnet wallet.",
+  usdcUnread: "We could not check if USDC is enabled.",
 };
 type Copy = typeof en;
 const copies: Record<Locale, Copy> = {
@@ -57,6 +58,7 @@ const copies: Record<Locale, Copy> = {
     guestUsdc: "Masuk untuk terima USDC di Stellar Testnet ke wallet pribadi kamu.",
     signIn: "Masuk",
     noWallet: "Belum ada wallet tersimpan. Buka Kirim untuk menyiapkan wallet Testnet pribadi kamu.",
+    usdcUnread: "Belum bisa cek apakah USDC sudah aktif.",
   },
   tl: {
     usernameHint: "I-share ang username mo o i-scan ang code para maka-receive ng Circle-issued Testnet USDC.",
@@ -84,6 +86,7 @@ const copies: Record<Locale, Copy> = {
     guestUsdc: "Mag-sign in para maka-receive ng USDC sa Stellar Testnet sa personal wallet mo.",
     signIn: "Mag-sign in",
     noWallet: "Wala ka pang naka-save na wallet. Buksan ang Send para i-set up ang personal Testnet wallet mo.",
+    usdcUnread: "Hindi ma-check kung enabled ang USDC.",
   },
   vi: {
     usernameHint: "Chia sẻ tên người dùng hoặc quét mã này để nhận USDC Testnet do Circle phát hành.",
@@ -111,6 +114,7 @@ const copies: Record<Locale, Copy> = {
     guestUsdc: "Đăng nhập để nhận USDC trên Stellar Testnet trong ví cá nhân.",
     signIn: "Đăng nhập",
     noWallet: "Bạn chưa có ví. Mở Gửi để thiết lập ví Testnet cá nhân.",
+    usdcUnread: "Chưa kiểm tra được USDC đã bật chưa.",
   },
 };
 // A viewer whose money is USDC (useXlmDollarsOnly): the same copy, with the lines that name XLM in their USDC words.

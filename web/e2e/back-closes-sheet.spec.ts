@@ -146,6 +146,35 @@ test("a withdrawal that is being sent keeps its review through every Back, and t
   expect(server.calls).toEqual(["prepareRampWithdraw", "confirmRampWithdraw"]);
 });
 
+// On a short phone the page under the review is drawn smaller to stay one page (useOnePageFit), and the review was with it: 296
+// of 360 px wide. It lies in the phone's own layer now (WalletSheet), whatever is done to the page.
+for (const [kind, colorScheme] of [["topup", "light"], ["withdraw", "dark"]] as const) test(`${kind}: on a short phone the review is as wide as the phone, gives the focus back, and keeps under the offline screen`, async ({ page, baseURL, context }) => {
+  await iPhone(page);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await webMoney(page, baseURL!, { salapi_view: "phone", salapi_locale: "id", "salapi-theme": colorScheme });
+  await page.goto(`/${kind}?cur=idr`);
+  await page.locator("#ramp-amount").fill(kind === "topup" ? "50000" : "5");
+  const go = page.locator("[data-wallet-cta] button"), review = page.locator("dialog[open]:not([role=alertdialog])");
+  const box = () => review.evaluate(node => { const { left, right, bottom } = node.getBoundingClientRect(); return { left, right, bottom, zoom: (node as HTMLElement & { currentCSSZoom: number }).currentCSSZoom }; });
+  await go.click();
+  await expect(readySheet(page)).toBeVisible();
+  expect(await box()).toEqual({ left: 0, right: 360, bottom: 640, zoom: 1 });
+  await sheetBack(page);
+  await expect(review).toHaveCount(0);
+  await expect(go).toBeFocused();
+  await go.click();
+  await expect(readySheet(page)).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByTestId("offline-overlay")).toBeVisible();
+  // What is in front where the review's button is: the offline screen, not the button.
+  expect(await review.getByRole("button").last().evaluate(node => { const { x, y, width, height } = node.getBoundingClientRect(); return document.elementFromPoint(x + width / 2, y + height / 2)?.closest("dialog")?.dataset.testid; })).toBe("offline-overlay");
+  await context.setOffline(false);
+  await expect(page.getByTestId("offline-overlay")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(review).toHaveCount(0);
+  await expect(go).toBeFocused();
+});
+
 // The photo gallery over a sheet, and a sheet that may not close while its transaction is sent, in a page of their own.
 const parts = screenModules(["components/cause/CauseParts", "components/screens/AccountKit", "lib/ui/app-navigation"], {
   "components/I18nProvider": "{ useT: () => ({ locale: 'en', t: key => key }) }",

@@ -52,7 +52,7 @@ import { isUsdcBalanceUnavailable, isUsdcShortfall, usdcSpendCheck, type UsdcSpe
 import styles from "./TipScreen.module.css";
 import donate from "./PrototypeDonationScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
-import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 
 const PRESETS = ["2", "5", "10", "20"];
 const MAX_XLM_STROOPS = 10_000_000_000_000_000n; // ₱1,000,000,000 at 10,000,000 stroops per XLM: Send's anti-abuse bound.
@@ -391,6 +391,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const reviewedAmount = review ? usdcMode ? formatUsdcExact(review.units) : usd(review.input) : "";
   // What the tip router will move, exactly as the contract splits it (lib/organizer-tip.ts tipRouterSplit).
   const routedSplit = review?.routed && review.asset === "USDC" ? tipRouterSplit(BigInt(review.units)) : null;
+  const availableLocal = usableUsdc !== null ? typed.available(usableUsdc) : null;
   const presets = typed.presets(usableUsdc) ?? PRESETS.map(text => {
     const presetUnits = usdcMode ? usdcSendDraft(text)?.units ?? null : freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
     const limit = usdcMode ? usableUsdc : usableStroops;
@@ -508,7 +509,10 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
             symbol={typed.symbol} local={typed.local} accept={text => typed.accepts(text, isAmountDraft)} onGo={canReview ? () => reviewTip() : null}
             presets={presets} presetsLabel={c("Quick amounts")} invalid={belowMinimum || !!gapLine || undefined}
             sub={<>
-              <span className={kit.block} data-available="">{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} checking={balanceChecking} /> : null
+              <span className={kit.block} data-available="">{usdcMode ? usableUsdc !== null ? <>
+                {/* In the typed currency first, then the other, as on Send. */}
+                <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={typed.local ? availableLocal ?? formatUsdcAvailable(usableUsdc) : formatUsdcAvailable(usableUsdc)} checking={balanceChecking} />
+                {availableLocal ? <> · <MoneyFlow value={typed.local ? formatUsdcAvailable(usableUsdc) : availableLocal} checking={balanceChecking} /></> : null}</> : null
                 : usableStroops !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} checking={balanceChecking} /> : null}</span>
               <TypeInRow typed={typed} units={units} onFlip={() => { version.current++; setError(""); typed.flip(); }} />
               {!usdcMode && freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}

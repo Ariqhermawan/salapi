@@ -279,7 +279,7 @@ for (const locale of LOCALES) {
   test(`${locale}: Receive returned wallet failure disables sharing and never fabricates a receive QR`, async () => {
     const ui = mount("ReceiveScreen", locale, { preview: false, receiveAccount: async () => ({ ok: false, code: "unavailable" }) });
     await ui.flush(); ui.find(m("Receive code unavailable"));
-    ui.find(m("Your wallet could not be loaded. Reload this page before sharing a receive link."));
+    ui.find(m("Your wallet could not be loaded. Try again before you share your address."));
     assert.equal(nodes(ui.tree).some(item => item.type === "QRCodeSVG"), false);
     assert.equal(text(ui.tree).includes(m("Loading receive code…")), false);
     assert.equal(ui.find(walletCopy(locale)("Share")).props.disabled, true);

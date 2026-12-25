@@ -149,3 +149,20 @@ test("in a week nothing trends, New leads the Highlights and is not a chapter to
   await expect(page.locator('section[aria-labelledby="web-causes-new"]')).toHaveCount(0);
   await expect(page.locator('section[aria-labelledby="web-causes-closest"] article')).toHaveCount(1);
 });
+
+// 25 Dec 2026: a shared link to a category opened the phone's list in a 480 px column; picked in Browse, the same category
+// fills the window. The harness cause is in Community.
+test("a category's own link opens Donate on that category; a narrow window keeps the phone's list", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+  await page.goto("/causes/community");
+  const web = page.locator("[data-web-causes]"), browse = web.getByRole("navigation", { name: "Browse" });
+  await expect(browse.getByRole("button", { name: /^Community/ })).toHaveAttribute("aria-current", "true", { timeout: 30_000 });
+  await expect(web.locator('[aria-labelledby="web-causes-cat"] article')).toBeVisible();
+  expect((await page.locator(".sl-app-frame").boundingBox())!.width, "no phone column").toBe(1440);
+  await browse.getByRole("button", { name: /^All causes/ }).click();
+  await expect(page.locator(`${HIGHLIGHTS} article`)).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(web).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: "Community" })).toBeVisible();
+});

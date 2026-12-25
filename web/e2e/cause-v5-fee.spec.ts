@@ -104,6 +104,19 @@ test("typed in rupiah, the balance reads in rupiah and then in dollars", async (
   await expect(page.getByTestId("cause-v5-balance")).toHaveText("Salapi balance≈ Rp 1.552.000· $97.00");
 });
 
+test("Enter in the amount goes to the total, and never pays", async ({ page }) => {
+  await open(page, "en", "/donate/v5-1", "Donate", "actions: { ...sample.giveActions(''), prepareGift: async () => { window.asked = true; return { ok: false, code: 'invalid_tip' }; } },");
+  const amount = page.getByTestId("cause-v5-donation-amount"), total = page.locator("#donate-total");
+  await amount.fill("25");
+  await expect(readyDonate(page)).toBeEnabled();
+  await amount.press("Enter");
+  await expect(total).toBeFocused();
+  for (let press = 0; press < 3; press++) await page.keyboard.press("Enter");
+  await expect(total).toBeFocused();
+  await expect(total).toContainText("You pay");
+  expect(await page.evaluate(() => (window as unknown as { asked?: boolean }).asked)).toBeUndefined();
+});
+
 for (const locale of LOCALES) test(`a tip that can't be sent says so, and that the donation can go without it (${locale})`, async ({ page }) => {
   await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), prepareGift: async () => ({ ok: false, code: 'invalid_tip' }) },");
   await readyDonate(page).click();

@@ -21,12 +21,13 @@ const RECORD_PAGE = 1_000;
 // A recorded envelope younger than this may still be on its way to the ledger.
 const LANDING_GRACE_MS = 5 * 60_000;
 
-/** null: Horizon answered 404 (the account does not exist). Any other failure throws. */
+/** null: Horizon's own "not found" (there is no such account or transaction). Any other failure throws, also a 404 from
+ *  anything in front of Horizon, which says nothing about the record. */
 export async function horizon(pathOrUrl: string): Promise<unknown> {
   // Paging links come from Horizon's response: follow them only on Horizon itself.
   const url = pathOrUrl.startsWith(`${HORIZON}/`) ? pathOrUrl : `${HORIZON}/${pathOrUrl}`;
   const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (response.status === 404) return null;
+  if (response.status === 404 && String((await response.json() as { type?: unknown }).type).endsWith("/not_found")) return null;
   if (!response.ok) throw new Error("Horizon read failed");
   return response.json();
 }

@@ -47,7 +47,7 @@ test("a keyboard focus underlines the number in the primary colour; a tap shows 
 // CI, 5 Dec 2026: a fill over "5" read "520": the deferred caret move collapsed the select-all made after focus.
 test("the deferred caret move never collapses a selection, so typing over a selected amount replaces it", () => {
   const tap = read("../components/ui/AmountTapArea.tsx");
-  assert.match(tap, /requestAnimationFrame\(\(\) => \{ if \(document\.activeElement === input\) collapsedCaretToEnd\(input\); \}\)/);
+  assert.match(tap, /if \(document\.activeElement !== input\) return;\s*if \(suggested && input\.value === shown\) input\.select\(\); else collapsedCaretToEnd\(input\);/);
   assert.match(tap, /if \(input\.selectionStart !== input\.selectionEnd\) return;/);
 });
 
@@ -189,7 +189,7 @@ test("every balance on a money screen rolls like Home's card: Donate, Quick dona
   uses(donate, /<span>\{t\("Salapi balance"\)\}<\/span>\{balanceValue && <strong>\{balanceValue\}<\/strong>\}/);
   // 25 Dec 2026: typed in local money, it reads in it first and the dollars roll after it, as on Send.
   uses(donate, /\{localBalance && usdcLine && <span>· <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/><\/span>\}/);
-  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{typed\.local \? availableLocal \?\? formatUsdcAvailable\(usableUsdc\) : formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   // K10 (20 Dec 2026): with a Currency setting both figures roll, the typed currency first.
   uses("../components/screens/SendScreen.tsx", /const availableUsd = usableUsdcUnits !== null \? formatUsdcAvailable\(usableUsdcUnits\) : null;/);

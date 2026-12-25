@@ -48,7 +48,7 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     warning: "Stellar Testnet lang. Circle-issued USDC sa Testnet lang ang i-receive. Hindi totoong pera ang Testnet tokens.",
     previewTitle: "Preview, hindi deposit address", previewBody: "Sample wallet ito, hindi ang personal wallet mo. Huwag mag-send dito. Makikita mo ang address at USDC payment QR mo pagka-sign in.",
     address: "Public wallet address mo", scan: "USDC payment request para sa Stellar Testnet",
-    copy: "I-copy ang address", copied: "Na-copy ang address",
+    copy: "Kopyahin", copied: "Na-copy ang address",
     unavailable: "Hindi available ang wallet address mo",
     loadError: "Hindi ma-load ang wallet mo. Subukan ulit bago mag-send ng kahit ano.", loading: "Nilo-load ang wallet mo...", retry: "I-refresh ang wallet", signin: "Mag-sign in", history: "Tingnan ang transaction history", explorer: "I-check sa Stellar Explorer",
     network: "Network", asset: "Asset", codeTitle: "Ano ang laman ng code", addressTab: "Wallet address", memo: "Memo", memoNotRequired: "Hindi kailangan", memoHint: "Sa account mo lang ang address na ito, kaya hindi kailangan ng memo para ma-match ang transfer mo.",
@@ -57,7 +57,7 @@ export const USDC_DEPOSIT_COPY: Record<Locale, DepositCopy> = {
     step1Usdc: "Piliin ang Stellar Testnet sa wallet na magse-send, at USDC lang ang i-send.", inactiveUsdc: "Papasok lang ang USDC kapag na-enable mo ito sa wallet na ito. Walang ililipat na pera kapag in-enable.", authorizationBlocked: "Hindi pa ina-authorize ng Circle ang USDC trustline ng wallet na ito. Hindi ito makakapag-send o maka-receive ng Circle USDC sa Testnet. Gumamit ng ibang wallet o i-contact ang support.", gotIt: "Sige, gets ko", enable: "I-enable ang USDC", enabling: "Ini-enable ang USDC…", enabled: "Enabled na ang USDC para sa wallet na ito.",
     walletSub: "Ang Salapi crypto wallet mo", testnetPill: "Testnet", memoTab: "Memo · optional",
     addressCaption: "Address mo · i-paste sa ibang wallet para padalhan ka ng USDC", memoCaption: "Memo · tala na hinihingi ng ilang wallet app. Hindi ito kailangan ng Salapi", memoQr: "QR code ng memo mo", copyMemo: "I-copy ang memo",
-    fromWallet: "Mula sa ibang wallet", blockchain: "blockchain", coin: "Coin", stepScan: "I-scan ng sender ang QR o i-paste ang address", stepMemo: "Iwanang blangko ang Memo: sa iyo lang ang address na ito",
+    fromWallet: "Mula sa ibang wallet", blockchain: "blockchain", coin: "Coin", stepScan: "I-scan ng sender ang QR o i-paste ang address", stepMemo: "Iwanang blangko ang Memo: sa iyo lang ito",
     warnBody: "Huwag mula sa exchange o ibang network. Hindi lalabas sa Salapi ang totoong pera.", onSalapi: "Nasa Salapi? I-send lang sa",
   },
   vi: {

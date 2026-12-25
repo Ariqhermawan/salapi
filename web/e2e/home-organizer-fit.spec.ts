@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { homeFit } from "../lib/home-fit";
+import { homeCopy } from "../lib/i18n/revamp-home";
 
 // An organizer's Home: their own causes first, then what fits under them. It stood half empty on 23 Dec 2026 because no
 // test drew Home for an account that owns a Cause v5 (every other Home spec is a guest's).
@@ -93,5 +94,20 @@ test("organizer's Home holds its shape while Donate loads, fails or has nothing 
     const label = `${phone.width}x${phone.height}, ${causes} cause(s), ${donate}, ${where} parts`;
     expect(scrolls, label).toBeLessThanOrEqual(0);
     expect(inside, label).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test("the Stellar mark stays whole on the balance card beside the longest label", async ({ page }) => {
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 640 });
+    await open(page, "1", "", "tl");
+    // Everyone but an organizer reads "Total balance" here, and only an organizer's Home can be drawn without signing in.
+    const mark = await page.getByRole("img", { name: "Powered by Stellar" }).evaluate((image, label) => {
+      image.parentElement!.querySelector("span > span")!.textContent = label;
+      const box = image.getBoundingClientRect();
+      return { width: box.width, past: Math.round(box.right - image.parentElement!.getBoundingClientRect().right) };
+    }, homeCopy("tl", "Total balance"));
+    expect(mark.past, JSON.stringify({ width, ...mark })).toBeLessThanOrEqual(0);
+    expect(mark.width, JSON.stringify({ width, ...mark })).toBeGreaterThan(30);
   }
 });

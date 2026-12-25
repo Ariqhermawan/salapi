@@ -64,7 +64,10 @@
 }
 .note { margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; text-align: center; }
 .note + .note { margin-top: 4px; }
-.note a { color: var(--sl-primary); font-weight: 500; }
+.note a, .again { color: var(--sl-primary); font-weight: 500; }
+.again { position: relative; padding: 0; border: 0; background: none; font: inherit; font-weight: 500; }
+.again::after { content: ''; position: absolute; inset: -12px -8px; }
+.again:disabled { color: var(--sl-soft); }
 .status { min-height: 200px; display: grid; place-items: center; margin: 0; color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .error { margin: 0; color: var(--sl-danger); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
 /* "Enable USDC" is its own card under the receive card. */

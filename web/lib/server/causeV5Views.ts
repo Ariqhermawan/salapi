@@ -1,6 +1,6 @@
 import "server-only";
 
-import { causeV5RouteId } from "@/lib/cause-deployment";
+import { causeV5RouteId, isMissingCause } from "@/lib/cause-deployment";
 import type { CauseReportStatus } from "@/lib/cause-reports";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { causeV5IncomeView, type CauseV5IncomeRecords } from "@/lib/cause-v5-income";
@@ -8,7 +8,7 @@ import type { CauseV5Failure, CauseV5OrganizerView, CauseV5PublicView, CauseV5Vi
 import { causeV5OrganizerView, causeV5PublicView, type CauseV5Reports } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { ledgerMs } from "@/lib/ledger-time";
-import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { CAUSE_V5_UNAVAILABLE, readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { practiceExchange } from "@/lib/server/causeV5Destination";
 import { publicCauseV5Gifts } from "@/lib/server/causeV5Gifts";
 import { readIncomeSends } from "@/lib/server/causeV5Income";
@@ -22,23 +22,34 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /* A Cause v5 cause with everything a page needs beside the contract record: the saved withdrawals, and who is asking. */
 
+/** What a page is told about a cause: null when there is none to show (no such cause, or the switch is off), "unread" when
+ *  Stellar or the database did not answer: it may well exist. */
+type CauseV5ForPage = CauseV5PublicView | "unread" | null;
+const whyNot = (error: unknown) => isMissingCause(error) || error instanceof Error && error.message === CAUSE_V5_UNAVAILABLE ? null : "unread";
+
 /** The donor-facing view of `v5-<id>`, or null (switch off, no such cause, or Stellar unreadable). */
 export async function publicCauseV5(id: bigint): Promise<CauseV5PublicView | null> {
+  const view = await causeV5ToShow(id);
+  return view === "unread" ? null : view;
+}
+
+/** The same for the cause's own page. */
+export async function causeV5ToShow(id: bigint): Promise<CauseV5ForPage> {
   try {
     const read = await readCauseV5(id);
     if (!read) return null;
     const [withdrawals, proofs, pages, gifts] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
       causeV5Pages(read.contractId, [read.campaign]), publicCauseV5Gifts(read.contractId, id)]);
     return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs, gifts });
-  } catch { return null; }
+  } catch (error) { return whyNot(error); }
 }
 
 /** The same view for Donate, which shows none of the cause's withdrawals, proofs or gifts: they are not read (null). */
-export async function causeV5ToDonate(id: bigint): Promise<CauseV5PublicView | null> {
+export async function causeV5ToDonate(id: bigint): Promise<CauseV5ForPage> {
   try {
     const read = await readCauseV5(id);
     return read && causeV5PublicView(read.campaign, { page: (await causeV5Pages(read.contractId, [read.campaign])).get(id) ?? null, withdrawals: null, proofs: null, gifts: null });
-  } catch { return null; }
+  } catch (error) { return whyNot(error); }
 }
 
 export type OrganizerCause = {

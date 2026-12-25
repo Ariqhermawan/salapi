@@ -41,6 +41,7 @@ import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
+import { failureSentence } from "@/lib/spend-check";
 import MoneyWent, { galleryLabels } from "./MoneyWent";
 import RefundCard, { refundUnits, type RefundStatus } from "./RefundCard";
 
@@ -140,7 +141,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
       setOptions(false); setReporting(true);
       window.history.replaceState(null, "", path);
     } catch (error) {
-      setReportError(error instanceof Error ? error.message : t("The report form could not be opened."));
+      setReportError(failureSentence(error, t("The report form could not be opened.")));
       setOptions(true);
     } finally { setReportBusy(false); }
   };

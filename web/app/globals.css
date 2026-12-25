@@ -633,8 +633,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
 [data-top-bar="veil"][data-scrolled="true"]::before { opacity:1; }
 /* On a computer the organizer's title scrolls away with the page: no blur over a bar that is not there. */
 @media (min-width:1024px) and (pointer:fine) {
-  html[data-view="web"] .sl-app-frame:has([data-web-profile]) .sl-top-fade { height:0; }
-  html[data-view="web"] :is([data-web-profile],[data-web-missing]) > [data-top-bar="veil"]::before { content:none; }
+  html[data-view="web"] .sl-app-frame:has([data-web-profile],[data-web-manage]) .sl-top-fade { height:0; }
+  html[data-view="web"] :is([data-web-profile],[data-web-manage],[data-web-missing]) > [data-top-bar="veil"]::before { content:none; }
 }
 /* Figma 17 keeps the status bar over the offline screen, which leaves its place open (AppShell.tsx OfflineScreen). */
 .sl-app-frame:has([data-testid="offline-overlay"]) .sl-prototype-statusbar { z-index:111; background:var(--sl-canvas); }

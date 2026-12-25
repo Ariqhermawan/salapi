@@ -26,7 +26,7 @@ import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { KEPT_FORM, takeKept, useAddMoney } from "@/lib/ui/come-back";
-import { amountInput } from "@/lib/ui/amount-input";
+import { amountGo, amountInput, DONATE_TOTAL, toDonateTotal } from "@/lib/ui/amount-input";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, oneSalapiFee, preparedDonationMatches } from "@/lib/cause-v2-view";
@@ -840,6 +840,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   </div>;
 
   const form = step === "amount" && !showSending && !usdcBlocked && !short;
+  const donateOff = tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine) || handlePending || checking;
   // On a computer the form sits beside the cause with its bar right under it. Sending and Thank you keep the phone column.
   const webSide = web && step === "amount" && !showSending;
   const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={styles.slot}><button type="button" className={styles.info}
@@ -892,7 +893,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
             {/* A quick amount rolls the big figure; while the field has focus it shows its own text (as AmountCard). */}
             <AmountTapArea className={styles.amountInput} {...figure.row}><span>{field.symbol}</span><div className={styles.field} data-rolling={typing ? undefined : ""}>
               <input id="cause-donation-amount" data-testid="cause-v2-donation-amount"
-                inputMode="decimal" autoComplete="off" placeholder="0" {...figure.field} readOnly={busy}
+                inputMode="decimal" autoComplete="off" placeholder="0" {...figure.field} {...amountGo(donateOff ? null : toDonateTotal)} readOnly={busy}
                 aria-invalid={(amount !== "" && (tooSmall || insufficient)) || undefined}
                 onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />
               {!typing && <div className={styles.roll} data-empty={field.text === "" ? "" : undefined} aria-hidden="true"><MoneyFlow value={figure.shown || "0"} point={figure.point} /></div>}
@@ -1046,12 +1047,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
 
     {/* R8/R9: the bottom panel says what this tap pays, the tip included, above a Donate button as wide as the panel. */}
     {frame && form && createPortal(<Guarded on={!info && !tipOpen && !claiming} className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="">
-      <div className={styles.payTotal}>
+      <div id={DONATE_TOTAL} className={styles.payTotal} tabIndex={-1}>
         <span><strong>{t("You pay")}</strong><small>{tipDraft ? <>{withTip[0]}<em>{usdShort(tipCents)}</em>{withTip[1]}</> : t("From Salapi balance")}</small></span>
         <YouPay testId="cause-v2-you-pay" value={money(totalCents)} field={field} cents={totalCents} typing={typing} />
       </div>
       <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
-        disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine) || handlePending || checking}
+        disabled={donateOff}
         aria-busy={busy || undefined} onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
     </Guarded>, webDock ?? frame)}
 

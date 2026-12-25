@@ -89,40 +89,40 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
   };
 }
 
-test("v6 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
+test("v7 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
   const sw = setup();
   await sw.runLifecycle("install");
-  assert.deepEqual(sw.precaches, [{ cache: "salapi-v6", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"] }]);
+  assert.deepEqual(sw.precaches, [{ cache: "salapi-v7", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"] }]);
   assert.deepEqual(sw.lifecycle, ["skipWaiting"]);
 });
 
-test("activation retires old Salapi cache versions and keeps v6", async () => {
+test("activation retires old Salapi cache versions and keeps v7", async () => {
   const sw = setup();
   sw.seed("salapi-v1", "/manifest.webmanifest", "old v1");
   sw.seed("salapi-v2", "/manifest.webmanifest", "old v2");
-  sw.seed("salapi-v3", "/manifest.webmanifest", "old v3");
-  sw.seed("salapi-v6", "/icon.svg", "current icon");
+  sw.seed("salapi-v6", "/manifest.webmanifest", "old v6");
+  sw.seed("salapi-v7", "/icon.svg", "current icon");
   await sw.runLifecycle("activate");
-  assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2", "salapi-v3"]);
-  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v6"]);
+  assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2", "salapi-v6"]);
+  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v7"]);
   assert.deepEqual(sw.lifecycle, ["claim"]);
 });
 
 test("a cached manifest cannot mask fresh install metadata", async () => {
   const sw = setup();
-  sw.seed("salapi-v6", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v7", "/manifest.webmanifest", "older description");
   const response = await sw.fetchEvent("/manifest.webmanifest");
   assert.ok(response);
   assert.equal(await response.text(), "fresh public response");
   assert.deepEqual(sw.fetches, [{ url: ORIGIN + "/manifest.webmanifest", cache: "no-store" }]);
-  assert.deepEqual(sw.writes, [{ cache: "salapi-v6", url: ORIGIN + "/manifest.webmanifest" }]);
+  assert.deepEqual(sw.writes, [{ cache: "salapi-v7", url: ORIGIN + "/manifest.webmanifest" }]);
   sw.setOffline(true);
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "fresh public response");
 });
 
 test("offline manifest fallback uses only the cached public response", async () => {
   const sw = setup({ offline: true });
-  sw.seed("salapi-v6", "/manifest.webmanifest", "cached public metadata");
+  sw.seed("salapi-v7", "/manifest.webmanifest", "cached public metadata");
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "cached public metadata");
   assert.deepEqual(sw.writes, []);
 });
@@ -135,7 +135,7 @@ test("a manifest without a cached fallback honestly rejects when offline", async
 
 test("server errors do not become successful cached manifests", async () => {
   const sw = setup({ status: 503 });
-  sw.seed("salapi-v6", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v7", "/manifest.webmanifest", "older description");
   assert.equal((await sw.fetchEvent("/manifest.webmanifest"))!.status, 503);
   assert.deepEqual(sw.writes, []);
 });
@@ -145,9 +145,9 @@ test("cache storage failure does not hide a fresh manifest", async () => {
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "fresh public response");
 });
 
-test("auth, sign-in, non-GET, account fetch and RSC requests are not intercepted", async () => {
+test("auth, non-GET, account fetch and RSC requests are not intercepted", async () => {
   const sw = setup();
-  for (const path of ["/auth/callback", "/auth/other", "/signin"]) {
+  for (const path of ["/auth/callback", "/auth/other"]) {
     assert.equal(await sw.fetchEvent(path, { mode: "navigate" }), null);
   }
   assert.equal(await sw.fetchEvent("/send", { method: "POST", mode: "navigate" }), null);
@@ -178,6 +178,20 @@ test("offline navigation is a truthful reconnect shell, not a cached account or 
   assert.deepEqual(sw.writes, []);
 });
 
+test("/signin opened without a connection gets the offline page; its own answer always comes through, is never cached and has no time limit", async () => {
+  const sw = setup({ offline: true });
+  const page = await sw.fetchEvent("/signin?next=%2Fsend", { mode: "navigate" });
+  assert.ok(page, "without an answer here the browser shows its own error page");
+  assert.match(await page.text(), /You're offline/);
+  for (const status of [200, 500, 503]) {
+    const answered = setup({ status });
+    const response = await answered.fetchEvent("/signin?error=auth", { mode: "navigate" });
+    assert.deepEqual([response!.status, await response!.text()], [status, "fresh public response"]);
+    assert.deepEqual([answered.writes, answered.stores.size, answered.timers.size], [[], 0, 0]);
+  }
+  assert.deepEqual(sw.writes, []);
+});
+
 test("a page request that is never answered ends in the reconnect shell after 15 s; an answered one leaves no timer", async () => {
   const sw = setup();
   assert.equal(await (await sw.fetchEvent("/app", { mode: "navigate" }))!.text(), "fresh public response");
@@ -193,7 +207,7 @@ test("a page request that is never answered ends in the reconnect shell after 15
 
 test("the remaining static icons retain cache-first behavior", async () => {
   const sw = setup();
-  sw.seed("salapi-v6", "/icon.svg", "cached public icon");
+  sw.seed("salapi-v7", "/icon.svg", "cached public icon");
   assert.equal(await (await sw.fetchEvent("/icon.svg"))!.text(), "cached public icon");
   assert.deepEqual(sw.fetches, []);
   assert.deepEqual(sw.writes, []);

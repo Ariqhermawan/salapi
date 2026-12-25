@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
 import MediaImg from "@/components/ui/MediaImg";
+import { preload } from "react-dom";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star, User } from "@phosphor-icons/react";
 import { RiCheckLine, RiExternalLinkLine, RiEyeLine, RiHandHeartLine, RiPulseLine, RiShieldCheckLine, RiUserAddLine } from "@remixicon/react";
@@ -55,6 +56,7 @@ import { CauseRows } from "@/components/YouTabs";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouCause } from "@/lib/you-causes";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
+import { failureSentence } from "@/lib/spend-check";
 import styles from "./OrganizerProfileScreen.module.css";
 import card from "./SettingsRevamp.module.css";
 import you from "@/components/YouProfile.module.css";
@@ -501,7 +503,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       window.history.replaceState(null, "", `${pathname}${next.size ? `?${next}` : ""}`);
       setReport({ layer, causeId });
     } catch (error) {
-      setReportError(error instanceof Error ? error.message : c("The report form could not be opened."));
+      setReportError(failureSentence(error, c("The report form could not be opened.")));
     } finally { setReportChecking(false); }
   }, [pathname, router, c]);
 
@@ -611,6 +613,15 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     <footer className={styles.powered}><PoweredByStellar /></footer>
   </div>;
 
+  // The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. It comes with
+  // the profile's read: on a phone it stands over the causes they support, where it pushes no tab from under a finger.
+  const giving = !preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null;
+
+  // The card's picture (SettingsRevamp.module.css .profile), the largest thing on the first screen, asked for with the page's
+  // first bytes: only that stylesheet names it, so on slow 4G it came after every script and the card was whole 1.5 s late.
+  // Not for Tip under it, whose server also draws this frame (app/organizer/[username]/loading.tsx) and never shows the card.
+  if (!pathname?.endsWith("/tip")) preload("/illustrations/home-card-pattern.webp", { as: "image", fetchPriority: "high" });
+
   return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined} data-web-wide={web ? "" : undefined} data-web-profile={web ? "" : undefined}>
     <CauseScreenHeader title={c(donor ? "Profile" : "Organizer")} onBack={back} backLabel={c("Back")} />
     {/* Owner request 14 Dec 2026: the long blue paragraph read as clutter; now a title and one short line. */}
@@ -687,8 +698,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>}
     </section>
-    {/* The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. */}
-    {!preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null}
+    {web || donor ? giving : null}
     </WebColumn>
 
     <WebColumn className={styles.webMain}>
@@ -821,6 +831,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
       </section>
     </>}
+    {web || donor ? null : giving}
     <PublicSupports handle={handle} supports={preview ? [] : organizer?.supports}
       supporterOnly={donor || (hasData && !preview && causes.length === 0 && !legacyLoading && !legacyError)} locale={locale} />
     </WebColumn>

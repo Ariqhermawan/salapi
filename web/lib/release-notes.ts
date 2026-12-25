@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 248,
+    date: "2026-12-25",
+    items: {
+      en: ["When a cause can't be loaded for a moment, Salapi now says so and lets you try again, instead of saying it doesn't exist.", "On a phone, the check before you add or withdraw money fills the screen, and an amount you type replaces the suggested one.", "A payment left on \"pending\" for more than a week now gets its real result: confirmed, failed or expired."],
+      tl: ["Kapag hindi muna ma-load ang isang fundraiser, sinasabi na ito ng Salapi at puwede mong subukan ulit, hindi na sinasabing wala ito.", "Sa phone, puno na ng screen ang huling tsek bago ka mag-top up o mag-withdraw, at ang halagang tina-type mo ang pumapalit sa mungkahing halaga.", "Ang bayad na mahigit isang linggo nang \"pending\" ay may tunay nang resulta: kumpirmado, pumalya o nag-expire."],
+      id: ["Kalau galang dana sedang tidak bisa dimuat, Salapi kini bilang begitu dan kamu bisa coba lagi, bukan lagi menyebutnya tidak ada.", "Di HP, layar cek sebelum isi saldo atau tarik dana kini selebar layar, dan jumlah yang kamu ketik langsung menggantikan jumlah yang disarankan.", "Pembayaran yang lebih dari seminggu berstatus \"Menunggu\" kini mendapat hasil aslinya: terkonfirmasi, gagal, atau kedaluwarsa."],
+      vi: ["Khi tạm thời chưa tải được một mục đích, Salapi giờ báo rõ và cho bạn thử lại, thay vì nói mục đích đó không tồn tại.", "Trên điện thoại, bước kiểm tra trước khi nạp hoặc rút tiền hiện vừa màn hình, và số tiền bạn gõ sẽ thay số tiền gợi ý.", "Khoản thanh toán ở trạng thái \"đang chờ\" hơn một tuần giờ có kết quả thật: đã xác nhận, thất bại hoặc hết hạn."],
+    },
+  },
+  {
     id: 247,
     date: "2026-12-25",
     items: {

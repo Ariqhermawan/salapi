@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { FRAME_READY_LIMIT_MS, frameShowsForm } from "@/lib/web-view";
 
 /** How often a popup looks for its frame's form while it loads. */
@@ -20,6 +20,20 @@ export function useFrameReady(frame: RefObject<HTMLIFrameElement | null>): boole
     return () => window.clearInterval(look);
   }, [frame, ready]);
   return ready;
+}
+
+/** For a web popup's dialog: the rest of the double click that opened it lands on whatever the popup drew under the pointer
+ *  (its backdrop, Close, a link to a page), and presses none of it (25 Dec 2026). From the person's own first click on the
+ *  popup every click counts, a double click too. `callOff` ends a press that was taken on pointer down already. */
+export function useOwnClicks(callOff?: () => void) {
+  const own = useRef(false);
+  const opening = (event: MouseEvent) => event.detail > 1 && !own.current;
+  return {
+    onMouseDownCapture: (event: MouseEvent) => { if (opening(event)) callOff?.(); },
+    onClickCapture: (event: MouseEvent) => {
+      if (opening(event)) { event.preventDefault(); event.stopPropagation(); } else own.current = true;
+    },
+  };
 }
 
 /** A web popup (Quick donate, Contribute) closes once the page behind it changes, whatever changed it: a link in the
