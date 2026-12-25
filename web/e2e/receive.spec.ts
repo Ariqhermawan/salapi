@@ -37,3 +37,21 @@ for (const width of [320, 390, 1280]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("Copy and Share keep their words inside the button in every language on a 360 px phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: test.info().project.use.baseURL! }]);
+    await page.goto("/receive");
+    const bar = page.locator("#phone-layer").getByRole("button");
+    await expect(bar).toHaveCount(2);
+    await page.evaluate(async () => { await document.fonts.ready; });
+    // The words and the picture beside them, to the button's own edges: Tagalog's "I-copy ang address" stood over both.
+    const room = await bar.evaluateAll(buttons => buttons.map(button => {
+      const range = document.createRange(); range.selectNodeContents(button);
+      const words = range.getBoundingClientRect(), box = button.getBoundingClientRect();
+      return Math.min(words.left - box.left, box.right - words.right);
+    }));
+    for (const side of room) expect(side, `${locale}: ${room.join(", ")}`).toBeGreaterThanOrEqual(8);
+  }
+});
