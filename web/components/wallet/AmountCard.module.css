@@ -31,7 +31,7 @@
    focus cue, in the primary colour so it reads in light and dark. Higher specificity than the global :focus-visible ring. */
 .figure .input, .figure .input:focus, .figure .input:focus-visible { outline: none; box-shadow: none; caret-color: var(--sl-primary); }
 /* A long local amount ("1.500.000", up to twelve digits) shrinks to its row; --n is its width in ch
-   (lib/ui/amount-input.ts), and 56 px holds the sign and the gap. Dollars keep their size. */
+   (lib/ui/amount-input.ts), and 56 px holds the sign and the gap. So do dollars longer than "1234.56" (AmountCard). */
 .figure[data-local] { container-type: inline-size; }
 .figure[data-local] :is(.input, .roll) { font-variant-numeric: tabular-nums; font-size: min(56px, calc((100cqi - 56px) / var(--n) / .66)); }
 .presets[data-local] .preset { font-size: 14px; }

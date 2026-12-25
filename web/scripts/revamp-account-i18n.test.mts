@@ -76,7 +76,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       "@/components/SessionCookieHint": { useNoSessionCookie: () => false },
       "@/lib/supabase/client": { createSupabaseBrowser: forbidden },
       "@/app/actions": { myHandle: forbidden },
-      "@/app/usdc-wallet-actions": { walletUsdcState: mounted?.walletState ?? forbidden, enableWalletUsdc: forbidden, prepareWalletUsdcWithdrawal: forbidden, confirmWalletUsdcWithdrawal: forbidden, cancelWalletUsdcWithdrawal: forbidden },
+      "@/app/usdc-wallet-actions": { walletUsdcState: mounted?.walletState ?? forbidden, checkWalletUsdcWithdrawal: async () => null, enableWalletUsdc: forbidden, prepareWalletUsdcWithdrawal: forbidden, confirmWalletUsdcWithdrawal: forbidden, cancelWalletUsdcWithdrawal: forbidden },
       "@/app/you-read-actions": { youOverview: forbidden },
       ...Object.fromEntries(["@/lib/ui/private-cache", "@/lib/ui/private-read"].map(name => [name, instantTapStub(name)])),
       "@/components/ui/MoneyFlow": moneyFlowStub,

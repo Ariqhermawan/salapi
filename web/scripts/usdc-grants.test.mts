@@ -861,6 +861,7 @@ function faucetScreen(state: Record<string, unknown>, locale: Locale) {
       WalletButton: (props: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) => React.createElement("button", { onClick: props.onClick, disabled: props.disabled }, props.children),
       walletStyles: new Proxy({}, { get: (_, key) => String(key) }),
     };
+    if (name === "@/components/web/WebMoneyPanel") return { WebUsdcCover: () => null, useWebSides: () => ({ web: false, root: { className: "screen" } }) };
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
     if (instantTapStub(name)) return instantTapStub(name);
     throw new Error(`Unexpected faucet dependency ${name}`);
