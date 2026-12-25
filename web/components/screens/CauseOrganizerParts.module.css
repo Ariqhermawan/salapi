@@ -59,6 +59,10 @@
 
 .posterFrame { display:grid; width:min(100%,270px,31.5dvh); aspect-ratio:9 / 16; margin-inline:auto; overflow:hidden; place-items:center; border-radius:16px; background:var(--sl-well); color:var(--sl-sub); font-size:16px; line-height:24px; }
 .posterFrame > img { display:block; width:100%; height:auto; }
+/* In the web version's card (above) the poster takes the height the title and the three buttons leave it. */
+@media (min-width:1024px) and (pointer:fine) {
+  :global(html[data-view="web"]) .posterFrame { width:min(270px,31.5dvh,(100dvh - 336px) * 9 / 16); }
+}
 .posterActions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
 .primaryButton,.secondaryButton { display:inline-flex; width:100%; min-width:0; height:52px; align-items:center; justify-content:center; gap:8px; padding:0 16px; border:1px solid transparent; border-radius:999px; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; letter-spacing:-.011em; transition-property:scale,border-color,background-color; transition-duration:150ms; transition-timing-function:ease-out; }
 .primaryButton { background:linear-gradient(180deg,var(--sl-grad-top),var(--sl-grad-bottom)); color:#fff; }

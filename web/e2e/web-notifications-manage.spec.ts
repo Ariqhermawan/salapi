@@ -361,7 +361,7 @@ test("Review whose answer is lost frees its button and says so", async ({ page }
 // Manage of a v2 to v4 cause opened a 480 px phone column in an empty window, where Cause v5's Manage fills it. No test
 // account runs one, so the real screens are drawn into a served page (its shell, menu and styles), their own CSS beside them.
 const olderCss = { manage: "components/screens/CauseV2ManageScreen.module.css", parts: "components/screens/CauseOrganizerParts.module.css", doodle: "components/screens/PrototypeDoodle.module.css" };
-const olderScreens = screenModules(["CauseV2ManageScreen", "CauseV2EditScreen", "CauseV2ActivityManageScreen"].map(name => `components/screens/${name}`), { ...manageEdges,
+const olderScreens = screenModules(["CauseV2ManageScreen", "CauseV2EditScreen", "CauseV2ActivityManageScreen", "CauseCreateLiveScreen"].map(name => `components/screens/${name}`), { ...manageEdges,
   "app/cause-v2-edit-actions": "window.actions", "app/cause-v2-updates-actions": "window.actions", "app/xlm-value-actions": "window.actions", "lib/supabase/client": "{}",
   "components/WebView": "{ useWebView: () => true, useWebLayoutShown: () => true, WebColumn: ({ className, children }) => require('react').createElement('div', { className, 'data-web-column': '' }, children) }",
   ...Object.fromEntries(Object.entries(olderCss).map(([name, file]) => [file, `{__esModule:true,default:new Proxy({},{get:(_,key)=>'${name}-'+key})}`])),
@@ -386,8 +386,10 @@ const OLDER = {
   settings: ["CauseV2ManageScreen", { section: "settings" }, false], proof: ["CauseV2ManageScreen", { section: "proof" }, false], claim: ["CauseV2ManageScreen", { section: "claim" }, false],
   "new update": ["CauseV2ActivityManageScreen", { section: "update-form", owner: true, updates: [], updatesAvailable: true, editing: null, donations: [], donationsAvailable: true }, false],
 } as const;
-async function openOlder(page: Page, name: keyof typeof OLDER, locale = "en") {
-  const [component, props, menu] = OLDER[name];
+const LIVE = ["CauseCreateLiveScreen", { causeHref: "/cause/v5-1", link: "https://salapi.app/cause/v5-1", title: "Clean water for Leyte", category: "Community", coverSrc: null,
+  summary: "Clean water after the storm.", organizer: "@tester", goalCents: 20000, endsAt: "2100-01-01T00:00:00.000Z" }, false] as const;
+async function openOlder(page: Page, name: keyof typeof OLDER | "live", locale = "en") {
+  const [component, props, menu] = name === "live" ? LIVE : OLDER[name];
   await page.route("**/_next/static/**/*.js*", route => route.abort());
   await page.goto(menu ? "/privacy" : "/docs", { waitUntil: "domcontentloaded" });
   await page.addStyleTag({ content: olderStyles() });
@@ -441,4 +443,18 @@ test("a question of an earlier cause's Manage is a card in the middle of a compu
   await page.getByRole("button", { name: "End this cause" }).click();
   const sheet = page.getByRole("dialog", { name: "End this cause?" });
   await expect.poll(async () => { const at = await boxOf(sheet); return [at.width, Math.round(at.x + at.width / 2), Math.round(at.y + at.height / 2)]; }).toEqual([480, 720, 450]);
+});
+
+// The same card holds the poster of a cause just launched. In a laptop's window its buttons stood on the poster's foot.
+test("the poster to share after a launch stands whole above its buttons, however low the window", async ({ page, baseURL }) => {
+  await webOn(page, baseURL!);
+  await page.setViewportSize({ width: 1366, height: 641 });
+  await openOlder(page, "live");
+  await page.getByRole("button", { name: "Share cause" }).click();
+  const poster = page.getByRole("img", { name: "The poster to share" }), download = page.getByRole("button", { name: "Download" });
+  await expect(download).toBeEnabled();
+  for (const height of [641, 560, 700, 768, 900]) {
+    await page.setViewportSize({ width: 1366, height });
+    await expect.poll(async () => { const at = await boxOf(poster); return Math.round((await boxOf(download)).y - at.y - at.height); }, { message: `${height} px high` }).toBe(12);
+  }
 });
