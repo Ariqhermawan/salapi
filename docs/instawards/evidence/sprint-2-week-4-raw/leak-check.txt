@@ -1,0 +1,38 @@
+2026-12-25T14:59:38.298Z  https://salapi.app v4.2.247, commit f03ca21, build dpl_GaFrxQnL5xR7B7XZr4i6RypiWNJR
+
+Pages, without signing in
+  200  /, 62,592 bytes
+  200  /causes, 61,615 bytes
+  200  /send, 56,407 bytes
+  200  /signin, 88,577 bytes
+  200  /sprint-2/settlement, 55,245 bytes
+  200  /you, 61,754 bytes
+Public answers
+  200  /.well-known/stellar.toml
+  404  /api/federation?type=name&q=no_such_zz9*salapi.app
+  200  /api/public/campaigns
+  200  /api/public/landing-stats
+  401  /api/receipts/export
+  200  /manifest.webmanifest
+Files they lead to
+  129 scripts, 4,385,556 bytes
+  19 style sheets, 959,267 bytes
+  0 named but not served
+Published evidence in docs/instawards
+  32 files, 1,075,953 bytes
+
+The scan works: it caught a planted fake for each search and refused a seed with a wrong checksum.
+It also reads the public values that belong there: 7 contract and 28 account addresses with a right checksum, 0 publishable keys, 2 tokens (anon).
+
+PASS  salapi.app: 0 files with Stellar secret seeds (S..., checksum right)
+PASS  salapi.app: 0 files with Supabase secret keys (sb_secret_...)
+PASS  salapi.app: 0 files with signed tokens with a role other than anon
+PASS  salapi.app: 0 files with private key blocks
+PASS  docs/instawards: 0 files with Stellar secret seeds (S..., checksum right)
+PASS  docs/instawards: 0 files with Supabase secret keys (sb_secret_...)
+PASS  docs/instawards: 0 files with signed tokens with a role other than anon
+PASS  docs/instawards: 0 files with private key blocks
+PASS  salapi.app: 0 of 73 names of server settings and constants have a value of 16 or more characters there
+NOTE  a name appears without such a value in 2
+        SALAPI_CAUSE_V5 in /landing/comic-words.js
+        SUPABASE_SERVICE_ROLE_KEY in /_next/static/immutable/chunks/35bjbfh6ebr08.js

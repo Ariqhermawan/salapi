@@ -1,16 +1,16 @@
 $ cd web && npm run test:week2-d2
-✔ publishes Testnet SEP-1 metadata for the configured federation domain (1.3524ms)
-✔ returns registry-backed SEP-2 username results with CORS and no cache (40.4161ms)
-✔ rejects malformed, duplicate, unsupported, and foreign-domain lookups before registry access (5.785ms)
-✔ maps missing registry entries to 404 and RPC failures to 503 (0.7335ms)
-✔ answers federation preflight with the same public CORS policy (0.19ms)
-✔ decodes W addresses into their C contract and full uint64 routing ID (3.7117ms)
-✔ keeps a W recipient's base contract and routing ID on an outgoing movement (1.3531ms)
-✔ keeps a W sender's base contract and routing ID on an incoming movement (0.4682ms)
-✔ uses the full W address ID when its numeric copy was rounded (1.0318ms)
-✔ does not label an account muxed ID as a contract routing ID (0.4837ms)
-✔ retains Horizon contract_muxed fields when Horizon already supplies the C address (0.8336ms)
-✔ rejects malformed W addresses and out-of-range IDs instead of dropping them (1.0625ms)
+✔ publishes Testnet SEP-1 metadata for the configured federation domain (0.8084ms)
+✔ returns registry-backed SEP-2 username results with CORS and no cache (21.4473ms)
+✔ rejects malformed, duplicate, unsupported, and foreign-domain lookups before registry access (2.1159ms)
+✔ maps missing registry entries to 404 and RPC failures to 503 (0.6045ms)
+✔ answers federation preflight with the same public CORS policy (0.2336ms)
+✔ decodes W addresses into their C contract and full uint64 routing ID (5.7965ms)
+✔ keeps a W recipient's base contract and routing ID on an outgoing movement (1.2444ms)
+✔ keeps a W sender's base contract and routing ID on an incoming movement (0.7183ms)
+✔ uses the full W address ID when its numeric copy was rounded (0.7895ms)
+✔ does not label an account muxed ID as a contract routing ID (0.2353ms)
+✔ retains Horizon contract_muxed fields when Horizon already supplies the C address (0.2748ms)
+✔ rejects malformed W addresses and out-of-range IDs instead of dropping them (0.2335ms)
 ℹ tests 12
 ℹ suites 0
 ℹ pass 12
@@ -18,4 +18,4 @@ $ cd web && npm run test:week2-d2
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3661.3292
+ℹ duration_ms 2199.1135

@@ -23,8 +23,8 @@
     "command": "cd web && npm run test:sprint2-receipts && npm run test:sprint2-settlement && npm run test:week1-d1",
     "lastRun": {
       "date": "2026-12-25",
-      "commit": "d471477b2271ee24e06a362ee190d07b2ef17a21",
-      "passed": 282,
+      "commit": "e8f791b854d563e5e0755123ff8f9ee0ee9db879",
+      "passed": 312,
       "failed": 0,
       "skipped": 0
     },
@@ -37,8 +37,8 @@
     "capturedAt": "2026-12-17T08:53:00.910Z"
   },
   "hosted": {
-    "status": "partial",
-    "reason": "Both Sends and the cancelled review are done. The two pilot runs still have to happen on the deployed pilot contract. Every null below is a value to fill in.",
+    "status": "done",
+    "reason": "All five live runs are done: both Sends, the cancelled review, the three-way release and the full refund.",
     "runs": [
       {
         "id": "send-a-to-b",
@@ -128,118 +128,122 @@
       },
       {
         "id": "pilot-three-way-release",
-        "status": "pending",
+        "status": "done",
         "environment": "production",
         "network": "testnet",
         "asset": "USDC",
         "contract": "CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB",
-        "appVersion": null,
-        "protocolVersion": null,
-        "campaignId": null,
-        "organizerBps": null,
-        "totalUnits": null,
-        "receiptStatus": null,
+        "appVersion": "v4.2.246",
+        "protocolVersion": 30,
+        "campaignId": "1",
+        "organizerBps": 500,
+        "totalUnits": "20000000",
+        "receiptStatus": "confirmed",
         "steps": {
           "create": {
-            "hash": null,
-            "ledger": null
+            "hash": "45fcbbcf4a59ac7ba88b65a2e3f1007a58b3f3b54669090922ca903b2775b267",
+            "ledger": 6435907
           },
           "donate": {
-            "hash": null,
-            "ledger": null
+            "hash": "a0eb6e72ab31e1a5445edf2f995d0eeeeec595fec2039ba0f0422da22471ef9c",
+            "ledger": 6436071
           },
           "submitProof": {
-            "hash": null,
-            "ledger": null
+            "hash": "34e716098efc2ef60927553545f987dfe51f7c8897810dedd37edb253b279477",
+            "ledger": 6436933
           },
           "firstApproval": {
-            "hash": null,
-            "ledger": null
+            "hash": "a9968fda599ebae4f9e06faf7f0aec84fd0dd6e601edb02f8186542aed327658",
+            "ledger": 6436935
           },
           "secondApproval": {
-            "hash": null,
-            "ledger": null
+            "hash": "49fa676ee43e4831838365d206e3168dd9e75539d0fccdd74b479d082004ca16",
+            "ledger": 6436943
           },
           "release": {
-            "hash": null,
-            "ledger": null
+            "hash": "f6e68ff8a1863f13a51eb6a945df13b0921160979bb8920a42ceb9d8294ec49f",
+            "ledger": 6436953
           }
         },
         "balancesAtRelease": {
           "beneficiary": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "beforeUnits": "900000000",
+            "afterUnits": "918600000"
           },
           "organizer": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "beforeUnits": "852382794",
+            "afterUnits": "853382794"
           },
           "treasury": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "beforeUnits": "100000",
+            "afterUnits": "500000"
           },
           "escrow": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "beforeUnits": "20000000",
+            "afterUnits": "0"
+          },
+          "contract": {
+            "beforeUnits": "30000000",
+            "afterUnits": "10000000"
           }
         },
-        "expected": "organizer and treasury = total x bps / 10000, each rounded down; beneficiary = the rest; escrow after = 0"
+        "expected": "organizer and treasury = total x bps / 10000, each rounded down; beneficiary = the rest; escrow after = 0",
+        "approvers": "two different accounts: the first is also the organizer, the second is also the donor"
       },
       {
         "id": "pilot-eligible-refund",
-        "status": "pending",
+        "status": "done",
         "environment": "production",
         "network": "testnet",
         "asset": "USDC",
         "contract": "CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB",
-        "appVersion": null,
-        "protocolVersion": null,
-        "campaignId": null,
-        "finalState": null,
-        "receiptStatus": null,
+        "appVersion": "v4.2.246",
+        "protocolVersion": 30,
+        "campaignId": "2",
+        "finalState": "Closed",
+        "receiptStatus": "confirmed",
         "steps": {
           "create": {
-            "hash": null,
-            "ledger": null
+            "hash": "71ac08e4ba90f53542ac4b9c50713cb603614fe50386390f7b8b71834d97fb04",
+            "ledger": 6436077
           },
           "donor1Donate": {
-            "hash": null,
-            "ledger": null
+            "hash": "238311786c22f01d92bdc2f63c25c72a5a80ced9309e72eea29e175877c3d7e5",
+            "ledger": 6436329
           },
           "donor2Donate": {
-            "hash": null,
-            "ledger": null
+            "hash": "4d42bfd1ddee52dc719a24114197210afecd1589b40d747147d505e06385a109",
+            "ledger": 6436089
           },
           "donor1Refund": {
-            "hash": null,
-            "ledger": null
+            "hash": "fd85f3b754ad498a59db1d042c11cb781f6cab8445c98ebd7508f44ffb650675",
+            "ledger": 6436946
           },
           "donor2Refund": {
-            "hash": null,
-            "ledger": null
+            "hash": "79f1adf61a7b9823c077c2591797da6fa05577d79c6e1ba7ae84c724ec346533",
+            "ledger": 6436956
           }
         },
-        "secondClaimRefused": null,
+        "secondClaimRefused": true,
         "balancesAtRefunds": {
           "donor1": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "beforeUnits": "842382794",
+            "afterUnits": "852382794"
           },
           "donor2": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "beforeUnits": "137500000",
+            "afterUnits": "147500000"
           },
           "organizer": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "changeUnits": "0",
+            "note": "the organizer is donor 1 and got back exactly the donation, nothing more"
           },
           "treasury": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "changeUnits": "0"
           },
           "escrow": {
-            "beforeUnits": null,
-            "afterUnits": null
+            "beforeUnits": "20000000",
+            "afterUnits": "0"
           }
         },
         "expected": "each donor gets the full donation back; organizer and treasury change by 0; escrow after = 0"
@@ -277,9 +281,24 @@
         "pending": 13,
         "confirmed": 13
       }
+    },
+    "nameRegistration": {
+      "label": "Account A registers its name with its own wallet. Account B later pays that name (send-b-to-a).",
+      "network": "testnet",
+      "hash": "17c8a52f48b11281f43fc6c82ba4c2b2a6cc9e82ad3f1c8f7c9d39ebc0cba8b1",
+      "ledger": 6120998,
+      "protocolVersion": 30,
+      "closedAt": "2026-12-07T07:30:39Z",
+      "contract": "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3",
+      "function": "register",
+      "lookupMatches": true,
+      "checkedWith": [
+        "docs/instawards/evidence/sprint-2-week-4-raw/live-reads.txt"
+      ]
     }
   },
   "build": {
+    "usedFor": "send-b-to-a and confirm-and-cancel; the contracts and versions below are the same for the pilot runs",
     "commit": "d471477b2271ee24e06a362ee190d07b2ef17a21",
     "vercelDeployment": {
       "environment": "Production",
@@ -319,9 +338,33 @@
     },
     "version": "v4.2.244"
   },
+  "buildOfPilotRuns": {
+    "usedFor": "pilot-three-way-release and pilot-eligible-refund",
+    "commit": "c346ed03949da0ab669bad05a489fcb7ac69d9fd",
+    "version": "v4.2.246",
+    "vercelDeployment": {
+      "environment": "Production",
+      "githubDeploymentId": 8842146770,
+      "state": "success",
+      "createdAt": "2026-12-25T11:09:50Z",
+      "id": "dpl_FMrYbgWmmq7h2G4MBN9i3mbAHEUj"
+    },
+    "ci": "https://github.com/Ariqhermawan/salapi/actions/runs/51775493901",
+    "deployedE2E": "https://github.com/Ariqhermawan/salapi/actions/runs/51775615201"
+  },
+  "leakCheck": {
+    "status": "done",
+    "script": "docs/instawards/evidence/sprint-2-week-4-raw/leak-check.mjs",
+    "output": "docs/instawards/evidence/sprint-2-week-4-raw/leak-check.txt",
+    "logsAndSignedInAnswers": "docs/instawards/evidence/sprint-2-week-4-raw/leak-check-logs.txt",
+    "found": 0,
+    "notCovered": [
+      "admin pages"
+    ]
+  },
   "rawArchive": [
     "docs/instawards/evidence/sprint-2-week-4-raw/",
-    "https://github.com/Ariqhermawan/salapi/blob/cfa3b4fdf5817b9c2faf4f0dc38f1e66c2242d0a/docs/instawards/evidence/sprint-2-week-4-d4-testnet.json"
+    "docs/instawards/evidence/sprint-2-week-4-d4-testnet.json"
   ],
   "selfReview": "docs/instawards/sprint-2-self-review.md",
   "sprintPullRequests": {
@@ -333,13 +376,15 @@
       "https://github.com/Ariqhermawan/salapi/pull/391"
     ],
     "D3": [
-      "https://github.com/Ariqhermawan/salapi/pull/316"
+      "https://github.com/Ariqhermawan/salapi/pull/316",
+      "https://github.com/Ariqhermawan/salapi/pull/754"
     ],
     "D4": [
       "https://github.com/Ariqhermawan/salapi/pull/545",
       "https://github.com/Ariqhermawan/salapi/pull/560",
       "https://github.com/Ariqhermawan/salapi/pull/561",
-      "https://github.com/Ariqhermawan/salapi/pull/751"
+      "https://github.com/Ariqhermawan/salapi/pull/751",
+      "https://github.com/Ariqhermawan/salapi/pull/754"
     ]
   },
   "causeReceipts": "Donations, withdrawals, releases, fee claims and refunds of causes are in the report since 25 Dec 2026, compared with Stellar by a scheduled check (cause_receipt_checks).",

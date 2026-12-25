@@ -1,5 +1,5 @@
 // Prints the public record of Stellar Testnet transactions as JSON: hash, ledger, protocol version, fee, and every USDC
-// balance the transaction changed, before and after. Read only, and it needs no packages, keys or sign-in:
+// balance the transaction changed, before and after, and the events its contracts published. Read only, and it needs no packages, keys or sign-in:
 //   node capture.mjs <hash> [<hash> ...] > run.json
 // RPC keeps a transaction for about seven days, so run it soon after the transaction.
 const RPC = "https://soroban-testnet.stellar.org", HORIZON = "https://horizon-testnet.stellar.org";
@@ -37,6 +37,17 @@ function usdcChanges(meta) {
     address, beforeUnits: `${before}`, afterUnits: `${after}`, deltaUnits: `${after - before}` }));
 }
 
+/** A contract value as plain JSON: {"symbol":"created"} is "created", a map of named fields is an object. */
+function plain(value) {
+  if (typeof value === "string") return value;
+  const [kind, inner] = Object.entries(value)[0];
+  if (kind === "vec") return inner.map(plain);
+  if (kind === "map") return Object.fromEntries(inner.map(field => [plain(field.key), plain(field.val)]));
+  return inner;
+}
+const contractEvents = events => events.contractEventsJson.flat().map(({ contract_id, body }) => ({
+  contract: contract_id, topics: body.v0.topics.map(plain), data: plain(body.v0.data) }));
+
 async function capture(hash) {
   if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error(`Not a transaction hash: ${hash}`);
   const { result: seen, error } = await json(RPC, { method: "POST", headers: { "content-type": "application/json" },
@@ -48,7 +59,7 @@ async function capture(hash) {
   return { hash, innerHash: tx.inner_transaction?.hash ?? null, successful: tx.successful, ledger: tx.ledger, closedAt: tx.created_at,
     protocolVersion: ledger.protocol_version, source: tx.source_account, feePayer: tx.fee_account, feeChargedStroops: tx.fee_charged,
     usdc, usdcSumUnits: `${usdc.reduce((sum, change) => sum + BigInt(change.deltaUnits), 0n)}`,
-    envelopeXdr: tx.envelope_xdr, resultXdr: tx.result_xdr };
+    events: contractEvents(seen.events), envelopeXdr: tx.envelope_xdr, resultXdr: tx.result_xdr };
 }
 
 const hashes = process.argv.slice(2);

@@ -14,8 +14,8 @@ As in Week 3, the asset is Circle USDC on Stellar Testnet, not the native XLM na
 | A2 Verify the hash | `lib/transaction-receipt.ts` re-derives the Testnet hash from the saved envelope. It checks the fee bump, actor, contract and method, success, and exact credits and debits per token from the SAC transfer events. Any unexpected transfer from the actor is rejected. | `transaction-receipt.test.mts` and `transaction-receipts-server.test.mts`, both against two real Protocol 30 Testnet results frozen in `transaction-receipts-testnet.golden.json` (one plain, one fee-bumped) |
 | A3 Unknown outcomes | An unreachable RPC, a not-found result inside the time bounds, or a mismatched result stays `pending` with its reason in the audit trail. `expired` requires NOT_FOUND, a latest ledger that closed after the envelope's `maxTime`, and an RPC history that still reaches back to before the envelope existed. RPC forgets a transaction after about seven days, and a receipt older than that stays `pending`. Reconcile runs after Confirm (`after()`), on Check, and every 10 minutes (`/api/cron/transaction-receipts`). It never signs or resubmits. | `transaction-receipts-server.test.mts` (A3 cases). `server-action-safety.test.mts` (expired clears the lock, unknown keeps it). |
 | A4 Restricted access | `/api/receipts/export` returns the signed-in owner's own wallet only. `/api/admin/receipts/export` and `/summary` are admin-only (admin host plus `SALAPI_ADMIN_USER_IDS`). CSV cells are quoted, and cells starting with `= + - @ tab CR` get a leading apostrophe. The label (`team` or `participant`), network and environment come from the server. The summary counts wallets and accounts and says they are not distinct people. Fees are three columns: `max_fee_stroops` (the reviewed ceiling), `fee_charged_stroops` and `fee_payer` (what the chain charged, and to whom: a fee-bump sponsor when Salapi paid the network fee). Campaign fees are `platform_fee_units` and `organizer_fee_units`. `campaign_fee_status` says whether they were charged or only agreed for a later release, and the summary keeps the two totals apart. `stellar_check` holds the result of the comparison. | `receipt-export.test.mts`, `cause-receipts.test.mts` |
-| A5 Evidence index | This page, [the machine index](evidence/sprint-2-week-4-d4-index.json), [the self-review of D1 to D4](sprint-2-self-review.md), [the test outputs and live reads](evidence/sprint-2-week-4-raw/README.md) and [the raw Testnet data of both Sends](https://github.com/Ariqhermawan/salapi/blob/cfa3b4fdf5817b9c2faf4f0dc38f1e66c2242d0a/docs/instawards/evidence/sprint-2-week-4-d4-testnet.json) | — |
-| A6 Equal timestamps and destination IDs, live reruns | Transfer events get IDs from hash, operation and index, so two identical transfers in one ledger stay distinct. Pilot releases and refunds fix their expected credits at review time (`request.expect`). | `transaction-receipt.test.mts` (identical events), `sprint2-settlement.test.mts` (three-way release and refund expectations). **Live reruns: 3 of 5 done** (see below). |
+| A5 Evidence index | This page, [the machine index](evidence/sprint-2-week-4-d4-index.json), [the self-review of D1 to D4](sprint-2-self-review.md), [the test outputs and live reads](evidence/sprint-2-week-4-raw/README.md) and [the raw Testnet data of both Sends](evidence/sprint-2-week-4-d4-testnet.json) | — |
+| A6 Equal timestamps and destination IDs, live reruns | Transfer events get IDs from hash, operation and index, so two identical transfers in one ledger stay distinct. Pilot releases and refunds fix their expected credits at review time (`request.expect`). | `transaction-receipt.test.mts` (identical events), `sprint2-settlement.test.mts` (three-way release and refund expectations). **Live reruns: 5 of 5 done** (see below). |
 | A7 Labels | The fixtures above are public third-party Testnet transfers, labelled as such and not as Salapi results. Local tests are local. | — |
 
 The migration `20261217130000_transaction_receipts.sql` is additive. It was applied twice to a local Postgres 17, once without and once with the pilot table. The following behaved as expected:
@@ -104,14 +104,47 @@ The accounts were read again after the two-minute life of the review and had not
 
 A second account did the same check a few minutes earlier. It opened the review of a 1.00 USDC Send at 09:30:35 UTC and closed it. That review is also marked as ended without a payment and has no receipt. Horizon shows no transaction from that account while the review was open or in the 20 minutes after it.
 
+### Done: receipts after signing out and in again (Production, 25 Dec 2026)
+
+Both accounts belong to the team. Sign-in times come from the Production database.
+
+| Check | Account A | Donor 2 of the pilot refund |
+|---|---|---|
+| Made before signing out | the Send of 17 Dec, 18:29:49 UTC | a donation of 22 Dec, 22:30:48 UTC, and 14 older ones |
+| Signed in again | 18 Dec, 06:41:43 UTC | 25 Dec, 09:50:36 UTC |
+| Its own export, read on 25 Dec | lists that Send, `confirmed` | lists all of them, each hash once, with the results Stellar has |
+
+The sign-ins used on 17 and 22 Dec are no longer in the records. Signing out removes them, so both accounts had signed out in between.
+
+### Done: account A registers a name, account B pays it (Testnet, 7 and 25 Dec 2026)
+
+| Field | Value |
+|---|---|
+| Registration | [`17c8a52f…a8b1`](https://stellar.expert/explorer/testnet/tx/17c8a52f48b11281f43fc6c82ba4c2b2a6cc9e82ad3f1c8f7c9d39ebc0cba8b1), successful |
+| Ledger | 6120998, protocol 30, closed 2026-12-07 07:30:39 UTC |
+| Contract and function | username registry `CDDINU…M4G3`, `register` |
+| Signed by | account A's own wallet, and no other |
+| Public lookup, 25 Dec | the name in that transaction resolves to account A, `GALOF…5K7` |
+| Another account uses it, 25 Dec | the return Send above: account B sent to the name, and account A received it |
+
+The [live reads](evidence/sprint-2-week-4-raw/live-reads.txt) check the first five rows against Stellar and salapi.app. A transaction does not say which site sent it, so the record shows the registration on Testnet, not the screen it was made on.
+
 ### Settings and builds (25 Dec 2026)
+
+Several versions were in Production that day. These are the two on which the live runs were done.
+
+| Item | Return Send and cancelled reviews | Both pilot runs |
+|---|---|---|
+| Version | v4.2.244 | v4.2.246 |
+| Commit in Production | `d471477b2271ee24e06a362ee190d07b2ef17a21` | `c346ed03949da0ab669bad05a489fcb7ac69d9fd` |
+| Vercel deployment | `dpl_BqS9PGYBYrYTgUiJAZShjyMYMCPP`, GitHub deployment `8836855408`, `success` | `dpl_FMrYbgWmmq7h2G4MBN9i3mbAHEUj`, GitHub deployment `8842146770`, `success` |
+| CI, all seven jobs passed | [run 51728256558](https://github.com/Ariqhermawan/salapi/actions/runs/51728256558) | [run 51775493901](https://github.com/Ariqhermawan/salapi/actions/runs/51775493901) |
+| E2E on salapi.app, passed | [run 51728394701](https://github.com/Ariqhermawan/salapi/actions/runs/51728394701) | [run 51775615201](https://github.com/Ariqhermawan/salapi/actions/runs/51775615201) |
+
+These did not change between the two.
 
 | Item | Value |
 |---|---|
-| Commit in Production | `d471477b2271ee24e06a362ee190d07b2ef17a21`, version v4.2.244 ([version.json](https://salapi.app/version.json)) |
-| Vercel deployment | Production, `dpl_BqS9PGYBYrYTgUiJAZShjyMYMCPP`, GitHub deployment `8836855408`, `success` |
-| CI | [run 51728256558](https://github.com/Ariqhermawan/salapi/actions/runs/51728256558), all seven jobs passed |
-| E2E on salapi.app | [run 51728394701](https://github.com/Ariqhermawan/salapi/actions/runs/51728394701), passed |
 | Testnet | protocol 30, RPC 30.0.1. The recorded transactions closed in protocol 30 ledgers. |
 | Stellar SDK | 17.3.0 |
 | USDC token contract | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
@@ -143,52 +176,54 @@ This is not the Sprint 2 pilot and does not count as its run. It shows a USDC ca
 
 It differs from the pilot in two ways: the organizer claims the fee in a second transaction, and the approval is not the pilot's 2-of-3 review.
 
-### Pending: pilot release to three recipients
+### Done: pilot release to three recipients (Production, 25 Dec 2026)
 
-Not run yet. <!-- FILL: pilot-three-way-release. Values come from `capture.mjs` in evidence/sprint-2-week-4-raw. --> The contract rounds each fee down and pays the rest to the beneficiary.
+Campaign 1 on the pilot contract, opened and run on `salapi.app/sprint-2/settlement`, app version v4.2.246. The organizer's share is 5% and Salapi's fee 2%. Two of three approvers approved the same proof from two separate Salapi accounts. The released funds left the contract in one transaction.
 
 | Step | Transaction | Ledger, protocol |
 |---|---|---|
-| Create, with the organizer's share | pending | pending |
-| Donate | pending | pending |
-| Submit the proof | pending | pending |
-| First approval | pending | pending |
-| Second approval, another account | pending | pending |
-| **Release** | pending | pending |
+| Create, with the organizer's share | [`45fcbbcf…b267`](https://stellar.expert/explorer/testnet/tx/45fcbbcf4a59ac7ba88b65a2e3f1007a58b3f3b54669090922ca903b2775b267) | 6435907, protocol 30 |
+| Donate 2.0000000 USDC | [`a0eb6e72…ef9c`](https://stellar.expert/explorer/testnet/tx/a0eb6e72ab31e1a5445edf2f995d0eeeeec595fec2039ba0f0422da22471ef9c) | 6436071, protocol 30 |
+| Submit the proof | [`34e71609…9477`](https://stellar.expert/explorer/testnet/tx/34e716098efc2ef60927553545f987dfe51f7c8897810dedd37edb253b279477) | 6436933, protocol 30 |
+| First approval | [`a9968fda…7658`](https://stellar.expert/explorer/testnet/tx/a9968fda599ebae4f9e06faf7f0aec84fd0dd6e601edb02f8186542aed327658) | 6436935, protocol 30 |
+| Second approval, another account | [`49fa676e…ca16`](https://stellar.expert/explorer/testnet/tx/49fa676ee43e4831838365d206e3168dd9e75539d0fccdd74b479d082004ca16) | 6436943, protocol 30 |
+| **Release** | [`f6e68ff8…c49f`](https://stellar.expert/explorer/testnet/tx/f6e68ff8a1863f13a51eb6a945df13b0921160979bb8920a42ceb9d8294ec49f) | 6436953, protocol 30 |
 
 | USDC at the release | Before | After | Change | Expected change |
 |---|---|---|---|---|
-| Beneficiary | pending | pending | pending | total minus both fees |
-| Organizer | pending | pending | pending | total × organizer share, rounded down |
-| Salapi's treasury | pending | pending | pending | total × 2%, rounded down |
-| Campaign escrow | pending | pending | pending | minus the total, to 0 |
+| Beneficiary | 90.0000000 | 91.8600000 | +1.8600000 | 2.0000000 minus both fees |
+| Organizer | 85.2382794 | 85.3382794 | +0.1000000 | 2.0000000 × 5%, rounded down |
+| Salapi's treasury | 0.0100000 | 0.0500000 | +0.0400000 | 2.0000000 × 2%, rounded down |
+| Campaign's recorded escrow | 2.0000000 | 0.0000000 | -2.0000000 | minus the total, to 0 |
+| Pilot contract, both campaigns | 3.0000000 | 1.0000000 | -2.0000000 | minus the total |
 
-Campaign ID: pending. App version: pending. Receipts and audit trail: pending.
+The release closed at 2026-12-25 14:20:24 UTC. All six receipts are `confirmed`. The [raw record](evidence/sprint-2-week-4-raw/pilot-release.json) holds each envelope, result, event and balance change. Its `created` event names the token, both rates, the cap, the treasury, the approvers and the beneficiary. The contract still held 1.0000000 USDC of the refund campaign below, which ran at the same time. The team ran every account in both runs, so the approvals show that the rule works, not an independent opinion on the proof. Salapi's sponsor account `GB7IAQ…RJDU` paid the network fees of all six transactions, 281,970 stroops of XLM. The first approver is also the organizer, and the second is also the donor.
 
-### Pending: pilot refund
+### Done: pilot refund (Production, 25 Dec 2026)
 
-Not run yet. <!-- FILL: pilot-eligible-refund. Values come from `capture.mjs` in evidence/sprint-2-week-4-raw. --> The review deadline passes without two approvals, then each donor claims the full recorded donation.
+Campaign 2, app version v4.2.246. The review deadline passed without a proof or an approval. Each donor then claimed the full donation from their own account. Donor 1 is also the campaign's organizer.
 
 | Step | Transaction | Ledger, protocol |
 |---|---|---|
-| Create | pending | pending |
-| Donation of donor 1 | pending | pending |
-| Donation of donor 2 | pending | pending |
-| **Refund to donor 1** | pending | pending |
-| **Refund to donor 2** | pending | pending |
+| Create | [`71ac08e4…fb04`](https://stellar.expert/explorer/testnet/tx/71ac08e4ba90f53542ac4b9c50713cb603614fe50386390f7b8b71834d97fb04) | 6436077, protocol 30 |
+| Donation of donor 1, 1.0000000 USDC | [`23831178…d7e5`](https://stellar.expert/explorer/testnet/tx/238311786c22f01d92bdc2f63c25c72a5a80ced9309e72eea29e175877c3d7e5) | 6436329, protocol 30 |
+| Donation of donor 2, 1.0000000 USDC | [`4d42bfd1…a109`](https://stellar.expert/explorer/testnet/tx/4d42bfd1ddee52dc719a24114197210afecd1589b40d747147d505e06385a109) | 6436089, protocol 30 |
+| **Refund to donor 1** | [`fd85f3b7…0675`](https://stellar.expert/explorer/testnet/tx/fd85f3b754ad498a59db1d042c11cb781f6cab8445c98ebd7508f44ffb650675) | 6436946, protocol 30 |
+| **Refund to donor 2** | [`79f1adf6…6533`](https://stellar.expert/explorer/testnet/tx/79f1adf61a7b9823c077c2591797da6fa05577d79c6e1ba7ae84c724ec346533) | 6436956, protocol 30 |
 
 | USDC at the refunds | Before | After | Change | Expected change |
 |---|---|---|---|---|
-| Donor 1 | pending | pending | pending | the full donation |
-| Donor 2 | pending | pending | pending | the full donation |
-| Organizer | pending | pending | pending | 0 |
-| Salapi's treasury | pending | pending | pending | 0 |
-| Campaign escrow | pending | pending | pending | minus both donations, to 0 |
+| Donor 1 | 84.2382794 | 85.2382794 | +1.0000000 | the full donation |
+| Donor 2 | 13.7500000 | 14.7500000 | +1.0000000 | the full donation |
+| Organizer's share | none | none | 0.0000000 | 0 |
+| Salapi's treasury | not touched | not touched | 0.0000000 | 0 |
+| Campaign's recorded escrow, both refunds | 2.0000000 | 0.0000000 | -2.0000000 | minus both donations, to 0 |
+| Pilot contract at the last refund | 1.0000000 | 0.0000000 | -1.0000000 | nothing is left in the contract |
 
-Campaign ID and final state: pending. A second claim is refused: pending. App version: pending. Receipts and audit trail: pending.
+No Salapi or organizer fee was taken. The sponsor account paid the network fees of all five transactions, 184,043 stroops of XLM. Donor 1 tried a second claim before donor 2 had claimed, and the app refused it with "Your wallet already claimed its refund." After the last refund the campaign's state is Closed. All five receipts are `confirmed`. Donor 1's first donation was refused before it was sent, because Salapi's fee sponsor could not be checked at that moment. That receipt is `failed`, no transaction reached Stellar, and the donation above is the second, separately reviewed one. The [raw record](evidence/sprint-2-week-4-raw/pilot-refund.json) holds each envelope, result, event and balance change.
 
-### Also pending
+### Still pending
 
-The recorded demo. <!-- FILL: demo --> Link: pending. Suggested order: open Send, review 1 USDC, cancel it, review again and confirm, open the receipt, then compare its hash on Stellar Expert. The pilot release and refund follow once they exist.
+The recorded demo. <!-- FILL: demo --> Link: pending. Suggested order: open Send, review 1 USDC, cancel it, review again and confirm, open the receipt, then compare its hash on Stellar Expert. Then show the pilot release and refund on their campaign pages.
 
 Exclude secrets, tokens, session data and any mapping from wallets or accounts to real identities.
