@@ -24,7 +24,7 @@ for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setUp(page, baseURL!, theme);
     await page.goto("/activity");
-    const donate = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true });
+    const donate = page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Donate", exact: true });
     await expect(donate).toBeVisible({ timeout: 30_000 });
     // Every frame from the click on: whether a card rose in as it was drawn (a time-based sl-reveal, not the scroll one).
     await page.evaluate(() => {
@@ -68,7 +68,7 @@ test("with reduced motion nothing rises and every card stands in place", async (
   await page.setViewportSize({ width: 1440, height: 900 });
   await setUp(page, baseURL!, "light");
   await page.goto("/activity");
-  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Donate", exact: true }).click();
   await expect(page.locator("[data-web-causes] article[data-reveal]").first()).toBeVisible({ timeout: 30_000 });
   expect(await page.evaluate(() => document.getAnimations().filter(animation => (animation as CSSAnimation).animationName === "sl-reveal").length)).toBe(0);
   expect(await page.locator("[data-web-causes] [data-reveal]").evaluateAll(cards => cards.map(card => +getComputedStyle(card).opacity))).not.toContain(0);

@@ -2,7 +2,7 @@ import { causeMorePhotos } from "./cause-collage.ts";
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
 import { causeApiNamespace, causeHasRoom, type CauseV2RouteKey } from "./cause-deployment.ts";
-import { catalogFreshQuery } from "./catalog-fresh.ts";
+import { catalogPageBody } from "./catalog-fresh.ts";
 import { causeCatalogListing, type CauseCatalogListing, type UsdcCatalogSet } from "./cause-v2-catalog.ts";
 import { causeUnitsPercent, trendingEligible, trendingScore } from "./cause-trending.ts";
 
@@ -352,11 +352,8 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey | 
     // The browse scope, the very URL the Causes page asks, so both screens share one edge copy; Home keeps the open
     // causes from it below, exactly the rows the open-only scope answers.
     // After this tab's own donation, past the warm copies (lib/catalog-fresh.ts).
-    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse${catalogFreshQuery()}`, {
-      credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
-    });
-    if (!response.ok) throw new Error("Cause v2 catalog unavailable");
-    const result: unknown = await response.json();
+    const result = await catalogPageBody(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, signal);
+    if (!result) throw new Error("Cause v2 catalog unavailable");
     listing ??= causeCatalogListing(result, key);
     // An unlisted namespace shows nothing anywhere: its (empty) page is not read further.
     if (!listing.listed && record(result) && result.ok === true) return { causes: [], now: "0", listing };

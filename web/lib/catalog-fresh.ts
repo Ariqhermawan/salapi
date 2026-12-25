@@ -37,7 +37,9 @@ function readMark(storage: SessionStore | null | undefined, now: number): { tag:
 const LIVE_MS = 60_000;
 let liveGift: { tag: string; at: number } | null = null;
 export function noteLiveGift(atMs: string, now = Date.now()) {
-  if (/^\d{1,13}$/.test(atMs)) liveGift = { tag: (Number(atMs) % 2 ** 32).toString(16).padStart(8, "0"), at: now };
+  if (!/^\d{1,13}$/.test(atMs)) return;
+  liveGift = { tag: (Number(atMs) % 2 ** 32).toString(16).padStart(8, "0"), at: now };
+  freshPages.clear(); // This tab's own mark keeps its tag for 15 minutes: the pages kept under it are from before this gift.
 }
 
 /** Orchestrator's signed-in check of #489 (16 Dec 2026): on a quiet site the first visitor got a copy minutes old, since
@@ -57,4 +59,32 @@ export function readPastWarmCopies(now = Date.now()) { noteLiveGift(String(now),
 export function catalogFreshQuery(storage?: SessionStore | null, now = Date.now()): string {
   const mark = readMark(storage, now) ?? (liveGift && liveGift.at <= now && now - liveGift.at < LIVE_MS ? liveGift : null);
   return mark ? `&fresh=${mark.tag}` : "";
+}
+
+/** The pages read past the warm copies in the last minute, by address. Home and Causes ask the very same ones, so the
+ *  screen opened second draws what the first one read, or is still reading, instead of asking Stellar again (25 Dec 2026:
+ *  a quiet site's first Donate tap showed placeholders for 1.6 s, though Home had just read those lists). */
+const freshPages = new Map<string, { at: number; body: Promise<unknown> }>();
+
+/** One page of a public catalog (`address`, without the fresh tag), or null when the server answers with a failure. */
+export async function catalogPageBody(address: string, signal: AbortSignal): Promise<unknown> {
+  const fresh = catalogFreshQuery();
+  const ask = async (by: AbortSignal): Promise<unknown> => {
+    const response = await fetch(address + fresh, {
+      credentials: "same-origin", cache: "no-store", redirect: "error", signal: by, headers: { Accept: "application/json" },
+    });
+    return response.ok ? response.json() : null;
+  };
+  if (!fresh) return ask(signal);
+  signal.throwIfAborted();
+  const kept = freshPages.get(address + fresh);
+  const page = kept && Date.now() - kept.at < LIVE_MS ? kept : { at: Date.now(), body: ask(AbortSignal.timeout(20_000)) };
+  if (page !== kept) {
+    freshPages.set(address + fresh, page);
+    // Only a whole answer is kept: a failure or a short list is asked again.
+    const drop = () => { if (freshPages.get(address + fresh) === page) freshPages.delete(address + fresh); };
+    page.body.then(body => { if (!body || (body as { ok?: unknown }).ok !== true || (body as { partial?: unknown }).partial) drop(); }, drop);
+  }
+  // The screen that leaves stops waiting; the read goes on for the one that opens.
+  return Promise.race([page.body, new Promise<never>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); })]);
 }

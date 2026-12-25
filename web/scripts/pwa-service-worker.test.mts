@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { shellCopy } from "../lib/i18n/app-shell.ts";
 
 const ORIGIN = "https://salapi.example";
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
@@ -13,6 +14,8 @@ type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void };
 
 function setup(options: { offline?: boolean; status?: number; cacheFailure?: boolean } = {}) {
   let offline = options.offline ?? false;
+  let silent = false;
+  const timers = new Map<number, { run: () => void; ms: number }>();
   const stores = new Map<string, Map<string, Response>>();
   const fetches: { url: string; cache?: string }[] = [];
   const writes: { cache: string; url: string }[] = [];
@@ -27,6 +30,8 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
   };
   runInNewContext(source, {
     URL, Response,
+    setTimeout(run: () => void, ms: number) { timers.set(timers.size + 1, { run, ms }); return timers.size; },
+    clearTimeout(id: number) { timers.delete(id); },
     self: {
       location: { origin: ORIGIN },
       addEventListener(name: string, handler: typeof handlers[string]) { handlers[name] = handler; },
@@ -36,6 +41,7 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
     fetch: async (request: { url: string }, init?: { cache?: string }) => {
       fetches.push({ url: request.url, cache: init?.cache });
       if (offline) throw new Error("network unavailable");
+      if (silent) return new Promise<Response>(() => {});
       return new Response("fresh public response", { status: options.status ?? 200 });
     },
     caches: {
@@ -76,46 +82,47 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
     await pending;
   }
   return {
-    stores, fetches, writes, precaches, deleted, lifecycle, fetchEvent, runLifecycle,
+    stores, fetches, writes, precaches, deleted, lifecycle, timers, fetchEvent, runLifecycle,
+    setSilent(value: boolean) { silent = value; },
     setOffline(value: boolean) { offline = value; },
     seed(name: string, path: string, body: string) { storeFor(name).set(key(path), new Response(body)); },
   };
 }
 
-test("v4 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
+test("v6 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
   const sw = setup();
   await sw.runLifecycle("install");
-  assert.deepEqual(sw.precaches, [{ cache: "salapi-v5", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"] }]);
+  assert.deepEqual(sw.precaches, [{ cache: "salapi-v6", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"] }]);
   assert.deepEqual(sw.lifecycle, ["skipWaiting"]);
 });
 
-test("activation retires old Salapi cache versions and keeps v4", async () => {
+test("activation retires old Salapi cache versions and keeps v6", async () => {
   const sw = setup();
   sw.seed("salapi-v1", "/manifest.webmanifest", "old v1");
   sw.seed("salapi-v2", "/manifest.webmanifest", "old v2");
   sw.seed("salapi-v3", "/manifest.webmanifest", "old v3");
-  sw.seed("salapi-v5", "/icon.svg", "current icon");
+  sw.seed("salapi-v6", "/icon.svg", "current icon");
   await sw.runLifecycle("activate");
   assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2", "salapi-v3"]);
-  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v5"]);
+  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v6"]);
   assert.deepEqual(sw.lifecycle, ["claim"]);
 });
 
 test("a cached manifest cannot mask fresh install metadata", async () => {
   const sw = setup();
-  sw.seed("salapi-v5", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v6", "/manifest.webmanifest", "older description");
   const response = await sw.fetchEvent("/manifest.webmanifest");
   assert.ok(response);
   assert.equal(await response.text(), "fresh public response");
   assert.deepEqual(sw.fetches, [{ url: ORIGIN + "/manifest.webmanifest", cache: "no-store" }]);
-  assert.deepEqual(sw.writes, [{ cache: "salapi-v5", url: ORIGIN + "/manifest.webmanifest" }]);
+  assert.deepEqual(sw.writes, [{ cache: "salapi-v6", url: ORIGIN + "/manifest.webmanifest" }]);
   sw.setOffline(true);
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "fresh public response");
 });
 
 test("offline manifest fallback uses only the cached public response", async () => {
   const sw = setup({ offline: true });
-  sw.seed("salapi-v5", "/manifest.webmanifest", "cached public metadata");
+  sw.seed("salapi-v6", "/manifest.webmanifest", "cached public metadata");
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "cached public metadata");
   assert.deepEqual(sw.writes, []);
 });
@@ -128,7 +135,7 @@ test("a manifest without a cached fallback honestly rejects when offline", async
 
 test("server errors do not become successful cached manifests", async () => {
   const sw = setup({ status: 503 });
-  sw.seed("salapi-v5", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v6", "/manifest.webmanifest", "older description");
   assert.equal((await sw.fetchEvent("/manifest.webmanifest"))!.status, 503);
   assert.deepEqual(sw.writes, []);
 });
@@ -171,9 +178,22 @@ test("offline navigation is a truthful reconnect shell, not a cached account or 
   assert.deepEqual(sw.writes, []);
 });
 
+test("a page request that is never answered ends in the reconnect shell after 15 s; an answered one leaves no timer", async () => {
+  const sw = setup();
+  assert.equal(await (await sw.fetchEvent("/app", { mode: "navigate" }))!.text(), "fresh public response");
+  assert.equal(sw.timers.size, 0);
+  sw.setSilent(true);
+  const page = sw.fetchEvent("/app", { mode: "navigate" });
+  const [timer] = sw.timers.values();
+  assert.equal(timer?.ms, 15_000, "without a timer the start screen waits for good");
+  timer.run();
+  assert.match(await (await page)!.text(), /You're offline/);
+  assert.deepEqual(sw.writes, []);
+});
+
 test("the remaining static icons retain cache-first behavior", async () => {
   const sw = setup();
-  sw.seed("salapi-v5", "/icon.svg", "cached public icon");
+  sw.seed("salapi-v6", "/icon.svg", "cached public icon");
   assert.equal(await (await sw.fetchEvent("/icon.svg"))!.text(), "cached public icon");
   assert.deepEqual(sw.fetches, []);
   assert.deepEqual(sw.writes, []);
@@ -231,4 +251,30 @@ test("the offline page turns Dark for Dark, and for Device on a dark phone, and 
   assert.deepEqual(runOfflineScript(body, { stored: "light", cookie: "salapi-theme=dark", deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "the stored choice wins");
   assert.deepEqual(runOfflineScript(body, { deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "someone who never chose keeps Light");
   assert.deepEqual(runOfflineScript(body, { stored: "purple" }), { theme: "light", bar: "#f7f7f7" });
+});
+
+test("the offline page speaks the app's language in the app's own words, and leaves once the connection is back", async () => {
+  const body = await offlinePage();
+  const script = body.match(/<\/main><script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script, "a second inline script, once the words are on the page");
+  const open = (cookie: string) => {
+    const words: Record<string, string> = { h1: "You're offline", p: "Reconnect to use Salapi. Your money is safe on-chain.", a: "Try again" };
+    const page = { lang: "en", reloads: 0 };
+    let online = () => {};
+    runInNewContext(script, {
+      addEventListener(name: string, run: () => void) { if (name === "online") online = run; },
+      location: { reload() { page.reloads++; } },
+      document: { cookie, documentElement: page, querySelector: (tag: string) => ({ set textContent(text: string) { words[tag] = text; } }) },
+    });
+    return { page, words, online: () => online() };
+  };
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const shown = open(`salapi-theme=dark; salapi_locale=${locale}; other=1`);
+    assert.equal(shown.page.lang, locale);
+    assert.deepEqual(shown.words, { h1: shellCopy(locale, "You're offline"), p: shellCopy(locale, "Reconnect to use Salapi. Your money is safe on-chain."), a: shellCopy(locale, "Try again") });
+  }
+  const never = open("");
+  assert.deepEqual([never.page.lang, never.words.h1, never.page.reloads], ["en", "You're offline", 0]);
+  never.online();
+  assert.equal(never.page.reloads, 1);
 });

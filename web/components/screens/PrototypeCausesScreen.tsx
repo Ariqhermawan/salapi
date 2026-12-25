@@ -150,8 +150,13 @@ function CardImage({ src, sizes, live, first = false }: { src: string; sizes: st
   const optimize = !live || (isOptimizableMedia(src) && !failed);
   // C50 (tester feedback, 19 Dec 2026): the first pick's cover is the page's largest paint on a phone, so it is asked for
   // at once and ahead of the rest (Next 16 deprecates `priority`; HomeCausePicks does the same for Home's first pick).
-  return <Image src={src} fill sizes={sizes} alt="" unoptimized={!optimize} loading={first ? "eager" : undefined}
-    fetchPriority={first ? "high" : undefined} onError={live && optimize ? () => setFailed(true) : undefined} />;
+  const priority = first ? "high" as const : undefined;
+  // A picture drawn as given keeps the address Home's card asks for (MediaImg): next/image adds the deployment's number
+  // to a file of ours, and a phone that came from Home fetched the disaster photo a second time.
+  // eslint-disable-next-line @next/next/no-img-element
+  if (!optimize) return <img src={src} alt="" loading={first ? "eager" : "lazy"} decoding="async" fetchPriority={priority} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />;
+  return <Image src={src} fill sizes={sizes} alt="" loading={first ? "eager" : undefined} fetchPriority={priority}
+    onError={live ? () => setFailed(true) : undefined} />;
 }
 
 function Progress({ cause }: { cause: PrototypeCause }) {

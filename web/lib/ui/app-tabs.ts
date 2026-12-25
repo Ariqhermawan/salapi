@@ -71,6 +71,15 @@ export function tabLinkTarget(href: string, origin: string): { tab: AppTab; href
   return { tab: activeTab(url.pathname), href: url.pathname + url.search + url.hash };
 }
 
+/** Until the app's code has arrived (seconds on a slow line) a tap on a tab is the browser's own: the link opens its address
+ *  as a page. This lights the tapped tab meanwhile and lets a tap on the open tab do nothing, as BottomNav does once awake:
+ *  from then on it takes the click first, so this sees it prevented. The light goes back as the page is left, for a Back that
+ *  shows it again from memory. */
+export const TAB_BOOT_SCRIPT = `(function(){addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a.sl-tabbar-tab');` +
+  `if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;if(a.href===location.href){e.preventDefault();return}` +
+  `var light=function(t){var on=a.parentNode.querySelector('[aria-current]');if(on)on.removeAttribute('aria-current');if(t)t.setAttribute('aria-current','page');return on};` +
+  `var was=light(a);addEventListener('pagehide',function(){light(was)},{once:true})})})()`;
+
 /** The tab screens whose server part carries no account or Testnet data (each reads its own data on the client), so a
  *  full prefetch can be kept and reused: a tap on one of them switches at once. Create is left out: its server part
  *  checks the session (a guest is sent to sign in). */

@@ -89,7 +89,7 @@ for (const viewport of viewports) {
     await expect(cards.first()).toContainText("QA Testnet cause");
     await expect(cards.first()).toHaveAttribute("data-photo", "none");
     await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
-    const controls = navigation.getByRole("button");
+    const controls = navigation.getByRole("link");
     await expect(controls).toHaveCount(5);
     const expectedTabSize = viewport.width < 340 ? "11px" : viewport.width < 380 ? "12px" : "14px";
     expect(await controls.first().evaluate(element => getComputedStyle(element).fontSize)).toBe(expectedTabSize);
@@ -148,7 +148,9 @@ test("Home swipes through Trending, New and Almost there in one row and searches
   await trigger.click();
   const picker = page.getByRole("dialog", { name: "Cause categories" });
   const search = picker.getByRole("searchbox", { name: "Search categories" });
-  await expect(search).toBeFocused();
+  // Opened with a finger: the menu has the focus, not its search field, so no keyboard rises over the categories.
+  await expect(picker).toBeFocused();
+  expect(await picker.evaluate(menu => getComputedStyle(menu).outlineStyle)).toBe("none");
   await search.fill("nothing");
   await expect(picker.getByRole("status")).toContainText("No category matches");
   await picker.getByRole("button", { name: "Clear search" }).click();
@@ -170,6 +172,16 @@ test("Home swipes through Trending, New and Almost there in one row and searches
   await picker.getByRole("radio", { name: "All categories" }).click();
   await expect(page).toHaveURL(/\/app\?update=none$/);
   await expect(picks).toHaveCount(3);
+});
+
+test.describe("with a mouse", () => {
+  test.use({ isMobile: false, hasTouch: false });
+  test("the Category menu still starts in its search field", async ({ page }) => {
+    await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
+    await page.goto("/app", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Search categories" }).click();
+    await expect(page.getByRole("dialog", { name: "Cause categories" }).getByRole("searchbox")).toBeFocused();
+  });
 });
 
 test("Home distinguishes an unavailable verified catalog from an empty one and retries", async ({ page }) => {

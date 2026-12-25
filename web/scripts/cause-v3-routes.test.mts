@@ -277,7 +277,8 @@ test("the mark: the first 8 hex of the confirmed gift's hash, for 15 minutes in 
   // Success marks it when it reads the confirmed receipt; both catalog readers add it to the very URL they ask.
   assert.match(source("../lib/cause-v2-just-donated.ts"), /markCatalogFresh\(storage, transactionHash, at\.getTime\(\)\);\s*try \{/);
   for (const reader of ["../lib/home-campaigns.ts", "../components/screens/CauseV1CausesScreen.tsx"])
-    assert.match(source(reader), /\/catalog\?offset=\$\{offset\}&scope=browse\$\{catalogFreshQuery\(\)\}`/, reader);
+    assert.match(source(reader), /catalogPageBody\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/catalog\?offset=\$\{offset\}&scope=browse`, signal\)/, reader);
+  assert.match(source("../lib/catalog-fresh.ts"), /fetch\(address \+ fresh, \{/);
 });
 
 test("[C21] the phase cookie lists the harness causes from the server's own rules, before the pin check", async () => {

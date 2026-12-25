@@ -652,7 +652,11 @@ test("Home starts the LIVE strip beside the wallet card and warms Activity, Send
   const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
   const strip = home.slice(home.indexOf("useEffect(() => {\n    if (!tickerIds) return;"), home.indexOf("return <PrototypeHomeScreen liveData"));
   assert.doesNotMatch(strip.slice(0, strip.indexOf("// Once Home has settled")), /whenScreenSettled/);
-  assert.match(strip, /return whenScreenSettled\(\(\) => \{ void warmPrivateReads\(\)\.catch\(\(\) => \{\}\); \}\);/);
+  // The four wallet screens too (25 Dec 2026: a tap showed nothing for 0.65 to 1.1 s on a slow line), on a phone whose
+  // connection allows it. Only the two whose server part carries no balance are kept whole.
+  assert.match(strip, /return whenScreenSettled\(\(\) => \{\n\s*void warmPrivateReads\(\)\.catch\(\(\) => \{\}\);\n\s*if \(webView \|\| !connectionAllowsExtras\(\)\) return;/);
+  assert.deepEqual([...strip.matchAll(/router\.prefetch\("([^"]+)"(, whole)?\)/g)].map(([, to, whole]) => `${to}${whole ? " whole" : ""}`),
+    ["/topup whole", "/receive whole", "/send"]);
   const warm = readFileSync(new URL("../lib/ui/private-read.ts", import.meta.url), "utf8");
   for (const key of ["activity", "spending", "receive"]) assert.match(warm, new RegExp(`revalidateCached\\(owner, PRIVATE_KEYS\\.${key},`));
   assert.doesNotMatch(warm, /from "@\/app\//, "the warm-up never queues a Server Action");
