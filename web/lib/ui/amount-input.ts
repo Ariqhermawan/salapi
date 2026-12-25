@@ -11,7 +11,7 @@ const EXACT = { textRendering: "geometricPrecision" } as const;
 /**
  * `onChange` for every field where money is typed: `onText` gets plain digits with a decimal point, whichever mark was
  * typed or pasted, and nothing for an edit that is no amount. `text` is what the field holds now; the caret stays beside the
- * same digit. `decimals` is the most this field keeps.
+ * same digit, or goes to the end when the edit dropped the digits after it. `decimals` is the most this field keeps.
  */
 export function amountChange(text: string, onText: (text: string) => void, local: LocalCurrency | null = null, decimals = 2) {
   const plain = (shown: string) => local ? ungroupLocalText(shown, local) : shown;
@@ -21,10 +21,12 @@ export function amountChange(text: string, onText: (text: string) => void, local
       { caret: input.selectionStart, type: edit?.inputType, data: edit?.data }, decimals);
     // How many digits stand after the caret. None (typing at the end) needs nothing: the caret is there already.
     const after = plain(input.value.slice(input.selectionStart ?? input.value.length)).length;
+    const digits = (figure: string) => figure.replace(/\D/g, "").length;
+    const dropped = next !== null && digits(next) < digits(input.value);
     if (next !== null) onText(next);
     if (after > 0) requestAnimationFrame(() => {
       let at = input.value.length;
-      for (let left = after; left > 0 && at > 0; at--) if (plain(input.value[at - 1])) left--;
+      for (let left = dropped ? 0 : after; left > 0 && at > 0; at--) if (plain(input.value[at - 1])) left--;
       input.setSelectionRange(at, at);
     });
   };

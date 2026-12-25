@@ -177,16 +177,37 @@ test("Withdraw: the approval locks the popup, the running order does not, and it
 });
 
 /** The USDC form of Withdraw, filled in and confirmed. */
-async function withdrawUsdc(at: FrameLocator | Page, memo = "") {
+async function fillUsdc(at: FrameLocator | Page, memo = "") {
   await readWallet(at);
   await at.locator("#usdc-withdraw-address").fill(otherWallet);
   await at.locator("#usdc-withdraw-memo").fill(memo);
   await at.locator("#usdc-withdraw-amount").fill("5");
+}
+async function withdrawUsdc(at: FrameLocator | Page, memo = "") {
+  await fillUsdc(at, memo);
   await at.getByRole("button", { name: "Continue", exact: true }).click();
   const confirm = at.locator("dialog[data-ready]").getByRole("button", { name: "Withdraw", exact: true });
   await expect(confirm).toBeInViewport({ ratio: 1 });
   await confirm.click();
 }
+
+// The review had no other button than Withdraw, so that one had the focus (review of 25 Dec 2026).
+test("USDC: Enter in the amount opens the review, and Enter again sends nothing", async ({ page, baseURL }) => {
+  const server = await webMoney(page, baseURL!);
+  await page.goto("/withdraw?cur=usdc");
+  await fillUsdc(page);
+  await page.locator("#usdc-withdraw-amount").press("Enter");
+  const review = page.locator("dialog[data-ready]"); // from when a press in it counts
+  await expect(review.getByRole("heading", { name: "Review withdrawal" })).toBeFocused();
+  for (let time = 0; time < 3; time++) await page.keyboard.press("Enter");
+  await expect(review).toBeVisible();
+  // Its button is the next stop of the keyboard, and works.
+  await page.keyboard.press("Tab");
+  await expect(review.getByRole("button", { name: "Withdraw", exact: true })).toBeFocused();
+  expect(server.calls).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => server.calls).toEqual(["confirmWalletUsdcWithdrawal"]);
+});
 
 // Chrome closes a dialog on a repeated Esc without asking (review of 25 Dec 2026): the form was back, with a live Continue.
 for (const [name, href, go] of [

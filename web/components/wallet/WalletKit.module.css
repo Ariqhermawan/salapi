@@ -227,7 +227,7 @@ button.method:active, a.method:active { scale: 0.98; }
 .sheetDialog[data-closing]::backdrop { opacity: 0; }
 .sheetBody { max-height: min(90dvh, calc(var(--sheet-frame-height, 100dvh) * 0.9)); overflow-y: auto; padding: 8px 20px calc(24px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
 .sheetHandle { display: block; width: 36px; height: 4px; margin: 0 auto 16px; border-radius: 99px; background: var(--sl-fill); }
-.sheetTitle { margin: 0 0 16px; font: 500 20px/28px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.sheetTitle { margin: 0 0 16px; outline: none; font: 500 20px/28px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 /* A sheet with a pinned button (`footer`): the middle scrolls, the button stays. The scroller reaches the sheet's edges
    so focus rings are not cut, and a hairline says there is more under it. */
 .sheetBody[data-pinned] { display: flex; flex-direction: column; overflow: hidden; }

@@ -246,10 +246,12 @@ function CategoryPicker({ id, value, onChange, label, c }: { id: string; value: 
   // Set by a tap in the grid, so the new choice blurs in then; a draft read in changes it in place.
   const [picked, setPicked] = useState(false);
   const [trigger, mount] = useState<HTMLButtonElement | null>(null);
+  const toggle = (next: boolean) => { setOpen(next); if (!next) setQuery(""); };
+  useBackCloses(open, () => toggle(false));
   const place = open ? menuPlace(trigger) : undefined;
   const match = query.trim().toLocaleLowerCase();
   const shown = CATEGORIES.filter(name => !match || [name, label(name)].some(text => text.toLocaleLowerCase().includes(match)));
-  return <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
+  return <Popover.Root open={open} onOpenChange={toggle}>
     <Popover.Trigger ref={mount} id={id} className={styles.categoryTrigger} aria-label={c("Category: {category}. Change", { category: label(value) })}>
       <span key={value} className={styles.categoryValue} data-picked={picked || undefined}><CategoryArt name={value} />{label(value)}</span>
       <RiArrowDownSLine size={20} aria-hidden="true" className={styles.categoryChevron} />
@@ -266,7 +268,7 @@ function CategoryPicker({ id, value, onChange, label, c }: { id: string; value: 
         </label>
         {shown.length > 0 ? <div className={styles.categoryGrid} role="radiogroup" aria-label={c("Cause categories")}>
           {shown.map(name => <button key={name} type="button" role="radio" aria-checked={value === name} className={styles.categoryCell}
-            onClick={() => { setPicked(true); onChange(name); setOpen(false); setQuery(""); }}>
+            onClick={() => { setPicked(true); onChange(name); toggle(false); }}>
             <span className={styles.categoryCellArt} aria-hidden="true"><CategoryArt name={name} size={32} /></span>
             <span className={styles.categoryCellName}>{label(name)}</span>
           </button>)}
@@ -296,6 +298,7 @@ function isoDay(date: Date) {
 function DatePicker({ id, value, min, max, onChange, c, tag, describedBy }: { id: string; describedBy?: string; value: string; min: string; max: string; onChange: (value: string) => void; c: CauseOrganizerCopy; tag: string }) {
   const selected = value ? new Date(`${value}T12:00:00`) : undefined;
   const [open, setOpen] = useState(false);
+  useBackCloses(open, () => { setOpen(false); document.getElementById(id)?.focus({ preventScroll: true }); });
   const [month, setMonth] = useState(() => { const initial = selected ?? new Date(`${min}T12:00:00`); return new Date(initial.getFullYear(), initial.getMonth(), 1); });
   const root = useRef<HTMLDivElement>(null);
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -348,6 +351,7 @@ function DatePicker({ id, value, min, max, onChange, c, tag, describedBy }: { id
 
 function TimePicker({ id, value, onChange, c }: { id: string; value: string; onChange: (value: string) => void; c: CauseOrganizerCopy }) {
   const [open, setOpen] = useState(false);
+  useBackCloses(open, () => { setOpen(false); document.getElementById(id)?.focus({ preventScroll: true }); });
   const [time, setTime] = useState(value.split(":"));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {

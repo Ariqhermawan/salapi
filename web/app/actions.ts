@@ -56,6 +56,7 @@ import {
   consumeConfirmationIntent,
   createConfirmationIntent,
   getConfirmationWallet,
+  liveConfirmationIntent,
   readConsumedConfirmationIntent,
 } from "@/lib/server/confirmationIntent";
 import { preparedMaxTime } from "@/lib/transaction-receipt";
@@ -474,7 +475,8 @@ async function sendReviewOutcome(intentId: unknown) {
   const receipt = await checkOwnSendReceipt(intentId, wallet.ownerId, wallet.address);
   if (receipt) return receipt;
   const used = await readConsumedConfirmationIntent(intentId, "username_send");
-  if (!used) return null;
+  // Never used by a Confirm: closed first (`landed` false), or run out.
+  if (!used || used.landed === false) return null;
   const last = Math.max(Date.parse(used.expiresAt), (preparedMaxTime(used.transactionXdr) ?? 0) * 1000);
   if (Date.now() <= last + SEND_SETTLED_MARGIN_MS) return "open" as const;
   // Its Confirm may have saved the receipt between the two reads.
@@ -601,23 +603,38 @@ export async function checkSubmittedTransfer(hash: string) {
 }
 
 const SEND_STILL_OPEN = "Salapi is still working on this transfer. Do not send it again. Check it again in a minute.";
+/** The marker of an earlier version named no review, so this never says that its transfer was not sent. */
+const SEND_NONE_OPEN = "No transfer from this wallet is still on its way. Check your wallet history before you send it again.";
+const SEND_FOREIGN = "This transfer was started from another account. Sign in with that account to check it.";
 
 /**
  * D4: the signed-in owner's own Send receipt, reconciled by its saved review id (never by a hash the browser sends).
  * Confirmed only when the Testnet result is the reviewed envelope and amounts; never signs or resubmits. A Send whose
  * answer was lost asks by the same id: a review still open is used up first, so a Confirm that is still on its way finds
- * it closed, and "nothing was sent" stays true.
+ * it closed, and "nothing was sent" stays true. A review that is not this account's (`foreign`: somebody else signed in
+ * since) says nothing about what became of it. Null asks for a marker that names no review: this wallet's unresolved Send,
+ * or that none is left that could still go out.
  */
-export async function checkSendReceipt(receiptId: unknown) {
+export async function checkSendReceipt(asked: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot query submitted transactions." };
   try {
-    const own = await cancelConfirmationIntent(receiptId, "username_send") ? null : await sendReviewOutcome(receiptId);
+    let receiptId = asked;
+    if (receiptId === null) {
+      const wallet = await getConfirmationWallet();
+      // In this order: once no review can go out any more, every receipt there will be is saved.
+      const live = await liveConfirmationIntent("username_send", SEND_SETTLED_MARGIN_MS);
+      receiptId = (await latestUnresolvedSendReceipt(wallet.ownerId, wallet.address))?.intent_id ?? null;
+      if (!receiptId) return live ? { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN }
+        : { ok: false as const, error: SEND_NONE_OPEN };
+    }
+    const closed = await cancelConfirmationIntent(receiptId, "username_send"), own = closed ? null : await sendReviewOutcome(receiptId);
+    if (!own && !closed && !await readConsumedConfirmationIntent(receiptId, "username_send")) return { ok: false as const, foreign: true as const, error: SEND_FOREIGN };
     if (!own) return { ok: false as const, unsent: true as const, error: "The connection dropped before this transfer was sent. Nothing left your wallet. Review it again to send it." };
     if (own === "open") return { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN };
     const { status, hash } = own;
     if (status === "confirmed") return { ok: true as const, hash, link: txLink(hash) };
     if (status === "submitting" || status === "pending")
-      return { ok: false as const, pending: true as const, hash, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
+      return { ok: false as const, pending: true as const, hash, receiptId: receiptId as string, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
     if (status === "expired") return { ok: false as const, expired: true as const, error: "This transaction expired before it reached Testnet. Nothing was sent." };
     return { ok: false as const, error: `Transaction failed on Testnet. hash=${hash}` };
   } catch {

@@ -435,7 +435,9 @@ function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Re
   /** A Confirm that arrives again: the review was already consumed, and this is its saved receipt ("unavailable": the read fails). */
   consumeUsed?: boolean; ownReceipt?: { status: string; hash: string } | null | "unavailable";
   /** Whether closing the review finds it still open, and the used review with its expiry; "unavailable" is a store that cannot answer. */
-  reviewOpen?: boolean | "unavailable"; usedReview?: { expiresAt: string; transactionXdr: string } | null | "unavailable" } = {}) {
+  reviewOpen?: boolean | "unavailable"; usedReview?: { expiresAt: string; transactionXdr: string; landed?: boolean | null } | null | "unavailable";
+  /** For a marker that names no review: whether one of this wallet's can still go out, and its newest unresolved receipt. */
+  liveReview?: boolean | "unavailable"; latestReceipt?: { intent_id: string } | "unavailable" } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null, receipts: [] as unknown[][],
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -515,6 +517,7 @@ function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Re
       },
       cancelConfirmationIntent: async () => { if (options.reviewOpen === "unavailable") throw Error("The confirmation service is unavailable."); return options.reviewOpen ?? true; },
       readConsumedConfirmationIntent: async () => { if (options.usedReview === "unavailable") throw Error("The confirmation service is unavailable."); return options.usedReview ?? null; },
+      liveConfirmationIntent: async () => { if (options.liveReview === "unavailable") throw Error("The confirmation service is unavailable."); return options.liveReview ?? false; },
     },
     "@/lib/server/accountSpending": { readAccountSpending: async () => {
       calls.spendingReads++;
@@ -568,7 +571,7 @@ function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Re
         calls.receipts.push(["check", receiptId, owner, wallet]);
         if (options.ownReceipt === "unavailable") throw Error("The confirmation service is unavailable.");
         return options.ownReceipt ?? null;
-      }, async latestUnresolvedSendReceipt() { return null; } },
+      }, async latestUnresolvedSendReceipt() { if (options.latestReceipt === "unavailable") throw Error("The transfer receipts could not be read."); return options.latestReceipt ?? null; } },
     "@/lib/server/organizerTips": { async recordOrganizerTip(input: unknown) { calls.tipRecords.push(input); if (options.tipRecordFails) throw Error("relation \"organizer_tips\" does not exist"); return { id: confirmationId }; } },
     "@/lib/server/arisanGatherings": { saveArisanGathering: async () => ({ ok: true }), notifyArisanScheduleUpdate: async () => ({ ok: true, notifiedMembers: 2 }) },
     "@/lib/money": money, "@/lib/arisan-gatherings": { validArisanMapsUrl: () => true }, "./disaster-actions": {}, "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true }, "@/lib/supabase/admin": {},
@@ -1129,7 +1132,7 @@ function text(value: unknown): string {
   if (Array.isArray(value)) return value.map(text).join("");
   return value && typeof value === "object" && "props" in value ? text((value as Element).props.children) : "";
 }
-function sendSetup(options: { offline?: boolean; storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean; serverReceipt?: { receiptId: string; hash: string } | null; receiptStatus?: Result } = {}) {
+function sendSetup(options: { offline?: boolean; owner?: string; storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean; serverReceipt?: { receiptId: string; hash: string } | null; receiptStatus?: Result } = {}) {
   const storage = options.storage ?? new Map<string, string>(); const preview = options.preview ?? false;
   const quoteAt = Math.floor(Date.now() / 1000);
   const freshQuote = { status: "fresh", source: "CoinGecko", fetchedAt: quoteAt, assets: {
@@ -1154,7 +1157,7 @@ function sendSetup(options: { offline?: boolean; storage?: Map<string, string>; 
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/components/I18nProvider": { useT: () => ({ currency: "tl", t: (v: string) => v }) },
     "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: freshQuote, loading: false, refresh: async () => {} }) },
-    "@/lib/market-prices": marketPrices,
+    "@/lib/market-prices": marketPrices, "@/lib/ui/session-owner": { sessionCookieOwner: () => options.owner ?? null },
     "@/lib/i18n/revamp-money": revampMoney,
     "@/lib/recipient-review": recipientReview,
     "@/components/AccountAvatar": { default: "AccountAvatar" },
@@ -1334,15 +1337,53 @@ test("checkSendReceipt says nothing was sent only when the review can never send
     const { api, calls } = actionsSetup(options); const result = await api.checkSendReceipt(lostReview) as unknown as Record<string, unknown>;
     assert.equal(calls.preparedSubmissions, 0); return result;
   };
-  // Still open (closed by asking), used up long ago with no receipt, or no such review: nothing was sent, nothing can be.
-  for (const options of [{ reviewOpen: true }, { reviewOpen: false, usedReview: past }, { reviewOpen: false, usedReview: null }] as const)
+  // Still open (closed by asking), closed by an earlier check, or used up long ago with no receipt: nothing was sent, nothing can be.
+  for (const options of [{ reviewOpen: true }, { reviewOpen: false, usedReview: { ...now, landed: false } }, { reviewOpen: false, usedReview: past }] as const)
     assert.equal((await answer(options)).unsent, true, JSON.stringify(options));
+  // Not this account's: whoever signed in since hears that, never that nothing was sent (25 Dec 2026: the sender paid twice).
+  const foreign = await answer({ reviewOpen: false, usedReview: null });
+  assert.equal(foreign.foreign, true); assert.equal(foreign.unsent, undefined); assert.match(String(foreign.error), /from another account/);
   // Used a moment ago with no receipt yet, or any read that failed: not known, so never unlocked.
   for (const options of [{ reviewOpen: false, usedReview: now }, { reviewOpen: "unavailable" }, { reviewOpen: false, usedReview: "unavailable" }, { reviewOpen: false, ownReceipt: "unavailable" }] as const) {
     const result = await answer(options); assert.equal(result.pending, true, JSON.stringify(options)); assert.equal(result.hash, null); assert.equal(result.unsent, undefined);
   }
   assert.equal((await answer({ reviewOpen: false, ownReceipt: { status: "confirmed", hash } })).ok, true);
   assert.equal((await answer({ reviewOpen: false, ownReceipt: { status: "pending", hash } })).hash, hash);
+});
+test("a marker that names no review is settled by this wallet's own reviews and receipts, and stays while any may still go out", async () => {
+  const answer = async (options: Parameters<typeof actionsSetup>[0]) => {
+    const { api, calls } = actionsSetup(options); const result = await api.checkSendReceipt(null) as unknown as Record<string, unknown>;
+    assert.equal(calls.preparedSubmissions, 0); assert.equal(result.unsent, undefined, "it never says that nothing was sent"); return result;
+  };
+  const none = await answer({}); assert.equal(none.pending, undefined); assert.match(String(none.error), /Check your wallet history/);
+  for (const options of [{ liveReview: true }, { liveReview: "unavailable" }, { latestReceipt: "unavailable" }] as const) {
+    const result = await answer(options); assert.equal(result.pending, true, JSON.stringify(options)); assert.equal(result.hash, null);
+  }
+  const found = await answer({ reviewOpen: false, latestReceipt: { intent_id: lostReview }, ownReceipt: { status: "pending", hash } });
+  assert.equal(found.hash, hash); assert.equal(found.receiptId, lostReview);
+  // On the screen: a button to ask (it also asks by itself, e2e/send-connection.spec.ts), and unlocked by the answer.
+  const waiting = sendSetup({ storage: new Map([[unresolvedKey, "unknown"]]), receiptStatus: { ok: false, pending: true, hash: null, error: "Still working" } as unknown as Result });
+  await waiting.click("Check submitted transaction"); assert.deepEqual(waiting.calls.receiptChecks, [null]);
+  assert.equal(waiting.button("Review transfer"), undefined); assert.equal(waiting.storage.get(unresolvedKey), "unknown");
+  const free = sendSetup({ storage: new Map([[unresolvedKey, "unknown"]]), receiptStatus: none as unknown as Result });
+  await free.click("Check submitted transaction"); assert.ok(free.button("Review transfer")); assert.equal(free.storage.has(unresolvedKey), false); assert.equal(free.calls.transfers, 0);
+});
+test("a lost Send stays with the account that made it, also after somebody else signed in in this tab", async () => {
+  const unread = { ok: false, pending: true, hash: null, error: "The status check is unavailable." } as unknown as Result;
+  const mine = sendSetup({ owner: "a", transfer: "throw", receiptStatus: unread }); mine.amount("100"); await mine.click("Review transfer"); await mine.click("Send");
+  const { storage } = mine, kept = `unknown:${lostReview}`; assert.equal(storage.get(`${unresolvedKey}:a`), kept);
+  // The next account gets the form, asks nothing, and its own transfer leaves the marker alone.
+  const other = sendSetup({ owner: "b", storage, transfer: { ok: false, error: "Definitive rejection" } });
+  assert.deepEqual(other.calls.receiptChecks, []); other.amount("100"); await other.click("Review transfer"); await other.click("Send");
+  assert.equal(other.calls.transfers, 1); assert.equal(storage.get(`${unresolvedKey}:a`), kept);
+  const back = sendSetup({ owner: "a", storage, receiptStatus: unread }); await back.click("Check submitted transaction");
+  assert.deepEqual(back.calls.receiptChecks, [lostReview]); assert.equal(back.button("Review transfer"), undefined);
+  // A marker that names no account, from a build that did not know one: the server says whose it is not.
+  const shared = new Map([[unresolvedKey, kept]]), foreign = { ok: false, foreign: true, error: "This transfer was started from another account. Sign in with that account to check it." } as unknown as Result;
+  const guest = sendSetup({ owner: "b", storage: shared, receiptStatus: foreign, transfer: { ok: false, error: "Definitive rejection" } }); await guest.click("Check submitted transaction");
+  assert.match(text(guest.tree), /started from another account/); assert.equal(shared.get(unresolvedKey), kept);
+  guest.amount("100"); await guest.click("Review transfer"); await guest.click("Send");
+  assert.equal(guest.calls.transfers, 1); assert.equal(shared.get(unresolvedKey), kept);
 });
 test("Send fails before submission when session retention is unavailable", async () => {
   const screen = sendSetup({ unavailable: true }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");

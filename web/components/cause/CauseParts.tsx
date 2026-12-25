@@ -174,6 +174,7 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
+      if (!navigator.onLine) return; // under the offline screen, whose own key this is
       // The gallery is the top layer: a sheet under it stays open.
       if (event.key === "Escape") { event.preventDefault(); onClose(); }
       if (event.key === "Tab" && box.current) {

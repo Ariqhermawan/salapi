@@ -55,7 +55,7 @@ export default function HomeLanguageMenu() {
   const pill = useRef<HTMLButtonElement>(null);
   const current = HOME_LANGUAGES.find(language => language.code === locale) ?? HOME_LANGUAGES[0];
   const title = accountParityCopy(locale).language;
-  useBackCloses(open, () => setOpen(false));
+  useBackCloses(open, () => { setOpen(false); pill.current?.focus({ preventScroll: true }); });
 
   useEffect(() => {
     if (!open) return;
