@@ -428,6 +428,14 @@ test.describe("small phone", () => {
     expect(size.page).toBe(0);
     expect(size.root).toEqual([360, 740]);
     expect(size.lastBottom).toBeLessThanOrEqual(size.height);
+    // Continue as guest takes a finger, and never one meant for Google above it.
+    const targets = await page.getByTestId("welcome-guest").evaluate(guest => {
+      const hit = (name: string) => { let height = 0; for (let y = 0; y < innerHeight; y += 1) if (document.elementFromPoint(innerWidth / 2, y)?.closest("button")?.dataset.testid === name) height += 1; return height; };
+      return { guest: hit("welcome-guest"), google: hit("welcome-google"), drawn: guest.getBoundingClientRect().height, googleDrawn: document.querySelector('[data-testid="welcome-google"]')!.getBoundingClientRect().height };
+    });
+    expect(targets.guest).toBeGreaterThanOrEqual(47);
+    expect(targets.google, "all of Google's button is still its own").toBeGreaterThanOrEqual(42);
+    expect(targets, "nothing drawn grew").toMatchObject({ drawn: 34, googleDrawn: 42 });
   });
 });
 

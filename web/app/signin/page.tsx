@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Suspense } from "react";
 import SignInScreen from "@/components/screens/SignInScreen";
+import { googleSignInPlan } from "@/lib/auth/google-own-domain";
 import { openHomeCauses } from "@/lib/home-campaigns";
 import { referralCodeFromNext } from "@/lib/referral";
 import { firstHomeCauses } from "@/lib/server/causePublicRoutes";
@@ -33,11 +34,16 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const invitedBy = inviter?.status === "found" ? inviter.username : null;
   // Development and CI E2E only (null in production): on-page Google sign-in against mocked Google and Auth.
   const googleHarness = await googleSignInHarness();
+  // Which Google button this browser gets, told from the request, so the first paint has the one that stays. The browser
+  // checks it again: only an iPad asking for the desktop site off salapi.app can differ.
+  const request = await headers();
+  const googleButton = googleSignInPlan({ userAgent: request.get("user-agent") ?? "", maxTouchPoints: 0, standalone: false,
+    origin: `${request.get("x-forwarded-proto") ?? "https"}://${request.get("host")}` }, googleHarness?.ownOrigin).button;
   // The web version tells the causes as the welcome does; a phone is sent only their photos.
   const web = isWebView((await cookies()).get(WEB_VIEW_COOKIE)?.value);
   return (
     <Suspense fallback={null}>
-      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} photos={photos} catalog={web ? catalog : null} />
+      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} googleButton={googleButton} photos={photos} catalog={web ? catalog : null} />
     </Suspense>
   );
 }

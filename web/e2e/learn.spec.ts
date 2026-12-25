@@ -3,7 +3,7 @@ import { LOCALE_COOKIE } from "../lib/i18n/config";
 
 const translations = [
   { locale: "en", title: "How Salapi works", link: "Browse causes", ratings: "three different donors rate it" },
-  { locale: "tl", title: "Paano gumagana ang Salapi", link: "Tingnan ang mga cause", ratings: "tatlong magkakaibang donor" },
+  { locale: "tl", title: "Paano ito gumagana", link: "Tingnan ang mga cause", ratings: "tatlong magkakaibang donor" },
   { locale: "id", title: "Cara kerja Salapi", link: "Lihat galang dana", ratings: "tiga donatur berbeda" },
   { locale: "vi", title: "Cách Salapi hoạt động", link: "Xem các mục đích gây quỹ", ratings: "ba người quyên góp khác nhau" },
 ];

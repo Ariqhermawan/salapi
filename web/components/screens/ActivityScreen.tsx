@@ -109,6 +109,11 @@ type PersonalHistory = {
 const emptyHistory: PersonalHistory = {
   owner: null, address: null, items: [], identities: [], nextCursor: null, status: "loading", error: "",
 };
+/** A read that failed says nothing about the history: rows already read stay, and with none on screen the read failed, it
+ *  never says "No activity yet" (that is only for an answer that came back empty). */
+const failedHistory = (current: PersonalHistory, address: string | null = null): PersonalHistory => ({
+  ...current, address: address ?? current.address, status: current.items.length ? "ready" : "error", error: "Your Testnet history could not be loaded. Try again.",
+});
 const validAddress = (value: string | null) => value && /^G[A-Z2-7]{55}$/.test(value) ? value : null;
 const shortCounterparty = (address: string | null) => address && /^[GC][A-Z2-7]{55}$/.test(address)
   ? `${address.slice(0, 6)}…${address.slice(-6)}` : null;
@@ -203,12 +208,12 @@ export default function ActivityScreen() {
     if (shown) background = true;
     setLoadingMore(Boolean(cursor));
     setRefreshing(!cursor);
-    setHistory((current) => shown ? mergeHistory(emptyHistory, shown, requestedOwner, null, false) : ({
-      ...((!cursor && !background) || current.owner !== requestedOwner ? emptyHistory : current),
-      owner: requestedOwner,
-      status: cursor || background ? "ready" : "loading",
-      error: "",
-    }));
+    setHistory((current) => {
+      if (shown) return mergeHistory(emptyHistory, shown, requestedOwner, null, false);
+      const from = (!cursor && !background) || current.owner !== requestedOwner ? emptyHistory : current;
+      // Only a history that was read is "ready" while it is read again: Try again after a failure waits, it is not empty.
+      return { ...from, owner: requestedOwner, status: from.status === "ready" ? "ready" : "loading", error: "" };
+    });
     try {
       const signal = AbortSignal.any([controller.current.signal, AbortSignal.timeout(20_000)]);
       // The newest page is shared with a read already in flight (Home's warm-up) and kept for the next visit.
@@ -233,13 +238,13 @@ export default function ActivityScreen() {
         return;
       }
       if (!result.ok) {
-        setHistory((current) => ({ ...current, address: validAddress(result.address), status: background ? "ready" : "error", error: "Your Testnet history could not be loaded. Try again." }));
+        setHistory((current) => failedHistory(current, validAddress(result.address)));
         return;
       }
       setHistory((current) => mergeHistory(current, result, requestedOwner, cursor, background));
     } catch {
       if (mounted.current && currentRequest === requestId.current && ownerRef.current === requestedOwner)
-        setHistory((current) => ({ ...current, status: background ? "ready" : "error", error: "Your Testnet history could not be loaded. Try again." }));
+        setHistory((current) => failedHistory(current));
     } finally {
       if (mounted.current && currentRequest === requestId.current) {
         inFlight.current = false;
@@ -597,8 +602,10 @@ export default function ActivityScreen() {
     router.replace(`/activity${query ? `?${query}` : ""}`, { scroll: false });
     setExpanded(null);
   }
+  // With nothing to list (signed out, empty, could not be read) the phone's screen is one page (app/globals.css).
+  const onePage = !web && !isLocalPreview && tab === "personal" && !personal.items.length;
   return (
-    <div className={styles.screen} data-tab-veil={web ? undefined : ""} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
+    <div className={styles.screen} data-one-page={onePage ? "" : undefined} data-tab-veil={web ? undefined : ""} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
       <header className={styles.header} data-top-bar={web ? "" : "veil"} data-scrolled={scrolled}>
         <h1>{m("Activity")}</h1>
       </header>
@@ -647,7 +654,7 @@ export default function ActivityScreen() {
                 </div>
               ) : !owner ? (
                 <div className={styles.emptyState}>
-                  <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} />
+                  <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} data-give={onePage ? "" : undefined} />
                   <h2>{r("signInTitle")}</h2>
                   <p>{h("moneyAppears")}</p>
                   <Link href="/signin?next=%2Factivity" className={styles.sendButton}>{r("signIn")}</Link>
@@ -683,7 +690,7 @@ export default function ActivityScreen() {
                     </div>
                   ) : personal.status === "ready" && !personal.items.length ? (
                     <div className={styles.emptyState}>
-                      <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} />
+                      <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} data-give={onePage ? "" : undefined} />
                       <h2>{personal.nextCursor ? h(usdcViewer ? "emptyPageUsdc" : "emptyPage") : h("empty")}</h2>
                       <p>{personal.nextCursor ? m("Other on-chain activity was found. Load earlier transfers to check older records.") : h("moneyAppears")}</p>
                       {!personal.nextCursor && <Link href="/topup" className={styles.sendButton}>{h("addMoney")}</Link>}

@@ -72,7 +72,7 @@ test("unread is newest first and at most five; reading marks the newest", () => 
 });
 
 test("every new phrase has three non-empty translations, and the hint names each language's Profile tab and row", () => {
-  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in Profile > What's new.", "Got it", "Close", "Small improvements behind the scenes.", "Hide details", "A new version of Salapi", "Later", "Your money stays safe on-chain.",
+  const phrases = ["What's new in Salapi", "What's new", "See recent changes", "You can read this again in Profile > What's new.", "Got it", "Close", "Small improvements behind the scenes.", "Hide details", "A new version of Salapi", "Later", "Your money stays safe on-chain.",
     "Last 30 days", "Loading older notes…", "Could not load older notes.", "No updates in the last 30 days.", "Pick a date", "Previous month", "Next month", "Show all {n}", "Try again"] as const;
   for (const phrase of phrases) {
     const row = SHELL_COPY[phrase];

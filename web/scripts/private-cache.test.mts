@@ -499,7 +499,7 @@ test("while a balance is checked every money screen draws it dimmed and keeps ea
   assert.match(donate, /const checking = !spending\.value && !!spending\.checking;/);
   assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\) \|\| handlePending \|\| checking\}\n\s+aria-busy/);
   assert.match(donate, /handlePending \|\| checking \|\| claiming \|\| tipOpen\) return;/);
-  assert.equal(count(donate, /checking=\{checking\}/g), 3, "the balance line under the quick amounts (3)");
+  assert.equal(count(donate, /checking=\{checking\}/g), 4, "the balance line under the quick amounts (4, its dollars beside local money included)");
   // Contribute: one gate for Review contribution and Contribute.
   const contribute = source("components/screens/TransparencyScreen.tsx");
   assert.match(contribute, /const canContribute = contributeOffered && !checking && \(usdc/);

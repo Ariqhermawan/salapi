@@ -594,7 +594,7 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
       organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
     noteActionFailure("donate.prepare", error);
-    return stellarFailure(error instanceof Error ? error.message : "The donation could not be prepared.");
+    return stellarFailure(error instanceof Error ? error.message : "The donation could not be prepared.", { preparing: true });
   }
 }
 
@@ -649,7 +649,7 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   catch (error) {
     noteActionFailure("donate.prepare", error);
     const fresh = await readAccountBalances(wallet.address).catch(() => null);
-    return usdcContractSubmitFailure(error instanceof Error ? error.message : "", { amountUnits: amount,
+    return usdcContractSubmitFailure(error instanceof Error ? error.message : "", { preparing: true, amountUnits: amount,
       feeStroops: donorFee(NETWORK_FEE_ESTIMATE_STROOPS), usdc: fresh?.ok ? fresh.usdc ?? null : null, xlm: fresh?.ok ? fresh.balance : null });
   }
   if (!/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) throw new Error("The network fee could not be verified.");

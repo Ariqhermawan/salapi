@@ -488,6 +488,15 @@ html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--r
 .sl-main:has(> .sl-route > [data-one-page]) > .sl-route { display:flex; flex-direction:column; min-height:100%; }
 .sl-main > .sl-route > [data-one-page] { flex:1 0 auto; }
 .sl-main [data-give] { flex:1 1 0; min-height:0; }
+/* No long word in an error (25 Dec 2026: a wallet address, on Donate, Send and Tip) makes a page wider than the phone. */
+.sl-app-frame [role="alert"] { overflow-wrap:anywhere; }
+/* A link that points at nothing (a page, a cause, a receipt) is one page on the phone too: the words and the button stay,
+   the drawing takes the room left. Kept off the web version, where the same page is a card (data-web-missing below). */
+html:not([data-view="web"]) .sl-route:has(> [data-missing-drawing]) { display:flex; flex-direction:column; min-height:100%; }
+html:not([data-view="web"]) [data-missing-drawing] { display:flex; flex:1 0 auto; flex-direction:column; min-height:0; padding-bottom:0; }
+html:not([data-view="web"]) [data-missing-drawing] > section { flex:1 0 auto; min-height:0; }
+html:not([data-view="web"]) [data-missing-drawing] > section > :is(img,span):first-child { flex:1 1 0; min-height:0; max-height:240px; }
+html:not([data-view="web"]) [data-missing-drawing] > section > :first-child:is(img,span), html:not([data-view="web"]) [data-missing-drawing] > section > span:first-child > img { object-fit:contain; }
 /* The wave mesh behind every screen, top to bottom, Home included (owner, 10 Dec 2026; the source's ariq-review.css
    `.phone::before` drew a 320 px band on every screen but Home). Drawn once, here, behind the content. The frame does
    not scroll, so the mesh stays put while a screen scrolls over it (no background-attachment:fixed). The top is the

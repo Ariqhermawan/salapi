@@ -368,7 +368,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
       recipient: resolved, amountStroops: stroops, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
     noteActionFailure(sendContext ? "tip.prepare" : "send.prepare", error);
-    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true });
+    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true, preparing: true });
   }
 }
 
@@ -442,7 +442,7 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
   } catch (error) {
     if (!stellarBalanceFailure(error instanceof Error ? error.message : "", { sac: "direct" })) noteActionFailure(contextField.context ? "tip.prepare" : "send.prepare", error);
     // A direct SAC call (or the tip router, whose own errors #1-#5 never collide with the SAC's #10, #11 and #13): a balance code names the USDC amount or the XLM fee, #13/#11 a trustline, never raw text.
-    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct" });
+    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct", preparing: true });
   }
 }
 

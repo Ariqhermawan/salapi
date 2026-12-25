@@ -186,6 +186,30 @@ test.describe("with a Google Web client id (harness)", () => {
     expect(actions.map(call => call.name)).toEqual(["completeGoogleSignIn"]);
   });
 
+  // The owner's rule of 23 Dec 2026: one button until another is needed. The app's code is held back, as on a slow line:
+  // what the server sent already has the one button that stays, and nothing moves once the code runs.
+  for (const own of [true, false]) test(`one button while the page is still loading, and nothing moves after it (${own ? "Salapi's own button" : "Google's button"})`, async ({ page, baseURL }) => {
+    await harness(page, baseURL!);
+    if (own) await page.context().addCookies([{ name: "salapi_e2e_google_own", value: "1", url: baseURL! }]);
+    let release = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/_next/static/**/*.js*", async route => { await held; await route.fallback(); });
+    await page.goto("/signin?next=%2Flearn", { waitUntil: "commit" });
+    const title = page.getByRole("heading", { name: "Sign in to Salapi" });
+    const other = page.getByRole("button", { name: "Other way to sign in with Google" });
+    await expect(title).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const before = (await title.boundingBox())!.y;
+    await expect(page.locator('[data-google-signin]')).toHaveAttribute("data-google-signin", own ? "own" : "loading");
+    await expect(other).toHaveCount(0);
+
+    release();
+    if (own) await expect(page.locator('[data-google-signin="own"]').getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+    else await expect(page.locator('[data-google-signin="ready"]')).toBeVisible();
+    await expect(other).toHaveCount(own ? 0 : 1);
+    expect((await title.boundingBox())!.y).toBe(before);
+  });
+
   test("a blocked GIS script falls back to today's button", async ({ page, baseURL }) => {
     await page.context().addCookies([{ name: "salapi_e2e_google", value: "1", url: baseURL! }]);
     await page.route("https://accounts.google.com/gsi/client*", route => route.abort("blockedbyclient"));

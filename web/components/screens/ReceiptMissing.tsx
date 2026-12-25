@@ -16,7 +16,7 @@ export default function ReceiptMissing({ unavailable = false }: { unavailable?: 
   const t = receiptCopy(locale);
   const router = useRouter();
   const back = useGoBack("/activity");
-  return <div className={kit.screen} data-receipt-state={unavailable ? "unavailable" : "missing"} data-web-wide="" data-web-missing="">
+  return <div className={kit.screen} data-receipt-state={unavailable ? "unavailable" : "missing"} data-web-wide="" data-web-missing="" data-missing-drawing="">
     <ScreenHeader title={t("receipt")} onBack={back} backLabel={accountCopy(locale).back} />
     {unavailable
       ? <EmptyState art="missing" title={t("unavailableTitle")} line={t("unavailableLine")}>

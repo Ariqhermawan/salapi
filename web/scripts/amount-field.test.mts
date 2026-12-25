@@ -183,10 +183,12 @@ test("every balance on a money screen rolls like Home's card: Donate, Quick dona
   assert.equal(MoneyLine({ line: "Salapi balance", value: "$1.00" }).props.children, "Salapi balance", "a line with no slot stays as it is");
   const uses = (path: string, pattern: RegExp) => assert.match(read(path), pattern, path);
   const donate = "../components/screens/CauseV2DonationScreen.tsx";
-  for (const value of ["formatUsdcAvailable\\(usdcLine\\.availableUnits\\)", "usd\\(balanceCents\\)", "`\\$\\{formatXlmDisplay\\(availableStroops\\)\\} XLM`"])
+  for (const value of ["localBalance \\?\\? formatUsdcAvailable\\(usdcLine\\.availableUnits\\)", "usd\\(balanceCents\\)", "`\\$\\{formatXlmDisplay\\(availableStroops\\)\\} XLM`"])
     uses(donate, new RegExp(`<MoneyLine line=\\{MONEY_SLOT\\} value=\\{${value}\\} checking=\\{checking\\} />`));
   // K2 (19 Dec 2026): Donate's one balance line sits under the quick amounts, "Salapi balance" beside the rolling figure.
   uses(donate, /<span>\{t\("Salapi balance"\)\}<\/span>\{balanceValue && <strong>\{balanceValue\}<\/strong>\}/);
+  // 25 Dec 2026: typed in local money, it reads in it first and the dollars roll after it, as on Send.
+  uses(donate, /\{localBalance && usdcLine && <span>· <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/><\/span>\}/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   // K10 (20 Dec 2026): with a Currency setting both figures roll, the typed currency first.

@@ -14,7 +14,7 @@ test.beforeEach(({ baseURL }) => {
 });
 
 /** /send with an amount and a person. `answers.check` is what the server says about a send whose answer was lost. */
-async function send(page: Page, baseURL: string) {
+async function send(page: Page, baseURL: string, prepared?: unknown) {
   await page.context().addCookies([["salapi_welcome", "1"], ["salapi_e2e_phase", "default"], ["salapi_e2e_balance", "110000000:10000000"], ["salapi_e2e_usdc", "250000000"]]
     .map(([name, value]) => ({ name, value, url: baseURL })));
   const manifest = JSON.parse(readFileSync(process.env.E2E_SERVER_ACTION_MANIFEST
@@ -31,7 +31,7 @@ async function send(page: Page, baseURL: string) {
     calls.push([name, args]);
     if (name === "confirmUsernameSend") return route.abort("internetdisconnected");
     const result = name === "myHandle" ? "rina_p" : name === "checkSendReceipt" ? answers.check : name === "lookupRecipient" ? { ok: true, username: "budi", address }
-      : name === "prepareUsernameSend" ? { ok: true, asset: "USDC", intentId, sender, username: args[0], recipient: args[2], amountUnits: "50000000", feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" }
+      : name === "prepareUsernameSend" ? prepared ?? { ok: true, asset: "USDC", intentId, sender, username: args[0], recipient: args[2], amountUnits: "50000000", feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" }
         : name === "cancelUsernameSend" ? { ok: true } : name.startsWith("cause") ? { ok: true, available: true, signedIn: true, pending: null } : null;
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
   });
@@ -61,6 +61,15 @@ test("a Send whose answer was lost asks about that very review, and unlocks once
   await expect(page.locator("#app-content")).toContainText("Nothing left your wallet.");
   expect(await f.marker()).toBeNull();
   expect(f.count("confirmUsernameSend")).toBe(1);
+});
+
+// 25 Dec 2026: an error with a wallet address in it made Send 592 px wide on a 360 px phone.
+test("a long word in an error never makes Send wider than the phone", async ({ page, baseURL }) => {
+  const f = await send(page, baseURL!, { ok: false, error: `Refused for ${sender}` });
+  await f.person();
+  await f.review.click();
+  await expect(page.locator("#app-content").getByRole("alert")).toContainText(sender);
+  expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("#app-content")!.scrollWidth))).toBe(360);
 });
 
 // The next person in this tab read "Nothing left your wallet", and the first one's check was gone with it.
