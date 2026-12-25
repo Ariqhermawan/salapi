@@ -622,10 +622,9 @@ export async function checkSendReceipt(asked: unknown) {
     if (receiptId === null) {
       const wallet = await getConfirmationWallet();
       // In this order: once no review can go out any more, every receipt there will be is saved.
-      const live = await liveConfirmationIntent("username_send", SEND_SETTLED_MARGIN_MS);
+      if (await liveConfirmationIntent("username_send", SEND_SETTLED_MARGIN_MS)) return { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN };
       receiptId = (await latestUnresolvedSendReceipt(wallet.ownerId, wallet.address))?.intent_id ?? null;
-      if (!receiptId) return live ? { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN }
-        : { ok: false as const, error: SEND_NONE_OPEN };
+      if (!receiptId) return { ok: false as const, error: SEND_NONE_OPEN };
     }
     const closed = await cancelConfirmationIntent(receiptId, "username_send"), own = closed ? null : await sendReviewOutcome(receiptId);
     if (!own && !closed && !await readConsumedConfirmationIntent(receiptId, "username_send")) return { ok: false as const, foreign: true as const, error: SEND_FOREIGN };
@@ -635,6 +634,8 @@ export async function checkSendReceipt(asked: unknown) {
     if (status === "confirmed") return { ok: true as const, hash, link: txLink(hash) };
     if (status === "submitting" || status === "pending")
       return { ok: false as const, pending: true as const, hash, receiptId: receiptId as string, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
+    // Asked without a review: this one may not be the transfer that was meant.
+    if (asked === null) return { ok: false as const, error: SEND_NONE_OPEN };
     if (status === "expired") return { ok: false as const, expired: true as const, error: "This transaction expired before it reached Testnet. Nothing was sent." };
     return { ok: false as const, error: `Transaction failed on Testnet. hash=${hash}` };
   } catch {

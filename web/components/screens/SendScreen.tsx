@@ -100,15 +100,20 @@ function usdcGapFor(units: bigint, usdc: UsdcSpendingBalance, xlm: AvailableBala
   } catch { return null; }
 }
 
+function readUnresolvedSend(stored: string | null): UnresolvedSend | null {
+  const [sent, receiptId] = (stored ?? "").split(":");
+  if (sent !== "unknown" && !/^[a-f0-9]{64}$/.test(sent)) return null;
+  const hash = sent === "unknown" ? null : sent;
+  return receiptId && RECEIPT_ID.test(receiptId) ? { hash, receiptId } : { hash };
+}
 function storedUnresolvedSend(): UnresolvedSend | null {
   if (isLocalPreview || typeof window === "undefined") return null;
-  try {
-    const [sent, receiptId] = (sessionStorage.getItem(unresolvedSendKey()) ?? sessionStorage.getItem(UNRESOLVED_SEND_KEY) ?? "").split(":");
-    if (sent !== "unknown" && !/^[a-f0-9]{64}$/.test(sent)) return null;
-    const hash = sent === "unknown" ? null : sent;
-    return receiptId && RECEIPT_ID.test(receiptId) ? { hash, receiptId } : { hash };
-  } catch { return null; }
+  try { return readUnresolvedSend(sessionStorage.getItem(unresolvedSendKey()) ?? sessionStorage.getItem(UNRESOLVED_SEND_KEY)); }
+  catch { return null; }
 }
+/** The same transfer: by its hash once both name one, else by its review. */
+const sameSend = (a: UnresolvedSend, b: UnresolvedSend) =>
+  !(a.hash && b.hash) && (a.receiptId || b.receiptId) ? a.receiptId === b.receiptId : a.hash === b.hash;
 
 export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null, networkFeeSponsored = false, initialSpending = null }: {
   initialTo?: string;
@@ -183,9 +188,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const [sharing, setSharing] = useState(false);
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
-  /** The review of a marker that another account left here (the server says so): it stays for that account, and locks nothing. */
+  /** The account that is signed in and the review of a marker that is not its own (the server says so): it stays for the
+   *  account that made it, and locks nothing until that account is back, also in this same open screen. */
   const foreignSend = useRef<string | null>(null);
-  const savedSend = () => { const saved = storedUnresolvedSend(); return saved?.receiptId && saved.receiptId === foreignSend.current ? null : saved; };
+  const forAccount = (receiptId: string) => `${sessionCookieOwner()}:${receiptId}`;
+  const savedSend = () => { const saved = storedUnresolvedSend(); return saved?.receiptId && forAccount(saved.receiptId) === foreignSend.current ? null : saved; };
   const reviewDialog = useRef<HTMLDialogElement>(null), reviewDock = useRef<HTMLDivElement>(null);
   const closeReview = useRef<HTMLButtonElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
@@ -463,13 +470,18 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     return true;
   }
 
+  /** Settles this screen's transfer. A marker of another one stays: a later Send's, or another account's. */
   function clearUnresolved() {
+    const settled = unresolvedRef.current;
     unresolvedRef.current = null;
     setUnresolved(null);
     try {
-      if (typeof window === "undefined") return;
-      sessionStorage.removeItem(unresolvedSendKey());
-      if (!foreignSend.current) sessionStorage.removeItem(UNRESOLVED_SEND_KEY);
+      if (typeof window === "undefined" || !settled) return;
+      for (const key of new Set([unresolvedSendKey(), UNRESOLVED_SEND_KEY])) {
+        const stored = sessionStorage.getItem(key), kept = readUnresolvedSend(stored);
+        // The bare "unknown" of an earlier version names no transfer: any answer settles it.
+        if (kept && (sameSend(kept, settled) || stored === "unknown")) sessionStorage.removeItem(key);
+      }
     } catch { /* a stale lock is safer than a retry */ }
   }
 
@@ -483,7 +495,9 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   }
 
   function reviewTransfer() {
-    if (!valid || units === null || pending || balanceChecking || unresolvedRef.current || savedSend()) return;
+    if (!valid || units === null || pending || balanceChecking || unresolvedRef.current) return;
+    const saved = savedSend();
+    if (saved) { unresolvedRef.current = saved; setUnresolved(saved); return; }
     const checkedQuote = validateMarketPrices(prices);
     // USDC needs no quote: "$" is one USDC, so no stale or missing CoinGecko price can hold a USDC Send back.
     if (!isLocalPreview && !usdcMode && checkedQuote.status !== "fresh") {
@@ -672,6 +686,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   function checkSubmitted() {
     const hash = unresolvedRef.current?.hash;
     const receiptId = unresolvedRef.current?.receiptId;
+    const asker = receiptId ? forAccount(receiptId) : null;
     if (!unresolvedRef.current || submitting.current || isLocalPreview) return;
     submitting.current = true;
     setTransferPhase("check");
@@ -685,11 +700,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           setErr("");
         } else if ("pending" in result && result.pending) {
           // Found, and still to be confirmed: its hash was the part that got lost.
-          if (!hash && result.hash) retainUnresolved({ hash: result.hash, receiptId: receiptId ?? ("receiptId" in result && typeof result.receiptId === "string" ? result.receiptId : null) });
+          const kept = storedUnresolvedSend();
+          if (!hash && result.hash && (!kept || sameSend(kept, { hash: null, receiptId }))) retainUnresolved({ hash: result.hash, receiptId: receiptId ?? ("receiptId" in result && typeof result.receiptId === "string" ? result.receiptId : null) });
           setErr(result.error);
         }
         else if ("foreign" in result) {
-          foreignSend.current = receiptId ?? null; unresolvedRef.current = null; setUnresolved(null); setRecipient(null); setErr(result.error);
+          foreignSend.current = receiptId ? asker : null; unresolvedRef.current = null; setUnresolved(null); setRecipient(null); setErr(result.error);
           restoreUnresolved(); // This account may have one of its own.
         }
         else if ("expired" in result && result.expired) { clearUnresolved(); setRecipient(null); setErr(m("This transaction expired before it reached Testnet. Nothing was sent.")); }
@@ -965,6 +981,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           {review ? (
             <dialog ref={reviewDialog} className={`${styles.reviewDialog} sl-sheet-dialog`} aria-labelledby={reviewTitle} data-closing={reviewOpen ? undefined : ""}
               onCancel={event => { event.preventDefault(); if (reviewOpen && !pending && !submitting.current) discardRecipient(); }}
+              // Chrome closes a dialog on a second Back in a row whatever onCancel says (WalletSheet).
+              onClose={() => { if (!reviewOpen || reviewDialog.current?.open !== false) return; if (pending || submitting.current) reviewDialog.current.showModal(); else discardRecipient(); }}
               onClick={event => {
                 if (!reviewOpen || event.target !== event.currentTarget || pending || submitting.current) return;
                 const rect = event.currentTarget.getBoundingClientRect();
