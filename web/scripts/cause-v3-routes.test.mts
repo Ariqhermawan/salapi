@@ -808,9 +808,9 @@ test("the earlier-causes route reads only the asked Cause v1 / v2 ids, as the br
   const project = (key: string) => (item: { id: string }, stored: { campaignId: string }, contract: string) =>
     stored.campaignId === item.id ? { ...catalogRow(item.id, now - 1), creatorWallet: `G${key}${"A".repeat(54)}`, contract } : null;
   const server = load<{ publicEarlierCauseRows(ids: { v1: string[]; v2: string[] }): Promise<{ ok: boolean; sets?: Array<{ source: string;
-    contractId: string; now: string; causes: Array<{ id: string; creatorUsername: string | null }> }> }> }>("@/lib/server/earlierCauseRows", {
+    contractId: string; now: string; partial: boolean; causes: Array<{ id: string; creatorUsername: string | null }> }> }> }>("@/lib/server/earlierCauseRows", {
     "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => v1Contract, projectCauseV1CatalogCause: project("1"),
-      publicCauseV1Detail: async (id: string) => { reads.push(`v1:${id}`); return v1[id] ? { ok: true, contractId: v1Contract, campaign: v1[id] } : { ok: false } } },
+      publicCauseV1Detail: async (id: string) => { reads.push(`v1:${id}`); return v1[id] ? { ok: true, contractId: v1Contract, campaign: v1[id] } : id === "7" ? { ok: false, unread: true } : { ok: false }; } },
     "@/lib/server/causeCampaignV2": { verifiedCauseDeployment: async (deployment: { key: string }) => { assert.equal(deployment.key, "v2"); return v2Contract; },
       projectCauseV2CatalogCause: project("2"),
       publicCauseV2Detail: async (id: string, options: { deployment: { key: string } }) => {
@@ -836,6 +836,13 @@ test("the earlier-causes route reads only the asked Cause v1 / v2 ids, as the br
     "a closed cause that raised nothing, a missing one and an unpublished one are left out, exactly as the catalog leaves them");
   assert.deepEqual(reads.filter(read => !read.startsWith("clock") && !read.startsWith("username")).toSorted(),
     ["published:v1:1,4,9", "published:v2:2,6", "v1:1", "v1:4", "v1:9", "v2:2", "v2:6"], "only the asked ids, one batched publication read each");
+  assert.deepEqual([...result.sets!].map(set => set.partial), [false, false]);
+  // Cause v1 #7 could not be read: You still shows the others, but Saved gets no answer, for it would call #7 no longer listed.
+  const lacking = await server.publicEarlierCauseRows({ v1: ["1", "7"], v2: ["2"] });
+  assert.deepEqual([...lacking.sets!].map(set => [set.causes.length, set.partial]), [[1, true], [1, false]]);
+  const refused = await load<{ GET(request: Request): Promise<Response> }>("@/app/api/public/earlier-causes/route", { "@/lib/server/earlierCauseRows": server })
+    .GET(new Request("https://salapi.invalid/api/public/earlier-causes?ids=1,7,v2-2"));
+  assert.deepEqual([refused.status, refused.headers.get("Cache-Control"), refused.headers.get("Vercel-CDN-Cache-Control")], [503, "no-store", null]);
   // Nothing asked, nothing read.
   reads.length = 0;
   assert.deepEqual(JSON.parse(JSON.stringify(await server.publicEarlierCauseRows({ v1: [], v2: [] }))), { ok: true, sets: [] });
