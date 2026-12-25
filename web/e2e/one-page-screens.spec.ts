@@ -393,6 +393,40 @@ for (const { locale, size } of GIFT_CASES) {
   });
 }
 
+// Thank you with a tip on a short phone (25 Dec 2026): the reason a tip was refused scrolled it by up to 68 px with its end
+// under the bar, and a 32-character name ran off both sides.
+for (const [what, handle, tip] of [
+  ["a refused tip's whole reason", "rina_prasetya", { ok: false, error: "Network fees were running low when this was submitted. Nothing was moved. Contact Salapi support." }],
+  ["a 32-character name and a sent tip", "maria_clara_delacruz_santos_2026", { ok: true, intentId: "tip-one-page", asset: "USDC", amountUnits: "10000000",
+    recipient: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", showUsername: true, sender: "GDONOR" }],
+] as const) test(`Thank you fits a short phone with ${what}`, async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await answerGift(page, baseURL!, locale, { ...GIFT_ANSWERS, myHandle: handle, prepareOrganizerTip: tip,
+      confirmOrganizerTip: { ok: true, hash: "e".repeat(64), tipId: "tip-one-page", routed: true } });
+    await page.context().addCookies([{ name: "salapi_e2e_usdc", value: "800000000", url: baseURL! }]);
+    await page.setViewportSize(SHORT);
+    await page.goto("/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
+    // The tip first: its button works once the form is live, so the amount typed after it stays.
+    await page.getByTestId("cause-v2-tip-pill").click();
+    await page.getByTestId("cause-v2-tip-amount").fill("1");
+    await page.getByTestId("cause-v2-tip-add").click();
+    await expect(page.getByTestId("cause-v2-tip-add")).toHaveCount(0);
+    await page.getByTestId("cause-v2-donation-amount").fill("70");
+    await readyDonate(page).click();
+    const line = page.getByTestId("cause-v2-tip-status");
+    await expect(line).toHaveAttribute("data-state", tip.ok ? "sent" : "failed", { timeout: 30_000 });
+    for (const size of [SHORT, { width: 375, height: 667 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => onePage(page), { message: `${locale} ${size.width}x${size.height}`, timeout: 10_000 }).toBe("ok");
+      // Whole and unclipped: the reason ends inside its card, the name inside the screen.
+      expect(await line.evaluate(card => Math.max(...[...card.querySelectorAll("strong, small, button")].map(part => part.getBoundingClientRect().bottom)) <= card.getBoundingClientRect().bottom)).toBe(true);
+      expect(await page.locator("#app-content h2").evaluate(title => { const text = document.createRange(); text.selectNodeContents(title); const box = text.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; }), `${locale} name at ${size.width}`).toBe(true);
+    }
+  }
+});
+
 // Send says it under its amount as well, with Add money, and scrolled a 360 x 640 phone and a short computer window (25 Dec 2026).
 for (const web of [false, true]) test.describe(web ? "on a computer" : "on a phone", () => {
   if (web) test.use({ isMobile: false, hasTouch: false });

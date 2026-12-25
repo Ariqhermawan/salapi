@@ -997,7 +997,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       {step === "success" && <section key={thanks ? "thanks" : "status"} ref={thanksRef} className={styles.success} data-testid="cause-v2-donation-status">
         {thanks && receipt && receiptSplit ? <>
           <ThanksBadge />
-          <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
+          <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName} data-long={handle.length > 26 ? "" : undefined}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
           <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
           {anon && <p className={styles.anonBadge} data-testid="cause-v2-anon-badge"><RiLockLine size={14} aria-hidden="true" />{t("Given anonymously · others see Anonymous")}</p>}
           <figure className={styles.gift}>

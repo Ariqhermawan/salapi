@@ -121,7 +121,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
   }), [cover, title, given, giftLine, donor, anonymous, ownPhoto, organizerName, organizerPhoto, t, v]);
   return <section ref={section} className={styles.success} data-testid="cause-v5-donation-status" data-state="confirmed" data-tip={tip ? "" : undefined}>
     <ThanksBadge />
-    <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
+    <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName} data-long={handle.length > 26 ? "" : undefined}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
     <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
     {donor && anonymous && <p className={styles.anonBadge}><RiLockLine size={14} aria-hidden="true" />{t("Given anonymously · others see Anonymous")}</p>}
     <figure className={styles.gift}>
