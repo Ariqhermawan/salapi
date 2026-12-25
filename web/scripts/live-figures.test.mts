@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { catalogFreshQuery, catalogStale, noteLiveGift, readPastWarmCopies } from "../lib/catalog-fresh.ts";
+import { catalogFreshQuery, catalogPageBody, catalogStale, noteLiveGift, readPastWarmCopies } from "../lib/catalog-fresh.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const storage = { getItem: () => null, setItem: () => {} };
@@ -34,6 +34,38 @@ test("a first catalog read older than both warm windows is read once more past t
   const causes = read("../components/screens/CauseV1CausesScreen.tsx");
   assert.match(causes, /void refresh\(signal\)\.then\(now => \{\n\s*if \(!now \|\| !catalogStale\(now\) \|\| signal\.aborted\) return;\n\s*readPastWarmCopies\(\);\n\s*void refresh\(signal\)\.catch\(\(\) => \{\}\);/);
   assert.match(read("../app/page.tsx"), /void loadCatalog\(\)\.then\(now => \{ if \(now && catalogStale\(now\)\) \{ readPastWarmCopies\(\); void loadCatalog\(\); \} \}\);/);
+});
+
+// Phone audit, 25 Dec 2026: Home had just read the three lists past the warm copies, and the first Donate tap read them again
+// from Stellar (1.6 s of placeholders instead of 0.3 s).
+test("a page read past the warm copies serves the next screen too, until a new gift", async context => {
+  const asked: string[] = [];
+  let answer: (body: unknown) => void = () => {};
+  context.mock.method(globalThis, "fetch", (address: string) => {
+    asked.push(address);
+    return new Promise(resolve => { answer = body => resolve({ ok: body !== null, json: async () => body }); });
+  });
+  const page = "/api/public/cause-campaign-v3/catalog?offset=0&scope=browse", stays = new AbortController().signal;
+  const whole = { ok: true, page: { causes: [] } };
+  readPastWarmCopies();
+  // Donate opens while Home is still reading: Home stops waiting, and the read it started answers Donate.
+  const home = new AbortController(), left = catalogPageBody(page, home.signal);
+  home.abort(new Error("left"));
+  await assert.rejects(left, /left/);
+  const donate = catalogPageBody(page, stays);
+  answer(whole);
+  assert.equal(await donate, whole);
+  assert.equal(await catalogPageBody(page, stays), whole);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /&fresh=[a-f0-9]{8}$/);
+  // A new gift asks again; a short list or a failure answers once and is not kept.
+  noteLiveGift(String(Date.now() + 1));
+  for (const body of [{ ok: true, partial: true }, null, whole]) {
+    const read = catalogPageBody(page, stays);
+    answer(body);
+    assert.equal(await read, body);
+  }
+  assert.equal(asked.length, 4);
 });
 
 test("every live screen follows the landing snapshot and reads past the edge copy", () => {
