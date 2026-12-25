@@ -30,6 +30,8 @@ const ROUTES: Route[] = [
   // A guest's Profile: the drawing gives way before the text (22 Dec 2026).
   { path: "/you" },
   { path: "/notifications" },
+  // A guest's Activity (25 Dec 2026: it scrolled 34-58 px on a 360 x 640 phone); with transfers it is a list.
+  { path: "/activity" },
   { path: "/signin?next=%2Fcreate" },
   { path: "/donate/v2-90001" },
   // An aid group (row I), the one with the longest text: its map tile gives way first.

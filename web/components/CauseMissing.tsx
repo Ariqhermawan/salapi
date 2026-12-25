@@ -13,7 +13,7 @@ import styles from "@/components/cause/CauseSource.module.css";
 function MissingPage({ title, heading, line, primary }: { title: string; heading: string; line: string; primary: boolean }) {
   const t = useCauseCopy();
   const back = useGoBack("/causes");
-  return <div className={styles.missingScreen} data-testid="cause-missing" data-web-wide="" data-web-missing="">
+  return <div className={styles.missingScreen} data-testid="cause-missing" data-web-wide="" data-web-missing="" data-missing-drawing="">
     <header className={styles.screenHeader}>
       <button type="button" className={styles.iconBtn} aria-label={t("Back")} onClick={back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       <h1>{title}</h1>

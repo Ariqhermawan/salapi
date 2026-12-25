@@ -602,8 +602,10 @@ export default function ActivityScreen() {
     router.replace(`/activity${query ? `?${query}` : ""}`, { scroll: false });
     setExpanded(null);
   }
+  // With nothing to list (signed out, empty, could not be read) the phone's screen is one page (app/globals.css).
+  const onePage = !web && !isLocalPreview && tab === "personal" && !personal.items.length;
   return (
-    <div className={styles.screen} data-tab-veil={web ? undefined : ""} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
+    <div className={styles.screen} data-one-page={onePage ? "" : undefined} data-tab-veil={web ? undefined : ""} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
       <header className={styles.header} data-top-bar={web ? "" : "veil"} data-scrolled={scrolled}>
         <h1>{m("Activity")}</h1>
       </header>
@@ -652,7 +654,7 @@ export default function ActivityScreen() {
                 </div>
               ) : !owner ? (
                 <div className={styles.emptyState}>
-                  <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} />
+                  <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} data-give={onePage ? "" : undefined} />
                   <h2>{r("signInTitle")}</h2>
                   <p>{h("moneyAppears")}</p>
                   <Link href="/signin?next=%2Factivity" className={styles.sendButton}>{r("signIn")}</Link>
@@ -688,7 +690,7 @@ export default function ActivityScreen() {
                     </div>
                   ) : personal.status === "ready" && !personal.items.length ? (
                     <div className={styles.emptyState}>
-                      <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} />
+                      <Image className={styles.emptyArt} src="/illustrations/empty-activity.png" alt="" width={240} height={240} data-give={onePage ? "" : undefined} />
                       <h2>{personal.nextCursor ? h(usdcViewer ? "emptyPageUsdc" : "emptyPage") : h("empty")}</h2>
                       <p>{personal.nextCursor ? m("Other on-chain activity was found. Load earlier transfers to check older records.") : h("moneyAppears")}</p>
                       {!personal.nextCursor && <Link href="/topup" className={styles.sendButton}>{h("addMoney")}</Link>}

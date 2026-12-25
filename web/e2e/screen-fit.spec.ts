@@ -93,7 +93,7 @@ async function expectDraftOffer(scope: Scope) {
 }
 
 // The screens marked one page (Create step 1, Sign in, Notifications and the rest) are held to it, at these sizes and
-// more, by e2e/one-page-screens.spec.ts. A guest's Activity is short but not one page (with data it is a list).
+// more, by e2e/one-page-screens.spec.ts.
 const shortScreens: { path: string; ready: (page: Page) => ReturnType<Page["getByRole"]>; tabBar: boolean }[] = [
   { path: "/activity", ready: page => page.getByRole("heading", { name: "Activity", exact: true }), tabBar: true },
 ];
@@ -113,6 +113,20 @@ for (const size of sizes) {
     }
   });
 }
+
+// 25 Dec 2026: a wrong link scrolled 16-18 px on a 360 x 640 phone. Its drawing takes only the room left.
+test("a page or a cause that does not exist fits a short phone, its button above the menu", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [path, button] of [["/no-such-page", "Go to Home"], ["/cause/v3-404404", "Browse causes"]]) for (const size of [{ width: 360, height: 640 }, { width: 390, height: 500 }]) {
+    await page.setViewportSize(size);
+    await page.goto(path, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    const way = page.locator("#app-content").getByRole("link", { name: button, exact: true });
+    await expect(way).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight), { message: `${path} at ${size.height}` }).toBe(0);
+    const box = (await way.boundingBox())!, bar = page.locator(".sl-tabbar"), menu = await bar.count() ? await bar.boundingBox() : null;
+    expect(box.y + box.height).toBeLessThanOrEqual((menu?.y ?? size.height) - 8);
+  }
+});
 
 // The results of Verify identity with the most buttons, in every language: the screen scrolls in a box of its own.
 test("every result of the identity check fits the phone", async ({ page, baseURL }) => {
