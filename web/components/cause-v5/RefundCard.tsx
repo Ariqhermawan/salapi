@@ -177,6 +177,8 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
   // Salapi's 2%: the two parts of 1% the contract pays, each rounded down, so never 2% worked out again here.
   const shown = review ? review.refund : offer, salapi = shown ? BigInt(shown.vaultUnits) + BigInt(shown.salapiUnits) : 0n;
   const total = (BigInt(shown?.payoutUnits ?? 0) + returning).toString();
+  // The limit is a second of that day, so the day before is the last one that counts in full, and the one the card names.
+  const lastDay = status.ok ? Math.floor(status.closesAt / 1000) - 86_400 : 0;
   // Only what is still in the contract is ever anybody else's: the stopped withdrawal stays in the cause's own wallet.
   const [before, after] = (returning > 0n && offer ? b("Take it by {date}. After that, {amount} of it goes to Salapi.", { amount: formatUsdcList(offer.payoutUnits) })
     : r("Take it by {date}. After that, it goes to Salapi.")).split("{date}");
@@ -190,7 +192,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
         : stopped ? r("Your part of what was never withdrawn. No fee is taken, because Salapi stopped this cause.")
           : r("Your part of what was never withdrawn, after 2% to Salapi.")}</p>
       {offer && offer.incomeUnits !== "0" && (offer.shareUnits !== "0" || returning > 0n) && <p className={styles.small}>{r("The 2% Salapi took from a tip when you gave it does not come back.")}</p>}
-      {offer && <p className={styles.small}>{before}<LocalDate seconds={Math.floor(status.closesAt / 1000)} locale={locale} />{after}</p>}
+      {offer && <p className={styles.small}>{before}<LocalDate seconds={lastDay} locale={locale} />{after}</p>}
       {unread}
       {!review && trouble}
       <WalletButton busy={busy === "reading"} disabled={busy !== null} onClick={() => void open()}>{r("Review refund")}</WalletButton>

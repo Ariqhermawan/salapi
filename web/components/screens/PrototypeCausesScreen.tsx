@@ -99,12 +99,12 @@ function OrganizerPic({ cause }: { cause: PrototypeCause }) {
     : <span className={styles.initials} aria-hidden="true">{initials(cause.organizer)}</span>;
 }
 
-/** The words after the raised figure: "raised of 1,540.00", "raised", or, when the raised figure is unavailable, "Goal
- *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". */
+/** The words after the raised figure: "raised of $1,540.00", "raised", or, when the raised figure is unavailable, "Goal
+ *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". An earlier cause's goal in XLM has no sign. */
 export function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, namesAsset = false) {
   if (cause.raisedUnavailable) return target ? causesCopy(locale, "Goal {goal}").replace("{goal}", target) : null;
   // On the web version's wide rows the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
-  const goal = target && namesAsset && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
+  const goal = target && usdcAsDollars(raisedText(cause)) !== null ? namesAsset ? `${target} USDC` : `$${target}` : target;
   return goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised");
 }
 

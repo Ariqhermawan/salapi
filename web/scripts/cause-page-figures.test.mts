@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { giveView, GIVE_NOW } from "../lib/cause-v5-give-preview.ts";
+import { causeStoryStart } from "../lib/cause-v2-view.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
+import { causesCopy } from "../lib/i18n/causes-catalog.ts";
+import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { youCopy } from "../lib/i18n/you-profile.ts";
 import { appRequire } from "./app-require.ts";
 
 // The real cause pages, drawn as the server draws them.
@@ -28,7 +34,7 @@ function draw(name: string, locale: string, props: Record<string, unknown>, stub
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false },
     "@/lib/ui/useSavedCauses": { useSavedCauses: () => ({ status: "guest", ids: [], pending: null, toggle: async () => "guest", retry() {} }) },
     ...stubs,
-  } })<{ default: ComponentType<Record<string, unknown>> }>(`@/components/screens/${name}`);
+  } })<{ default: ComponentType<Record<string, unknown>> }>(`@/components/${name.includes("/") ? name : `screens/${name}`}`);
   return renderToStaticMarkup(createElement(page.default, props));
 }
 const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -75,4 +81,49 @@ for (const locale of LOCALES) test(`refunds that still wait have their way in th
   assert.ok(!bar({}).includes("data-closed"), "a place for it in the grid");
   assert.ok(!bar({ escrow: "0" }).includes("/refund"), "every refund was taken");
   assert.ok(!bar({ state: "Funding" }).includes("/refund"));
+});
+
+for (const locale of LOCALES) test(`a v5 cause says raised after its amount, and centres Powered by Stellar (${locale})`, () => {
+  const page = draw("cause-v5/DonorScreen", locale, { view: giveView(""), isOwner: false, now: GIVE_NOW, refund: undefined });
+  assert.match(plain(page), new RegExp(`120\\.00 USDC ${causeCopy(locale)("raised")} `));
+  assert.match(page, /<div class="[^"]*powered[^"]*"><p [^>]*data-brand-attribution="stellar"/);
+});
+
+test("Read more opens a story at a whole word, and only when more than a few words are left", () => {
+  const words = "shelves here and ".repeat(40);
+  const start = causeStoryStart(words)!;
+  assert.ok(start.length <= 361 && start.length > 340);
+  assert.ok(words.startsWith(`${start.slice(0, -1)} `), "it stops where a word ends");
+  assert.equal(causeStoryStart(words.slice(0, 440)), null, "the last 80 characters are not worth a tap");
+  assert.equal(causeStoryStart("x".repeat(500)), `${"x".repeat(360)}…`, "a story without a space");
+});
+
+test("in Vietnamese a goal follows a slash, never the word that also means over", () => {
+  for (const copy of [causesCopy, homeCopy, youCopy]) assert.match(copy("vi", "raised of {goal}"), /(^|[^ê]) ?\/ \{goal\}$/);
+  for (const copy of [causesCopy, youCopy]) assert.equal(copy("vi", "of {goal}"), "/ {goal}");
+});
+
+test("a card's goal has the dollar sign of its raised figure, and an earlier cause's XLM goal has none", () => {
+  const { raisedLine } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale: "en", t: (key: string) => key }) }, "next/navigation": {} } })<{
+    raisedLine: (locale: string, cause: Record<string, unknown>, goal: string | null, web?: boolean) => string }>("@/components/screens/PrototypeCausesScreen");
+  assert.equal(raisedLine("en", { raised: 0 }, "1,200.00"), "raised of $1,200.00");
+  assert.equal(raisedLine("en", { raised: 100, raisedDisplay: "2,143.79 XLM" }, "3,000.00"), "raised of 3,000.00");
+  assert.equal(raisedLine("en", { raised: 0 }, "1,200.00", true), "raised of 1,200.00 USDC", "the web version names the asset");
+});
+
+test("Manage prints a whole percent without .00, as every other screen does", () => {
+  for (const version of ["V1", "V2"]) {
+    const source = readFileSync(new URL(`../components/screens/Cause${version}ManageScreen.tsx`, import.meta.url), "utf8");
+    const percents = [...source.matchAll(/\bpercent: `\$\{(.*?)\}%`/g)].map(match => match[1]);
+    assert.equal(percents.length, 2);
+    for (const percent of percents) assert.match(percent, /^Number\(\w+\.toFixed\(2\)\)$/);
+  }
+});
+
+test("See all on a cause's photos has 44 px to tap and leaves the photos under it alone", () => {
+  const css = readFileSync(new URL("../components/vault/DisasterShowcase.module.css", import.meta.url), "utf8");
+  const [, up, , down] = css.match(/\.photosHead button::after \{ position: absolute; inset: -(\d+)px -(\d+)px -(\d+)px;/)!.map(Number);
+  const line = Number(css.match(/\.photosHead button \{[^}]*font: 500 15px\/(\d+)px/)![1]), gap = Number(css.match(/\.photosHead \{[^}]*margin: 12px 0 (\d+)px/)![1]);
+  assert.ok(line + up + down >= 44, `${line + up + down} px`);
+  assert.ok(down <= gap);
 });

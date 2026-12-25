@@ -25,6 +25,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
+import { causeStoryStart } from "@/lib/cause-v2-view";
 import styles from "./CauseV1DetailSource.module.css";
 
 type DetailTab = "Story" | "Activity" | "Proof" | "Reviews";
@@ -328,8 +329,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       : ["InReview", "Scheduled"].includes(campaign.state) ? "active"
         : ["AwaitingProof", "Refundable"].includes(campaign.state) ? "waiting" : "faded";
   const story = metadata.story?.trim() || campaign.summary;
-  const storyIsLong = story.length > 360;
-  const storyBody = !readMore && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
+  const storyStart = causeStoryStart(story);
+  const storyBody = !readMore && storyStart || story;
 
   useEffect(() => {
     let active = true;
@@ -622,7 +623,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       {tab === "Story" && <section className={`${styles.card} ${styles.story}`}>
         {metadata.summary && <p className={styles.storySummary}>{metadata.summary}</p>}
         <p className={styles.storyBody}>{storyBody}</p>
-        {storyIsLong && <button type="button" className={styles.linkButton} onClick={() => setReadMore(value => !value)}>{readMore ? "Read less" : "Read more"}</button>}
+        {storyStart && <button type="button" className={styles.linkButton} onClick={() => setReadMore(value => !value)}>{readMore ? "Read less" : "Read more"}</button>}
         {metadata.beneficiary && <div className={styles.beneficiary}>
           <strong>Who this helps</strong>
           {(metadata.beneficiary.name || metadata.beneficiary.kind) && <span>{[metadata.beneficiary.name, metadata.beneficiary.kind].filter(Boolean).join(" · ")}</span>}

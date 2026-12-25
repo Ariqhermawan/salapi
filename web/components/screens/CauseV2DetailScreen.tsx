@@ -21,7 +21,7 @@ import { formatUsdcList } from "@/lib/usdc-money";
 import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
-  CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
+  CAUSE_STATUS_TONE, type StatusLine, causeStoryStart, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
   causeV2ProofDue, causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
@@ -261,8 +261,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   // The story alone, as prototype `CauseStory` shows a cause made in Create: the on-chain summary is its first 280
   // bytes, not a line of its own, so it is not repeated above it.
   const story = causeV2StoryText(display?.story, campaign.summary);
-  const storyIsLong = story.length > 360;
-  const storyBody = !more && storyIsLong ? `${story.slice(0, 360).trimEnd()}…` : story;
+  const storyStart = causeStoryStart(story);
+  const storyBody = !more && storyStart || story;
   const usdcCause = asset === "USDC";
   const amounts = causeAmountDisplay({ netTotal: campaign.netTotal, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null,
     ...(usdcCause ? { asset: "USDC" as const } : {}) }, market);
@@ -528,7 +528,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <section className={`${styles.card} ${styles.story}`}>
         <h2 className={styles.cardTitle}>{t("Story")}</h2>
         <p className={styles.storyBody}>{storyBody}</p>
-        {storyIsLong && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
+        {storyStart && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
         {showcase && <ShowcaseStoryNote showcase={showcase} copy={vaultCopy} />}
         <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
         {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>

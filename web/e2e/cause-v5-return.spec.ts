@@ -299,3 +299,14 @@ for (const locale of LOCALES) test(`money to take back stands in the cause page'
   await show("");
   await expect(bar.getByTestId("cause-v5-donate")).toBeVisible();
 });
+
+test("the last day to take money back is a whole day before the limit, and every language counts that day", async ({ page }) => {
+  // The sample's limit is 20 Dec 2027, 05:00 UTC: money taken on the evening of the 20th would be too late.
+  for (const locale of LOCALES) {
+    await open(page, locale, "closed");
+    await expect(card(page)).toContainText(/\b19\b[^.]*2027/);
+    await expect(card(page)).not.toContainText(/\b20\b[^.]*2027/);
+    await expect(card(page)).toContainText({ en: "by 19", tl: "hanggang", id: "paling lambat", vi: "chậm nhất là" }[locale]);
+    await page.unrouteAll();
+  }
+});

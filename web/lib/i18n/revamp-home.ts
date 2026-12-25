@@ -71,10 +71,10 @@ export const HOME_COPY = {
   "Causes could not be loaded. Please try again.": ["Hindi ma-load ang mga fundraiser. Subukan ulit.", "Galang dana belum bisa dimuat. Coba lagi, ya.", "Chưa tải được các mục đích. Vui lòng thử lại."],
   "Loading Testnet causes…": ["Nilo-load ang mga fundraiser sa Testnet…", "Memuat galang dana Testnet…", "Đang tải các mục đích Testnet…"],
   "Open Testnet causes": ["Mga bukas na fundraiser sa Testnet", "Galang dana Testnet yang dibuka", "Các mục đích Testnet đang mở"],
-  "raised": ["naipon", "terkumpul", "đã quyên góp"],
+  "raised": ["nalikom", "terkumpul", "đã quyên góp"],
   // The card line is one clipped row 130px wide, so id and vi use their short
-  // "out of" form ("2,763 dari 3,000", "2,763 trên 3,000") instead of repeating the verb.
-  "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "trên {goal}"],
+  // "out of" form ("2,763 dari 3,000", "2,763 / 3,000") instead of repeating the verb.
+  "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "/ {goal}"],
   // English inflects a count; tl, id and vi keep one form, so each pair reads the same in them.
   "{count} donor": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],
   "{count} donors": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],

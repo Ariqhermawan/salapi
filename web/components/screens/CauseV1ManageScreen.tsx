@@ -129,9 +129,9 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
       <h2 className={`${hub.hubTitle} sl-cause-title`}>{campaign.title}</h2>
       <p className={hub.standing}>{c(earlierCauseStatus(campaign))}</p>
       <div className={hub.goalLine}><span>{c("Goal")}</span><span>{goalCents !== null ? `${formatUsdCents(goalCents).slice(1)} USDC` : unavailable !== null ? usdFirst(campaign.goal, prices, unavailable).primary : `${formatStroops(campaign.goal)} XLM`}</span></div>
-      <div className={hub.progress} role="img" aria-label={c("{percent} of goal", { percent: `${percent.toFixed(2)}%` })}><span style={{ width: `${percent}%` }} /></div>
+      <div className={hub.progress} role="img" aria-label={c("{percent} of goal", { percent: `${Number(percent.toFixed(2))}%` })}><span style={{ width: `${percent}%` }} /></div>
       <p className={hub.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
-        : raised.known ? c("{percent} of goal · {raised} raised", { percent: `${percent.toFixed(2)}%`, raised: raised.primary }) : raised.primary}</p>
+        : raised.known ? c("{percent} of goal · {raised} raised", { percent: `${Number(percent.toFixed(2))}%`, raised: raised.primary }) : raised.primary}</p>
       {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={hub.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
     </section>
     <div className={hub.shareSlot}><button type="button" className={hub.primaryButton} onClick={onShare}>{c("Share")}</button></div>
