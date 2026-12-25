@@ -213,7 +213,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, g
 
         <div className={styles.actions}>
           {gis ? <GoogleSignIn config={gis} next={next} fallback={redirectButton} firstButton={googleButton} invitedBy={invitedBy}
-            onRedirect={configured ? () => void google() : undefined} disabled={pending || busy}
+            onRedirect={configured || googleHarness ? () => void google() : undefined} disabled={pending || busy}
             onBusyChange={(value) => { setGoogleBusy(value); if (value) setSubmitError(null); }} onError={setSubmitError} /> : redirectButton}
         </div>
 
