@@ -42,7 +42,7 @@ import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { donationParams, expectConversion, trackExpected, trackOnce } from "@/lib/analytics";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
-import ThanksBadge from "@/components/cause/ThanksBadge";
+import ThanksBadge, { anonymousWords, useThanksFit } from "@/components/cause/ThanksBadge";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import TypeInRow from "@/components/wallet/TypeInRow";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -559,35 +559,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const receiptSplit = receipt ? causeDonationCents(Math.round(Number(receipt.amountUsd) * 100), {
     gross: receipt.grossStroops, vault: receipt.vaultFeeStroops, salapi: receipt.salapiFeeStroops, organizer: receipt.organizerFeeStroops }) : null;
   const showSending = step === "amount" && !!sending && !!preview;
-  // Thank you never scrolls (Ariq, 20 Dec 2026: with the tip line it did). When the tip line, the comment card or a
-  // longer language leave too little room, the cover photo gives it back, down to 40 px, before the screen scrolls.
-  // ponytail: measured, as PrototypeRoomFill is: CSS cannot size the photo to the room left and still let the screen
-  // scroll when even that is not enough (enlarged text); a shrinking flex chain crushed the card's text instead.
   const thanksRef = useRef<HTMLElement>(null);
   const thanks = step === "success" && receiptState === "confirmed" && !!receipt && !!receiptSplit;
-  useEffect(() => {
-    const section = thanksRef.current;
-    const photo = section?.querySelector<HTMLElement>("figure > div");
-    const main = section?.closest<HTMLElement>(".sl-main");
-    const route = section?.closest<HTMLElement>(".sl-route");
-    const room = section?.querySelector<HTMLElement>("[data-give]");
-    if (!thanks || !section || !photo || !main || !route || !room || typeof ResizeObserver === "undefined") return;
-    let frame = 0;
-    const fit = () => {
-      frame = 0;
-      photo.style.removeProperty("height");
-      // Layout heights, not scrollHeight: the rows' rise animation moves them a few pixels while it runs. The doodle
-      // (data-give) holds any room left, so a screen that fits reads as negative; a fraction is a whole pixel off.
-      // The doodle keeps 8 px, the one-page rule's least room above the pinned bar (MIN_ROOM in one-page-screens).
-      const px = (element: Element, side: "height" | "paddingBottom") => parseFloat(getComputedStyle(element)[side]) || 0;
-      const over = px(route, "height") + px(main, "paddingBottom") - px(room, "height") + 8 - main.clientHeight;
-      if (over > 0) photo.style.height = `${Math.max(40, photo.offsetHeight - Math.ceil(over))}px`;
-    };
-    const observer = new ResizeObserver(() => { frame ||= requestAnimationFrame(fit); });
-    for (const part of [main, ...section.children]) observer.observe(part);
-    fit();
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); photo.style.removeProperty("height"); };
-  }, [thanks, tip.state]);
+  useThanksFit(thanksRef, thanks && tip.state);
   const given = receiptSplit ? usdShort(receiptSplit.youPay) : "";
   // The gift card (owner decision 9 Dec 2026, mockup "Revamp Thank you"): the donor by name and photo, "gave $1" with the
   // amount in a chip, the cause, then the organizer and Salapi's 2% side by side. Share draws the same card at 9:16.
@@ -999,7 +973,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
           <ThanksBadge />
           <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName} data-long={handle.length > 26 ? "" : undefined}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
           <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
-          {anon && <p className={styles.anonBadge} data-testid="cause-v2-anon-badge"><RiLockLine size={14} aria-hidden="true" />{t("Given anonymously · others see Anonymous")}</p>}
+          {anon && <p className={styles.anonBadge} data-testid="cause-v2-anon-badge"><RiLockLine size={14} aria-hidden="true" />{anonymousWords(t("Given anonymously · others see Anonymous"))}</p>}
           <figure className={styles.gift}>
             <div className={styles.giftPhoto} data-bare={cover ? undefined : ""} aria-hidden="true">
               {cover && <MediaImg src={cover} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} />}

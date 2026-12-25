@@ -399,12 +399,15 @@ for (const { locale, size } of GIFT_CASES) {
 }
 
 // Thank you with a tip on a short phone (25 Dec 2026): the reason a tip was refused scrolled it by up to 68 px with its end
-// under the bar, and a 32-character name ran off both sides.
-for (const [what, handle, tip] of [
-  ["a refused tip's whole reason", "rina_prasetya", { ok: false, error: "Network fees were running low when this was submitted. Nothing was moved. Contact Salapi support." }],
-  ["a 32-character name and a sent tip", "maria_clara_delacruz_santos_2026", { ok: true, intentId: "tip-one-page", asset: "USDC", amountUnits: "10000000",
-    recipient: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", showUsername: true, sender: "GDONOR" }],
-] as const) test(`Thank you fits a short phone with ${what}`, async ({ page, baseURL }) => {
+// under the bar, and a 32-character name ran off both sides. Given anonymously there is one line more: up to 86 px.
+const REFUSED = { ok: false, error: "Network fees were running low when this was submitted. Nothing was moved. Contact Salapi support." };
+const SENT = { ok: true, intentId: "tip-one-page", asset: "USDC", amountUnits: "10000000", recipient: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", showUsername: true, sender: "GDONOR" };
+for (const [what, handle, tip, anonymous = false] of [
+  ["a refused tip's whole reason", "rina_prasetya", REFUSED],
+  ["a 32-character name and a sent tip", "maria_clara_delacruz_santos_2026", SENT],
+  ["an anonymous gift and a sent tip", "rina_prasetya", SENT, true],
+  ["an anonymous gift, a 32-character name and a refused tip", "maria_clara_delacruz_santos_2026", REFUSED, true],
+] as [string, string, typeof REFUSED | typeof SENT, boolean?][]) test(`Thank you fits a short phone with ${what}`, async ({ page, baseURL }) => {
   test.setTimeout(120_000);
   for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -419,10 +422,14 @@ for (const [what, handle, tip] of [
     await page.getByTestId("cause-v2-tip-add").click();
     await expect(page.getByTestId("cause-v2-tip-add")).toHaveCount(0);
     await page.getByTestId("cause-v2-donation-amount").fill("70");
+    if (anonymous) await page.getByTestId("cause-v2-show-username").getByRole("checkbox").check();
     await readyDonate(page).click();
     const line = page.getByTestId("cause-v2-tip-status");
     await expect(line).toHaveAttribute("data-state", tip.ok ? "sent" : "failed", { timeout: 30_000 });
-    for (const size of [SHORT, { width: 375, height: 667 }, { width: 390, height: 844 }]) {
+    if (anonymous) await expect(page.getByTestId("cause-v2-anon-badge")).toBeVisible();
+    // A cause with a photo is the taller case (the harness cause has none).
+    await page.locator("#app-content [data-bare]").evaluate(photo => photo.removeAttribute("data-bare"));
+    for (const size of [SHORT, { width: 375, height: 667 }, { width: 360, height: 740 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size);
       await expect.poll(() => onePage(page), { message: `${locale} ${size.width}x${size.height}`, timeout: 10_000 }).toBe("ok");
       // Whole and unclipped: the reason ends inside its card, the name inside the screen.

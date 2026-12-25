@@ -320,16 +320,17 @@
   .giftPhoto { height: 88px; }
   .badge { width: 44px; height: 44px; margin-bottom: 6px; }
 }
-/* A tip that did not go through needs its reason read, so on a short phone it takes the thanks line's place, and the
-   reason has the whole width under its title and button. A long name takes a line of its own, so there any tip does. */
-@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) {
-  .success:has(> .tipStatus[data-state]:not([data-state="sent"], [data-state="sending"])) > p:not(.anonBadge),
-  .success:has(.thanksName[data-long]):has(> .tipStatus) > p:not(.anonBadge) { display: none; }
-  .tipStatus[data-state]:not([data-state="sent"], [data-state="sending"]) { flex-wrap: wrap; row-gap: 0; }
-  .tipStatus[data-state]:not([data-state="sent"], [data-state="sending"]) > .tipText { display: contents; }
-  .tipStatus[data-state]:not([data-state="sent"], [data-state="sending"]) strong { flex: 1; }
-  .tipStatus[data-state]:not([data-state="sent"], [data-state="sending"]) small { flex: 1 0 100%; order: 1; }
-}
+/* What gives way where the photo at its least is not enough (useThanksFit, components/cause/ThanksBadge.tsx): the thanks
+   line, so a tip that did not go through has its reason read, with the whole width under its title and button; the
+   anonymous line's second half, which the card below says too; then the tick, a drawing. */
+.success[data-tight] > p:not(.anonBadge), .success[data-tight] > .anonBadge > span > span, .success[data-tight="2"] > .badge { display: none; }
+.success[data-tight] > .anonBadge { margin-top: 4px; padding-block: 2px; }
+.success[data-tight] > .gift { margin-top: 8px; }
+.success[data-tight="2"] > .gift { margin-top: 6px; padding-bottom: 8px; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) { flex-wrap: wrap; row-gap: 0; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) > .tipText { display: contents; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) strong { flex: 1; }
+.success[data-tight] > .tipStatus:not([data-state="sent"], [data-state="sending"]) small { flex: 1 0 100%; order: 1; }
 /* A computer's handsets (790 and 788 px under their status bars, see above) give the comment the photo's last 28 px:
    Tagalog on Linux fonts put it 8 px under the Done bar. The web version (1024 px and wider) draws no handset and keeps it. */
 @media (min-width: 640px) and (pointer: fine), (min-height: 821px) and (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
