@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 246,
+    date: "2026-12-25",
+    items: {
+      en: ["The menu answers from your first tap, Donate shows its causes sooner, and Receive and Top up open almost at once.", "If the connection drops while you prepare a donation or a transfer, Salapi now says nothing was sent, in your language.", "On a computer, Settings, Limits, feedback and identity check fit the window, and an organizer's causes stand side by side."],
+      tl: ["Sumasagot na ang menu sa unang tap mo, mas mabilis lumabas ang mga fundraiser sa Donate, at halos agad bumubukas ang Tumanggap at Mag-top up.", "Kapag naputol ang koneksyon habang inihahanda mo ang donasyon o padala, sinasabi na ng Salapi na walang naipadala, sa wika mo.", "Sa computer, sakto na sa window ang Settings, Limits, feedback at identity check, at magkatabi na ang mga fundraiser ng organizer."],
+      id: ["Menu langsung merespons sejak ketukan pertama, galang dana di Donasi muncul lebih cepat, dan Terima serta Isi saldo terbuka hampir seketika.", "Kalau koneksi putus saat kamu menyiapkan donasi atau kiriman, Salapi kini bilang tidak ada yang terkirim, dalam bahasamu.", "Di komputer, Pengaturan, Batas, masukan, dan cek identitas kini pas di jendela, dan galang dana penggalang tampil berdampingan."],
+      vi: ["Menu phản hồi ngay từ lần chạm đầu tiên, các mục đích ở mục quyên góp hiện nhanh hơn, còn Nhận và Nạp tiền mở gần như tức thì.", "Nếu mất kết nối khi bạn đang chuẩn bị quyên góp hoặc gửi tiền, Salapi giờ báo rõ là chưa có gì được gửi, bằng ngôn ngữ của bạn.", "Trên máy tính, Cài đặt, Hạn mức, phản hồi và xác minh danh tính vừa cửa sổ, các mục đích của người tổ chức nằm cạnh nhau."],
+    },
+  },
+  {
     id: 245,
     date: "2026-12-25",
     items: {
