@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Account, Address, FeeBumpTransaction, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
-  envelopeExpired, envelopeFeePayer, preparedInvocation, preparedMaxTime, receiptMoveAllowed, transferEvents, verifyConfirmedReceipt,
+  envelopeExpired, envelopeFeePayer, horizonTransaction, preparedInvocation, preparedMaxTime, receiptMoveAllowed, transferEvents, verifyConfirmedReceipt,
   type ConfirmedTransaction, type ReceiptExpectation,
 } from "../lib/transaction-receipt.ts";
 
@@ -20,7 +20,7 @@ const USDC = golden.usdcSac;
 
 function response(c: RawCase): ConfirmedTransaction {
   return {
-    status: c.raw.status, txHash: c.raw.txHash, ledger: c.raw.ledger, createdAt: Number(c.raw.createdAt),
+    status: c.raw.status, txHash: c.raw.txHash, ledger: c.raw.ledger, createdAt: c.raw.createdAt,
     applicationOrder: c.raw.applicationOrder, feeBump: c.raw.feeBump,
     envelopeXdr: xdr.TransactionEnvelope.fromXdr(c.raw.envelopeXdr, "base64"),
     resultXdr: xdr.TransactionResult.fromXdr(c.raw.resultXdr, "base64"),
@@ -66,6 +66,23 @@ test("a confirmed result that is the reviewed envelope and amounts becomes a rec
   }
   assert.equal(envelopeFeePayer(undefined), null);
   assert.equal(envelopeFeePayer({ toXdr: () => "not xdr" }), null);
+});
+
+test("Horizon's answer about the same transaction passes the same checks and gives the same receipt as RPC's", () => {
+  const seen = JSON.parse(readFileSync(new URL("./transaction-receipts-horizon.golden.json", import.meta.url), "utf8"));
+  for (const name of ["plain", "feeBump"] as const) {
+    const c = golden[name], fromHorizon = verifyConfirmedReceipt(horizonTransaction(seen[name]), expectation(c));
+    assert.ok(fromHorizon.ok, JSON.stringify(fromHorizon));
+    assert.deepEqual(fromHorizon, verifyConfirmedReceipt(response(c), expectation(c)));
+  }
+  // The hash alone confirms nothing: the movements Horizon lists have to be the reviewed ones, and readable.
+  const listed = (changes: unknown) => { const body = structuredClone(seen.plain); body._embedded.records[0].asset_balance_changes = changes; return verifyConfirmedReceipt(horizonTransaction(body), expectation(golden.plain)); };
+  const [move] = seen.plain._embedded.records[0].asset_balance_changes;
+  for (const [changes, reason] of [[[{ ...move, amount: "4.0000001" }], "amount_mismatch"], [[{ ...move, to: golden.feeBump.to }], "amount_mismatch"], [[move, move], "amount_mismatch"],
+    [[{ ...move, asset_issuer: golden.plain.source }], "amount_mismatch"], [[{ ...move, type: "mint" }], "amount_mismatch"], [null, "amount_mismatch"],
+    [[move, { ...move, asset_type: "native" }], "unexpected_transfer"], [undefined, "invalid_events"], [[{ ...move, amount: "4,0" }], "invalid_events"]] as const)
+    assert.deepEqual(listed(changes), { ok: false, reason }, JSON.stringify(changes));
+  for (const body of [null, {}, { _embedded: { records: [] } }, { _embedded: { records: [{ transaction: { successful: true, ledger: 1 } }] } }]) assert.equal(horizonTransaction(body), null);
 });
 
 test("unrelated or forged hashes are rejected", () => {

@@ -117,7 +117,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     const status = chain.down(path + url.search);
     if (status) return json({}, status);
     if (list) clock.ahead += clock.perRead;
-    if (kind === "operations") return chain.operations.has(id) ? json(chain.operations.get(id)) : json({}, 404);
+    if (kind === "operations") return chain.operations.has(id) ? json(chain.operations.get(id)) : json({ type: "https://stellar.org/horizon-errors/not_found" }, 404);
     if (kind === "transactions") {
       const effects = (chain.effects.get(id) ?? []).map((effect, n): Json => ({ ...effect, paging_token: `${n + 1}` })), after = Number(url.searchParams.get("cursor") ?? 0);
       return json({ _embedded: { records: effects.slice(after, after + Math.min(200, Number(url.searchParams.get("limit") ?? 10))) } });
