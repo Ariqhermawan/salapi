@@ -1,6 +1,6 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
-const CACHE = "salapi-v6";
+const CACHE = "salapi-v7";
 // The offline screen's drawing is cached too, in its Light and Dark files: it is needed exactly when the network is not there.
 const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"];
 
@@ -110,7 +110,14 @@ self.addEventListener("fetch", (event) => {
 
     // OAuth must reach the server so callback errors are not hidden behind
     // the generic offline page.
-    if (pathname.startsWith("/auth/") || pathname === "/signin") return;
+    if (pathname.startsWith("/auth/")) return;
+
+    // Sign-in's own answer always comes through, however long it takes and whatever it says. Only a request that could not
+    // reach the server at all gets the offline page, in place of the browser's error page.
+    if (pathname === "/signin") {
+      event.respondWith(fetch(request).catch(offlinePage));
+      return;
+    }
 
     let wait;
     event.respondWith(

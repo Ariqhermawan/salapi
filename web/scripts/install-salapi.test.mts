@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { INSTALL_BOOT_SCRIPT, INSTALL_EVENT } from "../lib/install-boot.ts";
 import { installHelp } from "../lib/ui/install.ts";
 import { THEME_COLOR } from "../lib/ui/theme.ts";
@@ -62,7 +64,19 @@ test("the installed app starts on the page's own ground and promises only what S
   const app = manifest();
   assert.equal(app.background_color, THEME_COLOR.light, "no dark flash before a light first screen");
   assert.doesNotMatch(app.description ?? "", /save together/i, "Arisan is closed (8 Dec 2026)");
-  assert.deepEqual([app.start_url, app.id], ["/app", undefined], "installs stay the same app");
+  // Without an id an app is known by its start address, read as an address on the site: what installed phones have.
+  const site = "https://salapi.app", identity = (id?: string) => new URL(id ?? app.start_url!, new URL(app.start_url!, site).origin).href;
+  assert.deepEqual([app.start_url, app.id, identity(app.id), identity()], ["/app", "/app", "https://salapi.app/app", "https://salapi.app/app"], "installs stay the same app");
+  assert.deepEqual(app.shortcuts?.map(({ url }) => url), ["/send", "/causes", "/receive"]);
+});
+
+test("every install icon is the size it says, and the ones Android cuts to its own shape have no transparent corner", async () => {
+  const { default: manifest } = appRequire()<typeof import("../app/manifest.ts")>("@/app/manifest");
+  for (const { src, sizes, type, purpose } of manifest().icons!) {
+    const picture = sharp(fileURLToPath(new URL(`../public${src}`, import.meta.url)));
+    if (type === "image/png") { const { width, height } = await picture.metadata(); assert.equal(`${width}x${height}`, sizes, src); }
+    if (purpose === "maskable") assert.equal((await picture.stats()).isOpaque, true, src);
+  }
 });
 
 // Tester #30 (19 Dec 2026) read "Works offline" as sending money without signal; offline the app only says to reconnect.
