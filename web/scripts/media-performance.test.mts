@@ -78,14 +78,17 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
   }
   const cards = source("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(cards, /const optimize = !live \|\| \(isOptimizableMedia\(src\) && !failed\)/);
-  assert.match(cards, /unoptimized=\{!optimize\}/);
+  // A file of ours drawn as given: through next/image its address gets the deployment's number, which Home's never has.
+  assert.match(cards, /if \(!optimize\) return <img src=\{src\} alt=""/, "one address for a picture on Home and on Donate");
 });
 
 // C50 (tester feedback, 19 Dec 2026): on a phone the first pick's cover is the Donate list's largest paint, and it waited
 // as a lazy image behind the rest. Only that one cover is eager and high priority; every other photo stays lazy.
 test("the Donate list's first pick asks for its cover at once and ahead of the rest, and only that cover", () => {
   const cards = source("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" unoptimized=\{!optimize\} loading=\{first \? "eager" : undefined\}\s*fetchPriority=\{first \? "high" : undefined\}/);
+  assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" loading=\{first \? "eager" : undefined\} fetchPriority=\{priority\}/);
+  assert.match(cards, /<img src=\{src\} alt="" loading=\{first \? "eager" : "lazy"\} decoding="async" fetchPriority=\{priority\}/);
+  assert.match(cards, /const priority = first \? "high" as const : undefined;/);
   // The cover only (the collage's other panels get their own width as sizes), and only the first slide of the picks.
   assert.match(cards, /<CardImage src=\{src\} sizes=\{[^}]*\} live=\{live\} first=\{first && sizes === null\} \/>/);
   assert.match(cards, /<CausePhoto cause=\{cause\} width=\{[^}]*\} live=\{live\} first=\{first\} \/>/);

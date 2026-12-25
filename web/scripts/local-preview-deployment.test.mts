@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import paths from "next/dist/compiled/path-to-regexp/index.js";
 import ts from "typescript";
 
 type Config = {
@@ -60,9 +61,14 @@ test("Preview keeps the app at root and preserves landing security headers and r
   assert.match(landingCsp, /frame-ancestors 'none'/);
   assert.match(landingCsp, /frame-src 'self'/);
   assert.equal(headers.some(route => route.source === "/"), false, "preview root keeps its live app CSP");
-  // Only the landing's drawings and typeface are kept on the device; its page, scripts and styles must match each other.
-  assert.deepEqual([...headers].filter(route => route.headers.some(header => header.key === "Cache-Control")).map(route => route.source),
-    ["/landing/:folder(comic|assets)/:file*"]);
+  // Kept on the device: the landing's drawings and typeface, and the app's own pictures. Never a page, a script, a style,
+  // the worker or the install files, and never a photo of a person or a cause (those have rules of their own).
+  const kept = headers.filter(route => route.headers.some(header => header.key === "Cache-Control")).map(route => paths.pathToRegexp(route.source));
+  const isKept = (path: string) => kept.some(source => source.test(path));
+  for (const path of ["/landing/comic/a.webp", "/landing/assets/outfit-latin.woff2", "/prototype-causes/cat-family-96.png", "/prototype-ui/doodle-coins.png",
+    "/disasters/tsunami-aceh-2004/photo-1.jpg", "/illustrations/empty-causes.png", "/salapi-mark-prototype.svg", "/stellar.png"]) assert.ok(isKept(path), path);
+  for (const path of ["/", "/app", "/causes", "/disasters", "/landing", "/landing/index.html", "/landing/landing.js", "/landing/landing.css", "/sw.js",
+    "/manifest.webmanifest", "/icon-192.png", "/version.json", "/api/account/photo", "/api/public/account-photo/rina"]) assert.ok(!isKept(path), path);
   assert.equal(JSON.stringify(await config.rewrites()), JSON.stringify({
     beforeFiles: [{ source: "/landing", destination: "/landing/index.html" }], afterFiles: [], fallback: [],
   }));

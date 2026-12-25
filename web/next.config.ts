@@ -60,6 +60,9 @@ function publicMediaPattern(): NonNullable<NonNullable<NextConfig["images"]>["re
   } catch { return []; }
 }
 
+/** Pictures of our own: kept on the device for a day, then shown once more while a newer copy is fetched. */
+const KEPT_PICTURE = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
+
 const nextConfig: NextConfig = {
   images: { remotePatterns: publicMediaPattern() },
   experimental: {
@@ -95,8 +98,15 @@ const nextConfig: NextConfig = {
       // be seen at once. The page, its scripts and its styles are still asked for each time: they must match each other.
       {
         source: "/landing/:folder(comic|assets)/:file*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+        headers: KEPT_PICTURE,
       },
+      // The app's own drawings and logos the same: without it a phone asked about each of them again on every tab change,
+      // and category signs were missing for a moment. Here too a redrawn picture gets a new name to be seen at once.
+      {
+        source: "/:folder(prototype-[a-z-]+|illustrations|disasters|home-money|you-doodles|activity-art|aid-groups|flags|brands|news-outlets)/:file+",
+        headers: KEPT_PICTURE,
+      },
+      { source: "/:file(salapi-mark-prototype\\.svg|stellar\\.png|stellar-white\\.png)", headers: KEPT_PICTURE },
       ...(process.env.VERCEL_ENV === "production"
         ? [{ source: "/", headers: [{ key: "Content-Security-Policy", value: landingCsp }] }]
         : []),
