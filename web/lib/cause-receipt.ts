@@ -226,7 +226,7 @@ export function savedEnvelope(xdr: unknown): SavedEnvelope | null {
 
 /** Horizon's newest ledger and its answer about one hash can come from two nodes, one of them behind the other. A verdict is
  *  kept for ever, so "not there" counts only this long after the last second the payment could have landed. */
-const MISSING_AFTER_SECONDS = 3_600n;
+export const MISSING_AFTER_SECONDS = 3_600n;
 
 /**
  * What Stellar shows for a settled payment, or null when nothing can be said yet: the row is still open, or Horizon does not

@@ -63,6 +63,7 @@ const REASON_LABEL: Record<string, string> = {
   rpc_unreachable: "RPC tidak bisa dihubungi",
   not_found_within_time_bounds: "Belum ditemukan, masih dalam batas waktu",
   rpc_history_gone: "Terlalu lama, RPC sudah tidak menyimpan ledger waktu itu",
+  read_on_horizon: "RPC sudah tidak menyimpannya, hasil dibaca dari Horizon",
   not_confirmed: "Belum terkonfirmasi",
   hash_mismatch: "Hash tidak cocok",
   network_or_hash_mismatch: "Jaringan atau hash tidak cocok",
