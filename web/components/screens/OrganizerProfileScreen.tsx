@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
 import MediaImg from "@/components/ui/MediaImg";
+import { preload } from "react-dom";
 import Link from "next/link";
 import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star, User } from "@phosphor-icons/react";
 import { RiCheckLine, RiExternalLinkLine, RiEyeLine, RiHandHeartLine, RiPulseLine, RiShieldCheckLine, RiUserAddLine } from "@remixicon/react";
@@ -614,6 +615,11 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   // The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. It comes with
   // the profile's read: on a phone it stands over the causes they support, where it pushes no tab from under a finger.
   const giving = !preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null;
+
+  // The card's picture (SettingsRevamp.module.css .profile), the largest thing on the first screen, asked for with the page's
+  // first bytes: only that stylesheet names it, so on slow 4G it came after every script and the card was whole 1.5 s late.
+  // Not for Tip under it, whose server also draws this frame (app/organizer/[username]/loading.tsx) and never shows the card.
+  if (!pathname?.endsWith("/tip")) preload("/illustrations/home-card-pattern.webp", { as: "image", fetchPriority: "high" });
 
   return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined} data-web-wide={web ? "" : undefined} data-web-profile={web ? "" : undefined}>
     <CauseScreenHeader title={c(donor ? "Profile" : "Organizer")} onBack={back} backLabel={c("Back")} />

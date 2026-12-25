@@ -382,11 +382,21 @@ test("the Giving card never moves an organizer's tabs, and stands under what the
   await expect(page.getByRole("link", { name: /A library for new readers/ })).toBeVisible();
   const after = (await tabs.boundingBox())!.y, shift = await page.evaluate(() => new Promise<number>(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
     resolve((window as unknown as { seen: { shift: number } }).seen.shift)))));
-  console.log("tabs", before, "->", after, "shift", shift);
   // The line of social links, which few organizers have, is all that may still arrive above them.
   expect(after - before).toBeLessThanOrEqual(36);
   expect(shift).toBeLessThan(0.1);
   expect((await giving.boundingBox())!.y).toBeGreaterThan((await page.getByRole("tabpanel").boundingBox())!.y);
+});
+
+// The blue card is the largest thing on the first screen, and only its stylesheet names its picture: on slow 4G it was asked for
+// after every script, and the card was whole 1.5 s late.
+test("the organizer page asks for its card's own picture with the first bytes", async ({ page }) => {
+  const first = async (address: string) => ((await page.request.get(address)).headers().link ?? "").split(", ").find(link => /as="image".*fetchpriority="high"/.test(link));
+  const path = /^<(\/illustrations\/[^>]+)>/.exec(await first("/organizer/readers_club") ?? "")?.[1];
+  expect(path).toBeTruthy();
+  expect(await first("/organizer/readers_club/tip"), "Tip has no such card").toBeUndefined();
+  await harness(page, "?surface=organizer");
+  await expect(page.locator('[class*="_profile "]').first()).toHaveCSS("background-image", new RegExp(path!));
 });
 
 test("an account that never made a cause opens as a donor profile: card, giving and supported causes, no organizer parts", async ({ page }) => {
