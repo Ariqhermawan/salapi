@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { RiCloseLine } from "@remixicon/react";
 import { usePhoneLayer } from "@/components/cause/CauseParts";
 import SettingsScreen from "@/components/screens/SettingsScreen";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import styles from "./SettingsPanel.module.css";
 
 const EXIT_MS = 200;
@@ -24,6 +25,7 @@ export default function SettingsPanel({ open, onClose, title, closeLabel }: {
 
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
+  useBackCloses(open, onClose);
   useEffect(() => {
     if (!open) {
       const timer = window.setTimeout(() => setMounted(false), EXIT_MS);

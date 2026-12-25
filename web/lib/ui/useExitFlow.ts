@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { planFlowExit, type FlowExit } from "../flow-exit";
-import { appHistoryAncestors, claimAppBack, safeAppFallback } from "./app-navigation";
+import { appHistoryAncestors, appHistorySteps, claimAppBack, safeAppFallback } from "./app-navigation";
 
 /**
  * Ends a flow so none of its steps stay behind the back button (see `planFlowExit`). Pops the browser history (the
@@ -34,6 +34,6 @@ export function useExitFlow() {
     };
     // Next restores the popped entry from its own popstate listener; this one runs after it.
     window.addEventListener("popstate", () => window.setTimeout(arrive, 0), { once: true });
-    window.history.go(-plan.back);
+    window.history.go(-appHistorySteps(plan.back));
   }, [router]);
 }

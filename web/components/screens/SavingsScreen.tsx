@@ -32,6 +32,7 @@ import {
 } from "@/lib/ui/currency";
 import type { Locale } from "@/lib/i18n/config";
 import { isLocalPreview } from "@/lib/local-preview";
+import { amountChange } from "@/lib/ui/amount-input";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import SuccessMotion from "@/components/ui/SuccessMotion";
@@ -48,6 +49,10 @@ import {
 } from "@/lib/savings";
 
 type State = Awaited<ReturnType<typeof smartSavingsState>>;
+
+/** These fields take whole amounts: what follows a typed decimal mark is dropped, never joined to the digits before it. */
+const wholeAmount = (text: string, onText: (text: string) => void) =>
+  amountChange(text, next => { if (/^(\d+\.?)?$/.test(next)) onText(next); }, null, 0);
 
 // Quick-pick figures per display currency — round numbers in each.
 const TARGETS: Record<Locale, string[]> = {
@@ -354,7 +359,7 @@ function LiveSavingsScreen() {
     execute(async () => {
       setMsg(null);
       const r = await submission.run(() => smartSavingsOpen(
-        { amount: cTarget, currency },
+        { amount: cTarget.replace(".", ""), currency },
         accountAddress,
         cMode
       ));
@@ -391,7 +396,7 @@ function LiveSavingsScreen() {
     const single = goals.find((g) => g.id === depGoal) ?? goals[0];
     execute(async () => {
       setMsg(null);
-      const r = await submission.run(() => smartSavingsDeposit({ amount: depAmt, currency }, accountAddress));
+      const r = await submission.run(() => smartSavingsDeposit({ amount: depAmt.replace(".", ""), currency }, accountAddress));
       if (!r) return;
       if (r.ok) {
         let g: SavingsGoal[];
@@ -629,10 +634,8 @@ function LiveSavingsScreen() {
             </span>
             <input
               value={cTarget}
-              onChange={(e) => {
-                cTouched.current = true;
-                setCTarget(e.target.value.replace(/[^0-9]/g, ""));
-              }}
+              onChange={wholeAmount(cTarget, setCTarget)}
+              onInput={() => { cTouched.current = true; }}
               inputMode="numeric"
               placeholder="0"
               style={{ width: Math.max(2, cTarget.length || 1) + "ch", border: "none", outline: "none", background: "transparent", font: "inherit", color: T.ink, textAlign: "center" }}
@@ -913,7 +916,7 @@ function LiveSavingsScreen() {
               </span>
               <input
                 value={aTarget}
-                onChange={(e) => setATarget(e.target.value.replace(/[^0-9]/g, ""))}
+                onChange={wholeAmount(aTarget, setATarget)}
                 inputMode="numeric"
                 placeholder={t("savings.targetAmount")}
                 className="sl-balance"
@@ -1023,7 +1026,7 @@ function LiveSavingsScreen() {
             </span>
             <input
               value={depAmt}
-              onChange={(e) => setDepAmt(e.target.value.replace(/[^0-9]/g, ""))}
+              onChange={wholeAmount(depAmt, setDepAmt)}
               inputMode="numeric"
               placeholder="0"
               className="sl-balance"

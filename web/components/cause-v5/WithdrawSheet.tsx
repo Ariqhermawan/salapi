@@ -14,6 +14,7 @@ import type { CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, Ca
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { addressFromQr, cameraNeedsReload, qrInPhoto, scanWithCamera, type CameraProblem } from "@/lib/qr-read";
 import { formatUsdcAvailable, formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
+import { amountChange, amountGo } from "@/lib/ui/amount-input";
 import { cx, ends, ExchangeMark, lastFour, useCauseV5 } from "./parts";
 import styles from "./CauseV5.module.css";
 
@@ -315,6 +316,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     const [salapi, fee] = parts ? formatUsdcFees(parts.toCause, [parts.vault + parts.salapi, parts.organizer]) : [];
     const percent = view.organizerFeeBps / 100;
     const ready = plan.gross !== null && note.trim() !== "";
+    const toReview = () => void run(() => prepare(String(plan.gross), note.trim(), "amount"));
     body = <>
       <section className={styles.exchange} aria-label={t("Send to")}>
         <div className={styles.exchangeRow}>
@@ -333,7 +335,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         </> : <>
           <div className={styles.amount} data-invalid={plan.problem === "too_much" || plan.problem === "too_small" || undefined}><span aria-hidden>$</span>
             <input id={`${ids}amount`} inputMode="decimal" autoComplete="off" placeholder="0.00" value={amount} aria-describedby={`${ids}amount-note`} disabled={busy}
-              onChange={event => { const text = event.target.value.replace(",", "."); if (/^\d{0,9}(?:\.\d{0,2})?$/.test(text)) { setAmount(text); setProblem(null); } }} /></div>
+              onChange={amountChange(amount, text => { if (/^\d{0,9}(?:\.\d{0,2})?$/.test(text)) { setAmount(text); setProblem(null); } })}
+              {...amountGo(ready && !busy ? toReview : null)} /></div>
           <div className={styles.presets}>
             {limits.half !== null ? <button type="button" className={kit.preset} aria-pressed={plan.gross !== null && amount === plain(limits.half)} disabled={busy} onClick={() => setAmount(plain(limits.half!))}>{t("Half · {amount}", { amount: formatUsdcAvailable(limits.half) })}</button> : null}
             <button type="button" className={kit.preset} aria-pressed={plan.gross === BigInt(range.maxUnits)} disabled={busy} onClick={() => setAmount(plain(limits.maxCents))}>{t("All · {amount}", { amount: formatUsdcAvailable(limits.maxCents) })}</button>
@@ -357,7 +360,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       </div> : null}
       {problem ? <Problem tone="warning">{problemText(t, problem, ex, address)}</Problem> : null}
     </>;
-    foot = <WalletButton busy={busy} disabled={!ready} onClick={() => void run(() => prepare(String(plan.gross), note.trim(), "amount"))}>
+    foot = <WalletButton busy={busy} disabled={!ready} onClick={toReview}>
       {plan.gross === null ? plan.problem === "empty" ? t("Enter an amount to continue") : t("Continue") : !note.trim() ? t("Say what you will buy to continue") : t("Continue")}</WalletButton>;
   } else if (step === "review" && review) {
     // What was prepared, never what the fields hold now.

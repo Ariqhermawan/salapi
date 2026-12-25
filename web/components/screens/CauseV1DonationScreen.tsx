@@ -13,6 +13,7 @@ import { causeV1CancelDonation, causeV1CheckDonation, causeV1ConfirmDonation,
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { marketUsdToStroops } from "@/lib/money";
+import { amountChange } from "@/lib/ui/amount-input";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { causeV1DetailPath, causeV1DonationPath, type CauseV1DonationStep } from "@/lib/cause-v1-route";
 import PrototypeFeeStory, { donorStoryStart, type FeeStorySlide } from "./PrototypeFeeStory";
@@ -459,7 +460,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
           <label htmlFor="cause-v1-donation-amount">Amount · USD</label>
           <div className={styles.amountInput}><span>$</span><input id="cause-v1-donation-amount" data-testid="cause-v1-donation-amount"
             inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }}
-            aria-invalid={!!amountError || amountExceedsBalance || undefined} onChange={event => updateAmount(event.target.value)} /></div>
+            aria-invalid={!!amountError || amountExceedsBalance || undefined} onChange={amountChange(amount, updateAmount)} /></div>
           <p>{cents && cents > 0 && donationPrice && donationPrice > 0
             ? `≈ ${(cents / 100 / donationPrice).toLocaleString("en-US", { maximumFractionDigits: 2 })} XLM` : ""}</p>
           {amountError && amount && <small className={styles.error} role="status">{amountError}</small>}

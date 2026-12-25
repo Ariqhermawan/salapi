@@ -129,6 +129,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   // Under the $1 minimum there is nothing to take out: no account to name and no amount to type.
   const short = wallet?.ok === true && !wallet.trustlineAuthorizationBlocked && balanceUnits < MINIMUM_UNITS;
   const ready = usdcReady && wallet.networkFeeReady && wallet.withdrawalAvailable;
+  const canContinue = recipientOk && amountOk && memoOk && ready && !checking;
   const options = [
     { id: "IDR" as const, name: w("Indonesian rupiah"), description: w("To an Indonesian bank account") },
     { id: "PHP" as const, name: w("Philippine peso"), description: w("To a Philippine bank account") },
@@ -295,14 +296,14 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
           <AmountCard id="usdc-withdraw-amount" regionLabel={amountLabel}
             label={!loading && usdcReady ? <MoneyLine line={w("Amount · USD · {amount} available", { amount: MONEY_SLOT })} value={dollars(balanceUnits)} checking={checking} /> : amountLabel}
             text={amountText} onChange={setAmountText} presets={presets} presetsLabel={w("Withdrawal amounts")} off={!recipientOk || !usdcReady}
-            invalid={tooSmall || overBalance || undefined} accept={text => /^\d{0,9}(\.\d{0,7})?$/.test(text)}
+            invalid={tooSmall || overBalance || undefined} onGo={canContinue && !busy ? prepare : null} accept={text => /^\d{0,9}(\.\d{0,7})?$/.test(text)} decimals={7}
             sub={tooSmall ? <span className={kit.hintError} role="status">{w("Enter $1 or more.")}</span>
               : overBalance ? <span className={kit.hintError} role="status">{w("That is more than the {amount} you have available.", { amount: dollars(balanceUnits) })}</span> : undefined} />
         </div>
         {!recipientOk ? <p className={styles.status}>{w("Enter the wallet address to set an amount.")}</p> : null}
         {error ? <FieldHint tone="error">{walletMessage(locale, error)}</FieldHint> : null}
         <CtaBar>
-          <WalletButton chevron disabled={!recipientOk || !amountOk || !memoOk || !ready || checking} busy={busy === "prepare"} onClick={prepare}>{w("Continue")}</WalletButton>
+          <WalletButton chevron disabled={!canContinue} busy={busy === "prepare"} onClick={prepare}>{w("Continue")}</WalletButton>
         </CtaBar>
       </>}
     </>}

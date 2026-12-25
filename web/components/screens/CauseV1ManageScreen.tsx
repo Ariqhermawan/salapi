@@ -26,6 +26,7 @@ import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { earlierCauseStatus } from "@/lib/owned-causes";
 import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
+import { amountChange } from "@/lib/ui/amount-input";
 import {
   causeV1CheckManageAction, causeV1ConfirmManageAction, causeV1PendingManageAction,
   causeV1CheckMetadataEdit, causeV1ConfirmMetadataEdit, causeV1PrepareMetadataEdit,
@@ -405,7 +406,7 @@ export default function CauseV1ManageScreen({ mode, id, section = "" }: { mode: 
           <label htmlFor="cause-goal-target">{c("Goal amount · USD")}</label>
           <input id="cause-goal-target" inputMode="decimal" autoComplete="off" value={goalText}
             aria-invalid={!!goalProblem || undefined}
-            onChange={event => { if (isUsdAmountDraft(event.target.value)) setGoalText(event.target.value); }} />
+            onChange={amountChange(goalText, text => { if (isUsdAmountDraft(text)) setGoalText(text); })} />
           <p className={goalProblem ? styles.editError : undefined}>
             {goalProblem ?? c("Donors see the new goal right away. Money already given stays in escrow.")}
           </p>

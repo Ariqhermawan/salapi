@@ -229,6 +229,8 @@ export async function consumeConfirmationIntent(
   return { id: data.id as string, ...intent, ...signatureOf(data) };
 }
 
+/** Uses an open review up without sending it: true when it was still open, so nothing can be sent for it any more. A
+ *  store that could not answer throws, so "it was not open" is never said for it. */
 export async function cancelConfirmationIntent(
   id: unknown,
   action: ConfirmationIntentAction,
@@ -244,7 +246,8 @@ export async function cancelConfirmationIntent(
     .is("consumed_at", null)
     .select("id")
     .maybeSingle();
-  return !error && typeof data?.id === "string";
+  if (error) throw new Error("The confirmation service is unavailable.");
+  return typeof data?.id === "string";
 }
 
 /**
