@@ -159,8 +159,9 @@ export function rawStellarText(text: unknown): boolean {
 }
 
 /** What fetch, axios, a timeout, a rate limit or an error page read as JSON says when a service did not answer: technical
- *  English in every language, never a sentence for people. */
-const CONNECTION_FAILED = /request failed with status code|timeout of \d+ ?ms|due to timeout|timed out|operation was aborted|(?:fetch|load) failed|failed to fetch|network ?error|socket hang up|\b(?:ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)|too many requests|is not valid JSON|end of JSON input/i;
+ *  English in every language, never a sentence for people. "Account not found: G…" is Stellar's SDK for any account read that
+ *  failed; the actions that prepare a payment have read the balance by then, so the account is there. */
+const CONNECTION_FAILED = /account not found: G|request failed with status code|timeout of \d+ ?ms|due to timeout|timed out|operation was aborted|(?:fetch|load) failed|failed to fetch|network ?error|socket hang up|\b(?:ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)|too many requests|is not valid JSON|end of JSON input/i;
 
 /**
  * The failure a person sees for a prepared or simulated transaction: a typed shortfall for balance cases, the English

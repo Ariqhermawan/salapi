@@ -220,6 +220,19 @@ test("PR-09: a nested SAC #13 inside the cause contract is never decoded (it is 
   assert.equal((await gone.api.causeV2PrepareDonation("v3-5", "10.00")).reason, "no_trustline");
 });
 
+// 25 Dec 2026: a donor whose connection failed before anything was sent was told to look for the gift in Activity, or read
+// "Account not found: G…" (what Stellar's SDK says for any account read that failed) with their own address in it.
+test("a USDC gift whose connection failed says nothing was sent while preparing, and to check Activity after Confirm", async () => {
+  for (const text of ["Request failed with status code 503", `Account not found: ${wallet}`]) {
+    const early = causeV2Actions({ balances: [funded, funded], prepare: async () => { throw new Error(text); } });
+    assert.equal((await early.api.causeV2PrepareDonation("v3-5", "10.00")).error, spendCheck.BALANCE_MESSAGES.connection, text);
+    assert.deepEqual([early.calls.intents.length, early.calls.submits], [0, 0]);
+    const late = causeV2Actions({ intent: donateIntent(IDS.v3, IDS.usdcSac, { asset: "USDC" }), balances: [funded],
+      submit: async () => ({ ok: false, pending: false, hash: "c".repeat(64), error: text }) });
+    assert.equal((await late.api.causeV2ConfirmDonation("intent-1", false)).error, spendCheck.BALANCE_MESSAGES.connectionLost, text);
+  }
+});
+
 test("PR-09: a Cause v2 (XLM) gift is exactly as before: the forced fresh quote, the XLM spend rule, no asset on the review", async () => {
   const { api, calls } = causeV2Actions({ balances: [{ ok: true, ownerId, balance: xlm("100000000000") }] });
   const result = await api.causeV2PrepareDonation("v2-5", "10.00");

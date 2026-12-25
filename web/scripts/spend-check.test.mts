@@ -216,7 +216,9 @@ test("raw network text never passes through; people sentences do", () => {
 
 test("a lost connection reads as a plain sentence, and only a step before Confirm says nothing was sent", () => {
   for (const raw of ["Request failed with status code 503", "timeout of 10000ms exceeded", "The operation was aborted due to timeout", "This operation was aborted",
-    "fetch failed", "TypeError: fetch failed", "Network Error", "read ECONNRESET", "Too many requests", "Unexpected token '<', \"<html>\" is not valid JSON", "Unexpected end of JSON input"]) {
+    "fetch failed", "TypeError: fetch failed", "Network Error", "read ECONNRESET", "Too many requests", "Unexpected token '<', \"<html>\" is not valid JSON", "Unexpected end of JSON input",
+    // Stellar's SDK says this for any account read that failed, also a 503.
+    "Account not found: GCGZVDFYMFKJFPDKMJDNZXU7ZFIPSOZ22367XHIQ32VOH56ELN5ISZND"]) {
     for (const sac of [undefined, true, "direct"] as const) {
       assert.deepEqual(stellarFailure(raw, { sac, preparing: true }), { ok: false, error: "The connection failed. Nothing was sent. Try again." }, raw);
       assert.deepEqual(stellarFailure(raw, { sac }), { ok: false, error: "The connection failed. Check Activity before you try again." }, raw);

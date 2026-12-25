@@ -16,7 +16,7 @@ import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
 import type { AvailableBalance } from "@/lib/available-balance";
-import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
+import { BALANCE_MESSAGES, isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, usdCentsFloor,
   type InsufficientBalanceResult } from "@/lib/spend-check";
 import { balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
@@ -515,10 +515,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         setReceiptState(result.pending ? "pending" : "failed"); setReceiptError(t.text(result.error));
       } else if ("hash" in result && result.hash) { setReceiptState("failed"); setReceiptError(t.text(result.error)); }
       else { setReceiptState("unavailable"); setReceiptError(t.text(result.error)); }
-    } catch (error) {
+    } catch {
       if (quiet) return;
       setReceiptState("unavailable");
-      setReceiptError(error instanceof Error ? error.message : t("Donation status could not be checked."));
+      setReceiptError(t("Donation status could not be checked."));
     } finally { statusLock.current = false; if (!quiet) setBusy(false); }
   }, [campaign.id, routeId, showConfirmed, t, tx]);
 
@@ -805,8 +805,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         return;
       }
       prepared = result;
-    } catch (error) {
-      setRecoveryError(error instanceof Error ? error.message : t("The donation could not be prepared."));
+    } catch {
+      setRecoveryError(balanceMessage(locale, BALANCE_MESSAGES.connection));
     } finally { if (!prepared) { passkey?.close(); actionLock.current = false; setBusy(false); field.release(); } }
     if (prepared) await send(prepared, tipUsd, passkey);
   };
