@@ -11,6 +11,7 @@ import { walletCopy } from "@/lib/i18n/wallet-parity";
 import { comeBack, comeBackPath } from "@/lib/ui/come-back";
 import { isLocalPreview } from "@/lib/local-preview";
 import { CurrencyChoice, Doodle, ListRow, MethodCard, PoweredBy, Rows, WalletHeader, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { WebUsdcCover, useWebSides } from "@/components/web/WebMoneyPanel";
 import { BrandBadge, BrandMarks, CARDS, E_WALLETS, GLOBAL_CARDS, ID_BANKS, PH_BANKS } from "@/components/wallet/BrandMarks";
 
 type Currency = "IDR" | "PHP" | "USDC" | "Global";
@@ -20,7 +21,7 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
   const router = useRouter();
   const { locale } = useT();
   const w = walletCopy(locale);
-  const webMoney = useWebMoney();
+  const webMoney = useWebMoney(), { web, root } = useWebSides(), sides = web && !!choice;
   const currency = initialCurrency ?? null;
   const back = comeBackPath(next);
   const amountQuery = initialAmount ? `&amount=${Math.round(Number(initialAmount) * 100)}` : "";
@@ -42,7 +43,8 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
   ];
 
   // "Choose a currency" is one page (source TopUp51); a currency's methods below it may scroll.
-  return <div className={kit.screen} data-topup-screen="true" data-one-page={currency === null ? "" : undefined} {...webMoney}>
+  return <div {...(sides ? root : { className: kit.screen, ...webMoney })} data-topup-screen="true" data-one-page={currency === null ? "" : undefined}>
+    {sides ? <WebUsdcCover /> : null}
     <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={onBack ?? leave} />
     {currency === null ? <div className={kit.shortBody}>
       <CurrencyChoice value={null} options={options} onChange={chooseCurrency} title={w("Choose a currency")} groupLabel={w("Currency")} />

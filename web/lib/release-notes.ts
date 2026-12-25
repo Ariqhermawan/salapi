@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 243,
+    date: "2026-12-25",
+    items: {
+      en: ["On a computer, Send, Add money, Withdraw and Receive now open right over the page you're on.", "If the connection drops while you withdraw USDC, Salapi finds that withdrawal again and never sends it twice."],
+      tl: ["Sa computer, ang Magpadala, Mag-top up, Mag-withdraw at Tumanggap ay bumubukas na sa ibabaw mismo ng page na tinitingnan mo.", "Kapag naputol ang koneksyon habang nagwi-withdraw ka ng USDC, hinahanap ulit ng Salapi ang withdrawal na iyon at hindi ito ipinapadala nang dalawang beses."],
+      id: ["Di komputer, Kirim, Isi saldo, Tarik dana, dan Terima kini terbuka langsung di atas halaman yang sedang kamu lihat.", "Kalau koneksi putus saat kamu menarik USDC, Salapi menemukan lagi penarikan itu dan tidak pernah mengirimnya dua kali."],
+      vi: ["Trên máy tính, Gửi, Nạp tiền, Rút tiền và Nhận nay mở ngay trên trang bạn đang xem.", "Nếu mất kết nối khi bạn rút USDC, Salapi sẽ tìm lại lệnh rút đó và không bao giờ gửi hai lần."],
+    },
+  },
+  {
     id: 242,
     date: "2026-12-25",
     items: {

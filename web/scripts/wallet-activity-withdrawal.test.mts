@@ -1,10 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { StrKey } from "@stellar/stellar-sdk";
-import * as passkeyWallet from "../lib/passkey-wallet.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
@@ -17,15 +14,8 @@ const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem =
   counterparty: recipient, kind: "payment", asset: { code: "XLM", issuer: null, contractId: null, decimals: 7, network: "testnet" },
   fee: { status: "unavailable" }, ...overrides,
 });
-const compiled = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const usdcExports = {} as { USDC_WITHDRAWAL_FEE_WALLET?: string; SALAPI_FORMER_FEE_WALLET?: string };
-runInNewContext(compiled("../lib/usdc.ts"), { exports: usdcExports, require(name: string) {
-  if (name === "./wallet-activity") return { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
-  throw Error(`Unexpected USDC dependency: ${name}`);
-} });
-const feeWallet = usdcExports.USDC_WITHDRAWAL_FEE_WALLET!;
+const usdcExports = appRequire()<typeof import("../lib/usdc.ts")>("@/lib/usdc");
+const feeWallet = usdcExports.USDC_WITHDRAWAL_FEE_WALLET;
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 function loadTags(options: { rows?: unknown[]; writeError?: unknown; readError?: unknown } = {}) {
@@ -42,20 +32,11 @@ function loadTags(options: { rows?: unknown[]; writeError?: unknown; readError?:
       return Promise.resolve({ data: options.rows ?? [], error: options.readError ?? null });
     },
   };
-  const exports = {};
-  runInNewContext(compiled("../lib/server/walletActivityWithdrawal.ts"), {
-    exports, Error, Promise, Set, Array, RegExp,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "../usdc") return usdcExports;
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from(table: string) { calls.table = table; return query; } }) };
-      throw Error(`Unexpected withdrawal-label dependency: ${name}`);
-    },
-  });
-  return { api: exports as {
+  const load = appRequire({ stubs: { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { calls.table = table; return query; } }) } } });
+  return { api: load<{
     recordWalletWithdrawalLabel(input: { ownerId: string; walletAddress: string; hash: string }): Promise<boolean>;
     attachConfirmedWalletWithdrawals(ownerId: string, walletAddress: string, items: WalletActivityItem[]): Promise<WalletActivityItem[]>;
-  }, calls };
+  }>("@/lib/server/walletActivityWithdrawal"), calls };
 }
 
 test("only a valid owner, wallet and returned withdrawal hash can be stored as a wallet withdrawal", async () => {
@@ -99,33 +80,22 @@ test("only the recipient leg of a tagged USDC withdrawal is classified as a wall
 });
 
 test("USDC withdrawal action saves a label for confirmed or pending hashes, but not a failed submission", async () => {
-  const source = compiled("../app/usdc-wallet-actions.ts");
-  const usdc = usdcExports as { STELLAR_TESTNET_USDC: { code: string; issuer: string } };
+  const usdc = usdcExports;
   const intent = { id: "intent", action: "wallet_usdc_withdrawal", ownerId, walletAddress: address, transactionXdr: "xdr", feeStroops: "100", expiresAt: "2026-11-28T00:00:00.000Z",
     payload: { network: "Testnet", assetCode: usdc.STELLAR_TESTNET_USDC.code, assetIssuer: usdc.STELLAR_TESTNET_USDC.issuer, sender: address, recipient,
       feeDestination: feeWallet, amountUnits: "10000000", feeUnits: "2500000", memoType: "text", memo: "104729" } };
   async function invoke(submission: unknown) {
     const calls: unknown[] = [];
-    const exports = {};
-    runInNewContext(source, {
-      exports, Error, Buffer, BigInt, Promise, RegExp,
-      require(name: string) {
-        if (name === "@stellar/stellar-sdk") return { StrKey };
-        if (name === "@/lib/local-preview") return { isLocalPreview: false };
-        if (name === "@/lib/usdc") return usdcExports;
-        if (name === "@/lib/server/stellar") return {
-          async submitPreparedUsdcPaymentAs(...args: unknown[]) { calls.push(["submit", ...args]); return submission; }, txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,
-        };
-        if (name === "@/lib/passkey-wallet") return passkeyWallet;
-        if (name === "@/lib/server/userWallet") return { async getConfirmSigning(review: { ownerId: string }) { calls.push(["signer", review.ownerId]); return { publicKey: address, signing: "test-secret" }; } };
-        if (name === "@/lib/server/confirmationIntent") return { async consumeConfirmationIntent(id: string, action: string) { calls.push(["consume", id, action]); return intent; }, createConfirmationIntent() { throw Error("unexpected create"); }, cancelConfirmationIntent() { throw Error("unexpected cancel"); }, getConfirmationWallet() { throw Error("unexpected wallet"); } };
-        if (name === "@/lib/server/walletActivityWithdrawal") return { async recordWalletWithdrawalLabel(input: unknown) { calls.push(["label", input]); return true; } };
-        // Reads the confirm step never reaches.
-        if (name.startsWith("@/lib/server/")) return {};
-        throw Error(`Unexpected withdrawal-action dependency: ${name}`);
-      },
-    });
-    return { api: exports as { confirmWalletUsdcWithdrawal(id: string): Promise<Record<string, unknown>> }, calls };
+
+    const load = appRequire({ stubs: {
+      "@/lib/server/stellar": { async submitPreparedUsdcPaymentAs(...args: unknown[]) { calls.push(["submit", ...args]); return submission; }, txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}` },
+      "@/lib/server/userWallet": { async getConfirmSigning(review: { ownerId: string }) { calls.push(["signer", review.ownerId]); return { publicKey: address, signing: "test-secret" }; } },
+      "@/lib/server/confirmationIntent": { async consumeConfirmationIntent(id: string, action: string) { calls.push(["consume", id, action]); return intent; },
+        async unsettledConfirmationIntents() { return []; }, async settleConfirmationIntent(id: string, landed: boolean) { calls.push(["settle", id, landed]); },
+        createConfirmationIntent() { throw Error("unexpected create"); }, cancelConfirmationIntent() { throw Error("unexpected cancel"); }, getConfirmationWallet() { throw Error("unexpected wallet"); } },
+      "@/lib/server/walletActivityWithdrawal": { async recordWalletWithdrawalLabel(input: unknown) { calls.push(["label", input]); return true; } },
+    } });
+    return { api: load<{ confirmWalletUsdcWithdrawal(id: string): Promise<Record<string, unknown>> }>("@/app/usdc-wallet-actions"), calls };
   }
 
   const confirmed = await invoke({ ok: true, hash });
@@ -133,16 +103,19 @@ test("USDC withdrawal action saves a label for confirmed or pending hashes, but 
   assert.equal(done.ok, true); assert.equal(done.hash, hash); assert.equal(done.activityLabelSaved, true);
   assert.deepEqual(plain(confirmed.calls.filter(call => Array.isArray(call) && call[0] === "consume")), [["consume", "intent", "wallet_usdc_withdrawal"]]);
   assert.deepEqual(plain(confirmed.calls.filter(call => Array.isArray(call) && call[0] === "label")), [["label", { ownerId, walletAddress: address, hash }]]);
+  assert.deepEqual(confirmed.calls.filter(call => Array.isArray(call) && call[0] === "settle"), [["settle", "intent", true]]);
 
   const uncertain = await invoke({ ok: false, pending: true, hash });
   const pending = plain(await uncertain.api.confirmWalletUsdcWithdrawal("intent"));
   assert.equal(pending.ok, false); assert.equal(pending.pending, true); assert.equal(pending.activityLabelSaved, true);
   assert.deepEqual(plain(uncertain.calls.filter(call => Array.isArray(call) && call[0] === "label")), [["label", { ownerId, walletAddress: address, hash }]]);
+  assert.deepEqual(uncertain.calls.filter(call => Array.isArray(call) && call[0] === "settle"), [], "still to be found again");
 
   for (const submission of [{ ok: false, hash }]) {
     const notConfirmed = await invoke(submission);
     const result = await notConfirmed.api.confirmWalletUsdcWithdrawal("intent");
     assert.equal(result.ok, false);
     assert.equal(notConfirmed.calls.some(call => Array.isArray(call) && call[0] === "label"), false);
+    assert.deepEqual(notConfirmed.calls.filter(call => Array.isArray(call) && call[0] === "settle"), [["settle", "intent", false]]);
   }
 });

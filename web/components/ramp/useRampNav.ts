@@ -22,6 +22,8 @@ export function useRampNav(kind: RampKind, next?: string, need?: string) {
   const choose = (choice: RampChoice | null) => { chosen = true; router.replace(at(choice)); };
   const leave = () => kind === "deposit" ? comeBack(router, "topup", back, "/") : goBack();
   return { next: back, at, choose, toList: () => choose(null), leave,
+    /** The list from USDC's own screens. On a computer "no choice" is the person's own currency (useWebRampNav), so it is named. */
+    list: () => { const to = at(null); chosen = true; router.replace(`${to}${to.includes("?") ? "&" : "?"}cur=list`); },
     /** Where an order ends: the screen that asked for the money, else Home. Never one step back. */
     home: () => back && kind === "deposit" ? leave() : router.replace(back ?? "/app") };
 }

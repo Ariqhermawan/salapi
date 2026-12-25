@@ -64,9 +64,9 @@
 .railArt, .chapterArt, .catArt, .soloArt { display: grid; place-items: center; color: var(--sl-primary); }
 .railArt svg, .railArt img { width: 28px; height: 28px; }
 .railArt > svg { width: 22px; height: 22px; }
-.railArt > svg[data-kind="trending"] { color: var(--trend); }
-.railArt > svg[data-kind="new"], .chapterArt > svg[data-kind="new"] { color: var(--fresh); }
-.railArt > svg[data-kind="almost"], .railArt > svg[data-kind="closest"], .chapterArt > svg[data-kind="almost"], .chapterArt > svg[data-kind="closest"] { color: var(--near); }
+.railArt > svg[data-kind="trending"], .catArt > svg[data-kind="trending"] { color: var(--trend); }
+.railArt > svg[data-kind="new"], .chapterArt > svg[data-kind="new"], .catArt > svg[data-kind="new"] { color: var(--fresh); }
+.railArt > svg[data-kind="almost"], .railArt > svg[data-kind="closest"], .chapterArt > svg[data-kind="almost"], .chapterArt > svg[data-kind="closest"], .catArt > svg[data-kind="closest"] { color: var(--near); }
 .knob { position: absolute; top: 0; right: 0; left: 0; height: 44px; border-radius: 12px; background: var(--sl-primary-10); transition: transform .55s var(--spring), height .55s var(--spring); }
 
 .list { display: grid; gap: 40px; min-width: 0; }
@@ -253,7 +253,8 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .catStats dt { color: var(--sl-sub); font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
 .catStats dd { margin: 0; font-size: 22px; font-weight: 600; line-height: 28px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .catTop > .btn { flex: none; height: 40px; margin-left: 4px; padding: 0 16px 0 14px; font-size: 14px; }
-.catHero .hl { border-radius: 24px; box-shadow: var(--lift); }
+/* The small shadow, on hover too: the banner's edge cuts a larger one into a grey band. */
+.catHero .hl { border-radius: 24px; box-shadow: var(--sl-card-shadow); }
 .catHero .hlHead { min-height: calc(48px + var(--room) * .045); padding-block: 6px; }
 .catHero .hl[data-big] .hlPhoto { min-height: min(440px, 100dvh - 490px); }
 .catHero .hl[data-big] .hlCopy { gap: calc(6px + var(--room) * .026); padding: calc(14px + var(--room) * .05) 26px; }

@@ -7,6 +7,7 @@ import { usePhoneLayer } from "@/components/cause/CauseParts";
 import { useT } from "@/components/I18nProvider";
 import { orReload } from "@/lib/ui/or-reload";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import styles from "./SettingsPanel.module.css";
 
 type Screen = typeof import("@/components/screens/SettingsScreen").default;
@@ -39,6 +40,7 @@ export default function SettingsPanel({ open, onClose, title, closeLabel }: {
   }, [open, SettingsScreen]);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
+  useBackCloses(open, onClose);
   useEffect(() => {
     if (!open) {
       const timer = window.setTimeout(() => setMounted(false), EXIT_MS);

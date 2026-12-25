@@ -433,7 +433,9 @@ function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Re
   /** D4: the Send receipt cannot be recorded (a database error), or its table is not there yet (before the migration). */
   receiptFails?: boolean; receiptTableMissing?: boolean;
   /** A Confirm that arrives again: the review was already consumed, and this is its saved receipt ("unavailable": the read fails). */
-  consumeUsed?: boolean; ownReceipt?: { status: string; hash: string } | null | "unavailable" } = {}) {
+  consumeUsed?: boolean; ownReceipt?: { status: string; hash: string } | null | "unavailable";
+  /** Whether closing the review finds it still open, and the used review with its expiry; "unavailable" is a store that cannot answer. */
+  reviewOpen?: boolean | "unavailable"; usedReview?: { expiresAt: string; transactionXdr: string } | null | "unavailable" } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null, receipts: [] as unknown[][],
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -511,7 +513,8 @@ function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Re
         if (id !== confirmationId || !savedIntent || savedIntent.action !== action) throw new Error("Invalid or unavailable confirmation");
         return savedIntent;
       },
-      cancelConfirmationIntent: async () => true,
+      cancelConfirmationIntent: async () => { if (options.reviewOpen === "unavailable") throw Error("The confirmation service is unavailable."); return options.reviewOpen ?? true; },
+      readConsumedConfirmationIntent: async () => { if (options.usedReview === "unavailable") throw Error("The confirmation service is unavailable."); return options.usedReview ?? null; },
     },
     "@/lib/server/accountSpending": { readAccountSpending: async () => {
       calls.spendingReads++;
@@ -905,6 +908,9 @@ test("a Confirm sent again for a review already submitted answers with that subm
   assert.deepEqual(plain(await unread.api.confirmUsernameSend(sendIntent, "USDC")), { ok: false, pending: true, hash: null, link: null, receiptId: null,
     error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." });
   assert.equal(unread.calls.preparedSubmissions, 0);
+  // Used a moment ago, its receipt not saved yet: the first Confirm may still be sending.
+  const early = actionsSetup({ recipient: sendRecipient, consumeUsed: true, usedReview: { expiresAt: "2099-01-01T00:00:00.000Z", transactionXdr: "isolated-prepared-xdr" } });
+  assert.equal((await early.api.confirmUsernameSend(sendIntent, "USDC")).pending, true); assert.equal(early.calls.preparedSubmissions, 0);
   // No receipt, or one that never reached Stellar: nothing was submitted for this review, so the refusal stands.
   for (const ownReceipt of [null, { status: "failed", hash }, { status: "expired", hash }, { status: "cancelled", hash }]) {
     const none = actionsSetup({ recipient: sendRecipient, consumeUsed: true, ownReceipt });
@@ -1123,7 +1129,7 @@ function text(value: unknown): string {
   if (Array.isArray(value)) return value.map(text).join("");
   return value && typeof value === "object" && "props" in value ? text((value as Element).props.children) : "";
 }
-function sendSetup(options: { storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean; serverReceipt?: { receiptId: string; hash: string } | null; receiptStatus?: Result } = {}) {
+function sendSetup(options: { offline?: boolean; storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean; serverReceipt?: { receiptId: string; hash: string } | null; receiptStatus?: Result } = {}) {
   const storage = options.storage ?? new Map<string, string>(); const preview = options.preview ?? false;
   const quoteAt = Math.floor(Date.now() / 1000);
   const freshQuote = { status: "fresh", source: "CoinGecko", fetchedAt: quoteAt, assets: {
@@ -1171,7 +1177,7 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
       unresolvedSendReceipt: async () => { calls.restores++; return options.serverReceipt ?? null; },
       checkSendReceipt: async (id: unknown) => { calls.receiptChecks.push(id); return options.receiptStatus ?? { ok: false, pending: true, hash, error: "Still unknown" }; },
     },
-  }, { AbortController, AbortSignal, URLSearchParams, fetch: async (input: string) => {
+  }, { navigator: { onLine: !options.offline }, AbortController, AbortSignal, URLSearchParams, fetch: async (input: string) => {
     // The verified prefix list knows the typed recipient exactly, as Review needs (Send46.tsx: a known person).
     if (input.startsWith("/api/transfers/recipient-suggestions?")) return { ok: true, json: async () => ({ ok: true, suggestions: [{ username: new URLSearchParams(input.split("?")[1]).get("prefix"), wallet: arisanSender }] }) };
     if (input.startsWith("/api/transfers/recipient-identity?")) return { ok: true, json: async () => ({ profile: null }) };
@@ -1291,10 +1297,52 @@ test("confirmed failure clears the lock and unlocks amount entry instead of show
   await screen.click("Check submitted transaction"); assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Review transfer"));
   assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion" || n.type === "WalletReceipt"), false); assert.equal(screen.calls.transfers, 0);
 });
+const lostReview = "11111111-1111-4111-8111-111111111111";
 test("lost action response leaves a session marker with no fabricated hash or retry control", async () => {
   const screen = sendSetup({ transfer: "throw" }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
-  assert.equal(screen.storage.get(unresolvedKey), "unknown"); assert.equal(screen.button("Send"), undefined); assert.equal(screen.button("Check submitted transaction"), undefined);
+  // Asked at once about that very review, and found: its hash is known again. Nothing is sent by asking.
+  assert.deepEqual(screen.calls.receiptChecks, [lostReview]); assert.equal(screen.storage.get(unresolvedKey), `${hash}:${lostReview}`);
+  assert.equal(screen.button("Send"), undefined); assert.equal(screen.button("Review transfer"), undefined); assert.equal(screen.calls.transfers, 1);
   const restored = sendSetup({ storage: screen.storage }); assert.equal(restored.button("Review transfer"), undefined); assert.equal(restored.calls.transfers, 0);
+});
+test("a Send whose answer was lost stays locked, with a way to check again, until the server knows", async () => {
+  const unread = { ok: false, pending: true, hash: null, error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." } as unknown as Result;
+  const screen = sendSetup({ transfer: "throw", receiptStatus: unread }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
+  assert.equal(screen.storage.get(unresolvedKey), `unknown:${lostReview}`); assert.equal(screen.button("Review transfer"), undefined);
+  assert.match(text(screen.tree), /The connection dropped before Salapi could answer/);
+  await screen.click("Check submitted transaction");
+  assert.deepEqual(screen.calls.receiptChecks, [lostReview, lostReview]); assert.equal(screen.calls.transfers, 1); assert.equal(screen.button("Review transfer"), undefined);
+  // An answer that says "pending" with no hash (the review is used and its receipt not there yet) keeps the same way out.
+  const open = sendSetup({ transfer: { ...unread, receiptId: null } as unknown as Result }); open.amount("100"); await open.click("Review transfer"); await open.click("Send");
+  assert.equal(open.storage.get(unresolvedKey), `unknown:${lostReview}`); assert.ok(open.button("Check submitted transaction"));
+});
+test("a Send whose answer was lost unlocks only when the server says nothing was sent, or shows the transfer that was", async () => {
+  const unsent = "The connection dropped before this transfer was sent. Nothing left your wallet. Review it again to send it.";
+  const none = sendSetup({ transfer: "throw", receiptStatus: { ok: false, unsent: true, error: unsent } as unknown as Result }); none.amount("100"); await none.click("Review transfer"); await none.click("Send");
+  assert.equal(none.storage.has(unresolvedKey), false); assert.ok(none.button("Review transfer")); assert.ok(text(none.tree).includes(unsent)); assert.equal(none.calls.transfers, 1);
+  const sent = sendSetup({ transfer: "throw", receiptStatus: { ok: true, hash, link: `https://stellar.expert/explorer/testnet/tx/${hash}` } as Result }); sent.amount("100"); await sent.click("Review transfer"); await sent.click("Send");
+  assert.equal(sent.storage.has(unresolvedKey), false); assert.ok(nodes(sent.tree).find(n => n.type === "WalletReceipt")); assert.equal(sent.calls.transfers, 1);
+});
+test("a phone that is offline is told before anything is locked or sent", async () => {
+  const screen = sendSetup({ offline: true }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
+  assert.equal(screen.calls.transfers, 0); assert.equal(screen.storage.has(unresolvedKey), false); assert.ok(screen.button("Send"));
+  assert.match(text(screen.tree), /You're offline, so nothing was sent/);
+});
+test("checkSendReceipt says nothing was sent only when the review can never send", async () => {
+  const past = { expiresAt: "2020-01-01T00:00:00.000Z", transactionXdr: "isolated-prepared-xdr" }, now = { ...past, expiresAt: "2099-01-01T00:00:00.000Z" };
+  const answer = async (options: Parameters<typeof actionsSetup>[0]) => {
+    const { api, calls } = actionsSetup(options); const result = await api.checkSendReceipt(lostReview) as unknown as Record<string, unknown>;
+    assert.equal(calls.preparedSubmissions, 0); return result;
+  };
+  // Still open (closed by asking), used up long ago with no receipt, or no such review: nothing was sent, nothing can be.
+  for (const options of [{ reviewOpen: true }, { reviewOpen: false, usedReview: past }, { reviewOpen: false, usedReview: null }] as const)
+    assert.equal((await answer(options)).unsent, true, JSON.stringify(options));
+  // Used a moment ago with no receipt yet, or any read that failed: not known, so never unlocked.
+  for (const options of [{ reviewOpen: false, usedReview: now }, { reviewOpen: "unavailable" }, { reviewOpen: false, usedReview: "unavailable" }, { reviewOpen: false, ownReceipt: "unavailable" }] as const) {
+    const result = await answer(options); assert.equal(result.pending, true, JSON.stringify(options)); assert.equal(result.hash, null); assert.equal(result.unsent, undefined);
+  }
+  assert.equal((await answer({ reviewOpen: false, ownReceipt: { status: "confirmed", hash } })).ok, true);
+  assert.equal((await answer({ reviewOpen: false, ownReceipt: { status: "pending", hash } })).hash, hash);
 });
 test("Send fails before submission when session retention is unavailable", async () => {
   const screen = sendSetup({ unavailable: true }); screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
@@ -1319,7 +1367,7 @@ test("an in-flight transfer animates waiting, blocks a duplicate, and shows succ
   assert.ok(wait); assert.match(text(wait), /Keep this page open/);
   assert.ok(nodes(wait).some(n => n.type === "SendingMark")); assert.ok(nodes(wait).some(n => n.type === "SendingDots"));
   assert.equal(nodes(screen.tree).some(n => n.type === "SuccessMotion" || n.type === "WalletReceipt"), false);
-  assert.equal(screen.storage.get(unresolvedKey), "unknown");
+  assert.equal(screen.storage.get(unresolvedKey), `unknown:${lostReview}`);
   assert.equal(screen.button("Send"), undefined);
   screen.begin(submit); assert.equal(screen.calls.transfers, 1);
   confirm({ ok: true, link: `https://stellar.expert/explorer/testnet/tx/${hash}`, to: "recipient-public", amountStroops: "153846154" } as Result);
@@ -1345,7 +1393,7 @@ test("a pending result or lost response stops waiting without ever showing a suc
     await screen.settle();
     assert.equal(nodes(screen.tree).some(n => n.type === "TransferMotion" || n.type === "SuccessMotion" || n.type === "WalletReceipt"), false);
     assert.equal(screen.button("Send"), undefined);
-    assert.equal(screen.storage.get(unresolvedKey), outcome === "throw" ? "unknown" : hash);
+    assert.equal(screen.storage.get(unresolvedKey), outcome === "throw" ? `${hash}:${lostReview}` : hash);
     screen.begin(submit); assert.equal(screen.calls.transfers, 1);
   }
 });

@@ -51,6 +51,7 @@ test("a withdrawal without a memo to an account that requires one is refused; wi
       },
     }, stubs: {
       "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: "owner", address: user.publicKey() }),
+        unsettledConfirmationIntents: async () => [],
         createConfirmationIntent: async () => { if (refusal) throw new Error(refusal); return { id: "intent", expiresAt: "2099-01-01T00:00:00.000Z" }; } },
       "@/lib/server/stellar": { networkFeeSponsored: () => true, prepareUsdcPaymentAs: async () => { prepared++; return { transactionXdr: "AAAA", feeStroops: "200" }; } },
     } })<{ prepareWalletUsdcWithdrawal(input: unknown): Promise<Result> }>("@/app/usdc-wallet-actions");
@@ -102,44 +103,64 @@ test("a prepared withdrawal whose text memo changed is still refused before sign
   assert.equal(sent.length, before, "nothing is sent");
 });
 
+const owner = "00000000-0000-4000-8000-000000000001", passkey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 94));
+const line = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_TESTNET_ISSUER, balance: "50.0000000",
+  selling_liabilities: "0.0000000", buying_liabilities: "0.0000000", limit: "922337203685.4775807", is_authorized: true };
+/** What Testnet says of every transaction, the second its newest ledger closed, whether Horizon knows none, and whether the
+ *  earlier reviews cannot be read. */
+type Net = { status: "SUCCESS" | "FAILED" | "NOT_FOUND"; closed?: number; unknownToHorizon?: boolean; down?: boolean };
+type Answer = Result & { intentId?: string; at?: number; recipient?: string; memo?: string; amountUsdc?: string; receiveUsdc?: string };
+const world = (custody: "server" | "turnkey", net: Net = { status: "SUCCESS" }) => {
+  const db = createMemorySupabase(), session = { on: true };
+  db.memory.rows("wallets").push({ user_id: owner, public_key: user.publicKey(), custody, secret_cipher: user.secret(),
+    ...(custody === "turnkey" ? { signer_public_key: passkey.publicKey(), turnkey_sub_org_id: "org" } : {}) });
+  const load = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server: class extends Server {
+      async getTransaction() { return { status: net.status, returnValue: null, latestLedgerCloseTime: net.closed ?? 0 } as unknown as { status: string; returnValue: null }; }
+    } } },
+    "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },
+    "@/lib/server/walletCrypto": { decryptSecret: (cipher: string) => { assert.equal(custody, "server", "a passkey wallet's old key is never opened"); return cipher; } },
+    "@/lib/server/walletActivityWithdrawal": { recordWalletWithdrawalLabel: async () => true },
+    "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ ...db, from(table: string) {
+      const query = db.from(table);
+      return net.down ? Object.assign(query, { limit: async () => ({ data: null, error: { message: "down" } }) }) : query;
+    } }) },
+    "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: session.on ? { id: owner, is_anonymous: false } : null }, error: null }) } }) },
+  }, globals: { process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } }, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout() {},
+    fetch: async (url: string) => {
+      const address = decodeURIComponent(url.split("/accounts/")[1] ?? "");
+      return Response.json(address ? { account_id: address, sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0,
+        balances: [{ asset_type: "native", balance: "100.0000000" }, line] }
+        : url.includes("/ledgers") ? { _embedded: { records: [{ base_reserve_in_stroops: 5_000_000, base_fee_in_stroops: 100 }] } }
+        : url.includes("/transactions/") ? net.unknownToHorizon ? { type: "https://stellar.org/horizon-errors/not_found" } : {}
+        : { network_passphrase: Networks.TESTNET, history_latest_ledger_closed_at: new Date((net.closed ?? 0) * 1000).toISOString() },
+        { status: url.includes("/transactions/") && net.unknownToHorizon ? 404 : 200 });
+    } } });
+  const actions = load<{ prepareWalletUsdcWithdrawal(input: unknown): Promise<Answer>; confirmWalletUsdcWithdrawal(id: string): Promise<Answer>; cancelWalletUsdcWithdrawal(id: string): Promise<{ ok: boolean }>;
+    checkWalletUsdcWithdrawal(id?: string): Promise<Answer | null> }>("@/app/usdc-wallet-actions");
+  const { attachPasskeySignature } = load<typeof import("../lib/server/confirmationIntent.ts")>("@/lib/server/confirmationIntent");
+  const { verifiesPreparedTransaction } = load<typeof import("../lib/server/stellar.ts")>("@/lib/server/stellar");
+  const reviews = () => db.memory.rows("wallet_confirmation_intents");
+  const { USDC_WITHDRAWAL_FEE_WALLET: feeTo } = load<typeof import("../lib/usdc.ts")>("@/lib/usdc");
+  const { confirmationIntentDigest } = load<typeof import("../lib/confirmation-intent.ts")>("@/lib/confirmation-intent");
+  /** The review as it stood `hours` ago, confirmed then and never noted what became of it. */
+  const age = (id: string, hours: number) => {
+    const row = reviews().find(item => item.id === id)! as Record<string, string>, expires_at = new Date(Date.now() - hours * 3_600_000).toISOString();
+    Object.assign(row, { consumed_at: expires_at, expires_at, intent_hash: confirmationIntentDigest({ action: "wallet_usdc_withdrawal", ownerId: row.owner_id,
+      walletAddress: row.wallet_address, payload: row.payload, transactionXdr: row.transaction_xdr, feeStroops: row.fee_stroops, expiresAt: expires_at }) });
+  };
+  return { actions, reviews, feeTo, session, age, async review(amountUsdc = "5") {
+    const prepared = await actions.prepareWalletUsdcWithdrawal({ recipient: exchange.publicKey(), amountUsdc, memoType: "text", memo: "104729" });
+    assert.equal(prepared.ok, true, prepared.error);
+    return prepared.intentId!;
+  }, approve: (id: string, key: Keypair) => attachPasskeySignature(id, Buffer.from(key.sign((TransactionBuilder.fromXDR(
+    reviews().find(row => row.id === id)!.transaction_xdr as string, Networks.TESTNET) as Transaction).hash())).toString("base64"), verifiesPreparedTransaction) };
+};
+
 // The whole way of a passkey wallet (docs/noncustodial-wallet/DESIGN.md): Prepare, its owner's approval, Confirm, over
 // the real review rows and the real signing. A Keypair stands in for the passkey's key.
 test("a passkey wallet withdraws only with its owner's signature over that review; a server wallet as before", async () => {
-  const owner = "00000000-0000-4000-8000-000000000001", passkey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 94));
-  const line = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_TESTNET_ISSUER, balance: "50.0000000",
-    selling_liabilities: "0.0000000", buying_liabilities: "0.0000000", limit: "922337203685.4775807", is_authorized: true };
-  const world = (custody: "server" | "turnkey") => {
-    const db = createMemorySupabase(), session = { on: true };
-    db.memory.rows("wallets").push({ user_id: owner, public_key: user.publicKey(), custody, secret_cipher: user.secret(),
-      ...(custody === "turnkey" ? { signer_public_key: passkey.publicKey(), turnkey_sub_org_id: "org" } : {}) });
-    const load = appRequire({ stubs: {
-      "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server } },
-      "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },
-      "@/lib/server/walletCrypto": { decryptSecret: (cipher: string) => { assert.equal(custody, "server", "a passkey wallet's old key is never opened"); return cipher; } },
-      "@/lib/server/walletActivityWithdrawal": { recordWalletWithdrawalLabel: async () => true },
-      "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
-      "@/lib/supabase/admin": { createSupabaseAdmin: () => db },
-      "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: session.on ? { id: owner, is_anonymous: false } : null }, error: null }) } }) },
-    }, globals: { process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } }, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout() {},
-      fetch: async (url: string) => {
-        const address = decodeURIComponent(url.split("/accounts/")[1] ?? "");
-        return Response.json(address ? { account_id: address, sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0,
-          balances: [{ asset_type: "native", balance: "100.0000000" }, line] }
-          : url.includes("/ledgers") ? { _embedded: { records: [{ base_reserve_in_stroops: 5_000_000, base_fee_in_stroops: 100 }] } }
-          : { network_passphrase: Networks.TESTNET });
-      } } });
-    const actions = load<{ prepareWalletUsdcWithdrawal(input: unknown): Promise<Result & { intentId?: string }>; confirmWalletUsdcWithdrawal(id: string): Promise<Result> }>("@/app/usdc-wallet-actions");
-    const { attachPasskeySignature } = load<typeof import("../lib/server/confirmationIntent.ts")>("@/lib/server/confirmationIntent");
-    const { verifiesPreparedTransaction } = load<typeof import("../lib/server/stellar.ts")>("@/lib/server/stellar");
-    const reviews = () => db.memory.rows("wallet_confirmation_intents");
-    const { USDC_WITHDRAWAL_FEE_WALLET: feeTo } = load<typeof import("../lib/usdc.ts")>("@/lib/usdc");
-    return { actions, reviews, feeTo, session, async review() {
-      const prepared = await actions.prepareWalletUsdcWithdrawal({ recipient: exchange.publicKey(), amountUsdc: "5", memoType: "text", memo: "104729" });
-      assert.equal(prepared.ok, true, prepared.error);
-      return prepared.intentId!;
-    }, approve: (id: string, key: Keypair) => attachPasskeySignature(id, Buffer.from(key.sign((TransactionBuilder.fromXDR(
-      reviews().find(row => row.id === id)!.transaction_xdr as string, Networks.TESTNET) as Transaction).hash())).toString("base64"), verifiesPreparedTransaction) };
-  };
   const { actions, reviews, feeTo, review, approve } = world("turnkey");
   const id = await review(), before = sent.length;
   const early = await actions.confirmWalletUsdcWithdrawal(id);
@@ -178,4 +199,107 @@ test("a passkey wallet withdraws only with its owner's signature over that revie
   assert.equal(await server.approve(plain, passkey), false, "no passkey signs for a server wallet");
   assert.equal((await server.actions.confirmWalletUsdcWithdrawal(plain)).ok, true); assert.equal(sent.length, before + 2);
   assert.ok(user.verify(sent.at(-1)!.hash(), sent.at(-1)!.signatures[0].signature as unknown as Buffer));
+});
+
+// A Confirm whose answer is lost (review of 25 Dec 2026: reopening showed a blank form, and a second Confirm went out).
+const UNKNOWN: Net = { status: "NOT_FOUND" };
+const shown = (answer: Answer | null) => { assert.ok(answer && (answer.ok || Object.hasOwn(WALLET_PARITY_COPY, answer.error!)), `said in the user's language: ${answer?.error}`); return [answer.ok, answer.pending]; };
+const again = (actions: ReturnType<typeof world>["actions"]) => actions.prepareWalletUsdcWithdrawal({ recipient: exchange.publicKey(), amountUsdc: "6", memoType: "none", memo: "" });
+
+test("a withdrawal without an answer is found again; no other is prepared or sent until Stellar confirms it, then its receipt", async () => {
+  const net = { ...UNKNOWN }, { actions, review } = world("server", net), first = await review(), second = await review("7"), before = sent.length;
+  const lost = await actions.confirmWalletUsdcWithdrawal(first);
+  assert.deepEqual([lost.ok, lost.pending, lost.intentId, sent.length], [false, true, first, before + 1]);
+  // Reopened here (it kept the review's number), and from another device, which knows nothing.
+  for (const answer of [await actions.checkWalletUsdcWithdrawal(first), await actions.checkWalletUsdcWithdrawal()])
+    assert.deepEqual([...shown(answer), answer!.intentId, answer!.hash, answer!.amountUsdc, answer!.recipient], [false, true, first, lost.hash, "5", exchange.publicKey()]);
+  // A new review, and the one a second tab already had open.
+  for (const answer of [await again(actions), await actions.confirmWalletUsdcWithdrawal(second)])
+    assert.deepEqual([...shown(answer), answer.intentId, answer.hash], [false, true, first, lost.hash]);
+  assert.equal(sent.length, before + 1, "one withdrawal left");
+  net.status = "SUCCESS";
+  const receipt = await actions.checkWalletUsdcWithdrawal(first);
+  assert.deepEqual([receipt!.ok, receipt!.hash, receipt!.amountUsdc, receipt!.receiveUsdc, receipt!.recipient, receipt!.memo],
+    [true, lost.hash, "5", "4.75", exchange.publicKey(), "104729"]);
+  assert.ok(Math.abs(receipt!.at! - Date.now()) < 60_000, "dated by its own review");
+  assert.equal(await actions.checkWalletUsdcWithdrawal(), null, "nothing is unresolved any more");
+  // The second tab's review ended with that refusal: it can never go out later.
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(second)).ok, false); assert.equal(sent.length, before + 1);
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(await review())).ok, true); assert.equal(sent.length, before + 2);
+});
+
+// Before this rule a used review only had the moment of its Confirm, so every old withdrawal looked like one still to be checked.
+test("a withdrawal of days ago keeps nobody waiting, whatever a read about it says; one of today does", async () => {
+  const net: Net = { status: "SUCCESS" }, { actions, review, age } = world("server", net), old = await review();
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(old)).ok, true);
+  net.status = "NOT_FOUND";
+  age(old, 23);
+  assert.deepEqual([(await again(actions)).intentId, (await again(actions)).pending], [old, true]);
+  age(old, 15 * 24);
+  assert.equal(await actions.checkWalletUsdcWithdrawal(), null);
+  const id = await review();
+  net.status = "SUCCESS";
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(id)).ok, true);
+});
+
+test("a withdrawal that landed unheard is told once on another device, unless it is an old one", async () => {
+  const net = { ...UNKNOWN }, { actions, review, age } = world("server", net), first = await review();
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(first)).pending, true);
+  net.status = "SUCCESS";
+  const news = await actions.checkWalletUsdcWithdrawal();
+  assert.deepEqual([news?.ok, news?.intentId, news?.amountUsdc, news?.recipient], [true, first, "5", exchange.publicKey()]);
+  assert.equal(await actions.checkWalletUsdcWithdrawal(), null, "once");
+  assert.equal((await actions.checkWalletUsdcWithdrawal(first))?.ok, true, "and by its number whenever it is asked for");
+  age(first, 2);
+  assert.equal(await actions.checkWalletUsdcWithdrawal(), null, "no old one comes as a new receipt");
+});
+
+test("a withdrawal that did not land may be sent again only once Stellar refused it, or long after its last valid second", async () => {
+  const refused = { ...UNKNOWN }, first = world("server", refused), id = await first.review();
+  assert.equal((await first.actions.confirmWalletUsdcWithdrawal(id)).pending, true);
+  refused.status = "FAILED";
+  assert.deepEqual(shown(await first.actions.checkWalletUsdcWithdrawal(id)), [false, undefined]);
+  assert.equal((await again(first.actions)).ok, true);
+
+  const net: Net = { ...UNKNOWN, unknownToHorizon: true }, { actions, reviews, review } = world("server", net), late = await review();
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(late)).pending, true);
+  const end = Number((TransactionBuilder.fromXDR(reviews()[0].transaction_xdr as string, Networks.TESTNET) as Transaction).timeBounds!.maxTime);
+  for (const closed of [end, end + 60, end + 299]) {
+    net.closed = closed;
+    assert.deepEqual(shown(await actions.checkWalletUsdcWithdrawal(late)), [false, true], `still unknown ${closed - end} s after`);
+    assert.equal((await again(actions)).pending, true);
+  }
+  // Horizon that does not say "not found" itself says nothing about it.
+  net.closed = end + 301; net.unknownToHorizon = false;
+  assert.equal((await again(actions)).pending, true);
+  net.unknownToHorizon = true;
+  assert.equal((await again(actions)).ok, true, "the server settles it itself, whoever asks");
+  assert.deepEqual(shown(await actions.checkWalletUsdcWithdrawal(late)), [false, undefined]);
+});
+
+test("a Confirm that never arrived is ended by the check, so it can send nothing afterwards", async () => {
+  const { actions, review } = world("server"), id = await review(), before = sent.length;
+  assert.deepEqual(shown(await actions.checkWalletUsdcWithdrawal(id)), [false, undefined]);
+  assert.deepEqual(shown(await actions.confirmWalletUsdcWithdrawal(id)), [false, undefined]);
+  // Closing the review is no payment to wait for either.
+  const closed = await review();
+  assert.equal((await actions.cancelWalletUsdcWithdrawal(closed)).ok, true);
+  assert.equal((await again(actions)).ok, true);
+  assert.equal(await actions.checkWalletUsdcWithdrawal(randomUUID()), null, "another account's review says nothing here");
+  assert.equal(sent.length, before);
+});
+
+test("two confirmed at the same moment send at most one, and nothing is sent when the earlier ones cannot be read", async () => {
+  const race = world("server", { ...UNKNOWN }), pair = [await race.review(), await race.review("7")];
+  let before = sent.length;
+  const answers = await Promise.all(pair.map(id => race.actions.confirmWalletUsdcWithdrawal(id)));
+  assert.ok(answers.every(answer => !answer.ok && answer.pending)); assert.ok(sent.length - before <= 1, `${sent.length - before} sent`);
+
+  const net: Net = { status: "SUCCESS" }, { actions, review } = world("server", net), id = await review();
+  before = sent.length; net.down = true;
+  assert.equal((await again(actions)).ok, false);
+  const refused = await actions.confirmWalletUsdcWithdrawal(id);
+  assert.deepEqual([refused.ok, refused.pending, sent.length], [false, undefined, before]);
+  net.down = false;
+  assert.equal((await again(actions)).ok, true, "what was not sent keeps nobody waiting");
 });

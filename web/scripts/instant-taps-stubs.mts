@@ -65,6 +65,10 @@ export function instantTapStub(name: string, resolve?: (name: string) => unknown
   if (name === "@/components/ui/MoneyFlow") return moneyFlowStub;
   // Shallow harnesses keep the loading list as one element: its label is what they check.
   if (name === "@/components/ui/LoadingSkeleton") return { SkeletonLine: "SkeletonLine", SkeletonRows: "SkeletonRows" };
+  // The phone's Back needs a browser: e2e/back-closes-sheet.spec.ts and app-navigation.test.mts.
+  if (name === "@/lib/ui/useBackCloses") return { useBackCloses() {} };
+  // app/actions.ts reads one time bound with it; the file itself is tested in transaction-receipt.test.mts.
+  if (name === "@/lib/transaction-receipt") return { preparedMaxTime: () => null };
   if (name === "@/lib/ui/private-cache" || name === "./private-cache") return privateCache;
   if (name === "@/lib/ui/private-read" || name === "./private-read") return privateRead;
   if (name === "@/lib/server/shortReadCache" || name === "./shortReadCache") return shortReadCache;

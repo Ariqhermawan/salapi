@@ -180,10 +180,12 @@ export async function recordSendSubmitResult(row: Pick<SendReceiptRow, "intent_i
     hash: row.transaction_hash, from: "submitting", to, rpcStatus: sent ? null : "ERROR" });
 }
 
+/** Null is "no such receipt"; a read that failed throws, so it is never taken for "nothing was sent". */
 export async function readSendReceipt(intentId: string, ownerId: string, wallet: string): Promise<SendReceiptRow | null> {
   const { data, error } = await createSupabaseAdmin().from(SEND_RECEIPTS).select(SEND_FIELDS)
     .eq("intent_id", intentId).eq("owner_id", ownerId).eq("wallet_address", wallet).maybeSingle();
-  return error || !data ? null : data as SendReceiptRow;
+  if (error) throw new Error("The transfer receipt could not be read.");
+  return data ? data as SendReceiptRow : null;
 }
 
 /** The newest unresolved Send of this wallet, so Send restores it after refresh, sign-out or another device. */

@@ -13,6 +13,7 @@ function setup() {
   let identity = { ok: true as const, ownerId: owner, address: wallet };
   const rows = new Map<string, Record<string, unknown>>();
   let nextId = 1;
+  let failing = false;
   class TestDate extends Date {
     constructor(value?: string | number) { super(value === undefined ? now : value); }
     static now() { return now; }
@@ -37,6 +38,7 @@ function setup() {
             gt(column: string, value: unknown) { filters.set(column, { op: "gt", value }); return query; },
             select() { return query; },
             async maybeSingle() {
+              if (failing) return { data: null, error: { message: "Isolated store outage" } };
               const row = rows.get(String(filters.get("id")?.value));
               const matches = row && [...filters].every(([column, filter]) => {
                 if (filter.op === "eq") return row[column] === filter.value;
@@ -64,6 +66,7 @@ function setup() {
     service, primitives, rows,
     setIdentity(value: typeof identity) { identity = value; },
     advance(ms: number) { now += ms; },
+    fail(value: boolean) { failing = value; },
   };
 }
 
@@ -111,6 +114,16 @@ test("expired and cancelled intents cannot be consumed", async () => {
     transactionXdr: "cancelled-xdr", feeStroops: "100" }) as { id: string };
   assert.equal(await env.service.cancelConfirmationIntent(live.id, "campaign_donate"), true);
   await assert.rejects(env.service.consumeConfirmationIntent(live.id, "campaign_donate"), /expired or was already used/);
+});
+
+test("closing a review answers false only when it was read, never when the store failed", async () => {
+  const env = setup();
+  const live = await env.service.createConfirmationIntent({ action: "username_send", payload: { amount: "100" }, transactionXdr: "xdr", feeStroops: "100" }) as { id: string };
+  env.fail(true);
+  await assert.rejects(env.service.cancelConfirmationIntent(live.id, "username_send"), /unavailable/);
+  env.fail(false);
+  assert.equal(await env.service.cancelConfirmationIntent(live.id, "username_send"), true);
+  assert.equal(await env.service.cancelConfirmationIntent(live.id, "username_send"), false);
 });
 
 test("tampered persisted intent is consumed but rejected before any caller can sign it", async () => {
