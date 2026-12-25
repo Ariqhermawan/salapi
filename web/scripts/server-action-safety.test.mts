@@ -1256,9 +1256,12 @@ test("D4: an unresolved Send from another tab, a sign-out or another device is r
   const screen = sendSetup({ serverReceipt: { receiptId, hash } }); await screen.settle();
   assert.equal(screen.calls.restores, 1); assert.equal(screen.storage.get(unresolvedKey), `${hash}:${receiptId}`);
   assert.ok(screen.button("Check submitted transaction")); assert.equal(screen.button("Review transfer"), undefined);
-  // A browser that kept only the "unknown" marker (a lost response) gets the hash and receipt back from the server too.
+  // A marker that names no transfer keeps its lock and never becomes this one, which may be another: its own check settles it.
   const lost = sendSetup({ storage: new Map([[unresolvedKey, "unknown"]]), serverReceipt: { receiptId, hash } }); await lost.settle();
-  assert.equal(lost.storage.get(unresolvedKey), `${hash}:${receiptId}`); assert.ok(lost.button("Check submitted transaction"));
+  assert.equal(lost.storage.get(unresolvedKey), "unknown"); assert.ok(lost.button("Check submitted transaction"));
+  // One that knows its hash gets its receipt.
+  const hashed = sendSetup({ storage: new Map([[unresolvedKey, hash]]), serverReceipt: { receiptId, hash } }); await hashed.settle();
+  assert.equal(hashed.storage.get(unresolvedKey), `${hash}:${receiptId}`);
   // Nothing unresolved on the server: the form stays as it was.
   const clean = sendSetup(); await clean.settle(); assert.equal(clean.calls.restores, 1); assert.equal(clean.storage.has(unresolvedKey), false);
   // A malformed answer (an error object, a bad hash or receipt id) never locks the form.
@@ -1359,12 +1362,12 @@ test("a marker that names no review is settled by this wallet's own reviews and 
   for (const options of [{ liveReview: true }, { liveReview: "unavailable" }, { latestReceipt: "unavailable" }] as const) {
     const result = await answer(options); assert.equal(result.pending, true, JSON.stringify(options)); assert.equal(result.hash, null);
   }
+  // The newest receipt may be another transfer's: neither it nor what became of it is ever given for the one that was meant.
   const found = await answer({ reviewOpen: false, latestReceipt: { intent_id: lostReview }, ownReceipt: { status: "pending", hash } });
-  assert.equal(found.hash, hash); assert.equal(found.receiptId, lostReview);
-  // The newest receipt may be another transfer's: what became of it is never said of the one that was meant.
-  for (const status of ["expired", "failed"]) {
+  assert.equal(found.pending, true); assert.equal(found.hash, null); assert.equal(found.receiptId, undefined);
+  for (const status of ["expired", "failed", "confirmed"]) {
     const settled = await answer({ reviewOpen: false, latestReceipt: { intent_id: lostReview }, ownReceipt: { status, hash } });
-    assert.equal(settled.expired, undefined); assert.equal(settled.pending, undefined); assert.match(String(settled.error), /Check your wallet history/);
+    assert.equal(settled.ok, false); assert.equal(settled.expired, undefined); assert.equal(settled.pending, undefined); assert.match(String(settled.error), /Check your wallet history/);
   }
   assert.equal((await answer({ liveReview: true, latestReceipt: { intent_id: lostReview }, ownReceipt: { status: "expired", hash } })).pending, true);
   // On the screen: a button to ask (it also asks by itself, e2e/send-connection.spec.ts), and unlocked by the answer.
@@ -1404,6 +1407,26 @@ test("a lost Send locks the same open screen again once its account is back from
   screen.amount("100"); await screen.click("Review transfer");
   assert.equal(screen.button("Send"), undefined); assert.ok(screen.button("Check submitted transaction"));
   assert.equal(screen.calls.transfers, 1); assert.equal(screen.storage.get(`${unresolvedKey}:a`), kept);
+});
+test("an answer that arrives after the account changed never unlocks or replaces what another account left", async () => {
+  // A's check is answered for B, who signed in meanwhile: that says nothing about A, whose lock is back with A.
+  let answer!: (result: Result) => void;
+  const kept = `unknown:${lostReview}`, storage = new Map([[`${unresolvedKey}:a`, kept]]);
+  const options: Parameters<typeof sendSetup>[0] = { owner: "a", storage, receiptStatus: new Promise<Result>(resolve => { answer = resolve; }) as unknown as Result };
+  const screen = sendSetup(options); screen.begin(screen.button("Check submitted transaction")!.props.onClick as () => void);
+  options.owner = "b"; answer({ ok: false, foreign: true, error: "This transfer was started from another account." } as unknown as Result); await screen.settle();
+  options.owner = "a"; screen.amount("100"); await screen.click("Review transfer");
+  assert.equal(screen.button("Send"), undefined); assert.ok(screen.button("Check submitted transaction")); assert.equal(storage.get(`${unresolvedKey}:a`), kept);
+  // A's Send is answered "pending" with B signed in, or after a later Send of A's own: neither marker is written over.
+  for (const [owner, key] of [["b", `${unresolvedKey}:b`], ["a", `${unresolvedKey}:a`]] as const) {
+    let sent!: (result: Result) => void;
+    const markers = new Map<string, string>(), other = `unknown:${receiptId}`;
+    const sending: Parameters<typeof sendSetup>[0] = { owner: "a", storage: markers, transfer: new Promise<Result>(resolve => { sent = resolve; }) };
+    const send = sendSetup(sending); send.amount("100"); await send.click("Review transfer"); send.begin(send.button("Send")!.props.onClick as () => void);
+    sending.owner = owner; markers.set(key, other);
+    sent({ ok: false, pending: true, hash, receiptId: lostReview, error: "Still checking" } as unknown as Result); await send.settle();
+    assert.equal(markers.get(key), other); assert.ok(send.button("Check submitted transaction")); assert.equal(send.calls.transfers, 1);
+  }
 });
 test("a late answer about one transfer leaves the marker of a later one alone", async () => {
   for (const late of [{ ok: false, unsent: true, error: "Nothing left your wallet." }, { ok: false, pending: true, hash: otherHash, receiptId, error: "Still checking" }] as unknown as Result[]) {

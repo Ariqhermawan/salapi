@@ -27,7 +27,7 @@ export function googleSignInConfig(): GoogleSignInConfig | null {
   return clientId && !isLocalPreview && supabaseConfigured() ? { clientId } : null;
 }
 
-type Button = "pending" | ReturnType<typeof googleSignInPlan>["button"];
+export type GoogleButton = ReturnType<typeof googleSignInPlan>["button"];
 type Own = "none" | NonNullable<ReturnType<typeof googleSignInPlan>["own"]>;
 const noSubscription = () => () => {};
 // The admin host keeps the redirect flow: it always asks which account (prompt=select_account), and its origin
@@ -35,7 +35,6 @@ const noSubscription = () => () => {};
 const browserPlan = (ownOrigin: string) => googleSignInPlan({
   userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, origin: window.location.origin, standalone: isStandaloneDisplay(window),
 }, ownOrigin);
-const serverButton = (): Button => "pending";
 const serverOwn = (): Own => "none";
 const browserSheet = () => googleSheetSupported(window);
 const serverSheet = () => false;
@@ -53,6 +52,9 @@ function watchTheme(onChange: () => void) {
 
 type Props = {
   config: GoogleSignInConfig;
+  /** The button this browser gets as the server read it from the request (app/signin/page.tsx), so the first paint already
+   *  has the one button that stays and nothing on the page moves once the app's code runs. */
+  firstButton: GoogleButton;
   /** The requested destination. The server action applies the callback's open-redirect guard to it. */
   next: string;
   /** Today's control, shown where neither GIS nor Option B can run (iOS off the canonical origin, in-app browsers, the
@@ -82,11 +84,11 @@ type Props = {
  * /auth/google/callback signs in, finishes and replaces itself with the destination. On desktop the page stays while
  * Google opens in a popup window; the callback tells this page "done" and this page finishes as below.
  */
-export default function GoogleSignIn({ config, next, fallback, onRedirect, onError, onBusyChange, disabled = false, invitedBy = null, className }: Props) {
+export default function GoogleSignIn({ config, firstButton, next, fallback, onRedirect, onError, onBusyChange, disabled = false, invitedBy = null, className }: Props) {
   const { t, locale } = useT();
   const e = (phrase: Parameters<typeof entryCopy>[1]) => entryCopy(locale, phrase);
   const { clientId, supabase, ownOrigin = GOOGLE_OWN_ORIGIN } = config;
-  const button = useSyncExternalStore(noSubscription, () => browserPlan(ownOrigin).button, serverButton);
+  const button = useSyncExternalStore(noSubscription, () => browserPlan(ownOrigin).button, () => firstButton);
   const own = useSyncExternalStore(noSubscription, (): Own => browserPlan(ownOrigin).own ?? "none", serverOwn);
   const theme = useSyncExternalStore(watchTheme, gisTheme, serverGisTheme);
   // Option B and Google's button belong to Sign in only. Home's guest card is Salapi's own "Sign in with Google" link to
@@ -220,7 +222,7 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
   const locked = busy || disabled;
   // Salapi's own button, as Sign in's Google button in the v4.2 source (52px pill, the screen's surface, line and type)
   // with Google's standard four-colour G on a white field (guide section 11), never a one-colour G.
-  const ownRoot = ownMode ? <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-google-signin={busy ? "busy" : sheetOn ? "sheet" : "own"}>
+  const ownRoot = button === "own" ? <div className={`${styles.root}${className ? ` ${className}` : ""}`} data-google-signin={busy ? "busy" : sheetOn ? "sheet" : "own"}>
     <button type="button" className={styles.own} onClick={tapOwn} disabled={locked || !ownReady} aria-busy={busy || !ownReady || undefined}>
       <span className={styles.gField} aria-hidden="true">{busy || !ownReady ? <span className={styles.ownSpinner} /> : <GoogleG />}</span>
       <span className={styles.ownLabel}>{phase === "signing" ? e("Signing you in…") : phase === "opening" ? e("Opening Google…") : t("signin.google")}</span>
@@ -249,6 +251,7 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
         : status !== "ready" ? <span className={styles.cover} role="status" aria-label={e("Loading Google sign-in…")}><span className={styles.spinner} aria-hidden="true" />{t("signin.google")}</span>
           : null}
     </div>
+    {/* Its room is kept while Google's button loads, but it is only seen with it: one button until then. */}
     {onRedirect ? <button type="button" className={styles.other} onClick={onRedirect} disabled={locked}>{e("Other way to sign in with Google")}</button> : null}
   </div>;
 }

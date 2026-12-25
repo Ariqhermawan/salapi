@@ -4,6 +4,9 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { firstHomeCauses } from "@/lib/server/causePublicRoutes";
 import { hasAuthCookie } from "@/lib/supabase/client";
 
+/** Kept as long as a warmed tab (lib/ui/app-tabs.ts), so the tab a visit started on opens at once on return too. */
+export const unstable_dynamicStaleTime = 300;
+
 // Production root is the landing page. This stable alias keeps the interactive
 // application available to the handset preview, installed PWA, and app links.
 export default async function AppPage() {

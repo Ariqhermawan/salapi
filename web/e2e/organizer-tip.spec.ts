@@ -27,7 +27,8 @@ function actionNames() {
 async function fixture(page: Page, options: { mine?: string | null; locale?: string; theme?: string;
   /** $100 of USDC, or these units ("none": USDC is not turned on). */ usdc?: boolean | string;
   /** Each Review's own id, or null when it cannot be prepared (the 2 minute refresh). */
-  prepareId?: () => string | null } = {}) {
+  prepareId?: () => string | null;
+  /** What a Review that cannot be prepared says. */ refusal?: string } = {}) {
   const mine = options.mine === undefined ? "reader" : options.mine;
   const calls = { prepare: [] as unknown[][], confirm: [] as unknown[][], cancel: 0, unexpected: [] as string[] };
   let hydrated!: () => void;
@@ -65,7 +66,7 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
       calls.prepare.push(args);
       const usdc = typeof args[1] === "object" && args[1]?.asset === "USDC";
       const id = options.prepareId ? options.prepareId() : intentId;
-      result = id === null ? { ok: false, error: "The network is busy. Try again." } : { ok: true, intentId: id, sender: tipper, username: args[0], recipient: args[2], feeStroops: "100",
+      result = id === null ? { ok: false, error: options.refusal ?? "The network is busy. Try again." } : { ok: true, intentId: id, sender: tipper, username: args[0], recipient: args[2], feeStroops: "100",
         expiresAt: "2099-01-01T00:00:00.000Z", showUsername: args[3] === true && !!mine,
         ...(usdc ? { asset: "USDC", amountUnits: "50000000", routed: true } : { amountStroops: args[1] }) };
     } else if (name === "confirmOrganizerTip") {
@@ -306,6 +307,15 @@ test("one tap too many on the platform fee's story over Confirm tip sends nothin
   expect(calls.confirm).toEqual([]);
   await confirm.click();
   await expect.poll(() => calls.confirm.length).toBe(1);
+});
+
+// 25 Dec 2026: an error with a wallet address in it made the Tip page 514 px wide on a 360 px phone.
+test("a long word in an error never makes the Tip page wider than the phone", async ({ page }) => {
+  await openTip(page, { usdc: true, prepareId: () => null, refusal: `Refused for ${tipper}` });
+  await page.locator("#tip-amount").fill("5");
+  await page.getByRole("button", { name: "Review tip", exact: true }).click();
+  await expect(page.locator("#app-content").getByRole("alert")).toContainText(tipper);
+  expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("#app-content")!.scrollWidth))).toBe(393);
 });
 
 test("a tip over the balance offers Add money on one page, and comes back as it was typed", async ({ page }) => {

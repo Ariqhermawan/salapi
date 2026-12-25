@@ -13,6 +13,8 @@ const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const withPhoto = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
 const noPhoto = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
 const photoUrl = (key: string) => `/api/public/account-photo/${key}?v=AAAAAAAAAAAAAAAA`;
+/** What a circle of 48 px or less asks for: the 128 px copy. */
+const smallPhotoUrl = (key: string) => `${photoUrl(key)}&s=128`;
 // next/image writes the resolved (absolute) URL into `src`, so photos are matched by their ending.
 const NOW = 1_800_000_000;
 
@@ -58,7 +60,7 @@ test("Causes cards show the organizer's profile photo after the catalog draws, a
   await page.goto("/causes");
   const tank = page.getByRole("tabpanel").getByRole("listitem").filter({ hasText: "A water tank and pipe for a primary school" }).first();
   await expect(tank).toBeVisible({ timeout: 20_000 });
-  await expect(tank.locator(`img[src$="${photoUrl(withPhoto)}"]`)).toBeVisible();
+  await expect(tank.locator(`img[src$="${smallPhotoUrl(withPhoto)}"]`)).toBeVisible();
   await expect.poll(() => seen.lookups).toEqual([[noPhoto, withPhoto].sort().join(",")]);
   const compost = page.getByRole("listitem").filter({ hasText: "Compost bins for 50 homes" }).first();
   await expect(compost.locator('img[src*="/api/public/account-photo/"]')).toHaveCount(0);
@@ -74,13 +76,13 @@ test("Home's cards and peek show the organizer with their photo, read after the 
   // One read, for the organizers on the row alone (owner pick "Geser", 23 Dec 2026: a face on each card).
   await expect(page.getByTestId("home-cause-pick")).toHaveCount(1);
   await expect.poll(() => seen.lookups).toEqual([withPhoto]);
-  await expect(page.getByTestId("home-cause-pick").filter({ hasText: "A water tank" }).locator(`img[src$="${photoUrl(withPhoto)}"]`)).toBeVisible();
+  await expect(page.getByTestId("home-cause-pick").filter({ hasText: "A water tank" }).locator(`img[src$="${smallPhotoUrl(withPhoto)}"]`)).toBeVisible();
   await page.getByTestId("home-cause-pick").filter({ hasText: "A water tank" }).click();
   const peek = page.getByTestId("cause-peek");
   await expect(peek).toBeVisible();
   const organizer = peek.locator('section[aria-label="A water tank and pipe for a primary school"]').getByTestId("cause-peek-organizer");
   await expect(organizer.getByRole("link", { name: "Organizer @readers_club" })).toHaveAttribute("href", "/organizer/readers_club");
-  await expect(organizer.locator(`img[src$="${photoUrl(withPhoto)}"]`)).toBeVisible();
+  await expect(organizer.locator(`img[src$="${smallPhotoUrl(withPhoto)}"]`)).toBeVisible();
   // The peek swipes on to the other causes: it asks for their organizers alone, never again for one already read.
   expect(seen.lookups).toEqual([withPhoto, noPhoto]);
 });
@@ -99,7 +101,7 @@ test("the LIVE strip shows a named donor's photo, initials for a named donor wit
   await expect(ticker).toBeVisible({ timeout: 20_000 });
   const items = ticker.getByTestId("home-donation-ticker-item");
   await expect(items).toHaveCount(3);
-  await expect(items.nth(0).locator(`img[src$="${photoUrl("ana_reyes")}"]`)).toBeVisible();
+  await expect(items.nth(0).locator(`img[src$="${smallPhotoUrl("ana_reyes")}"]`)).toBeVisible();
   await expect(items.nth(1).locator("img[data-testid=home-donation-ticker-photo]")).toHaveCount(0);
   await expect(items.nth(1)).toContainText("RP");
   await expect(items.nth(2)).toContainText("Anonymous");
@@ -127,11 +129,11 @@ test("the organizer profile header, its cards and the cause organizer row show t
   await harness(page, "?surface=organizer");
   const identity = page.getByRole("region", { name: "Organizer profile" });
   await expect(identity.locator(`img[src$="${photoUrl(noPhoto)}"]`)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("tabpanel").locator(`img[src$="${photoUrl(noPhoto)}"]`).first()).toBeVisible();
+  await expect(page.getByRole("tabpanel").locator(`img[src$="${smallPhotoUrl(noPhoto)}"]`).first()).toBeVisible();
 
   await harness(page, "?version=v2");
   const row = page.getByRole("link", { name: "Organizer @readers_club" });
-  await expect(row.locator(`img[src$="${photoUrl(noPhoto)}"]`)).toBeVisible({ timeout: 20_000 });
+  await expect(row.locator(`img[src$="${smallPhotoUrl(noPhoto)}"]`)).toBeVisible({ timeout: 20_000 });
   expect(seen.images.length).toBeGreaterThan(0);
 });
 
@@ -142,7 +144,7 @@ test("a cause's Activity shows the photo of a donor shown by @username, never of
   await harness(page, "?version=v2&tab=activity&activity=1");
   const donations = page.getByTestId("cause-activity-donation");
   await expect(donations).toHaveCount(2, { timeout: 20_000 });
-  await expect(donations.nth(0).locator(`img[src$="${photoUrl("rina_p")}"]`)).toBeVisible();
+  await expect(donations.nth(0).locator(`img[src$="${smallPhotoUrl("rina_p")}"]`)).toBeVisible();
   await expect(donations.nth(1)).toContainText("Anonymous");
   await expect(donations.nth(1).locator("img")).toHaveCount(0);
 });

@@ -11,7 +11,7 @@
   },
   "app/cause-v2-actions.ts": {
     "salapi/raw-error-text": {
-      "count": 2
+      "count": 1
     }
   },
   "app/cause-v2-edit-actions.ts": {
@@ -295,11 +295,6 @@
   "components/screens/CauseV2DetailScreen.tsx": {
     "salapi/raw-error-text": {
       "count": 1
-    }
-  },
-  "components/screens/CauseV2DonationScreen.tsx": {
-    "salapi/raw-error-text": {
-      "count": 2
     }
   },
   "components/screens/CirclesCreateScreen.tsx": {

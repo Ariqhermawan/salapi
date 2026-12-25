@@ -56,7 +56,7 @@ type State = Awaited<ReturnType<typeof smartSavingsState>>;
 const wholeAmount = (text: string, onText: (text: string) => void, currency: Locale) => {
   const local = isLocalCurrency(currency) ? currency : null;
   return { value: local ? groupLocalText(text, local) : text,
-    onChange: amountChange(text, next => { if (/^(\d+\.?)?$/.test(next)) onText(next); }, local, 0) };
+    onChange: amountChange(text, next => { if (/^\d*\.?$/.test(next)) onText(next); }, local, 0) };
 };
 
 // Quick-pick figures per display currency — round numbers in each.

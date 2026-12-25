@@ -508,6 +508,6 @@ test("the component hands the token only to signInWithIdToken and leaves Sign in
   assert.equal((code.match(/\btoken\b/g) ?? []).length, 2, "named once as a parameter and once in the call");
   const signIn = readFileSync(new URL("../components/screens/SignInScreen.tsx", import.meta.url), "utf8");
   assert.match(signIn, /gis \? <GoogleSignIn config=\{gis\} next=\{next\} fallback=\{redirectButton\}/);
-  assert.match(signIn, /onRedirect=\{configured \? \(\) => void google\(\) : undefined\}/);
+  assert.match(signIn, /onRedirect=\{configured \|\| googleHarness \? \(\) => void google\(\) : undefined\}/);
   assert.match(signIn, /supabase\.auth\.signInWithOAuth\(/, "the redirect flow stays as the fallback");
 });

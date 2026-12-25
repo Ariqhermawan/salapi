@@ -206,9 +206,10 @@ export function usdcSubmitFailure(text: unknown, input: UsdcSubmitFailureInput):
  * BelowThreshold), so they are never decoded: both lines are read again first, and a reason that no longer fits (no
  * line, frozen, the USDC amount, the XLM fee) is the answer in the design's words. Otherwise only transaction-level
  * codes decide, always naming the asset that was short (never the XLM `insufficient_balance` answer), and raw network
- * text never passes. There is no recipient: the contract needs no trustline.
+ * text never passes. There is no recipient: the contract needs no trustline. `preparing` as in `stellarFailure`: nothing
+ * was sent yet.
  */
-export function usdcContractSubmitFailure(text: unknown, input: Omit<UsdcSubmitFailureInput, "recipient" | "recipientName">):
+export function usdcContractSubmitFailure(text: unknown, input: Omit<UsdcSubmitFailureInput, "recipient" | "recipientName"> & { preparing?: boolean }):
   UsdcShortfallResult | UsdcBalanceRefusedResult | Exclude<ReturnType<typeof stellarFailure>, InsufficientBalanceResult> {
   const { amountUnits, feeStroops, usdc, xlm } = input;
   if (validUsdcSpending(usdc) && xlm && amountString(xlm.availableStroops, MAX_I64_UNITS)) {
@@ -224,7 +225,7 @@ export function usdcContractSubmitFailure(text: unknown, input: Omit<UsdcSubmitF
     return { ok: false, code: USDC_BALANCE_REFUSED, asset: "USDC", reason: fee ? "fee" : "balance",
       error: fee ? BALANCE_MESSAGES.usdcFee : BALANCE_MESSAGES.usdcBalance };
   }
-  return stellarFailure(text) as Exclude<ReturnType<typeof stellarFailure>, InsufficientBalanceResult>;
+  return stellarFailure(text, { preparing: input.preparing }) as Exclude<ReturnType<typeof stellarFailure>, InsufficientBalanceResult>;
 }
 
 export function isUsdcShortfall(value: unknown): value is UsdcShortfallResult {

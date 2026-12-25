@@ -264,6 +264,10 @@ test("only data-free tab screens are warmed in full; Create keeps its session ch
   assert.deepEqual(tabsToWarm("/"), ["/causes", "/activity", "/you"]);
   assert.deepEqual(tabsToWarm("/you"), ["/app", "/causes", "/activity"]);
   assert.ok(!tabsToWarm("/vault").includes("/create" as never));
+  // The router keeps none of the warm-up's answers for the tab on screen, so each page says how long its own is kept: the tab
+  // a visit started on asked the server again on the first return (25 Dec 2026: 1 s on a slow line, the others 0.25 s).
+  for (const page of ["../app/app/page.tsx", "../app/causes/page.tsx", "../app/activity/(list)/page.tsx", "../app/you/page.tsx"])
+    assert.match(source(page), /^export const unstable_dynamicStaleTime = 300;$/m, page);
   for (const [tab, page] of [["/activity", "../app/activity/(list)/page.tsx"], ["/you", "../app/you/page.tsx"]] as const) {
     const code = source(page);
     assert.doesNotMatch(code, /\bawait\b|cookies\(|headers\(|createSupabaseServer|readContract/, `${tab}'s server part must carry no data to be kept in a prefetch`);

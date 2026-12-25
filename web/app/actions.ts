@@ -368,7 +368,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
       recipient: resolved, amountStroops: stroops, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
     noteActionFailure(sendContext ? "tip.prepare" : "send.prepare", error);
-    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true });
+    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true, preparing: true });
   }
 }
 
@@ -442,7 +442,7 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
   } catch (error) {
     if (!stellarBalanceFailure(error instanceof Error ? error.message : "", { sac: "direct" })) noteActionFailure(contextField.context ? "tip.prepare" : "send.prepare", error);
     // A direct SAC call (or the tip router, whose own errors #1-#5 never collide with the SAC's #10, #11 and #13): a balance code names the USDC amount or the XLM fee, #13/#11 a trustline, never raw text.
-    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct" });
+    return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct", preparing: true });
   }
 }
 
@@ -630,12 +630,12 @@ export async function checkSendReceipt(asked: unknown) {
     if (!own && !closed && !await readConsumedConfirmationIntent(receiptId, "username_send")) return { ok: false as const, foreign: true as const, error: SEND_FOREIGN };
     if (!own) return { ok: false as const, unsent: true as const, error: "The connection dropped before this transfer was sent. Nothing left your wallet. Review it again to send it." };
     if (own === "open") return { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN };
-    const { status, hash } = own;
+    const { status, hash } = own, going = status === "submitting" || status === "pending";
+    // Asked without a review: this one may not be the transfer that was meant, so nothing is said of what became of it.
+    if (asked === null) return going ? { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN } : { ok: false as const, error: SEND_NONE_OPEN };
     if (status === "confirmed") return { ok: true as const, hash, link: txLink(hash) };
-    if (status === "submitting" || status === "pending")
+    if (going)
       return { ok: false as const, pending: true as const, hash, receiptId: receiptId as string, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
-    // Asked without a review: this one may not be the transfer that was meant.
-    if (asked === null) return { ok: false as const, error: SEND_NONE_OPEN };
     if (status === "expired") return { ok: false as const, expired: true as const, error: "This transaction expired before it reached Testnet. Nothing was sent." };
     return { ok: false as const, error: `Transaction failed on Testnet. hash=${hash}` };
   } catch {

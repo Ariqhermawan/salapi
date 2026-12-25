@@ -58,7 +58,7 @@ const xlm = (available: string) => ({ availableStroops: available, nativeStroops
   checkedAt: "2026-12-04T00:00:00.000Z" });
 const line = (availableUnits: string, trustline = true, authorized = true) => ({ trustline, authorized, availableUnits });
 
-type ActionOptions = {
+type ActionOptions = { unreadableCause?: string;
   registry?: Registry;
   campaign?: Record<string, unknown>;
   balances?: unknown[];
@@ -99,6 +99,7 @@ function causeV2Actions(options: ActionOptions = {}) {
       async readCauseV2Campaign(deployment: { key: string; contractId: string; tokenSac: string } | null) {
         if (!deployment) throw new Error("Cause v2 is not configured.");
         calls.reads.push(deployment.key);
+        if (options.unreadableCause) throw new Error(options.unreadableCause);
         const campaign = { ...campaignFixture({ config: { ...campaignFixture().config, token: deployment.tokenSac } }), ...options.campaign };
         return { contractId: deployment.contractId, campaign, now: 1_800_000_000n };
       },
@@ -218,6 +219,25 @@ test("PR-09: a nested SAC #13 inside the cause contract is never decoded (it is 
   // When the re-read explains it (the USDC line went away meanwhile), that is the answer.
   const gone = causeV2Actions({ balances: [funded, { ...funded, usdc: line("0", false, false) }], prepare: async () => { throw new Error(nested); } });
   assert.equal((await gone.api.causeV2PrepareDonation("v3-5", "10.00")).reason, "no_trustline");
+});
+
+// 25 Dec 2026: a donor whose connection failed before anything was sent was told to look for the gift in Activity, or read
+// "Account not found: G…" (what Stellar's SDK says for any account read that failed) with their own address in it.
+test("a USDC gift whose connection failed says nothing was sent while preparing, and to check Activity after Confirm", async () => {
+  for (const text of ["Request failed with status code 503", `Account not found: ${wallet}`]) {
+    const early = causeV2Actions({ balances: [funded, funded], prepare: async () => { throw new Error(text); } });
+    assert.equal((await early.api.causeV2PrepareDonation("v3-5", "10.00")).error, spendCheck.BALANCE_MESSAGES.connection, text);
+    assert.deepEqual([early.calls.intents.length, early.calls.submits], [0, 0]);
+    const late = causeV2Actions({ intent: donateIntent(IDS.v3, IDS.usdcSac, { asset: "USDC" }), balances: [funded],
+      submit: async () => ({ ok: false, pending: false, hash: "c".repeat(64), error: text }) });
+    assert.equal((await late.api.causeV2ConfirmDonation("intent-1", false)).error, spendCheck.BALANCE_MESSAGES.connectionLost, text);
+    // The cause itself could not be read: after Confirm, on the way to a review, and when the page looks for an open gift.
+    const dark = causeV2Actions({ intent: donateIntent(IDS.v3, IDS.usdcSac, { asset: "USDC" }), balances: [funded], unreadableCause: text });
+    assert.equal((await dark.api.causeV2ConfirmDonation("intent-1", false)).error, spendCheck.BALANCE_MESSAGES.connectionLost, text);
+    assert.equal((await dark.api.causeV2ReadPendingOperation("v3-5", "donate")).error, spendCheck.BALANCE_MESSAGES.connectionLost, text);
+    assert.equal((await dark.api.causeV2PrepareRefund("v3-5")).error, spendCheck.BALANCE_MESSAGES.connection, text);
+    assert.equal(dark.calls.submits, 0);
+  }
 });
 
 test("PR-09: a Cause v2 (XLM) gift is exactly as before: the forced fresh quote, the XLM spend rule, no asset on the review", async () => {

@@ -155,11 +155,13 @@ const blankStages = (): StageDraft[] => Array.from({ length: STAGES_MIN }, () =>
 const NO_PARTNER: CausePartner = { name: "", line: "", website: "", logo: "" };
 /** K13: a budget row as typed, quantity and unit price kept as text like the goal. */
 type BudgetDraft = { item: string; qty: string; unit: string };
+/** Whole pieces: the field keeps a typed decimal mark, so the digits after it never join the count ("1,5" is 1, not 15). */
+const budgetQty = (text: string) => /^\d{1,5}\.?$/.test(text) ? parseInt(text, 10) : 0;
 /** A row's finished line, "blank" when nothing is typed (it is left out), or null while it is half filled. */
 function budgetLineOf(row: BudgetDraft): CauseBudgetLine | "blank" | null {
   const item = row.item.trim();
   if (!item && !row.qty && !row.unit) return "blank";
-  const qty = /^\d{1,5}$/.test(row.qty) ? Number(row.qty) : 0;
+  const qty = budgetQty(row.qty);
   const unitCents = parseCents(row.unit) ?? 0;
   return item && qty >= 1 && qty <= CAUSE_BUDGET_QTY_MAX && unitCents >= 1 ? { item, qty, unitCents } : null;
 }
@@ -1348,13 +1350,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             const line = budgetRows[index];
             const half = line === null && wrong("cause-budget-lines");
             const off = index === budgetOffLine && wrong("cause-budget-lines");
-            const qty = /^\d{1,5}$/.test(row.qty) ? Number(row.qty) : 0;
+            const qty = budgetQty(row.qty);
             return <div className={styles.budgetRow} key={index}>
               <input aria-label={c("Item {n}", { n: index + 1 })} maxLength={CAUSE_BUDGET_ITEM_MAX} autoComplete="off" value={row.item}
                 aria-invalid={half && !row.item.trim() || undefined} onChange={event => updateBudget(index, { item: event.target.value })} />
               <input aria-label={c("Quantity of item {n}", { n: index + 1 })} inputMode="numeric" autoComplete="off" value={row.qty}
                 aria-invalid={half && (qty < 1 || qty > CAUSE_BUDGET_QTY_MAX) || undefined}
-                onChange={event => { if (/^\d{0,5}$/.test(event.target.value)) updateBudget(index, { qty: event.target.value }); }} />
+                onChange={amountChange(row.qty, text => { if (/^\d{0,5}\.?$/.test(text)) updateBudget(index, { qty: text }); }, null, 0)} />
               <input aria-label={c("Unit price of item {n}, in USD", { n: index + 1 })} inputMode="decimal" autoComplete="off" value={row.unit}
                 aria-invalid={off || half && !((parseCents(row.unit) ?? 0) >= 1) || undefined} aria-describedby={off ? "cause-budget-hint" : undefined}
                 onChange={amountChange(row.unit, text => { if (isAmountDraft(text)) updateBudget(index, { unit: text }); })} />

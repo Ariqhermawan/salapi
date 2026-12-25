@@ -6,11 +6,12 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Salapi, crypto-invisible fintech",
     short_name: "Salapi",
     description:
-      "Community money on Stellar Testnet. Give with proof, save together, and send by username. No real money.",
+      "Community money on Stellar Testnet. Give with proof and send by username. No real money.",
     start_url: "/app",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0b1020",
+    // The start screen's colour until the app's first paint: the page's own Light ground. A dark navy flashed to white.
+    background_color: THEME_COLOR.light,
     // Android paints the installed app's navigation bar with this; pages set the status bar per theme (app/layout.tsx).
     // One colour only, so Light's canvas (owner, 11 Dec 2026): in Dark the bar stays light under the app.
     theme_color: THEME_COLOR.light,

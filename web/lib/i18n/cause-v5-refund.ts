@@ -33,8 +33,8 @@ export const CAUSE_V5_REFUND_COPY = {
     "Khoản 2% Salapi đã thu khi bạn gửi tip thì không được hoàn lại."],
   "Take it by {date}. After that, it goes to Salapi.": [
     "Kunin ito hanggang {date}. Pagkatapos niyon, mapupunta ito sa Salapi.",
-    "Ambil sebelum {date}. Setelah itu, dananya masuk ke Salapi.",
-    "Hãy lấy trước {date}. Sau đó tiền sẽ chuyển cho Salapi."],
+    "Ambil paling lambat {date}. Setelah itu, dananya masuk ke Salapi.",
+    "Hãy lấy chậm nhất là {date}. Sau đó tiền sẽ chuyển cho Salapi."],
   "Review refund": ["I-review ang refund", "Tinjau refund", "Xem lại hoàn tiền"],
   "{amount} is back in your wallet": ["Nasa wallet mo na ulit ang {amount}", "{amount} sudah kembali ke wallet kamu", "{amount} đã về lại ví của bạn"],
   "See receipt": ["Tingnan ang resibo", "Lihat bukti", "Xem biên nhận"],

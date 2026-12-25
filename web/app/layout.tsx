@@ -31,6 +31,8 @@ import ResponsiveFrameTheme from "@/components/ResponsiveFrameTheme";
 import ThemeController from "@/components/ThemeController";
 import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui/theme";
 import { VIEWPORT_BOOT_SCRIPT } from "@/lib/ui/viewport-size";
+import { WAVES_BOOT_SCRIPT } from "@/lib/ui/waves";
+import { TAB_BOOT_SCRIPT } from "@/lib/ui/app-tabs";
 import { OfflineOverlay, SkipLink, TopFade, UpdateStrip } from "@/components/AppShell";
 import { WhatsNewOnHome } from "@/components/WhatsNewSheet";
 import UsernameOnHome from "@/components/UsernameOnHome";
@@ -150,6 +152,10 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         {/* The window's size as numbers for the phone frame's scale from 640 px wide (lib/ui/viewport-size). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: VIEWPORT_BOOT_SCRIPT }} />
+        {/* The waves behind every screen come after the page's code and photos on a first visit (lib/ui/waves.ts). */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: WAVES_BOOT_SCRIPT }} />
+        {/* A tab tapped before the app's code has arrived lights while the browser opens it (lib/ui/app-tabs.ts). */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: TAB_BOOT_SCRIPT }} />
         {/* On /auth/google/callback only: the ID token leaves the address bar and history before the router,
             analytics or any app code can read the URL (lib/auth/google-own-domain). Elsewhere it does nothing. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />

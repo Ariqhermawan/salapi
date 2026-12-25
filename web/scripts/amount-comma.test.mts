@@ -61,7 +61,7 @@ test("a field for whole amounts keeps the whole amount, typed with either mark, 
     const shown = shows(text, local), raw = shown + put;
     return editedAmount(shown, raw, local, { caret: raw.length, type, data: type === "insertText" ? put : null }, 0) ?? text;
   }, "").replace(".", "");
-  for (const local of [null, "tl"] as const) for (const [keys, amount] of [["12.50", "12"], ["12,50", "12"], ["1.250", "1"], ["1500", "1500"], ["99.99", "99"]] as const) {
+  for (const local of [null, "tl"] as const) for (const [keys, amount] of [["12.50", "12"], ["12,50", "12"], ["1.250", "1"], ["1500", "1500"], ["99.99", "99"], [",50", ""]] as const) {
     assert.equal(whole(keys, local), amount, `${keys} typed in ${local ?? "usd"}`);
     assert.equal(whole(keys, local, "insertFromPaste"), amount, `${keys} pasted in ${local ?? "usd"}`);
   }

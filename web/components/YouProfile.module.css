@@ -32,9 +32,12 @@
 .actions button:active:not(:disabled) { scale: .97; }
 .actions button:disabled { opacity: .55; cursor: default; }
 .actions.actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.edit { flex: 1; min-width: 0; border: 0; background: #fff; color: var(--sl-grad-top); }
+/* The words come first: each button is as wide as its own need, and an icon that does not fit beside them drops to a
+   second line, out of sight, whole or not at all (25 Dec 2026: long words squeezed it to a sliver). */
+.actions :is(.edit, .glass) { flex: 1 1 auto; flex-wrap: wrap-reverse; align-content: flex-end; overflow: hidden; padding: 0 12px; line-height: 38px; }
+.actions :is(.edit, .glass) > svg { flex: none; height: 38px; }
+.edit { border: 0; background: #fff; color: var(--sl-grad-top); }
 .glass, .share { border: 1px solid color-mix(in srgb, #fff 32%, transparent); background: color-mix(in srgb, #fff 16%, transparent); color: #fff; }
-.glass { flex: 1; min-width: 0; }
 .share { flex: 0 0 40px; width: 40px; padding: 0 !important; }
 
 /* "Your giving" and an organizer page's "Giving": the total on the left, this month and tips on the right. */
@@ -111,11 +114,14 @@
 /* A guest's title is words, not an @username: it wraps instead of cutting (17 Dec 2026: Tagalog's "Guest account" showed
    as "Guest a…" beside "Mag-sign in" on a 360 px phone). */
 .copy.copy > [data-guest-name] { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: normal; }
-/* Wallet · Joined: one line; Joined gives way (ellipsis) on a narrow phone instead of wrapping. */
-.meta { display: flex; flex: 0 0 100%; align-items: center; gap: 6px; min-width: 0; height: 22px; white-space: nowrap; }
+/* Wallet · Joined: one line, or Joined under the wallet where a narrow phone has no room for both. The dot stands in the
+   gap before Joined, so it is out of the box, and clipped, once Joined starts a line. */
+.meta { display: flex; flex: 0 0 100%; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; min-height: 22px; overflow-x: clip; white-space: nowrap; }
 .meta > * { margin-top: 0 !important; }
-.meta > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.joined.joined::before { content: "·"; margin-right: 6px; }
+/* The room of a line that is not read yet (SettingsScreen joinedRoom). */
+.meta > [aria-hidden] { visibility: hidden; }
+.joined.joined { position: relative; }
+.joined.joined::before { position: absolute; left: -8px; content: "·"; }
 /* In a web layout's left column (WebColumn, board C) each of the three counts keeps its label on one line. */
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) :global([data-web-column]) .counts :is(dt, small) { white-space: nowrap; }

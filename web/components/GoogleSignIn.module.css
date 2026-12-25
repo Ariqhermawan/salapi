@@ -23,6 +23,7 @@
   font: 400 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
 .other:disabled { color: #a3a3a3; cursor: not-allowed; }
+.root[data-google-signin="loading"] .other { visibility: hidden; }
 :global([data-theme="dark"]) .other { color: var(--sl-sub, #a3a3a3); }
 :global([data-theme="dark"]) .other:disabled { color: #5c5c5c; }
 .other:focus-visible { outline: 2px solid #335cff; outline-offset: 2px; }

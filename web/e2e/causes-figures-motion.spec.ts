@@ -64,12 +64,12 @@ test("a Causes card's raised figure rolls and its bar slides when the read behin
 
   // Away and back: the kept list is drawn at once, still; the read behind it brings a bigger total.
   const tabs = page.getByRole("navigation", { name: "Main navigation" });
-  await tabs.getByRole("button", { name: "Home", exact: true }).click();
+  await tabs.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/(?:app)?$/);
   netTotal = "60000000";
   let release = () => {};
   held = new Promise(done => { release = done; });
-  await tabs.getByRole("button", { name: "Donate", exact: true }).click();
+  await tabs.getByRole("link", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(main.locator('number-flow-react[aria-label="5.00 XLM"]').first()).toBeVisible();
   await page.waitForTimeout(600);

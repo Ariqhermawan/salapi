@@ -141,6 +141,24 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(2);
 });
 
+// 25 Dec 2026: with a weak signal both said the browser's own "Failed to fetch", in English in every language.
+test("USDC cause: a request that drops is said in the donor's language, before anything is sent and while the status is read", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  await page.context().addCookies([{ name: "salapi_locale", value: "id", url: baseURL! }]);
+  const calls = await mockActions(page, answers);
+  await page.route("**/*", route => ["causeV2PrepareDonation", "causeV2CheckOperation"].includes(actionNames().get(route.request().headers()["next-action"] ?? "") ?? "")
+    ? route.abort("connectionreset") : route.fallback());
+  await openDonate(page, "/donate/v3-90001?amount=10");
+  await readyDonate(page).click();
+  const said = page.locator("#app-content");
+  await expect(said.getByRole("alert")).toHaveText("Koneksi gagal. Tidak ada yang dikirim. Coba lagi.");
+  await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
+  expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(0);
+  await page.goto(`/donate/v3-90001/success?tx=${hash}`);
+  await expect(said).toContainText("Status donasi gagal dicek.");
+  await expect(said).not.toContainText("fetch");
+});
+
 // 25 Dec 2026: a donor short of money went to Add money and came back to a named gift, without the extra tip.
 test("USDC cause: Add money names what is missing, and Back brings the amount, the tip and Donate anonymously as they were", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "15000000");

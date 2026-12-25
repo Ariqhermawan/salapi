@@ -88,4 +88,7 @@
 .categorySlot[data-look="chip"] .categoryButton::after { content: none; }
 @container (max-width: 157px) { .categorySlot[data-look="chip"] .categoryButton { padding: 0 10px; } }
 @container (max-width: 124px) { .categorySlot[data-look="chip"] .categoryButton > span { display: none; } }
+/* The word needs up to 147px in tl, id and vi, and CI's fonts are 2px wider than this laptop's: a 135px slot (a 390px phone)
+   cut it. The icons alone read there, as above. */
+@container (max-width: 146.98px) { .categorySlot[data-look="chip"] .categoryButton[data-all]:not(:lang(en)) > span { display: none; } }
 @container (max-width: 75px) { .categorySlot[data-look="chip"] .categoryButton > svg:last-child { display: none; } }

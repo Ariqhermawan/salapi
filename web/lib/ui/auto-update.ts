@@ -108,13 +108,14 @@ export function navigateFreshIfReady(to: string): boolean {
   return true;
 }
 
-/** The link a click would follow inside the app, or null (new tab, download, another site, a disabled link). */
+/** The link a click would follow inside the app, or null (new tab, download, another site, a disabled link, or a tab of the
+ *  tab bar, which lights at once and asks navigateFreshIfReady itself). */
 export function appLinkTarget(event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "defaultPrevented" | "target">,
   location: Pick<Location, "href" | "origin">): URL | null {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
   const target = event.target as Element | null;
   const anchor = target && typeof target.closest === "function" ? target.closest("a[href]") as HTMLAnchorElement | null : null;
-  if (!anchor || anchor.hasAttribute("download") || anchor.getAttribute("aria-disabled") === "true") return null;
+  if (!anchor || anchor.hasAttribute("download") || anchor.getAttribute("aria-disabled") === "true" || anchor.getAttribute("class") === "sl-tabbar-tab") return null;
   const frame = anchor.getAttribute("target");
   if (frame && frame !== "_self") return null;
   let url: URL;

@@ -83,6 +83,8 @@ export const BALANCE_MESSAGES = {
   trustline: "A USDC trustline this transfer needs is missing or not authorized. Nothing was moved.",
   usdcBalance: "Your USDC balance was too low when this was submitted. Nothing was moved.",
   usdcFee: "Network fees were running low when this was submitted. Nothing was moved. Contact Salapi support.",
+  connection: "The connection failed. Nothing was sent. Try again.",
+  connectionLost: "The connection failed. Check Activity before you try again.",
 } as const;
 const REASON_MESSAGE: Record<ShortfallReason, string> = { balance: BALANCE_MESSAGES.balance, reserve: BALANCE_MESSAGES.reserve, fee: BALANCE_MESSAGES.feeShort };
 
@@ -156,22 +158,30 @@ export function rawStellarText(text: unknown): boolean {
   return typeof text === "string" && /resultXdr|errorResult|HostError|Error\(Contract|\b(?:tx|op)_[a-z_]+\b|\b(?:tx|op|invokeHostFunction)[A-Z][A-Za-z]+\b|^\s*[[{]|\bat .+\(.+:\d+:\d+\)/.test(text);
 }
 
+/** What fetch, axios, a timeout, a rate limit or an error page read as JSON says when a service did not answer: technical
+ *  English in every language, never a sentence for people. "Account not found: G…" is Stellar's SDK for any account read that
+ *  failed; the actions that prepare a payment have read the balance by then, so the account is there. */
+const CONNECTION_FAILED = /account not found: G|request failed with status code|timeout of \d+ ?ms|due to timeout|timed out|operation was aborted|(?:fetch|load) failed|failed to fetch|network ?error|socket hang up|\b(?:ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN)|too many requests|is not valid JSON|end of JSON input/i;
+
 /**
  * The failure a person sees for a prepared or simulated transaction: a typed shortfall for balance cases, the English
  * fallback for any other raw network text, or the message as written when it is already a sentence for people.
+ * `preparing` is for a step before Confirm, where nothing can have been sent, so a lost connection may say so.
  */
-export function stellarFailure(text: unknown, options: { sac?: SacCall } = {}):
+export function stellarFailure(text: unknown, options: { sac?: SacCall; preparing?: boolean } = {}):
   InsufficientBalanceResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
-  if (options.sac === "direct") return directSacFailure(text);
+  if (options.sac === "direct") return directSacFailure(text, options.preparing);
   const failure = stellarBalanceFailure(text, options);
   if (failure === "insufficient_balance" || failure === "low_reserve")
     return insufficientBalanceResult(null, failure === "low_reserve" ? "reserve" : "balance", BALANCE_MESSAGES.submitted);
   if (failure === "insufficient_fee") return { ok: false, error: BALANCE_MESSAGES.feeTooLow };
-  return peopleFailure(text);
+  return peopleFailure(text, options.preparing);
 }
 
 /** Any other failure: the English fallback for raw network text, or the message as written when it is a sentence. */
-function peopleFailure(text: unknown): { ok: false; error: string } {
+export function peopleFailure(text: unknown, preparing = false): { ok: false; error: string } {
+  if (typeof text === "string" && CONNECTION_FAILED.test(text))
+    return { ok: false, error: preparing ? BALANCE_MESSAGES.connection : BALANCE_MESSAGES.connectionLost };
   if (typeof text !== "string" || !text || rawStellarText(text)) return { ok: false, error: BALANCE_MESSAGES.rejected };
   return { ok: false, error: text };
 }
@@ -182,7 +192,7 @@ function peopleFailure(text: unknown): { ok: false; error: string } {
  * the asset that was short. SAC #13 and #11 are `usdc_trustline_refused`, never the generic "did not accept" line; the
  * code does not say whose line it is, so USDC Send reads both lines again (lib/usdc-spend-check.ts usdcSubmitFailure).
  */
-export function directSacFailure(text: unknown): UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
+export function directSacFailure(text: unknown, preparing = false): UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult | { ok: false; error: string } {
   const failure = stellarBalanceFailure(text, { sac: "direct" });
   if (failure === "insufficient_balance" || failure === "low_reserve") {
     // The transaction could not pay its fee, or a reserve, before anything moved: the XLM side, whatever else it says.
@@ -193,7 +203,7 @@ export function directSacFailure(text: unknown): UsdcBalanceRefusedResult | Usdc
   if (failure === "insufficient_fee") return { ok: false, error: BALANCE_MESSAGES.feeTooLow };
   if (failure === "trustline_missing" || failure === "trustline_unauthorized")
     return { ok: false, code: USDC_TRUSTLINE_REFUSED, asset: "USDC", reason: failure, error: BALANCE_MESSAGES.trustline };
-  return peopleFailure(text);
+  return peopleFailure(text, preparing);
 }
 
 /**

@@ -167,7 +167,7 @@ a.row:active { opacity: .7; }
 @media (min-width: 1024px) and (pointer: fine) and (max-height: 799px) {
   :global(html[data-view="web"]) .tx { padding: 8px 16px 12px; }
   :global(html[data-view="web"]) .tx > header ~ * + * { margin-top: 10px; }
-  :global(html[data-view="web"]) .tx > :global(.sl-appbar) { padding-block: 4px !important; }
+  :global(html[data-view="web"]) .tx > header { margin-bottom: 4px; }
   :global(html[data-view="web"]) .tx > :global(.sl-card) { padding-block: 12px !important; }
   :global(html[data-view="web"]) .tx .row { min-height: 32px; padding: 4px 0; }
 }

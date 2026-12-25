@@ -22,6 +22,9 @@ export async function processAccountPhoto(input: Uint8Array): Promise<Buffer | n
   } catch { return null; }
 }
 
+/** The 128 px copy of a photo publicAccountPhotoCopy() made, for the small circles (40 px on a 3x display). */
+export const smallAccountPhotoCopy = (photo: Uint8Array): Promise<Buffer> => sharp(photo).resize(128, 128, { withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+
 /**
  * A smaller public copy of a stored photo for other people's screens (avatars are at most 72 px, so 256 px covers a
  * 3x display). The stored JPEG is decoded and re-encoded again, so nothing but pixels is ever served.

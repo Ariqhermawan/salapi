@@ -20,7 +20,7 @@ for (const theme of ["light", "dark"]) {
     await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
     await page.route(/\/api\/public\/cause-campaign-v\d\/catalog/, async route => { await new Promise(done => setTimeout(done, 1200)); await route.fallback(); });
     await page.goto("/activity");
-    const donate = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Donate", exact: true });
+    const donate = page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Donate", exact: true });
     await expect(donate).toBeVisible({ timeout: 30_000 });
     // Where the columns stand on every frame from the click on.
     await page.evaluate(() => {

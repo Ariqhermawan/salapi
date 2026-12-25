@@ -13,7 +13,7 @@ import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing, sho
 import { causeApiNamespace, causeRouteId, causeV5RouteId, isUsdcCauseRouteKey, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeV5CatalogCause, fetchCauseV5 } from "@/lib/cause-v5-card";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
-import { catalogFreshQuery, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
+import { catalogPageBody, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { orReload } from "@/lib/ui/or-reload";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
@@ -150,12 +150,8 @@ async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey | "v5"): 
   let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
     // After this tab's own donation, past the warm copies (lib/catalog-fresh.ts).
-    const response = await fetch(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse${catalogFreshQuery()}`, {
-      credentials: "same-origin", cache: "no-store", redirect: "error", signal,
-      headers: { Accept: "application/json" },
-    });
-    if (!response.ok) throw new Error("The Causes catalog is unavailable. Refresh and try again.");
-    const body: unknown = await response.json();
+    const body = await catalogPageBody(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, signal);
+    if (!body) throw new Error("The Causes catalog is unavailable. Refresh and try again.");
     listing ??= causeCatalogListing(body, key);
     if (!listing.listed && object(body) && body.ok === true) return { causes: [], now: "0", listing };
     if (!object(body) || body.ok !== true || !validV2Page(body.page))

@@ -469,3 +469,20 @@ test("the picked tab of a segmented control stands up from its track in Dark", (
     "screens/CauseV2ManageScreen", "screens/CauseV1DetailSource", "wallet/WalletKit", "web/WebVault", "web/WebActivity"])
     assert.match(readFileSync(new URL(`../components/${file}.module.css`, import.meta.url), "utf8"), /background: ?var\(--sl-segment\)/, file);
 });
+
+// Phone check, 25 Dec 2026: small text of the cause page that was too pale on its card: a gift's amount and "Confirmed
+// Testnet" (2.85:1 in Light), the proof hash (2.52:1), and "Read on ..." of the news, on grey (4.28:1, 3.58:1 in Dark).
+test("small text on the cause page keeps 4.5 to 1 in both themes", () => {
+  const cause = "../components/cause/CauseSource.module.css", news = "../components/vault/DisasterShowcase.module.css";
+  for (const [file, selector, ground] of [[cause, ".caAmount", "--sl-surface"], [cause, ".caOk", "--sl-surface"], [cause, ".hash", "--sl-surface"],
+    ["../components/screens/CauseV2ManageScreen.module.css", ".feedAmount", "--sl-surface"], [news, ".newsItem em", "--sl-fill"]] as const) {
+    const ink = rule(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), selector).match(/(?:^|[;\s])color:\s*([^;]+);/)?.[1] ?? "";
+    for (const [name, theme] of [["Light", light], ["Dark", dark]] as const) {
+      const mix = ink.match(/^color-mix\(in srgb, var\((--[a-z-]+)\) (\d+)%, var\((--[a-z-]+)\)\)$/);
+      const [one, two] = (mix ? [mix[1], mix[3]] : [ink, ink]).map(token => parse(token.startsWith("--") ? hex6(theme.get(token)!) : resolve(token, theme))[0]);
+      const share = Number(mix?.[2] ?? 100) / 100, text = one.map((channel, index) => channel * share + two[index] * (1 - share));
+      const ratio = contrast(text, parse(hex6(theme.get(ground)!))[0]);
+      assert.ok(ratio >= 4.5, `${selector} in ${name}: ${ratio.toFixed(2)}:1`);
+    }
+  }
+});

@@ -18,6 +18,7 @@ import { IDS, loadRegistry } from "./usdc-registry-fixture.mts";
 const code = ts.transpileModule(readFileSync(new URL("../app/cause-v2-actions.ts", import.meta.url), "utf8"),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const hash = "e".repeat(64);
+const spendCheck = appRequire()<typeof import("../lib/spend-check.ts")>("@/lib/spend-check");
 const intentId = "00000000-0000-4000-8000-0000000000aa";
 const review = { id: intentId, action: "cause_v2_donate", ownerId: "owner-1", walletAddress: "GDONOR", transactionXdr: "reviewed-xdr", payload: {} };
 const receipt = { campaignId: "8", title: "Storybooks", action: "donate", amountUsd: "10.00", asset: "USDC", grossStroops: "100000000",
@@ -41,6 +42,7 @@ function load({ action: reviewed = "donate", consumed = review, rows = [] }: Set
       consumeConfirmationIntent: async () => { throw new Error("This confirmation expired or was already used. Review the action again."); },
       readConsumedConfirmationIntent: async (id: unknown, action: unknown) => { assert.equal(id, intentId); assert.equal(action, `cause_v2_${reviewed}`); return consumed; },
     },
+    "@/lib/spend-check": spendCheck, // the real one: it decides the sentence a failure shows
     "@/lib/server/causeDeployments": { pinnedCauseV2ContractIds: () => ["CV2", "CV3"] },
     "@/lib/server/userWallet": { getConfirmSigning: async () => { calls.signing++; throw new Error("signed"); } },
     "@/lib/server/stellar": { txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,

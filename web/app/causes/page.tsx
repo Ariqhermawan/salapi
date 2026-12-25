@@ -11,6 +11,9 @@ export const metadata = {
   description: "Browse causes and their Testnet funding status.",
 };
 
+/** Kept as long as a warmed tab (lib/ui/app-tabs.ts), so the tab a visit started on opens at once on return too. */
+export const unstable_dynamicStaleTime = 300;
+
 export default async function CausesPage() {
   if (isLocalPreview) return <PrototypeCausesScreen />;
   // Opened at its address, the page's HTML has the causes, so they show before the app's code is in (about 5 s sooner on

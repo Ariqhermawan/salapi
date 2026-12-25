@@ -113,3 +113,11 @@
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .checkRow[aria-checked="true"] .checkBox::after { border-color: var(--sl-line); }
+
+/* The web version on a computer (25 Dec 2026): one card in the middle of the window, never a phone column in an empty one. The
+   page scrolls, not the card. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .stage { display: grid; box-sizing: border-box; min-height: 100dvh; padding: 24px 0; place-items: center; }
+  :global(html[data-view="web"]) .stage > .screen { width: min(560px, 100% - 64px); height: auto; overflow: visible; padding: 24px 32px 32px; border: 1px solid var(--sl-line); border-radius: 28px; background: var(--sl-canvas); box-shadow: var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .stage .top { position: static; margin: 0 0 16px; padding: 0; }
+}

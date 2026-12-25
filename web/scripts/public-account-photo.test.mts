@@ -301,6 +301,7 @@ function route(path: string, server: Partial<typeof Server>) {
   runInNewContext(compile(path), { exports, Response, URL, Uint8Array, String, Object, require(name: string) {
     if (name === "@/lib/public-account-photo") return shared;
     if (name === "@/lib/server/publicAccountPhoto") return server;
+    if (name === "@/lib/server/accountPhotoImage") return image;
     throw new Error(`Unexpected route dependency ${name}`);
   } });
   return exports.GET;
@@ -334,6 +335,15 @@ test("the image route serves a version's bytes as immutable, a stand-in briefly 
   assert.equal(ok.headers.get("Cache-Control"), "public, max-age=86400, immutable"); assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=3600");
   assert.equal(ok.headers.get("Cross-Origin-Resource-Policy"), "same-origin"); assert.equal(ok.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal((await sharp(Buffer.from(await ok.arrayBuffer())).metadata()).format, "jpeg");
+  // A circle of 48 px or less asks for the 128 px copy, under the same rules; a larger one and any other photo do not.
+  answer = { status: "ok", bytes: await jpeg(256, 256), fallback: false };
+  const small = shared.accountPhotoSrc(shared.publicAccountPhotoPath(walletN(1), "AAAAAAAAAAAAAAAA"), 40);
+  const thumb = await call(walletN(1), small.slice(small.indexOf("?")));
+  assert.equal(thumb.status, 200); assert.equal(thumb.headers.get("Cache-Control"), "public, max-age=86400, immutable");
+  const thumbBytes = Buffer.from(await thumb.arrayBuffer());
+  assert.equal((await sharp(thumbBytes).metadata()).width, 128); assert.equal(thumb.headers.get("Content-Length"), String(thumbBytes.length));
+  for (const [url, size] of [[small, 40], ["/api/public/account-photo/rina_p?v=AAAAAAAAAAAAAAAA", 64], ["https://lh3.googleusercontent.com/a/x", 40], ["blob:https://salapi.app/1", 40]] as const)
+    assert.equal(shared.accountPhotoSrc(url, size), url);
   answer = { status: "ok", bytes: await jpeg(32, 32), fallback: true };
   const standIn = await call(walletN(1));
   assert.equal(standIn.headers.get("Cache-Control"), "private, max-age=60"); assert.equal(standIn.headers.get("Vercel-CDN-Cache-Control"), null);
@@ -345,8 +355,8 @@ test("the image route serves a version's bytes as immutable, a stand-in briefly 
   // Exactly `?v=<16 characters>`, one spelling only: anything else is refused before any lookup.
   for (const [key, query] of [["../etc", "?v=AAAAAAAAAAAAAAAA"], ["Rina", "?v=AAAAAAAAAAAAAAAA"], [walletN(1), ""], [walletN(1), "?x=1"],
     [walletN(1), "?v=a&v=b"], [walletN(1), "?v=short"], [walletN(1), "?%76=AAAAAAAAAAAAAAAA"], [walletN(1), "?v=AAAAAAAAAAAAAAA%41"],
-    [walletN(1), "?v=AAAAAAAAAAAAAAAA&x=1"], [walletN(1), "?v=AAAAAAAAAAAAAAAA&v=AAAAAAAAAAAAAAAA"]] as const)
+    [walletN(1), "?v=AAAAAAAAAAAAAAAA&x=1"], [walletN(1), "?v=AAAAAAAAAAAAAAAA&s=64"], [walletN(1), "?s=128&v=AAAAAAAAAAAAAAAA"], [walletN(1), "?v=AAAAAAAAAAAAAAAA&v=AAAAAAAAAAAAAAAA"]] as const)
     assert.equal((await call(key, query)).status, 404, `${key}${query}`);
-  assert.deepEqual(asked, [[walletN(1), "AAAAAAAAAAAAAAAA"], [walletN(1), "AAAAAAAAAAAAAAAA"], ["rina_p", "AAAAAAAAAAAAAAAA"], [walletN(1), "AAAAAAAAAAAAAAAA"]],
+  assert.deepEqual(asked, [[walletN(1), "AAAAAAAAAAAAAAAA"], [walletN(1), "AAAAAAAAAAAAAAAA"], [walletN(1), "AAAAAAAAAAAAAAAA"], ["rina_p", "AAAAAAAAAAAAAAAA"], [walletN(1), "AAAAAAAAAAAAAAAA"]],
     "bad keys and queries never reach the lookup");
 });

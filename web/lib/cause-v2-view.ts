@@ -286,6 +286,13 @@ export function causeV2StoryText(story: string | null | undefined, summary: stri
   return story?.trim() || causeSummaryExcerpt(summary);
 }
 
+/** What the Story card shows of a long story before "Read more", ending on a whole word; null for a story shown whole,
+ *  also one with only a few words left to open. */
+export function causeStoryStart(story: string): string | null {
+  if (story.length <= 440) return null;
+  return `${story.slice(0, 361).replace(/\s+\S*$/, "").slice(0, 360)}…`;
+}
+
 export type CauseBeneficiaryProof = { url: string; mimeType: string };
 
 /**
