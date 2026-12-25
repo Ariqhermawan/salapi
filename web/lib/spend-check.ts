@@ -179,7 +179,7 @@ export function stellarFailure(text: unknown, options: { sac?: SacCall; preparin
 }
 
 /** Any other failure: the English fallback for raw network text, or the message as written when it is a sentence. */
-function peopleFailure(text: unknown, preparing = false): { ok: false; error: string } {
+export function peopleFailure(text: unknown, preparing = false): { ok: false; error: string } {
   if (typeof text === "string" && CONNECTION_FAILED.test(text))
     return { ok: false, error: preparing ? BALANCE_MESSAGES.connection : BALANCE_MESSAGES.connectionLost };
   if (typeof text !== "string" || !text || rawStellarText(text)) return { ok: false, error: BALANCE_MESSAGES.rejected };

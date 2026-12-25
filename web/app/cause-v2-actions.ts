@@ -14,7 +14,7 @@ import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
-import { insufficientBalanceResult, NETWORK_FEE_ESTIMATE_STROOPS, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure,
+import { insufficientBalanceResult, NETWORK_FEE_ESTIMATE_STROOPS, peopleFailure, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure,
   unknownFeeShortfall } from "@/lib/spend-check";
 import { preparedMaxTime } from "@/lib/transaction-receipt";
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
@@ -48,7 +48,9 @@ type CauseV2OperationAction = "donate" | "submit_proof" | "rate" | "release" | "
  *  still to be checked by that hash, never an error that offers the same action again. */
 function fail(error: unknown, action?: string, sent?: string) {
   if (action) noteActionFailure(action, error);
-  return { ok: false as const, error: error instanceof Error ? error.message : "Cause action could not be completed.",
+  // Network text is never shown. "Nothing was sent" only while preparing: any other action may have sent something.
+  const { error: shown } = peopleFailure(error instanceof Error ? error.message : "Cause action could not be completed.", action?.endsWith(".prepare"));
+  return { ok: false as const, error: shown,
     ...(sent ? { pending: true as const, hash: sent, link: txLink(sent) } : {}) };
 }
 

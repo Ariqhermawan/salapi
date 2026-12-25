@@ -58,7 +58,7 @@ const xlm = (available: string) => ({ availableStroops: available, nativeStroops
   checkedAt: "2026-12-04T00:00:00.000Z" });
 const line = (availableUnits: string, trustline = true, authorized = true) => ({ trustline, authorized, availableUnits });
 
-type ActionOptions = {
+type ActionOptions = { unreadableCause?: string;
   registry?: Registry;
   campaign?: Record<string, unknown>;
   balances?: unknown[];
@@ -99,6 +99,7 @@ function causeV2Actions(options: ActionOptions = {}) {
       async readCauseV2Campaign(deployment: { key: string; contractId: string; tokenSac: string } | null) {
         if (!deployment) throw new Error("Cause v2 is not configured.");
         calls.reads.push(deployment.key);
+        if (options.unreadableCause) throw new Error(options.unreadableCause);
         const campaign = { ...campaignFixture({ config: { ...campaignFixture().config, token: deployment.tokenSac } }), ...options.campaign };
         return { contractId: deployment.contractId, campaign, now: 1_800_000_000n };
       },
@@ -230,6 +231,12 @@ test("a USDC gift whose connection failed says nothing was sent while preparing,
     const late = causeV2Actions({ intent: donateIntent(IDS.v3, IDS.usdcSac, { asset: "USDC" }), balances: [funded],
       submit: async () => ({ ok: false, pending: false, hash: "c".repeat(64), error: text }) });
     assert.equal((await late.api.causeV2ConfirmDonation("intent-1", false)).error, spendCheck.BALANCE_MESSAGES.connectionLost, text);
+    // The cause itself could not be read: after Confirm, on the way to a review, and when the page looks for an open gift.
+    const dark = causeV2Actions({ intent: donateIntent(IDS.v3, IDS.usdcSac, { asset: "USDC" }), balances: [funded], unreadableCause: text });
+    assert.equal((await dark.api.causeV2ConfirmDonation("intent-1", false)).error, spendCheck.BALANCE_MESSAGES.connectionLost, text);
+    assert.equal((await dark.api.causeV2ReadPendingOperation("v3-5", "donate")).error, spendCheck.BALANCE_MESSAGES.connectionLost, text);
+    assert.equal((await dark.api.causeV2PrepareRefund("v3-5")).error, spendCheck.BALANCE_MESSAGES.connection, text);
+    assert.equal(dark.calls.submits, 0);
   }
 });
 
