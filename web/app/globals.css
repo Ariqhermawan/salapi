@@ -488,6 +488,8 @@ html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--r
 .sl-main:has(> .sl-route > [data-one-page]) > .sl-route { display:flex; flex-direction:column; min-height:100%; }
 .sl-main > .sl-route > [data-one-page] { flex:1 0 auto; }
 .sl-main [data-give] { flex:1 1 0; min-height:0; }
+/* No long word in an error (25 Dec 2026: a wallet address, on Donate, Send and Tip) makes a page wider than the phone. */
+.sl-app-frame [role="alert"] { overflow-wrap:anywhere; }
 /* A link that points at nothing (a page, a cause, a receipt) is one page on the phone too: the words and the button stay,
    the drawing takes the room left. Kept off the web version, where the same page is a card (data-web-missing below). */
 html:not([data-view="web"]) .sl-route:has(> [data-missing-drawing]) { display:flex; flex-direction:column; min-height:100%; }
