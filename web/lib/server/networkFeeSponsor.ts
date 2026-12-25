@@ -2,6 +2,7 @@ import "server-only";
 
 import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
 import { availableFromLedger } from "@/lib/available-balance";
+import { noteActionFailure } from "@/lib/server/actionErrors";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
@@ -16,6 +17,10 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
  *      envelope's hashes are recorded (reserve_network_fee_sponsorship) before it is submitted;
  *   3. those envelopes and this one offer at most WALLET_DAILY_FEE_XLM together.
  * Any failure refuses the write. Nothing ever falls back to the user's own XLM.
+ *
+ * What gives no answer is asked once more, then counts as unknown, which refuses. An answer that refuses is never asked
+ * again. At worst this takes 16 s (4 s a try: the reads of 1 and 2 side by side, then the record), of the two minutes a
+ * reviewed transaction stays valid.
  */
 
 const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
@@ -76,11 +81,23 @@ function validEnvelope(envelope: SponsoredEnvelope) {
     && (envelope.kind === "fee_bump" || envelope.kind === "account" || envelope.kind === "trustline" || envelope.kind === "signer");
 }
 
+/** Says in the server log what gave no answer, and why. The reasons name no wallet and no key. */
+function unanswered(what: string, error: unknown): null {
+  console.error(`[fee-sponsor] no answer: ${what}:`, error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+  return null;
+}
+
+/** Asks, and asks once more when no answer came (a throw). Only for what may be asked twice. */
+async function askTwice<T>(what: string, ask: () => Promise<T>): Promise<T | null> {
+  try { return await ask(); } catch (error) { unanswered(what, error); }
+  try { return await ask(); } catch (error) { return unanswered(what, error); }
+}
+
 async function horizonJson(path: string): Promise<unknown> {
   const response = await fetch(`${HORIZON_TESTNET}/${path}`, {
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error("Horizon read failed");
+  if (!response.ok) throw new Error(`Horizon read failed (${response.status})`);
   return response.json();
 }
 
@@ -90,7 +107,7 @@ async function rpcResult(method: string, params?: unknown): Promise<Record<strin
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params === undefined ? {} : { params }) }),
   });
-  if (!response.ok) throw new Error("RPC read failed");
+  if (!response.ok) throw new Error(`RPC read failed (${response.status})`);
   const result = (await response.json() as { result?: unknown })?.result;
   if (!result || typeof result !== "object") throw new Error("RPC read failed");
   return result as Record<string, unknown>;
@@ -114,7 +131,7 @@ async function networkBaseReserve(now: () => number): Promise<bigint | null> {
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) return null;
     keptBaseReserve = { at: now(), value: BigInt(value) };
     return keptBaseReserve.value;
-  } catch { return null; }
+  } catch (error) { return unanswered("base reserve", error); }
 }
 
 /** Starts the base reserve read when none is kept (lib/server/stellar.ts calls it at Prepare). */
@@ -143,7 +160,7 @@ export async function sponsorAvailableStroops(sponsorPublic: string, now: () => 
     const balance = availableFromLedger({ nativeStroops: account.balance, liabilitiesStroops: v1?.liabilities.selling ?? 0n,
       subentries: account.numSubEntries, sponsoring: v2?.numSponsoring ?? 0, sponsored: v2?.numSponsored ?? 0, baseReserveStroops });
     return balance ? { availableStroops: BigInt(balance.availableStroops), baseReserveStroops } : null;
-  } catch { return null; }
+  } catch (error) { return unanswered("sponsor account", error); }
 }
 
 /** How old (from its start) a warmed sponsor read may be when the floor check uses it. Used once. */
@@ -156,23 +173,48 @@ export function warmSponsorBalance(sponsorPublic: string, now: () => number = Da
   warmed = { sponsorPublic, at: now(), read: sponsorAvailableStroops(sponsorPublic, now) };
 }
 
-/** The warmed read when it is this sponsor's, at most WARM_SPONSOR_READ_MS old and answered; otherwise a live read. */
+/** The warmed read when it is this sponsor's and at most WARM_SPONSOR_READ_MS old, otherwise a live read; and one more live
+ *  read when that gave no answer. */
 async function sponsorBalanceForCheck(sponsorPublic: string, now: () => number): Promise<SponsorBalance> {
   const warm = warmed;
   warmed = null;
-  const reused = warm && warm.sponsorPublic === sponsorPublic && now() - warm.at <= WARM_SPONSOR_READ_MS ? await warm.read : null;
-  return reused ?? sponsorAvailableStroops(sponsorPublic, now);
+  const first = await (warm && warm.sponsorPublic === sponsorPublic && now() - warm.at <= WARM_SPONSOR_READ_MS
+    ? warm.read : sponsorAvailableStroops(sponsorPublic, now));
+  return first ?? sponsorAvailableStroops(sponsorPublic, now);
 }
 
-/** What the sponsor already offered for this wallet's other envelopes in the last 24 h, in stroops, or null when unread.
+/** What the sponsor already offered for this wallet's other envelopes in the last 24 h, in stroops. Throws when unread.
  *  ponytail: move this sum into reserve_network_fee_sponsorship when the figure is worked out again for Mainnet. */
-async function offeredToday(envelope: SponsoredEnvelope, policy: SponsorPolicy, now: () => number): Promise<bigint | null> {
-  try {
-    const { data, error } = await createSupabaseAdmin().from("network_fee_sponsorships").select("fee_stroops")
-      .eq("wallet_address", envelope.walletAddress).neq("outer_hash", envelope.outerHash)
-      .gt("created_at", new Date(now() - 86_400_000).toISOString()).limit(policy.dailyLimit);
-    return error || !Array.isArray(data) ? null : data.reduce((sum, row) => sum + BigInt(row.fee_stroops), 0n);
-  } catch { return null; }
+async function offeredToday(envelope: SponsoredEnvelope, policy: SponsorPolicy, now: () => number): Promise<bigint> {
+  const { data, error } = await createSupabaseAdmin().from("network_fee_sponsorships").select("fee_stroops")
+    .eq("wallet_address", envelope.walletAddress).neq("outer_hash", envelope.outerHash)
+    .gt("created_at", new Date(now() - 86_400_000).toISOString()).limit(policy.dailyLimit).abortSignal(AbortSignal.timeout(READ_TIMEOUT_MS));
+  if (error || !Array.isArray(data)) throw new Error(error?.message ?? "not a list");
+  return data.reduce((sum, row) => sum + BigInt(row.fee_stroops), 0n);
+}
+
+/** Records the envelope under the wallet's daily limit. May be asked twice: reserve_network_fee_sponsorship holds a lock per
+ *  wallet and answers "existing", without a second row, for an outer hash it already has. Throws when it gave no answer. */
+async function reserve(envelope: SponsoredEnvelope, policy: SponsorPolicy): Promise<"reserved" | "existing" | "limited"> {
+  const { data, error } = await createSupabaseAdmin().rpc("reserve_network_fee_sponsorship", {
+    p_wallet_address: envelope.walletAddress,
+    p_outer_hash: envelope.outerHash,
+    p_inner_hash: envelope.innerHash,
+    // bigint as a decimal string: PostgREST casts it to bigint, and no float ever touches it.
+    p_fee_stroops: envelope.feeStroops.toString(),
+    p_kind: envelope.kind,
+    p_daily_limit: policy.dailyLimit,
+  }).abortSignal(AbortSignal.timeout(READ_TIMEOUT_MS));
+  if (error || (data !== "reserved" && data !== "existing" && data !== "limited")) throw new Error(error?.message ?? "unknown answer");
+  return data;
+}
+
+/** Refuses, and tells the team why: every screen shows one sentence for several reasons. "today's limit" is the wallet's own
+ *  doing, so lib/action-errors.ts keeps that one out of app_error_logs. */
+function refused(reason: SponsorRefusal, why: string): { ok: false; reason: SponsorRefusal } {
+  console.error("[fee-sponsor] refused:", why);
+  noteActionFailure("network_fee", why);
+  return { ok: false, reason };
 }
 
 /**
@@ -185,29 +227,19 @@ export async function authorizeSponsoredEnvelope(
   policy: SponsorPolicy = sponsorPolicy(),
   now: () => number = Date.now,
 ): Promise<{ ok: true } | { ok: false; reason: SponsorRefusal }> {
-  if (!validEnvelope(envelope)) return { ok: false, reason: "unavailable" };
-  const [sponsor, offered] = await Promise.all([sponsorBalanceForCheck(envelope.sponsorPublic, now), offeredToday(envelope, policy, now)]);
-  if (!sponsor || offered === null) return { ok: false, reason: "unavailable" };
+  if (!validEnvelope(envelope)) return refused("unavailable", "envelope not valid");
+  const [sponsor, offered] = await Promise.all([sponsorBalanceForCheck(envelope.sponsorPublic, now),
+    askTwice("wallet's day", () => offeredToday(envelope, policy, now))]);
+  if (!sponsor) return refused("unavailable", "no answer: sponsor balance");
+  if (offered === null) return refused("unavailable", "no answer: wallet's day");
   const accountFloor = NEW_ACCOUNT_MIN_XLM * STROOPS_PER_XLM;
   const floor = envelope.kind === "account" && accountFloor > policy.minXlmStroops ? accountFloor : policy.minXlmStroops;
   const needed = floor + envelope.feeStroops + BigInt(envelope.newReserves) * sponsor.baseReserveStroops;
-  if (sponsor.availableStroops < needed) return { ok: false, reason: "sponsor_low" };
-  if (offered + envelope.feeStroops > WALLET_DAILY_FEE_XLM * STROOPS_PER_XLM) return { ok: false, reason: "daily_limit" };
-  try {
-    const { data, error } = await createSupabaseAdmin().rpc("reserve_network_fee_sponsorship", {
-      p_wallet_address: envelope.walletAddress,
-      p_outer_hash: envelope.outerHash,
-      p_inner_hash: envelope.innerHash,
-      // bigint as a decimal string: PostgREST casts it to bigint, and no float ever touches it.
-      p_fee_stroops: envelope.feeStroops.toString(),
-      p_kind: envelope.kind,
-      p_daily_limit: policy.dailyLimit,
-    });
-    if (error) return { ok: false, reason: "unavailable" };
-    if (data === "reserved" || data === "existing") return { ok: true };
-    if (data === "limited") return { ok: false, reason: "daily_limit" };
-    return { ok: false, reason: "unavailable" };
-  } catch { return { ok: false, reason: "unavailable" }; }
+  if (sponsor.availableStroops < needed) return refused("sponsor_low", "sponsor below its floor");
+  if (offered + envelope.feeStroops > WALLET_DAILY_FEE_XLM * STROOPS_PER_XLM) return refused("daily_limit", "today's limit of fees reached");
+  const recorded = await askTwice("record", () => reserve(envelope, policy));
+  if (recorded === null) return refused("unavailable", "no answer: record");
+  return recorded === "limited" ? refused("daily_limit", "today's limit of transactions reached") : { ok: true };
 }
 
 /**

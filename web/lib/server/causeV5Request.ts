@@ -25,7 +25,11 @@ export function causeV5Failure(error: unknown): CauseV5Failure {
   if (code === "no_wallet") return { ok: false, code: "not_owner" };
   if (isPasskeyRefusal(error)) return { ok: false, code: error.code };
   const message = error instanceof Error ? error.message : "";
-  if (networkFeeRefused(message)) return { ok: false, code: "network_fee" };
+  if (networkFeeRefused(message)) {
+    // The screen has one sentence for all of them, so which one it was is for the log too.
+    console.error("[cause-v5]", message);
+    return { ok: false, code: "network_fee" };
+  }
   if (message === TOO_MANY_REVIEWS) return { ok: false, code: "too_many_reviews" };
   // The screen only learns "unavailable"; what went wrong is for the log. None of these messages carries a key.
   console.error("[cause-v5]", message || "unknown error");
