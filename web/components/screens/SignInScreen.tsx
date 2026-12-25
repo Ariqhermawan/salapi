@@ -21,7 +21,7 @@ import { initializeWallet } from "@/app/wallet-setup-actions";
 import { applySignInReferral } from "@/app/referral-actions";
 import { signupReturnPath } from "@/lib/referral";
 import type { HomeCauseCatalog } from "@/lib/home-campaigns";
-import GoogleSignIn, { googleSignInConfig, type GoogleSignInConfig } from "@/components/GoogleSignIn";
+import GoogleSignIn, { googleSignInConfig, type GoogleButton, type GoogleSignInConfig } from "@/components/GoogleSignIn";
 import { useWebLayoutShown } from "@/components/WebView";
 import MediaImg from "@/components/ui/MediaImg";
 import styles from "./SignInPreview.module.css";
@@ -54,8 +54,8 @@ function PhotoWall({ photos }: { photos: readonly string[] }) {
  *  from `catalog`, the same causes; the email form, the admin host and a build without sign-in keep the card.
  *  With NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID set, Google signs in on this page (GoogleSignIn) and the redirect
  *  flow below stays the fallback; unset, this screen is exactly the redirect flow. */
-export default function SignInScreen({ invitedBy = null, googleHarness = null, photos = [], catalog = null }: {
-  invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null; photos?: readonly string[]; catalog?: HomeCauseCatalog | null;
+export default function SignInScreen({ invitedBy = null, googleHarness = null, googleButton = "own", photos = [], catalog = null }: {
+  invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null; googleButton?: GoogleButton; photos?: readonly string[]; catalog?: HomeCauseCatalog | null;
 }) {
   const router = useRouter();
   const { t, locale } = useT();
@@ -212,7 +212,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
         {authError ? <div className={styles.alert} role="alert">{moneyMessage(locale, authError)}</div> : null}
 
         <div className={styles.actions}>
-          {gis ? <GoogleSignIn config={gis} next={next} fallback={redirectButton} invitedBy={invitedBy}
+          {gis ? <GoogleSignIn config={gis} next={next} fallback={redirectButton} firstButton={googleButton} invitedBy={invitedBy}
             onRedirect={configured ? () => void google() : undefined} disabled={pending || busy}
             onBusyChange={(value) => { setGoogleBusy(value); if (value) setSubmitError(null); }} onError={setSubmitError} /> : redirectButton}
         </div>
