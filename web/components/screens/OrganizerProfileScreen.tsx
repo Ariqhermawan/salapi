@@ -54,6 +54,7 @@ import { ProfileCounts, PublicGiving, YouSocials, monthOf, youCopyFor } from "@/
 import { CauseRows } from "@/components/YouTabs";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouCause } from "@/lib/you-causes";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import styles from "./OrganizerProfileScreen.module.css";
 import card from "./SettingsRevamp.module.css";
 import you from "@/components/YouProfile.module.css";
@@ -188,6 +189,7 @@ function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLElement>(null);
+  useBackCloses(open, onClose, true);
   useEffect(() => {
     const sheet = ref.current;
     if (!sheet) return;

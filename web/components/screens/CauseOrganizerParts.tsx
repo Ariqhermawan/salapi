@@ -14,6 +14,7 @@ import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { useScrolled } from "./AccountKit";
 import styles from "./CauseOrganizerParts.module.css";
 import { longTitle } from "@/lib/ui/web-title";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 
 export type ChipTone = "info" | "success" | "warning" | "faded" | "solid-info";
 
@@ -41,7 +42,7 @@ export function useCauseToast() {
   return [node, show] as const;
 }
 
-/** The source BottomSheet: a handle, a title, the content; the backdrop and Escape close it. It stays mounted while it
+/** The source BottomSheet: a handle, a title, the content; the backdrop, Escape and the phone's Back close it. It stays mounted while it
  *  slides out, showing what it last held. */
 export function CauseSheet({ open, onClose, title, children, closeLabel }: {
   open: boolean; onClose: () => void; title: string; children: ReactNode; closeLabel: string;
@@ -53,6 +54,7 @@ export function CauseSheet({ open, onClose, title, children, closeLabel }: {
   const content = open ? { title, children } : shown;
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
+  useBackCloses(open, onClose);
   useEffect(() => {
     if (!open) return;
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };

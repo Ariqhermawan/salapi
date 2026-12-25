@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownSLine, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
@@ -12,6 +12,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { reloadAfterRouteChange, watchAutoUpdate } from "@/lib/ui/auto-update";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { localStore, markRead, startSeen } from "@/lib/whats-new";
 import styles from "./AppShell.module.css";
 
@@ -71,10 +72,46 @@ export function OfflineOverlay() {
     // Both files: the look can change while offline.
     for (const src of [OFFLINE_ART, OFFLINE_ART_DARK]) { const art = new Image(); art.src = src; }
   }), []);
-  if (online) return null;
-  return <div className={styles.offline} role="alertdialog" aria-modal="true" aria-labelledby="sl-offline-title" aria-describedby="sl-offline-body" data-testid="offline-overlay">
+  return online ? null : <OfflineScreen />;
+}
+
+/** A payment sheet is a `<dialog>` opened with showModal, which lies above every z-index: over one, this screen is opened the
+ *  same way, so nothing under it can be tapped. The sheet stays open below, and is there unchanged when the connection is
+ *  back. With no such sheet it keeps its place in the phone, as Figma 17 draws it (the frame's status bar stays in view). */
+function OfflineScreen() {
+  const node = useRef<HTMLDialogElement>(null);
+  // ponytail: looked at once, as the connection goes. A sheet whose answer arrives in that same moment opens above it; Send
+  // also checks the connection itself (SendScreen doSend).
+  const [over] = useState(() => document.querySelector("dialog[open]") !== null);
+  // The phone's Back leaves the sheet under this screen alone.
+  useBackCloses(over, () => {}, true);
+  useLayoutEffect(() => {
+    const dialog = node.current;
+    if (!dialog) return;
+    if (!over) { dialog.setAttribute("open", ""); return; }
+    // A Back that Chrome gives to every dialog at once (two in a row) must not take the sheet: it takes none for now.
+    const under = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")];
+    for (const sheet of under) sheet.setAttribute("closedby", "none");
+    const frame = dialog.closest(".sl-app-frame");
+    const align = () => {
+      const box = frame?.getBoundingClientRect();
+      if (box) for (const side of ["left", "top", "width", "height"] as const) dialog.style[side] = `${box[side]}px`;
+    };
+    align();
+    window.addEventListener("resize", align);
+    dialog.showModal();
+    return () => {
+      window.removeEventListener("resize", align);
+      for (const sheet of under) sheet.removeAttribute("closedby");
+      dialog.close();
+    };
+  }, [over]);
+  return <dialog ref={node} className={styles.offline} data-over={over || undefined} role="alertdialog" aria-modal="true" aria-labelledby="sl-offline-title" aria-describedby="sl-offline-body" data-testid="offline-overlay"
+    onCancel={event => event.preventDefault()}
+    // Chrome closes a dialog on the second Back in a row, whatever `cancel` says.
+    onClose={event => { if (!navigator.onLine && event.currentTarget.isConnected) event.currentTarget.showModal(); }}>
     <OfflineContent />
-  </div>;
+  </dialog>;
 }
 
 /** The `/offline` page (kept for links to it): the same screen. With the connection back, "Try again" goes Home. */

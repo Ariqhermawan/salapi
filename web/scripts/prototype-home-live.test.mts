@@ -115,6 +115,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
       if (name === "@/lib/ui/hide-balance") return hideBalanceModule(React, {});
+      if (name === "@/lib/ui/useBackCloses") return { useBackCloses() {} };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -227,6 +228,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
       if (name === "@/lib/ui/hide-balance") return hideBalanceModule(react, window);
+      if (name === "@/lib/ui/useBackCloses") return { useBackCloses() {} };
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
     window,

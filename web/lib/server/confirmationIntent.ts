@@ -234,7 +234,8 @@ export async function consumeConfirmationIntent(
   return { id: data.id as string, ...intent, ...signatureOf(data) };
 }
 
-/** Ends a review that was never used, so no Confirm can use it any more. False: it was used, or it is not this wallet's. */
+/** Uses an open review up without sending it: true when it was still open, so nothing can be sent for it any more. A
+ *  store that could not answer throws, so "it was not open" is never said for it. */
 export async function cancelConfirmationIntent(
   id: unknown,
   action: ConfirmationIntentAction,

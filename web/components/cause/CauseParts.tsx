@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import type { Locale } from "@/lib/i18n/config";
 import { formatCauseDate } from "@/lib/cause-date";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import MediaImg from "@/components/ui/MediaImg";
 import styles from "./CauseSource.module.css";
 
@@ -70,7 +71,7 @@ export function LastDayClock({ seconds, label }: { seconds: number; label: (hour
   </span>;
 }
 
-/** Slides up inside the phone frame (prototype `BottomSheet`). Closes on the overlay and on Escape. It stays mounted
+/** Slides up inside the phone frame (prototype `BottomSheet`). Closes on the overlay, on Escape and on the phone's Back. It stays mounted
  *  while it slides out, showing what it last held, as the prototype's sheet does. */
 export function CauseSheet({ open, onClose, title, bare = false, children, closeLabel = "Close" }: {
   open: boolean; onClose: () => void; title: string; bare?: boolean; children: ReactNode; closeLabel?: string;
@@ -87,6 +88,7 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
   // (a username being typed lost its field and the phone keyboard).
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
+  useBackCloses(open, onClose);
   useEffect(() => {
     if (!open) return;
     returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -97,7 +99,7 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
       const sheets = document.querySelectorAll("[data-cause-sheet]");
       const box = sheet.current;
       if (!box || !sheets[sheets.length - 1]?.contains(box)) return;
-      if (event.key === "Escape") { close.current(); return; }
+      if (event.key === "Escape") { event.preventDefault(); close.current(); return; }
       // Tab stays inside the top sheet, so nothing behind it (such as Confirm donation) can be reached.
       const items = [...box.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")]
         .filter(item => item.getClientRects().length > 0);
@@ -143,6 +145,7 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
   const [current, setCurrent] = useState(at ?? 0);
   const total = photos.length + (video ? 1 : 0);
   const open = at !== null && total > 0;
+  useBackCloses(open, onClose);
   const go = useCallback((index: number, smooth = true) => {
     const element = strip.current;
     if (!element) return;

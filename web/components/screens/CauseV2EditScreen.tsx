@@ -16,6 +16,7 @@ import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
+import { amountChange } from "@/lib/ui/amount-input";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { textBytes } from "@/lib/text-bytes";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
@@ -242,7 +243,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
         <section className={styles.card}>
           <label className={styles.fieldLabel} htmlFor="cause-v2-goal">{c("Goal amount · USD")}</label>
           <input id="cause-v2-goal" className={styles.input} inputMode="decimal" autoComplete="off" value={goalText}
-            aria-invalid={goalProblem ? true : undefined} onChange={event => { if (isAmountDraft(event.target.value)) setGoalText(event.target.value); }} />
+            aria-invalid={goalProblem ? true : undefined} onChange={amountChange(goalText, text => { if (isAmountDraft(text)) setGoalText(text); })} />
           <p className={styles.fieldHint} data-tone={goalProblem ? "error" : undefined}>{goalProblem ?? c("Donors see the new goal right away. Money already given stays in escrow.")}</p>
           {error && <p className={styles.error} role="alert">{error}</p>}
           {pendingLine}

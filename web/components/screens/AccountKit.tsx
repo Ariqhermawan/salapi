@@ -9,6 +9,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine } from "@remixicon/react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import styles from "./AccountKit.module.css";
 
 export { styles as accountKitStyles };
@@ -109,8 +110,8 @@ function usePhoneLayer() {
 const EXIT_MS = 200;
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])";
 
-/** Slides up inside the phone frame. It stays mounted while it slides out, closes on the overlay
- *  and on Escape, keeps Tab inside, and hands focus back to the control that opened it. */
+/** Slides up inside the phone frame. It stays mounted while it slides out, closes on the overlay,
+ *  on Escape and on the phone's Back, keeps Tab inside, and hands focus back to the control that opened it. */
 export function BottomSheet({ open, onClose, title, closeLabel, children }: {
   open: boolean; onClose: () => void; title: string; closeLabel: string; children: ReactNode;
 }) {
@@ -127,6 +128,7 @@ export function BottomSheet({ open, onClose, title, closeLabel, children }: {
   // The latest onClose, so a parent re-render never re-runs the open/close focus handling below.
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
+  useBackCloses(open, onClose);
   useEffect(() => {
     if (!open) {
       const timer = window.setTimeout(() => setMounted(false), EXIT_MS);
@@ -135,7 +137,7 @@ export function BottomSheet({ open, onClose, title, closeLabel, children }: {
     // Opened with the page: the sheet is drawn once the phone's layer is there, and takes the focus then.
     if (!layer) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) close.current(); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); close.current(); } };
     window.addEventListener("keydown", onKey);
     const frame = window.requestAnimationFrame(() => sheet.current?.focus({ preventScroll: true }));
     return () => {

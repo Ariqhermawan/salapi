@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiCloseLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useWebView } from "@/components/WebView";
 import styles from "./WalletKit.module.css";
 
@@ -251,6 +252,7 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
   const content = open ? { title, children, footer, step } : shown, page = content.step ?? content.title;
   const titleId = labelledBy ?? `wallet-sheet-${content.title.replace(/\W+/g, "-").toLowerCase()}`;
   const guard = usePressGuard(dialog, open, page, closer);
+  useBackCloses(open, () => { if (!closeDisabled) onClose(); }, true);
   useEffect(() => {
     const node = dialog.current;
     if (!mounted || !node) return;
