@@ -242,9 +242,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 11px;
-  line-height: 1.6;
-  color: #aa5b48;
+  font-size: 14px;
+  line-height: 20px;
+  color: #a2523f;
   background: #fff0ec;
   border-radius: 12px;
   padding: 13px;

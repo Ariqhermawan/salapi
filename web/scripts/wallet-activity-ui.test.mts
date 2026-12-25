@@ -481,6 +481,39 @@ test("empty confirmed history and unavailable history are distinct, with retry",
   assert.equal(nodes(h.tree).filter(node => "aria-pressed" in node.props).length, 0);
   h.unmount();
 });
+// Someone who has sent and donated must never read "No activity yet" because a read failed: not on the first read, not
+// while Try again runs, not after it fails too, and not when a list that was empty fails to read again.
+test("a history that could not be read never says there is no activity", async () => {
+  const failed = { ok: false as const, ownerId: "owner-a", address: null, code: "unavailable" as const, error: "Unsafe fixture detail" };
+  const never = (tree: unknown) => assert.doesNotMatch(text(tree), new RegExp(`${activityCopy("en")("empty")}|No saved wallet yet`));
+  const h = mount(); h.emitAuth("owner-a"); await h.flush();
+  h.historyRequests[0].deferred.resolve(failed); await h.flush();
+  for (const attempt of [1, 2]) {
+    assert.equal(state(h.tree), "error"); never(h.tree);
+    h.click("Try again"); await h.flush();
+    assert.equal(state(h.tree), "loading"); never(h.tree);
+    if (attempt === 1) h.historyRequests[attempt].deferred.resolve(failed); else h.historyRequests[attempt].deferred.reject(Error("Offline fixture"));
+    await h.flush();
+  }
+  assert.equal(state(h.tree), "error"); never(h.tree);
+  h.click("Try again"); await h.flush();
+  h.historyRequests[3].deferred.resolve(pageResult()); await h.flush();
+  assert.equal(state(h.tree), "empty");
+  void h.watchers[0].changed(); await h.flush();
+  h.historyRequests[4].deferred.resolve(failed); await h.flush();
+  assert.equal(state(h.tree), "error"); never(h.tree);
+  assert.match(text(h.tree), /could not be loaded/);
+  h.unmount();
+
+  // Rows on screen stay, with their wallet, when a later read fails and names none.
+  const kept = mount(); kept.emitAuth("owner-a"); await kept.flush();
+  kept.historyRequests[0].deferred.resolve(pageResult([item()])); await kept.flush();
+  void kept.watchers[0].changed(); await kept.flush();
+  kept.historyRequests[1].deferred.resolve(failed); await kept.flush();
+  assert.equal(state(kept.tree), "ready"); never(kept.tree);
+  assert.match(text(kept.tree), /446\.1538462/); assert.match(text(kept.tree), /could not be loaded/);
+  kept.unmount();
+});
 test("pagination requests are single-flight and duplicate operation rows are deduplicated", async () => {
   const h = mount(); h.emitAuth("owner-a"); await h.flush();
   h.historyRequests[0].deferred.resolve(pageResult([item()], "101")); await h.flush();
