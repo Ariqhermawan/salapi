@@ -32,7 +32,7 @@ import { useGoogleDirect, type GoogleAtSignIn } from "@/components/useGoogleDire
 import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT, type TipWords } from "@/components/cause/DonateTipSheet";
 import tipStyles from "@/components/cause/DonateTipSheet.module.css";
 import { causeCopy, type CauseCopy } from "@/lib/i18n/cause-v42";
-import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
+import { useClosesOnPageChange, useFrameReady, useOwnClicks } from "./useFrameReady";
 import styles from "./WebHome.module.css";
 
 /** K2 (Ariq, 19 Dec 2026): one Donate screen takes the amount and sends it, so the popup has two steps. */
@@ -102,6 +102,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const [mode, setMode] = useState<"photos" | "story">(startStory ? "story" : "photos");
   const reading = mode === "story";
   const story = useWebStory(slides.length, { active: !reading, start: photo });
+  const ownClicks = useOwnClicks(() => story.frame?.onPointerCancel());
   const article = useRef<HTMLElement>(null);
   const readButton = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
@@ -236,7 +237,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
 
   return <><dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
-    onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
+    {...ownClicks} onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
       <section className={`${styles.quickCause} ${reading ? "" : story.frameClass}`} data-mode={mode} data-story={slides.length > 1 || undefined}
         tabIndex={!reading && slides.length > 1 ? 0 : undefined}
@@ -325,6 +326,7 @@ type TipAsk = { handle: string; initial: string; typed: string; photoUrl: string
  *  outside keeps the tip as it was; "No tip" clears it. */
 function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: (tip: AmountCarried | null) => void }) {
   const node = useRef<HTMLDialogElement>(null);
+  const ownClicks = useOwnClicks();
   useEffect(() => {
     const box = node.current;
     if (!box || box.open) return;
@@ -332,7 +334,7 @@ function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: 
     box.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, []);
   return <dialog ref={node} className={tipStyles.dialog} aria-label={t("Tip @{name}", { name: ask.handle })} data-testid="web-quick-tip"
-    onClose={() => onAnswer(null)} onClick={event => { if (event.target === node.current) node.current?.close(); }}>
+    onClose={() => onAnswer(null)} {...ownClicks} onClick={event => { if (event.target === node.current) node.current?.close(); }}>
     <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial} typed={ask.typed} words={ask.words}
       onAdd={onAnswer} onNoTip={() => onAnswer(NO_TIP_AMOUNT)} onClose={() => node.current?.close()} />
   </dialog>;
