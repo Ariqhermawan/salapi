@@ -345,6 +345,7 @@ a.organizer:active { scale: 0.98; }
   /* That height leaves a strip on a laptop (828 x 180 at 1536 x 709), and its middle cut people's heads off. Two thirds of
      what is cut goes from the photo's foot: of 0 to 50% tried on 14 causes, 32% keeps the most faces (25 Dec 2026). */
   :global(html[data-view="web"]) .screen[data-web-cause] :is(.heroImage, .storySlide) { object-position: 50% 32%; }
+  :global(html[data-view="web"]) .screen[data-web-cause] { --cover-at: 50% 32%; }
   :global(html[data-view="web"]) .screen[data-web-cause] .title { font-size: 34px; line-height: 42px; }
   /* The web version's bars read on a bright cover (owner, 16 Dec 2026: "terlalu samar"): the same bars as WebStory.module.css,
      a scrim at the cover's top behind them. The phone keeps the source's bars. */

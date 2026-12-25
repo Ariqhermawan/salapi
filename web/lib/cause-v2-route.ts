@@ -39,8 +39,8 @@ export function causeV2DonateGatePath(id: string, step: CauseV2DonateStep, query
   return causeV2DonatePath(id, step === "success" ? "success" : "amount", query);
 }
 
-/** "Donate anonymously" from a link's `anon`. */
-export const causeV2DonateAnonymous = (value: unknown) => value === "1";
+/** "Donate anonymously" from a link's `anon`; of a repeated one the first counts, as the screen itself reads it. */
+export const causeV2DonateAnonymous = (value: unknown) => [value].flat()[0] === "1";
 
 /** What was typed in a local currency, from a link ("id-200000"), kept only when it is one. */
 export const causeV2DonateTyped = (value: unknown) => readTypedTag(value) ? value as string : undefined;

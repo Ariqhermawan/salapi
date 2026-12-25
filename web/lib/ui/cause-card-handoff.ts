@@ -23,8 +23,9 @@ export function keptCauseCard(routeId: string): CauseCardFacts | null {
 }
 
 /** The tapped card's photo behind the cause page's cover: the two are drawn at different widths, so the cover is a new
- *  download, and without this the photo just tapped gives way to an empty box (0.8 s on slow 4G, 25 Dec 2026). */
+ *  download, and without this the photo just tapped gives way to an empty box (0.8 s on slow 4G, 25 Dec 2026).
+ *  `--cover-at` is where the page crops its cover (CauseSource.module.css), so the photo does not jump when that one is in. */
 export function shownCover(routeId: string): { background: string } | undefined {
   const shown = cards.get(routeId)?.shown;
-  return shown ? { background: `center / cover url(${JSON.stringify(shown)})` } : undefined;
+  return shown ? { background: `var(--cover-at, center) / cover url(${JSON.stringify(shown)})` } : undefined;
 }

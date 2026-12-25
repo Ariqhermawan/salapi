@@ -54,7 +54,7 @@ test("donate steps live on their own routes and a guest signs in before the amou
   // The page hands "Donate anonymously" over, and the redirect keeps it, so an anonymous gift never comes back named.
   assert.match(route, /causeV2DonateGatePath\(parsed\.routeId, step, \{ amount, typed, anonymous, tx: transactionHash \}\)/);
   assert.match(source("../app/donate/[id]/(amount)/page.tsx"), /anonymous=\{causeV2DonateAnonymous\(anon\)\}/);
-  assert.deepEqual(["1", "0", undefined, ["1"]].map(causeV2DonateAnonymous), [true, false, false, false]);
+  assert.deepEqual(["1", "0", undefined, ["1", "1"], []].map(value => causeV2DonateAnonymous(value)), [true, false, false, true, false]);
   // The gate answers before the cause is awaited (its public read starts beside the session's), so a guest never sees
   // the amount form first.
   assert.ok(route.indexOf("redirect(`/signin") < route.indexOf("await detailRead"));
