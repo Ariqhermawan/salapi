@@ -499,11 +499,14 @@ html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--r
    Screens leave their ground transparent so it shows; cards, photos, sheets and pinned bars keep their own fill. */
 .sl-app-frame::before {
   content:""; position:absolute; z-index:0; inset:0; pointer-events:none;
-  background:url('/illustrations/page-pattern-light.webp') 0 0 / 100% 640px repeat-y;
   -webkit-mask:linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
   mask:linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
 }
-[data-theme="dark"] .sl-app-frame::before { background-image:url('/illustrations/page-pattern-dark.webp'); }
+/* A first visit asks for it only once the page has loaded, so it never holds back the code and the first photo; then it
+   fades in. From the second visit it is there with the first paint (lib/ui/waves.ts). */
+[data-waves] .sl-app-frame::before { background:url('/illustrations/page-pattern-light.webp') 0 0 / 100% 640px repeat-y; }
+:where([data-waves])[data-theme="dark"] .sl-app-frame::before { background-image:url('/illustrations/page-pattern-dark.webp'); }
+@media (prefers-reduced-motion:no-preference) { [data-waves="in"] .sl-app-frame::before { animation:sl-enter-fade .4s ease-out; } }
 .sl-app-frame > .sl-main { background:transparent; }
 /* Home's ground runs from --page-top down to the page (source; flat in Dark, where both are #171717). It is the
    frame's, under the mesh: on Home's own box it would cover the mesh. */
@@ -872,8 +875,9 @@ html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::af
 
 /* The guest welcome (components/welcome, Welcome A v2): over the whole app frame from the first paint. Home's scroll box
    lets it reach the frame (it is the welcome's containing block) and does not scroll under it; every other layer of the
-   frame, and Home itself, is out of sight and out of reach (Tab) until Continue as guest. Home's pictures and the page
-   pattern are not fetched under it either: they came down the line before the welcome's own buttons could answer. */
+   frame, and Home itself, is out of sight and out of reach (Tab) until Continue as guest. Home's pictures are
+   not fetched under it either, and the page pattern only once the page has loaded (lib/ui/waves.ts): they came down the
+   line before the welcome's own buttons could answer. */
 .sl-main:has([data-welcome]) { position:static; overflow:hidden; }
 [data-welcome] ~ * { visibility:hidden; content-visibility:hidden; }
 .sl-app-frame:has([data-welcome])::before { background-image:none; }
