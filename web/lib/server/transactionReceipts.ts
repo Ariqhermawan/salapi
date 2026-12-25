@@ -109,10 +109,12 @@ export async function observeReceipt(expected: ReceiptExpectation, maxTime: numb
     return { status: "failed", rpc: "FAILED", ledger: response.ledger, receipt: { network: "testnet", hash: expected.hash, ledger: response.ledger,
       closedAt: response.createdAt, feeChargedStroops: response.resultXdr.feeCharged.toString(),
       feePayer: envelopeFeePayer(response.envelopeXdr) } };
-  if (envelopeExpired({ rpcStatus: response.status, maxTime, latestLedgerCloseTime: Number(response.latestLedgerCloseTime) }))
+  if (envelopeExpired({ rpcStatus: response.status, maxTime, latestLedgerCloseTime: Number(response.latestLedgerCloseTime),
+    oldestLedgerCloseTime: Number(response.oldestLedgerCloseTime) }))
     return { status: "expired", rpc: "NOT_FOUND", ledger: null, receipt: { network: "testnet", hash: expected.hash,
       maxTime, checkedLedger: response.latestLedger, checkedLedgerCloseTime: Number(response.latestLedgerCloseTime) } };
-  return { status: "pending", rpc: "NOT_FOUND", ledger: null, detail: { reason: "not_found_within_time_bounds" } };
+  return { status: "pending", rpc: "NOT_FOUND", ledger: null,
+    detail: { reason: Number(response.latestLedgerCloseTime) > maxTime ? "rpc_history_gone" : "not_found_within_time_bounds" } };
 }
 
 /**
@@ -163,11 +165,18 @@ export async function reconcileSendReceipt(row: SendReceiptRow): Promise<Receipt
   return applyObservation("send", row, seen);
 }
 
+type SubmitAnswer = { ok: boolean; pending?: boolean; hash?: string; innerHash?: string; error?: string };
+
+/** Whether a submission was refused before any ledger could take it: no hash, or Testnet rejected the envelope outright
+ *  (submitUserSigned in stellar.ts). Any other failure with a hash was read from a ledger, which its receipt must name. */
+export const neverSubmitted = (result: SubmitAnswer): boolean =>
+  !result.ok && !result.pending && (!result.hash || !!result.error?.startsWith("Transaction rejected by Testnet"));
+
 /** After Confirm: what the submission answered, kept without waiting on another read. A sent envelope becomes 'pending'
- *  (reconcile confirms it); one RPC rejected outright, or never sent, becomes 'failed'. */
+ *  (reconcile confirms it, or reads the ledger it failed on); one RPC rejected outright, or never sent, becomes 'failed'. */
 export async function recordSendSubmitResult(row: Pick<SendReceiptRow, "intent_id" | "owner_id" | "transaction_hash">,
-  result: { ok: boolean; pending?: boolean; hash?: string; innerHash?: string }): Promise<void> {
-  const sent = result.ok || result.pending === true;
+  result: SubmitAnswer): Promise<void> {
+  const sent = !neverSubmitted(result);
   const to: ReceiptStatus = sent ? "pending" : "failed";
   const update: Record<string, unknown> = { status: to, updated_at: new Date().toISOString() };
   if (typeof result.innerHash === "string" && /^[a-f0-9]{64}$/.test(result.innerHash) && result.innerHash !== row.transaction_hash)
@@ -233,12 +242,11 @@ export async function beginSendReceipt(signing: UserSigning, preparedXdr: string
 
 /** Confirm's last D4 step: keep what the submission answered, then verify the receipt after the response is sent. The
  *  scheduled reconcile (app/api/cron/transaction-receipts) repeats it for any receipt this misses. Never throws. */
-export async function finishSendReceipt(started: StartedSendReceipt,
-  result: { ok: boolean; pending?: boolean; hash?: string; innerHash?: string }): Promise<void> {
+export async function finishSendReceipt(started: StartedSendReceipt, result: SubmitAnswer): Promise<void> {
   if (!started.recorded) return;
   const row = { intent_id: started.intentId, owner_id: started.ownerId, transaction_hash: started.hash };
   await recordSendSubmitResult(row, result).catch(() => undefined);
-  if (!result.ok && !result.pending) return;
+  if (neverSubmitted(result)) return;
   try {
     after(async () => {
       const saved = await readSendReceipt(started.intentId, started.ownerId, started.wallet).catch(() => null);

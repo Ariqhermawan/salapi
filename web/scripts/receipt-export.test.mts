@@ -14,7 +14,7 @@ const row = (change: Partial<ReceiptExportRow> = {}): ReceiptExportRow => ({
   asset: "USDC", wallet, recipient: "G" + "B".repeat(55), amountUnits: "10000000", maxFeeStroops: "100",
   feeChargedStroops: "90", feePayer: wallet,
   transactionHash: "a".repeat(64), innerHash: "", ledger: "123", createdAt: "2026-12-17T08:00:00.000Z",
-  updatedAt: "2026-12-17T08:00:05.000Z", ...change,
+  updatedAt: "2026-12-17T08:00:05.000Z", platformFeeUnits: "", organizerFeeUnits: "", stellarCheck: "matched", ...change,
 });
 
 test("every cell is quoted and anything a spreadsheet would run as a formula is neutralized", () => {
@@ -30,12 +30,13 @@ test("the owner's CSV has no account column; the admin's names the account; labe
   const own = receiptsCsv([rows[0]], { environment: "production", team, admin: false }).split("\r\n");
   assert.equal(own[0], ["source", "receipt_id", "status", "network", "environment", "label", "action", "asset", "wallet", "recipient",
     "amount_units", "max_fee_stroops", "fee_charged_stroops", "fee_payer", "transaction_hash", "inner_hash", "ledger", "created_at",
-    "updated_at"].map(csvCell).join(","));
+    "updated_at", "platform_fee_units", "organizer_fee_units", "campaign_fee_status", "stellar_check"].map(csvCell).join(","));
   assert.doesNotMatch(own.join("\n"), new RegExp(owner));
   assert.match(own[1], /^"send","11111111-1111-4111-8111-111111111111","confirmed","testnet","production","participant",/);
   const all = receiptsCsv(rows, { environment: "preview", team, admin: true }).split("\r\n");
-  assert.match(all[0], /"account_id"$/);
-  assert.match(all[2], /"team",.*"00000000-0000-4000-8000-0000000000aa"$/);
+  // The columns of 25 Dec 2026 come after every earlier one, the admin's account included.
+  assert.match(all[0], /"updated_at","account_id","platform_fee_units","organizer_fee_units","campaign_fee_status","stellar_check"$/);
+  assert.match(all[2], /"team",.*"00000000-0000-4000-8000-0000000000aa","","","","matched"$/);
   assert.deepEqual([receiptLabel(row(), team), receiptLabel(row({ account: "team" }), team), receiptLabel(row({ account: "test" }), team)], ["participant", "team", "test"], "the panel's rules count like the server's list");
   // A row's own fields can never set the label, the network or the environment.
   const forged = receiptsCsv([row({ action: "=1+1", recipient: "@evil" })], { environment: "production", team, admin: false });
@@ -67,11 +68,34 @@ test("the summary counts wallets and accounts, never people", () => {
   const team = new Set([teammate]);
   const summary = receiptSummary([row(), row({ status: "pending" }), row({ ownerId: teammate, wallet: "G" + "C".repeat(55), source: "settlement" }), ...[1, 2].map(() => row({ ownerId: "a tester", account: "test" }))],
     { environment: "production", team });
-  assert.deepEqual({ ...summary, byStatus: { ...summary.byStatus }, bySource: { ...summary.bySource } }, {
+  const { note, ...counts } = summary;
+  assert.deepEqual(counts, {
     network: "testnet", environment: "production", receipts: 5, byStatus: { confirmed: 4, pending: 1 }, bySource: { send: 4, settlement: 1 },
-    wallets: 2, accounts: 3, teamAccounts: 1, testAccounts: 1, note: "Wallet and account counts are technical validation, not counts of distinct people.",
+    wallets: 2, accounts: 3, teamAccounts: 1, testAccounts: 1, campaignFees: { charged: {}, agreed: {} }, causeChecks: {},
   });
+  assert.match(note, /^Wallet and account counts are technical validation, not counts of distinct people\./);
   assert.doesNotMatch(JSON.stringify(summary), /people"|humans|users":/);
+  assert.match(note, /deleted with the account/, "a total that can be lower than the chain's says so");
+  // The wallet Salapi made for a cause sends a withdrawal on. It is nobody's own, so it is not one more wallet.
+  const causeWallet = "G" + "D".repeat(55), withdrawn = [row({ source: "cause", action: "withdraw" }), row({ source: "cause", action: "forward", wallet: causeWallet })];
+  assert.equal(receiptSummary(withdrawn, { environment: "production", team }).wallets, 1);
+});
+
+test("campaign fees are added up by asset from confirmed payments only, without one Stellar contradicts", () => {
+  const paid = (change: Partial<ReceiptExportRow>) => row({ source: "cause", action: "donate", platformFeeUnits: "9007199254740993", organizerFeeUnits: "5", ...change });
+  const { campaignFees, causeChecks, bySource } = receiptSummary([paid({}), paid({ stellarCheck: "not_checked" }), paid({ asset: "XLM", organizerFeeUnits: "" }), paid({ action: "claim", platformFeeUnits: "", organizerFeeUnits: "" }),
+    paid({ status: "pending", stellarCheck: "not_checked" }), paid({ status: "failed" }), paid({ stellarCheck: "mismatch" }), paid({ stellarCheck: "not_successful" }), row({ platformFeeUnits: "7" })],
+  { environment: "production", team: new Set() });
+  assert.deepEqual(campaignFees, { charged: { USDC: { platformUnits: "18014398509481986", organizerUnits: "10" }, XLM: { platformUnits: "9007199254740993", organizerUnits: "0" } }, agreed: {} });
+  assert.deepEqual([causeChecks, bySource], [{ matched: 4, not_checked: 2, mismatch: 1, not_successful: 1 }, { cause: 8, send: 1 }]);
+  // A cause's own text cannot run in a spreadsheet either, and a fee nobody stated stays blank.
+  assert.match(receiptsCsv([paid({ recipient: "=1+1", platformFeeUnits: "", organizerFeeUnits: "" })], { environment: "production", team: new Set(), admin: false }), /"'=1\+1".*"","","","matched"\r\n$/);
+  // A fee that was only agreed at the gift is never in the same figure, nor under the same name in the CSV, as one that was charged.
+  const gift = paid({ feesLater: true }), csv = (item: ReceiptExportRow) => receiptsCsv([item], { environment: "production", team: new Set(), admin: false });
+  assert.deepEqual(receiptSummary([gift, paid({ platformFeeUnits: "3" })], { environment: "production", team: new Set() }).campaignFees,
+    { charged: { USDC: { platformUnits: "3", organizerUnits: "5" } }, agreed: { USDC: { platformUnits: "9007199254740993", organizerUnits: "5" } } });
+  assert.match(csv(gift), /"9007199254740993","5","agreed","matched"\r\n$/); assert.match(csv(paid({})), /"5","charged","matched"\r\n$/);
+  for (const change of [{ status: "pending" }, { status: "failed" }, { stellarCheck: "mismatch" }, { stellarCheck: "not_successful" }] as const) assert.match(csv(paid(change)), /"5","","[a-z_]+"\r\n$/, "nothing is called charged that did not go through");
 });
 
 type Route = { GET(request: Request): Promise<Response> };
@@ -129,7 +153,7 @@ test("a report holds every receipt, newest first, though the database answers at
   let sendsDown = false;
   const from = (table: string) => {
     let rows = table === "wallet_send_receipts" ? saved : [], newest = false;
-    const query = { select: () => query, eq: () => query, not: () => query, abortSignal: () => query,
+    const query = { select: () => query, eq: () => query, in: () => query, not: () => query, abortSignal: () => query,
       order: (_column: string, options?: { ascending?: boolean }) => { if (options?.ascending === false) newest = true; return query; },
       limit: (most: number) => { rows = (newest ? rows.toReversed() : rows).slice(0, most); return query; },
       range: (first: number, last: number) => { rows = (newest ? rows.toReversed() : rows).slice(first, last + 1); return query; },

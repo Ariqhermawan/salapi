@@ -1,0 +1,37 @@
+$ cargo test --workspace --locked --verbose
+rustc 1.101.0 (4fe83d837 2026-12-22)
+cargo 1.101.0 (6b5fa4792 2026-12-16)
+soroban-sdk 22.0.11
+
+--- sprint2_campaign
+running 19 tests
+test test::approver_replacement_deadline_extension_and_upgrade_unavailable ... ok
+test test::donation_deadline_boundary_and_invalid_amounts ... ok
+test test::duplicate_insufficient_excess_approvers_rejected ... ok
+test test::empty_campaign_closes_only_after_review_deadline ... ok
+test test::creator_donor_refund_and_approver_require_real_authorization ... ok
+test test::campaign_balances_contributions_and_approvals_are_isolated ... ok
+test test::full_recorded_pull_refund_no_cut_and_double_refund_rejected ... ok
+test test::immutable_creation_config_and_pagination ... ok
+test test::invalid_combined_rates_and_conflicting_recipients_fail_at_creation ... ok
+test test::failure_of_last_transfer_rolls_back_fees_and_terminal_state ... ok
+test test::invalid_deadlines_cut_and_recipient_rejected ... ok
+test test::proof_too_early_repeated_invalid_and_late_rejected ... ok
+test test::largest_supported_campaign_conserves_value_and_rejects_overflow ... ok
+test test::release_refund_races_and_timely_quorum_after_deadline ... ok
+test test::transfer_failure_rolls_back_accounting ... ok
+test test::thresholds_use_second_boundaries_even_when_two_ledgers_share_a_timestamp ... ok
+test test::unauthorized_duplicate_wrong_hash_and_late_approval_rejected ... ok
+test test::unsolicited_transfers_do_not_inflate_campaign_payouts ... ok
+test test::exact_split_zero_dust_and_double_release_rejected ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+--- username_registry
+running 4 tests
+test test::register_and_resolve ... ok
+test test::username_must_be_unique - should panic ... ok
+test test::rename_updates_display_and_keeps_old_as_alias ... ok
+test test::rename_to_taken_name_fails - should panic ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

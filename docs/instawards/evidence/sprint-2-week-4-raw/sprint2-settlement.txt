@@ -1,0 +1,13 @@
+$ cd web && npm run test:sprint2-settlement
+✔ both USDC fee floors leave the exact remainder, with dust and zero organizer share (26.095ms)
+✔ the preview validates its configured treasury and fee settings before any campaign actions (330.5602ms)
+✔ a timely quorum can release after the deadline and discloses all recipients in USDC (178.4641ms)
+✔ one approval blocks release and full refund opens at the ledger deadline (18.5064ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3218.4395

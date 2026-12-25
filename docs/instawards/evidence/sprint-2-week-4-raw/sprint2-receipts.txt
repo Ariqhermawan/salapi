@@ -1,0 +1,43 @@
+$ cd web && npm run test:sprint2-receipts
+✔ every cell is quoted and anything a spreadsheet would run as a formula is neutralized (6.1658ms)
+✔ the owner's CSV has no account column; the admin's names the account; labels are the server's (5.3873ms)
+✔ fees are what the chain charged and who it charged, never the reviewed ceiling posing as the fee paid (1.218ms)
+✔ the summary counts wallets and accounts, never people (0.6304ms)
+✔ admin receipt routes are served on the admin host only, and only to admins (357.9785ms)
+✔ the owner's export reads only the signed-in account's own wallet, and refuses anyone signed out (13.6551ms)
+✔ a report holds every receipt, newest first, though the database answers at most 1,000 rows a read (395.151ms)
+✔ the frozen results are real Protocol 30 Testnet transfers, one plain and one fee-bumped (0.9101ms)
+✔ a confirmed result that is the reviewed envelope and amounts becomes a receipt snapshot (30.4565ms)
+✔ unrelated or forged hashes are rejected (2.0597ms)
+✔ a changed actor, action or amount is rejected (8.9184ms)
+✔ identical transfer events keep distinct identities and both count in totals (1.6917ms)
+✔ an envelope expires only when RPC cannot find it and a closed ledger is past its upper time bound (0.2217ms)
+✔ the reviewed call and time bound are read from the saved prepared envelope (27.6322ms)
+✔ confirmed, failed and expired receipts are final; review only moves to cancel or submit (0.7733ms)
+✔ the file is a tracked migration with its own version, sorted after every earlier migration, in one transaction (9.4069ms)
+✔ additive only: every statement is on the allowlist, in order, and nothing existing is touched (9.5204ms)
+✔ the pilot's status check only gains 'expired', keeps every earlier status, and is skipped where the table is absent (0.8715ms)
+✔ a Send receipt is tied to its reviewed intent, records the exact envelope and amounts, and never confirms without a snapshot (9.7659ms)
+✔ Send has no wallet-blocking unresolved lock: the only unresolved index is a plain index for reconciliation (4.138ms)
+✔ the audit trail records both receipt sources and every status, append-only by privilege (2.2266ms)
+✔ clients read and write nothing: privileges revoked, row level security on, restrictive policies in place (10.698ms)
+✔ the migration carries its rollback (down) notes as comments, never as SQL that runs (4.2656ms)
+✔ A1/A2: the real confirmed result of the reviewed transfer confirms the receipt once, keeping the same hash (237.6213ms)
+✔ A1: concurrent reconciles of one receipt move it once and write one audit event (11.4349ms)
+✔ A1: the same reviewed Send cannot be recorded twice, so it cannot be submitted twice (5.2415ms)
+✔ A2: a confirmed hash whose transfer differs from the review never confirms the receipt (26.5654ms)
+✔ A3: unreachable RPC and an unseen envelope inside its time bounds stay unresolved with the original hash (3.4049ms)
+✔ A3: expired only once the latest ledger closed after the envelope's max time, and then final (3.9301ms)
+✔ A3: a failed result is final and keeps the ledger and fee charged (7.2002ms)
+✔ A3: the submission's own answer is kept: sent becomes pending, a rejection is failed and never submitted again (9.4431ms)
+✔ A4: a receipt is checked only by its owner and wallet (17.5134ms)
+✔ the scheduled reconcile settles every unresolved receipt and reports what changed (13.7995ms)
+✔ deploy order: before the migration, Send keeps working without a receipt; any other database error blocks it (14.1041ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4384.6927

@@ -55,6 +55,8 @@ button.row:disabled { cursor: default; opacity: .6; }
 .rowCopy { display: block; flex: 1; min-width: 0; }
 .rowTitle { display: block; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; overflow-wrap: anywhere; }
 .rowSub { display: block; overflow: hidden; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; text-overflow: ellipsis; white-space: nowrap; }
+/* A line that is read whole, on two lines if it must (Download receipts: what the file holds). */
+.rowWhole { display: block; white-space: normal; }
 .rowTrailing { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-shrink: 0; max-width: 55%; }
 .rowTrailing > svg { flex: none; }
 .textAction { flex: none; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }

@@ -23,7 +23,8 @@ const parsed = (c: Raw) => ({
   resultXdr: xdr.TransactionResult.fromXdr(c.raw.resultXdr, "base64"),
   events: { contractEventsXdr: c.raw.events.contractEventsXdr.map(group => group.map(event => xdr.ContractEvent.fromXdr(event, "base64"))) },
 });
-const notFound = (closeTime: number) => ({ status: "NOT_FOUND", latestLedger: 900, latestLedgerCloseTime: String(closeTime), oldestLedger: 1 });
+const notFound = (closeTime: number, oldest = closeTime - 7 * 86_400) => ({ status: "NOT_FOUND", latestLedger: 900, latestLedgerCloseTime: String(closeTime),
+  oldestLedger: 1, oldestLedgerCloseTime: String(oldest) });
 
 type Row = Record<string, unknown>;
 /** A tiny stand-in for the PostgREST builder: equality/in/not-null filters, conditional update, insert, maybeSingle. */
@@ -164,6 +165,15 @@ test("A3: expired only once the latest ledger closed after the envelope's max ti
   assert.deepEqual(events(db), ["pending->pending:NOT_FOUND", "pending->expired:NOT_FOUND"]);
 });
 
+test("A3: a receipt left unresolved past RPC's history stays pending, never expired: the payment may have succeeded", async () => {
+  const maxTime = 1_797_497_000, later = maxTime + 8 * 86_400;
+  const { api, db } = server({ reads: [notFound(later)] });
+  const row = seed(db, { max_time: new Date(maxTime * 1000).toISOString() });
+  assert.equal(await api.reconcileSendReceipt(copy(row)), "pending");
+  assert.deepEqual(events(db), ["pending->pending:NOT_FOUND"]);
+  assert.match(JSON.stringify(db.tables), /rpc_history_gone/);
+});
+
 test("A3: a failed result is final and keeps the ledger and fee charged", async () => {
   const failed = { ...parsed(golden.plain), status: "FAILED" };
   const { api, db } = server({ reads: [failed] });
@@ -173,7 +183,11 @@ test("A3: a failed result is final and keeps the ledger and fee charged", async 
 });
 
 test("A3: the submission's own answer is kept: sent becomes pending, a rejection is failed and never submitted again", async () => {
-  for (const [result, status, scheduled] of [[{ ok: false, pending: true }, "pending", 1], [{ ok: true }, "pending", 1], [{ ok: false }, "failed", 0]] as const) {
+  const hash = golden.plain.raw.txHash;
+  for (const [result, status, scheduled] of [[{ ok: false, pending: true }, "pending", 1], [{ ok: true }, "pending", 1], [{ ok: false }, "failed", 0],
+    [{ ok: false, hash, error: `Transaction rejected by Testnet (txBadSeq). hash=${hash}` }, "failed", 0],
+    // Seen failing on a ledger: the receipt has to read that ledger and its fee, never say it was not submitted.
+    [{ ok: false, hash, error: `Transaction failed on Testnet (txFailed). hash=${hash}` }, "pending", 1]] as const) {
     const { api, db, calls } = server();
     seed(db, { status: "submitting" });
     await api.finishSendReceipt({ intentId, ownerId: owner, wallet: golden.plain.source, hash: golden.plain.raw.txHash, recorded: true }, result);

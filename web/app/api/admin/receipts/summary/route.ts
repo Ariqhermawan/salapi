@@ -1,4 +1,5 @@
-// D4: receipt counts for admins: by status and source, wallets and accounts (never presented as distinct people).
+// D4: receipt counts for admins: by status and source, wallets and accounts (never presented as distinct people), and the
+// campaign fees of confirmed cause payments.
 import { receiptSummary } from "@/lib/receipt-export";
 import { readReceiptRows, receiptEnvironment, receiptTeam } from "@/lib/server/receiptExport";
 import { isModerator, moderatorFor, moderatorResponse } from "../../cause-reports/http";

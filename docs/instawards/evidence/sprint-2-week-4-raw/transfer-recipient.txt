@@ -1,0 +1,16 @@
+$ cd web && node --experimental-strip-types --test scripts/transfer-recipient.test.mts
+✔ lookup rejects invalid input before any registry read and never guesses a recipient (16.5515ms)
+✔ lookup distinguishes absent, provider failure, malformed address and self (54.3125ms)
+✔ a deleted account's name reads as not found, so nothing is sent to a wallet whose key is gone (5.0922ms)
+✔ every Send, tip and federation lookup goes through the live-wallet check (4.2271ms)
+✔ independent wallet and registry review reads run concurrently (5.1186ms)
+✔ review identity authenticates per request and binds the exact recipient before reading any private photo (5.9573ms)
+✔ malformed/unavailable identity reads expose no photo, email or provider diagnostics (1.1063ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3343.4216
