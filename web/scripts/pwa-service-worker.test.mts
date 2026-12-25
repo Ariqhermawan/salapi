@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { shellCopy } from "../lib/i18n/app-shell.ts";
 
 const ORIGIN = "https://salapi.example";
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
@@ -250,4 +251,30 @@ test("the offline page turns Dark for Dark, and for Device on a dark phone, and 
   assert.deepEqual(runOfflineScript(body, { stored: "light", cookie: "salapi-theme=dark", deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "the stored choice wins");
   assert.deepEqual(runOfflineScript(body, { deviceDark: true }), { theme: "light", bar: "#f7f7f7" }, "someone who never chose keeps Light");
   assert.deepEqual(runOfflineScript(body, { stored: "purple" }), { theme: "light", bar: "#f7f7f7" });
+});
+
+test("the offline page speaks the app's language in the app's own words, and leaves once the connection is back", async () => {
+  const body = await offlinePage();
+  const script = body.match(/<\/main><script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script, "a second inline script, once the words are on the page");
+  const open = (cookie: string) => {
+    const words: Record<string, string> = { h1: "You're offline", p: "Reconnect to use Salapi. Your money is safe on-chain.", a: "Try again" };
+    const page = { lang: "en", reloads: 0 };
+    let online = () => {};
+    runInNewContext(script, {
+      addEventListener(name: string, run: () => void) { if (name === "online") online = run; },
+      location: { reload() { page.reloads++; } },
+      document: { cookie, documentElement: page, querySelector: (tag: string) => ({ set textContent(text: string) { words[tag] = text; } }) },
+    });
+    return { page, words, online: () => online() };
+  };
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const shown = open(`salapi-theme=dark; salapi_locale=${locale}; other=1`);
+    assert.equal(shown.page.lang, locale);
+    assert.deepEqual(shown.words, { h1: shellCopy(locale, "You're offline"), p: shellCopy(locale, "Reconnect to use Salapi. Your money is safe on-chain."), a: shellCopy(locale, "Try again") });
+  }
+  const never = open("");
+  assert.deepEqual([never.page.lang, never.words.h1, never.page.reloads], ["en", "You're offline", 0]);
+  never.online();
+  assert.equal(never.page.reloads, 1);
 });

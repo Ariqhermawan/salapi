@@ -17,6 +17,18 @@ const OFFLINE_THEME_SCRIPT =
   "t=c==='device'?(self.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):c;" +
   "if(t==='dark'){document.documentElement.setAttribute('data-theme','dark');" +
   "var b=document.querySelector('meta[name=theme-color]');if(b)b.setAttribute('content','#171717')}}catch(e){}})()";
+// The language chosen in the app (its salapi_locale cookie), in the words of the app's own offline screen
+// (lib/i18n/app-shell.ts); English is the page as written. And as there, the page leaves by itself once the connection is back.
+const OFFLINE_WORDS = {
+  tl: ["Offline ka", "Kumonekta ulit para gamitin ang Salapi. Ligtas ang pera mo on-chain.", "Subukan ulit"],
+  id: ["Kamu offline", "Sambungkan lagi internetmu untuk pakai Salapi. Uangmu tetap aman on-chain.", "Coba lagi"],
+  vi: ["Bạn đang offline", "Kết nối mạng lại để dùng Salapi. Tiền của bạn vẫn an toàn on-chain.", "Thử lại"],
+};
+const OFFLINE_WORDS_SCRIPT =
+  "(function(){var m=/(?:^|;\\s*)salapi_locale=(tl|id|vi)(?:;|$)/.exec(document.cookie);" +
+  "if(m){document.documentElement.lang=m[1];(" + JSON.stringify(OFFLINE_WORDS) + ")[m[1]].forEach(function(t,i){" +
+  "document.querySelector(['h1','p','a'][i]).textContent=t})}" +
+  "addEventListener('online',function(){location.reload()})})()";
 const OFFLINE_HTML =
   "<!doctype html><html lang=en><meta charset=utf-8>" +
   "<meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>" +
@@ -32,7 +44,7 @@ const OFFLINE_HTML =
   "html[data-theme=dark] p{color:#a3a3a3}html[data-theme=dark] img{content:url('/illustrations/empty-offline-dark.webp')}</style>" +
   "<main><img src='/illustrations/empty-offline.webp' width=240 height=240 alt='' style='display:block;margin:0 auto 16px;opacity:.32'>" +
   "<h1>You're offline</h1><p>Reconnect to use Salapi. Your money is safe on-chain.</p>" +
-  "<a href=''>Try again</a></main></html>";
+  "<a href=''>Try again</a></main><script>" + OFFLINE_WORDS_SCRIPT + "</script></html>";
 
 const offlinePage = () => new Response(OFFLINE_HTML, {
   headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
