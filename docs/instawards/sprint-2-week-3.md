@@ -29,7 +29,7 @@ stellar contract deploy --network testnet --source-account "$STELLAR_TESTNET_ALI
   --combined_cap_bps "$SPRINT2_SETTLEMENT_CAP_BPS"
 ```
 
-Read `settings` from the new contract before opening the pilot. Verify its token is the Circle Testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Set the three values above, the new ID as `SPRINT2_SETTLEMENT_CONTRACT` and the listed accounts as `SPRINT2_SETTLEMENT_OWNERS` in Production, after the migrations named in [production-settings.md](../operations/production-settings.md). The application checks the full configuration against the on-chain settings before a review or submission.
+Read `settings` from the new contract before opening the pilot. Verify its token is the Circle Testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Set the three values above, the new ID as `SPRINT2_SETTLEMENT_CONTRACT` and the listed accounts as `SPRINT2_SETTLEMENT_OWNERS` in Production, after the migrations named in [production-settings.md](../operations/production-settings.md). A new deployment also changes `CONTRACTS.settlementPilotUsdc` in `web/lib/server/stellar.ts` to the new ID, in a PR merged before the pilot opens: the daily TTL keeper watches that ID, not the setting, and nothing compares the two. The application checks the full configuration against the on-chain settings before a review or submission.
 
 ## Hosted acceptance
 

@@ -41,6 +41,11 @@ only). Testnet settings read the same day: `maxEntryTTL` 3,110,400 ledgers (abou
 | Arisan prototype `CAMVA5…CSTM` | closed | archived | archived | 0 | not watched |
 | XLM SAC / USDC SAC | tokens (not Salapi's) | 179.9 d / 173.9 d | built in | | not watched |
 
+Added since: Cause v3 · USDC, Cause v5 · USDC and, on 26 Dec 2026, the Sprint 2 settlement pilot `CCW7XF…4RJB`, each with its
+campaigns. The pilot's instance, code and two campaigns had about 172 days left that day. `trackedContracts()` in
+`web/lib/server/contractTtl.ts` is the current list. The pilot's id is pinned in `CONTRACTS`, not read from the page's setting, so the
+daily route on Vercel and the manual script, which reads no setting, both watch it.
+
 The router and registry are at 173.6 d because of the Orchestrator's manual extension on 16 Dec (to 3,000,000 ledgers,
 txs `cc268bbb…` and `f0eab03c…`, paid by a one-off Friendbot account). The other live entries are still on the
 7 Dec extension (`docs/operations/deployments.md`).
@@ -82,8 +87,8 @@ Files: `web/lib/contract-ttl-plan.ts` (policy, pure), `web/lib/server/contractTt
 
 - **Schedule.** GitHub Actions calls `https://salapi.app/api/cron/contract-ttl` daily at 09:20 WIB with the existing
   `ARISAN_CRON_SECRET` bearer, the pattern of the other cron workflows. The route runs on Vercel, where the Telegram bot is.
-- **Watched.** Instance and code of the seven watched contracts above (deduplicated: shared WASM is extended once),
-  Cause v2 · USDC `Campaign(1..NextId-1)`, Vault · USDC `Spends` and `Proposal(1..NextId-1)`. Everything is
+- **Watched.** Instance and code of every contract in `trackedContracts()` (deduplicated: shared WASM is extended once),
+  `Campaign(1..NextId-1)` of the USDC Causes and the settlement pilot, Vault · USDC `Spends` and `Proposal(1..NextId-1)`. Everything is
   enumerable from on-chain `NextId`; no database read.
 - **Policy, in ledgers.** Below **2,000,000** (about 4 months) an entry is due; the keeper extends it to **3,000,000**
   past the current ledger (about 6 months, under the 3,110,400 maximum). Archived entries are restored first. Below
