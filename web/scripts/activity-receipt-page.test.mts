@@ -33,7 +33,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-c
 
 type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
   assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices; timeZone?: string; web?: boolean; onDone?: () => void } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices; timeZone?: string; web?: boolean; tipHref?: string | null; onDone?: () => void } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -70,7 +70,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
     throw Error(`Unexpected receipt dependency ${name}`);
   } });
-  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false, timeZone: options.timeZone, onDone: options.onDone }));
+  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false, timeZone: options.timeZone, tipHref: options.tipHref, onDone: options.onDone }));
 }
 
 const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({
@@ -357,15 +357,15 @@ test("a receipt opened from an Activity row is drawn from that row at once; any 
   const row = base();
   const id = walletActivity.walletActivityDetailHref(row)!.slice("/activity/".length);
   const page = { ok: true, ownerId: "owner-a", address, items: [row], nextCursor: null, identities: [] };
-  function draw(kept: unknown, owner: string | null, routeId = id) {
+  function draw(kept: unknown, owner: string | null, routeId = id, search = "") {
     const exports = {} as { default: React.ComponentType };
     runInNewContext(loading, { exports, require(name: string) {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "next/navigation") return { useParams: () => ({ id: routeId }) };
+      if (name === "next/navigation") return { useParams: () => ({ id: routeId }), useSearchParams: () => new URLSearchParams(search) };
       if (name === "@/components/route-loading/ActivityReceiptLoading") return { default: () => React.createElement("i", { "data-frame": "" }) };
-      if (name === "@/components/screens/TransferActivityDetail") return { default: (props: { receipt: WalletActivityItem; address: string; fromRow?: boolean }) =>
-        React.createElement("b", { "data-receipt": props.receipt.id, "data-address": props.address, "data-from-row": String(props.fromRow) }) };
+      if (name === "@/components/screens/TransferActivityDetail") return { default: (props: { receipt: WalletActivityItem; address: string; fromRow?: boolean; tipHref: string | null }) =>
+        React.createElement("b", { "data-receipt": props.receipt.id, "data-address": props.address, "data-from-row": String(props.fromRow), "data-tip": props.tipHref ?? undefined }) };
       if (name === "@/lib/ui/private-cache") return { PRIVATE_KEYS: { activity: "/api/account/activity" }, knownOwner: () => owner,
         readCached: (asked: string, key: string) => kept && asked === owner && key === "/api/account/activity" ? { value: kept } : null };
       if (name === "@/lib/wallet-activity") return walletActivity;
@@ -374,10 +374,20 @@ test("a receipt opened from an Activity row is drawn from that row at once; any 
     return renderToStaticMarkup(React.createElement(exports.default));
   }
   assert.equal(draw(page, "owner-a"), `<b data-receipt="${row.id}" data-address="${address}" data-from-row="true"></b>`);
+  assert.match(draw(page, "owner-a", id, `tip=${id}`), new RegExp(`data-tip="/activity/${id.replaceAll(".", "\\.")}"`), "the tip's receipt is there from the first frame");
+  assert.doesNotMatch(draw(page, "owner-a", id, "tip=//evil.example"), /data-tip/);
   assert.match(draw(page, null), /data-frame/, "a page load knows no account yet");
   assert.match(draw({ ...page, ownerId: "owner-b" }, "owner-a"), /data-frame/, "never another account's list");
   assert.match(draw({ ...page, ok: false }, "owner-a"), /data-frame/);
   assert.match(draw(page, "owner-a", `${"b".repeat(64)}.25791987282128897.sac-0`), /data-frame/, "a receipt the kept page does not hold");
+});
+
+test("a gift opened from the row that holds its tip links the tip's own receipt, and any other gift's receipt is as before", () => {
+  const gift = base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 3, organizerFeeBps: 500 } });
+  const href = `/activity/${"b".repeat(64)}.25791987282128999.sac-0`;
+  assert.match(render(gift, { tipHref: href }), new RegExp(`<a href="${href.replaceAll(".", "\\.")}" class="row">The tip has its own receipt`));
+  assert.equal(render(gift, { tipHref: null }), render(gift));
+  assert.doesNotMatch(render(gift), /own receipt/);
 });
 
 test("the server writes the receipt's day and time in the viewer's zone, as the phone does (React #418, 11 Dec 2026)", () => {

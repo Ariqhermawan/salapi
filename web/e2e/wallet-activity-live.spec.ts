@@ -18,7 +18,7 @@ const modules = screenModules(["components/screens/ActivityScreen", "lib/wallet-
     onAuthStateChange(cb){auths.add(cb);return {data:{subscription:{unsubscribe:()=>auths.delete(cb)}}}}}})}`,
   "app/referral-actions": "{}",
   "components/MarketPricesProvider": "{useMarketPrices:()=>({prices:priceSnapshot})}",
-  "components/I18nProvider": "{useT:()=>({currency:'en',locale:'en'})}",
+  "components/I18nProvider": "{useT:()=>({currency:'en',locale:f.locale})}",
   // The web version (only with its cookie on a computer) is never drawn here.
   "components/WebView": "{useWebView:()=>false,useWebLayoutShown:()=>false}",
   "components/web/WebActivity": "{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null}",
@@ -28,7 +28,7 @@ const modules = screenModules(["components/screens/ActivityScreen", "lib/wallet-
 const readCss = (name: string) => readFileSync(join(process.cwd(), `components/screens/${name}.module.css`), "utf8");
 const css = `${readCss("ActivityRevamp")}\n${readCss("ActivityReceiptSheet").replace(/\.([a-zA-Z][\w-]*)/g, ".receiptSheet-$1")}\n${
   readCss("ActivityDiary").replace(/:global\(([^()]*(?:\([^)]*\))?[^()]*)\)/g, "$1").replace(/(?<![\w-])\.(?!sl-|webp)([a-zA-Z][\w-]*)(?![^{]*\})/g, ".diary-$1")}`;
-async function mount(page: Page, width = 390, stream = true, withQuote = false) {
+async function mount(page: Page, width = 390, stream = true, withQuote = false, over: { locale?: string; items?: unknown[] } = {}) {
   await page.setViewportSize({ width, height: 844 });
   await page.clock.install();
   await page.route("https://activity-fixture.test/**", route => {
@@ -37,7 +37,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
   });
   await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><base href="https://activity-fixture.test/"><title>Activity live update QA</title><style>body{font:16px Arial;background:#f4f7fb;margin:0}*{box-sizing:border-box}button{font:inherit;cursor:pointer}#app-content{height:844px;overflow:auto;max-width:660px;margin:auto}${css}</style><main id="app-content"><div id="fixture-root"></div></main>`);
   await page.addScriptTag({ content: `${modules}
-    const f=window.fixture={owner:'${owner}',streams:[],reads:[],hold:false,pending:[],items:[],online:true,visibility:'visible',clipboard:null};
+    const f=window.fixture={locale:'en',owner:'${owner}',streams:[],reads:[],hold:false,pending:[],items:[],online:true,visibility:'visible',clipboard:null};
     const quoteTime=Math.floor(Date.now()/1000);
     const priceSnapshot=${withQuote}
       ? {status:'fresh',source:'CoinGecko',fetchedAt:quoteTime,assets:{xlm:{prices:{usd:0.2},updatedAt:quoteTime},usdc:{prices:{usd:1},updatedAt:quoteTime}}}
@@ -50,6 +50,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
     f.items[3]={...f.items[3],direction:'sent',kind:'soroban-transfer',counterparty:campaign.contractId,context:{...campaign,circleId:'tino-relief'}};
     f.items[4]={...f.items[4],direction:'sent',kind:'soroban-transfer',counterparty:campaign.contractId,context:{...campaign,referenceId:'10'}};
     f.identities=[{address:'${wallet}',handle:'wallet_handle',photoUrl:null},{address:'${counterparty}',handle:'counterparty_handle',photoUrl:null}];
+    Object.assign(f,${JSON.stringify(over)});
     window.fetch=(url,options)=>{if(!String(url).startsWith('/api/account/activity')||(options.method&&options.method!=='GET'))throw Error('Unexpected write');f.reads.push({url,owner:f.owner});const value={ok:true,ownerId:f.owner,address:'${wallet}',items:[...f.items],identities:[...f.identities],nextCursor:null};return f.hold?new Promise(resolve=>f.pending.push(()=>resolve({ok:true,json:async()=>value}))):Promise.resolve({ok:true,json:async()=>value});};
     window.EventSource=${stream ? `class{constructor(url){this.url=url;this.closed=false;f.streams.push(this)}close(){this.closed=true}}` : "undefined"};
     Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>f.visibility});
@@ -59,7 +60,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
     f.auth=id=>{f.owner=id;for(const cb of auths)cb(id?'SIGNED_IN':'SIGNED_OUT',id?{user:{id}}:null)};
     require('react-dom/client').createRoot(document.getElementById('fixture-root')).render(React().createElement(require('@/components/screens/ActivityScreen').default));
   ` });
-  await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.clock.runFor(250);
   // No headline or refresh line over the list (DESIGN.md, "History and inbox rows"): the ready list is the signal.
   await expect(page.locator('[data-personal-history-state="ready"]')).toBeVisible();
@@ -164,6 +165,46 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   expect(await page.locator("#app-content").evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   await page.locator("#app-content").evaluate(e => { e.scrollTop = 0; });
   await page.screenshot({ path: testInfo.outputPath(`activity-live-${width}.png`) }); expect(errors).toEqual([]);
+});
+// The tidy list (owner pick A, 26 Dec 2026) on the narrowest phone: one row height, one right edge, nothing cut or over
+// another part, in every language, with the longest title and figure a person can meet.
+const usdc = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", contractId: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA", decimals: 7, network: "testnet" };
+const cause = "C" + "D".repeat(55);
+const move = (n: number, createdAt: string, direction: "sent" | "received", dollars: number, extra: object = {}) => ({ id: `${25791987282128900 + n * 4}:sac-0`, hash: "a".repeat(64),
+  createdAt, direction, amountStroops: String(Math.round(dollars * 1e7)), counterparty, kind: "soroban-transfer", asset: usdc, fee: { status: "unavailable" }, ...extra });
+const onCause = (type: string, more: object = {}) => ({ counterparty: cause, context: { type, contractId: cause, referenceId: "4", title: `${campaignTitle} together!`, causeVersion: 3, coverSrc: coverPath, organizer: counterparty, ...more } });
+const everyKind = [
+  move(9, "2026-10-08T09:10:10Z", "sent", 200, { tip: { anonymous: false, vaultUnits: "0", salapiUnits: "4000000" } }),
+  move(8, "2026-10-08T09:10:00Z", "sent", 1034.56, onCause("campaign-donation")),
+  move(7, "2026-10-08T09:00:00Z", "received", 1234.56), move(6, "2026-10-08T08:00:00Z", "sent", 1234.56),
+  move(5, "2026-10-08T07:00:00Z", "sent", 2, { tip: { anonymous: false, vaultUnits: "0", salapiUnits: "400000" } }),
+  move(4, "2026-10-08T06:00:00Z", "received", 100, { grant: true }), move(3, "2026-10-08T05:00:00Z", "received", 10, { topup: true }),
+  move(2, "2026-10-08T04:00:00Z", "sent", 15, { cashout: true, context: { type: "wallet-withdrawal", referenceId: null, title: null } }),
+  move(1, "2026-10-08T03:00:00Z", "received", 1234.56, onCause("campaign-payout")),
+  move(0, "2026-10-08T02:00:00Z", "sent", 3, { asset: { ...usdc, code: "XLM", issuer: null, contractId: null }, usdAtTime: null }),
+];
+for (const locale of ["en", "tl", "id", "vi"]) test(`every kind of row keeps one shape at 360 px (${locale})`, async ({ page }) => {
+  await mount(page, 360, true, false, { locale, items: everyKind });
+  await page.addStyleTag({ content: `@font-face{font-family:Outfit;src:url("/landing/assets/outfit-latin.woff2");font-weight:100 900}body{font-family:Outfit}` });
+  await page.evaluate(() => document.fonts.load('16px Outfit'));
+  const rows = page.locator("[data-activity-receipt-trigger]");
+  await expect(rows).toHaveCount(9);
+  // The gift holds the tip sent right after it, and both receipts stay reachable.
+  await expect(rows.first()).toContainText("$1,234.56");
+  await expect(rows.first().locator("[data-activity-tip]")).toContainText("$200.00");
+  await expect(rows.first()).toHaveAttribute("href", /^\/activity\/a{64}\.\d+\.sac-0\?tip=a{64}\.\d+\.sac-0$/);
+  const shape = await rows.evaluateAll(all => all.map(row => {
+    const at = (name: string) => row.querySelector(`.diary-${name}`)!.getBoundingClientRect(), sub = row.querySelector(".diary-sub")!;
+    return { height: row.getBoundingClientRect().height, right: Math.round(at("amount").right), apart: at("words").right <= at("amount").left, whole: sub.scrollWidth <= sub.clientWidth };
+  }));
+  for (const row of shape) expect(row).toEqual({ height: 68, right: shape[0].right, apart: true, whole: true });
+  expect(await page.locator("#app-content").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  // Owner (26 Dec 2026): the app's drawings for money sent and received stay, with the other person on them.
+  for (const art of ["sent", "received"]) {
+    const row = page.locator(`[data-activity-receipt-trigger][data-art="${art}"]`).first();
+    expect(await row.locator(".diary-art").evaluate(e => getComputedStyle(e).backgroundImage)).toContain(`/activity-art/${art}-light.webp`);
+    await expect(row.locator("[data-account-avatar]")).toBeVisible();
+  }
 });
 test("periodic fallback catches an incoming transfer without a functioning ledger stream", async ({ page }) => {
   await mount(page, 390, false); await incoming(page);

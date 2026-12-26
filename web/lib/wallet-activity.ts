@@ -176,6 +176,61 @@ export function walletActivityDetailHref(receipt: WalletActivityItem): string | 
   const id = `${receipt.hash}.${receipt.id.replace(":", ".")}`;
   return parseWalletActivityDetailId(id) ? `/activity/${id}` : null;
 }
+
+/** How long after its gift a tip given at Donate can land: it is sent once the gift confirms (10 seconds on every one of
+ *  them so far, read on 26 Dec 2026). */
+const GIFT_TIP_MS = 60_000;
+const followsGift = (tip: WalletActivityItem, gift: WalletActivityItem) => {
+  const after = Date.parse(tip.createdAt) - Date.parse(gift.createdAt);
+  return after > 0 && after <= GIFT_TIP_MS;
+};
+const sentGift = (item: WalletActivityItem) => item.direction === "sent" && item.context?.type === "campaign-donation";
+const sentTip = (item: WalletActivityItem) => item.direction === "sent" && Boolean(item.tip) && !item.context;
+
+/** The gifts to a cause that a tip follows closely enough to be the one given with them. */
+export function giftsBeforeTips(items: readonly WalletActivityItem[]): WalletActivityItem[] {
+  const tips = items.filter(sentTip);
+  return items.filter(gift => sentGift(gift) && tips.some(tip => followsGift(tip, gift)));
+}
+
+/** A row of the phone's Activity: a gift may hold the tip given with it, whose own receipt is `/activity/<tipReceiptId>`. */
+export type GiftTipRow = WalletActivityItem & { tipReceiptId?: string };
+
+/**
+ * A tip given at Donate to a Cause v3 or v4 is its own transaction. Here it joins its gift, in the shape a Cause v5 gift
+ * already has (`amountStroops` the whole payment, `context.tipUnits` the tip), so a list can write "incl. $2.00 tip".
+ * Nothing stored links the two, so they are joined only when there is no other way to read them: the tip's whole amount is
+ * known (`salapiUnits`), it went to that cause's organizer within a minute after the gift, no other gift in that minute
+ * could be meant (one whose organizer was not read counts), and no other tip to that organizer follows the gift. `more`:
+ * an earlier page exists, so a tip near the oldest row waits for it. Any other tip stays its own row. The sum of the rows
+ * never changes, and the items given are never changed.
+ */
+export function foldGiftTipRows(items: readonly WalletActivityItem[], more: boolean): GiftTipRow[] {
+  const oldest = items.length ? Date.parse(items[items.length - 1].createdAt) : 0;
+  const joined = new Map<string, GiftTipRow>();
+  const inside = new Set<string>();
+  for (const tip of items) {
+    if (!sentTip(tip) || tip.asset.code !== "USDC" || tip.tip?.salapiUnits === undefined || !tip.counterparty
+      || (more && Date.parse(tip.createdAt) - oldest <= GIFT_TIP_MS)) continue;
+    const gifts = items.filter(item => sentGift(item) && followsGift(tip, item) && [undefined, tip.counterparty].includes(item.context?.organizer));
+    const [gift] = gifts, context = gift?.context;
+    if (gifts.length !== 1 || gift.asset.code !== "USDC" || context?.type !== "campaign-donation" || !context.organizer
+      || (context.causeVersion !== 3 && context.causeVersion !== 4)
+      || items.filter(item => sentTip(item) && item.counterparty === tip.counterparty && followsGift(item, gift)).length !== 1) continue;
+    const receipt = walletActivityDetailHref(tip);
+    if (!receipt || !walletActivityDetailHref(gift)) continue;
+    joined.set(gift.id, { ...gift, amountStroops: (BigInt(gift.amountStroops) + BigInt(tip.amountStroops)).toString(),
+      context: { ...context, tipUnits: tip.amountStroops }, tipReceiptId: receipt.slice("/activity/".length) });
+    inside.add(tip.id);
+  }
+  return items.flatMap(item => inside.has(item.id) ? [] : [joined.get(item.id) ?? item]);
+}
+
+/** The receipt of the tip given with a gift, from the gift's own address (`/activity/<gift>?tip=<tip>`); null for
+ *  anything that is not a receipt's id. */
+export function tipReceiptHref(value: unknown): string | null {
+  return typeof value === "string" && parseWalletActivityDetailId(value) ? `/activity/${value}` : null;
+}
 const MAX_CURSOR = 18_446_744_073_709_551_615n;
 
 /** Cause v1/v2 donation split, computed exactly as the contracts do (`rounded_fee`: amount × bps,

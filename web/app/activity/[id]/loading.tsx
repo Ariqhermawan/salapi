@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import ActivityReceiptLoading from "@/components/route-loading/ActivityReceiptLoading";
 import TransferActivityDetail from "@/components/screens/TransferActivityDetail";
 import { knownOwner, PRIVATE_KEYS, readCached } from "@/lib/ui/private-cache";
-import { walletActivityDetailHref, type WalletActivityResult } from "@/lib/wallet-activity";
+import { tipReceiptHref, walletActivityDetailHref, type WalletActivityResult } from "@/lib/wallet-activity";
 
 /** The row Activity already holds for this receipt (the same server read, lib/server/walletActivity.ts), for the
  *  account this tab knows. A page load knows no account yet, so the server's HTML and the first render agree. */
@@ -21,8 +21,9 @@ function keptReceipt(id: string) {
 // drawn at once from that row and the server's identical read takes its place; otherwise its frame shimmers meanwhile.
 export default function Loading() {
   const { id } = useParams<{ id: string }>();
+  const tip = useSearchParams().get("tip");
   const [kept] = useState(() => keptReceipt(id));
-  return kept ? <TransferActivityDetail receipt={kept.receipt} address={kept.address} identities={kept.identities} unavailable={false} fromRow />
+  return kept ? <TransferActivityDetail receipt={kept.receipt} address={kept.address} identities={kept.identities} unavailable={false} tipHref={tipReceiptHref(tip)} fromRow />
     // The web version waits in the card the receipt takes (globals.css); a phone sees a plain box round the same frame.
     : <div data-web-wide="" data-web-receipt=""><ActivityReceiptLoading /></div>;
 }

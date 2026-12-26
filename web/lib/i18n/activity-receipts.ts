@@ -52,6 +52,8 @@ const copy = {
   you: ["You", "Ikaw", "Kamu", "Bạn"],
   yourWallet: ["Your wallet", "Wallet mo", "Wallet kamu", "Ví của bạn"],
   disasterVault: ["Disaster relief", "Tulong sa sakuna", "Bantuan bencana", "Cứu trợ thiên tai"],
+  // On a gift opened from a row that holds its tip: the tip was a transaction of its own (Cause v3 and v4).
+  tipReceipt: ["The tip has its own receipt", "May sariling receipt ang tip", "Tip punya bukti transaksi sendiri", "Tiền tip có biên lai riêng"],
   causeReceives: ["Cause receives", "Matatanggap ng cause", "Diterima galang dana", "Mục đích nhận được"],
   // A gift's parts, as on donate Review: the share of the gift is printed under each amount.
   organizerFee: ["Organizer fee", "Organizer fee", "Bagian penggalang dana", "Phí người tổ chức"],

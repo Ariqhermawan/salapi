@@ -5,7 +5,8 @@ import { PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
 import { readWalletActivityMonth } from "@/lib/ui/wallet-activity-read";
 import { monthTotalsFromJson, type WebActivityTotals } from "@/lib/web-activity";
 
-type MonthRead = { totals: WebActivityTotals; complete: boolean };
+/** `giftTips`: the tips given with a gift, which the totals count under `out.tip`; null when the answer does not know. */
+type MonthRead = { totals: WebActivityTotals; complete: boolean; giftTips?: bigint | null };
 /** `head`: the newest movement on the list when the month was read, so a total from before a later one is known as such. */
 type KeptMonth = MonthRead & { head: unknown };
 
@@ -16,9 +17,10 @@ const monthOf = (key: string) => {
 };
 /** The server's answer for `owner`, kept with its `head`, or null: a failure, another account's, or malformed. */
 function monthAnswer(value: unknown, owner: string): KeptMonth | null {
-  const answer = value as { ok?: unknown; ownerId?: unknown; complete?: unknown; head?: unknown } | null | undefined;
+  const answer = value as { ok?: unknown; ownerId?: unknown; complete?: unknown; giftTips?: unknown; head?: unknown } | null | undefined;
   const totals = answer?.ok === true && answer.ownerId === owner && typeof answer.complete === "boolean" ? monthTotalsFromJson(answer) : null;
-  return totals && { totals, complete: answer!.complete as boolean, head: answer!.head };
+  const giftTips = typeof answer?.giftTips === "string" && /^\d{1,30}$/.test(answer.giftTips) ? BigInt(answer.giftTips) : null;
+  return totals && { totals, complete: answer!.complete as boolean, giftTips, head: answer!.head };
 }
 function keptMonth(key: string): KeptMonth | null {
   if (!key) return null;

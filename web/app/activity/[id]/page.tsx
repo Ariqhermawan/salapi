@@ -4,13 +4,13 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { isPreviewReceiptId } from "@/lib/local-preview-history";
 import TransferActivityDetail from "@/components/screens/TransferActivityDetail";
 import { currentWalletActivity } from "@/lib/server/walletActivity";
-import { parseWalletActivityDetailId } from "@/lib/wallet-activity";
+import { parseWalletActivityDetailId, tipReceiptHref } from "@/lib/wallet-activity";
 import { TIME_ZONE_COOKIE, viewerTimeZone } from "@/lib/time-zone";
 import PrototypeActivityDetailScreen from "@/components/screens/PrototypeActivityDetailScreen";
 
 export const metadata = { title: "Receipt · Salapi" };
 
-export default async function ActivityReceiptPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ActivityReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tip?: string | string[] }> }) {
   const { id } = await params;
   // Sample receipts (a1–a5, the referral reward) and browser-demo transfers belong to the local
   // design preview only. In production they are not receipts, so they answer 404.
@@ -30,6 +30,7 @@ export default async function ActivityReceiptPage({ params }: { params: Promise<
     address={result.ok ? result.address : null}
     identities={result.ok ? result.identities ?? [] : []}
     unavailable={!result.ok}
+    tipHref={tipReceiptHref((await searchParams).tip)}
     timeZone={viewerTimeZone((await cookies()).get(TIME_ZONE_COOKIE)?.value)}
   />;
 }

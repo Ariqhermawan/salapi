@@ -89,7 +89,7 @@ const DOCK_ROOM = 88;
 // Detail mode of the v4.2 ReceiptView (src/components/ReceiptView.tsx), reading the authenticated
 // Stellar movement in place of the prototype store. Every confirmed movement opens here: a transfer,
 // a gift to a cause, a Vault contribution, a room deposit or refund, a payout and a withdrawal.
-export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false, timeZone, onDone }: {
+export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false, timeZone, tipHref = null, onDone }: {
   receipt: WalletActivityItem | null;
   address: string | null;
   identities: WalletActivityIdentity[];
@@ -98,6 +98,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   fromRow?: boolean;
   /** The viewer's zone from the server (lib/time-zone.ts), so the day and time drawn there are the phone's. */
   timeZone?: string;
+  /** The receipt of the tip given with this gift, when it was a transaction of its own (lib/wallet-activity tipReceiptHref). */
+  tipHref?: string | null;
   /** The web version's Activity (owner, 16 Dec 2026): the receipt sits in a panel beside the list. Done closes the
    *  panel, the list stays where it is, and the pinned bar is the panel's own. */
   onDone?: () => void;
@@ -320,6 +322,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       </div></section>
     </> : null}
     {ids}
+    {tipHref ? <section className={`${styles.rows} ${styles.links}`}>
+      <Link href={tipHref} className={styles.row}>{t("tipReceipt")}<RiArrowRightSLine size={20} aria-hidden /></Link>
+    </section> : null}
     {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
   </>;
 
