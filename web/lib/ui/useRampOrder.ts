@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RampKind, RampOrder, RampResult } from "@/lib/ramp";
-import { isRampOpen, rampOrderFrom, rampPollMs } from "@/lib/ramp-view";
+import { isRampOpen, isRampUnsettled, rampOrderFrom, rampPollMs, rampReturned } from "@/lib/ramp-view";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 /** The order an action just answered with, so its status screen opens on it at once, and the local amount as it was typed.
@@ -45,8 +45,8 @@ export async function whatBecameOf(id: string): Promise<RampResult> {
 
 /**
  * One order, asked again until it is finished (GET /api/ramp/orders/<id>, where the server asks the partner and Stellar).
- * It rests while the page is hidden. What is on screen changes only with an answer. When money moved, every kept balance
- * is read again.
+ * One that ended is still asked about, slowly, while nobody can say whether its USDC came back. It rests while the page is
+ * hidden. What is on screen changes only with an answer. When money moved, every kept balance is read again.
  */
 export function useRampOrder(id: string) {
   const [look, setLook] = useState<Look>(() => handed?.order.id === id ? { order: handed.order, status: "ready", slow: false, at: Date.now() } : { order: null, status: "loading", slow: false, at: 0 });
@@ -60,7 +60,8 @@ export function useRampOrder(id: string) {
     if (before && !isRampOpen(before.stage) && isRampOpen(order.stage)) return;
     last.current = order;
     setLook({ order, status: "ready", slow: false, at: Date.now() });
-    if (before && (before.transactionHash !== order.transactionHash || isRampOpen(before.stage) && !isRampOpen(order.stage))) invalidateMoneyReads();
+    if (before && (before.transactionHash !== order.transactionHash || isRampOpen(before.stage) && !isRampOpen(order.stage)
+      || before.returned === "unknown" && order.returned !== "unknown")) invalidateMoneyReads();
   }, []);
   useEffect(() => {
     const stop = new AbortController(), since = Date.now();
@@ -85,9 +86,10 @@ export function useRampOrder(id: string) {
         // A missed answer says nothing about the order: what was last known stays, and it is asked again.
         setLook(now => ({ ...now, slow: true, status: now.order ? "ready" : "failed" }));
       } finally { asking = false; }
-      if (!last.current || isRampOpen(last.current.stage)) timer = window.setTimeout(() => void check(), rampPollMs(Date.now() - since));
+      const now = last.current;
+      if (!now || isRampUnsettled(now)) timer = window.setTimeout(() => void check(), rampPollMs(Date.now() - since, !!now && !isRampOpen(now.stage)));
     };
-    const back = () => { if (!document.hidden && (!last.current || isRampOpen(last.current.stage))) void check(); };
+    const back = () => { if (!document.hidden && (!last.current || isRampUnsettled(last.current))) void check(); };
     // An action's answer is the newest there is: the first question waits its turn.
     timer = window.setTimeout(() => void check(), last.current ? 1_200 : 0);
     document.addEventListener("visibilitychange", back);
@@ -96,9 +98,27 @@ export function useRampOrder(id: string) {
   return { ...look, typed, take: (order: RampOrder) => { acted.current++; take(order); }, retry: () => setRound(value => value + 1) };
 }
 
-/** The open order of this kind, asked once when a screen opens, or null. */
-export async function readOpenRampOrder(kind: RampKind, signal: AbortSignal): Promise<RampOrder | null> {
+/** Orders found settled since the app opened. That is final, so they are neither shown nor asked about again. */
+const settled = new Set<string>();
+
+/** The orders of this kind to lead back to, from Salapi's own table: the open one, or else the withdrawals that failed after
+ *  their USDC left, newest first, because nothing else in the app opens those. */
+export async function readStandingRampOrders(kind: RampKind, signal: AbortSignal): Promise<RampOrder[]> {
   const { body } = await ask("/api/ramp/orders", signal);
   if (!body) throw new Error("No orders in the answer.");
-  return (Array.isArray(body?.open) ? body.open : []).map(rampOrderFrom).find((order): order is RampOrder => order?.kind === kind) ?? null;
+  const mine = (rows: unknown) => (Array.isArray(rows) ? rows : []).map(rampOrderFrom).filter((order): order is RampOrder => order?.kind === kind);
+  const [open] = mine(body.open);
+  return open ? [open] : mine(body.lost).filter(order => !settled.has(order.id));
+}
+
+/** Whether nothing is left to lead back to. In Salapi's table a withdrawal that lost its USDC stays failed for good, but its
+ *  own page also asks the partner: it may have been paid out after all, or its USDC came back whole. No answer is a no. */
+export async function isRampOrderSettled(order: RampOrder, signal: AbortSignal): Promise<boolean> {
+  if (isRampOpen(order.stage)) return false;
+  const answer = await ask(`/api/ramp/orders/${order.id}`, signal).catch(() => null);
+  if (signal.aborted) throw new Error("Nobody waits for this answer any more.");
+  const now = rampOrderFrom(answer?.body?.order);
+  if (now?.id !== order.id || now.stage !== "done" && !rampReturned(now)?.whole) return false;
+  settled.add(order.id);
+  return true;
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
+import ts from "typescript";
 import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
 
 const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
@@ -358,8 +359,19 @@ test("Vault, Disasters and Progress fit one screen at every height; Activity scr
   // Shorter still, the panel is drawn smaller (never under 80%) until nothing scrolls.
   assert.match(screen, /const onePage = phase === "view" && view !== "activity";\s*useOnePageFit\(panelRef, onePage, view\);/);
   // What 80% cannot fit (many running disasters) keeps its full size and scrolls.
-  const fit = readFileSync(new URL("../lib/ui/useOnePageFit.ts", import.meta.url), "utf8");
-  assert.match(fit, /if \(over > 0 && zoom >= 0\.8\) panel\.style\.zoom = String\(zoom\);/);
+  const hook = ts.transpile(readFileSync(new URL("../lib/ui/useOnePageFit.ts", import.meta.url), "utf8"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 });
+  /** The zoom of a 600 px panel that sticks out by `over` px at full size, and by `left` px once it is drawn smaller. */
+  const zoomOf = (over: number, left = 0) => {
+    const zoom: { zoom?: string } = {}, panel = { offsetHeight: 600, style: { set zoom(value: string) { zoom.zoom = value; }, removeProperty: () => { delete zoom.zoom; } } };
+    const scroller = { clientHeight: 500, scrollTop: over, get scrollHeight() { const out = zoom.zoom ? left : over; this.scrollTop = Math.min(this.scrollTop, out); return 500 + out; } }, exports: { useOnePageFit?: (ref: object, on: boolean) => void } = {};
+    new Function("exports", "require", "document", "ResizeObserver", hook)(exports, () => ({ useLayoutEffect: (run: () => void) => run() }), { getElementById: () => scroller }, class { observe() {} });
+    exports.useOnePageFit!({ current: panel }, true);
+    if (!zoom.zoom) assert.equal(scroller.scrollTop, over, "a page that keeps its size stays where the person scrolled to");
+    return zoom.zoom;
+  };
+  assert.deepEqual([zoomOf(0), zoomOf(60)], [undefined, "0.898"]);
+  // The sum says 0.765, but at 80% fewer lines wrap (27 Dec 2026: a failed withdrawal on 360x640 scrolled, or not, by chance).
+  assert.deepEqual([zoomOf(140), zoomOf(140, 8)], ["0.8", undefined]);
   assert.match(screen, /<div ref=\{panelRef\} role="tabpanel"/);
   // Owner (13 Dec 2026, "layarnya masi ada gerak dikit lalu sempurna"): the loading frame fits the same way and holds the
   // news's place, the page holds it until the news is read, and the pending figure is the figure's own 32 px.

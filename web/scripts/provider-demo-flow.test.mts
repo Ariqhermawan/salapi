@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import type { Locale } from "../lib/i18n/config.ts";
@@ -7,8 +9,8 @@ import { RAMP_COPY, RAMP_PROBLEM_TEXT, rampCopy, rampMethodName, type RampText }
 import { localLimit, localMinimum, localTextToUsd } from "../lib/local-amount.ts";
 import { localTextToUsdcCents } from "../lib/usdc-money.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
-import { RAMP_CURRENCIES, RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampStage } from "../lib/ramp.ts";
-import { RAMP_MOST_UNITS, RAMP_PRESETS, rampCurrencyOrder, rampEstimate, rampFigure, rampLocal, rampOrderFrom, rampPollMs, rampPresetFor, rampPresets, rampView } from "../lib/ramp-view.ts";
+import { RAMP_CURRENCIES, RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampOrder, type RampStage } from "../lib/ramp.ts";
+import { isRampUnsettled, RAMP_MOST_UNITS, RAMP_PRESETS, rampCurrencyOrder, rampEstimate, rampFigure, rampLocal, rampOrderFrom, rampPollMs, rampPresetFor, rampPresets, rampView } from "../lib/ramp-view.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type Component = { default(props: Record<string, unknown>): Element | null };
@@ -166,7 +168,7 @@ test("only a finished order says so, and one whose money left never says the bal
   const stages: Record<"deposit" | "withdraw", RampStage[]> = { deposit: ["started", "processing", "done", "cancelled", "expired", "failed"],
     withdraw: ["started", "review", "sending", "sent", "done", "cancelled", "expired", "failed"] };
   for (const kind of ["deposit", "withdraw"] as const) for (const stage of stages[kind]) for (const transactionHash of [null, "a".repeat(64)]) {
-    const view = rampView({ kind, stage, transactionHash }), said = `${kind} ${stage}`;
+    const view = rampView({ kind, stage, transactionHash, payUnits: "25000000" }), said = `${kind} ${stage}`;
     assert.equal(view.look === "done", stage === "done", said);
     assert.equal(view.at === view.steps.length, stage === "done", `${said}: every step is ticked only at the end`);
     if (kind === "withdraw" && transactionHash && view.look === "fail") {
@@ -176,6 +178,53 @@ test("only a finished order says so, and one whose money left never says the bal
     if (view.look === "fail") for (const text of [view.title, view.line, "not finished"] as const) {
       assert.doesNotMatch(rampCopy("id")(text), /belum/i, said); assert.doesNotMatch(rampCopy("vi")(text), /chưa/i, said);
     }
+  }
+});
+
+test("USDC that came back is said only when it is shown, and never as a finished withdrawal", () => {
+  const order = { kind: "withdraw", stage: "failed", transactionHash: "a".repeat(64), payUnits: "25000000" } as const, returned = { units: "24999990", transactionHash: "b".repeat(64) };
+  const back = rampView({ ...order, returned }), none = rampView({ ...order, returned: null }), unknown = rampView({ ...order, returned: "unknown" });
+  assert.deepEqual([back.look, back.title, back.call], ["fail", "Your USDC came back", null]);
+  assert.match(none.call!.body, /write to us/);
+  // Nobody could say is not the same as nothing came back, and the page goes on asking.
+  assert.match(unknown.call!.body, /cannot tell yet.*write to us/); assert.notDeepEqual(unknown, none);
+  // Nor is what the partner did: only its own answer says that it did not pay out.
+  assert.match(none.line, /did not finish the payout/); assert.match(unknown.line, /USDC left, but.*not confirmed/);
+  assert.equal(unknown.title, "Checking this withdrawal"); assert.equal(none.title, "This order did not finish");
+  assert.doesNotMatch(rampCopy("id")(unknown.line), /belum/i); assert.doesNotMatch(rampCopy("vi")(unknown.line), /chưa/i);
+  assert.deepEqual([null, "unknown", returned].map(said => isRampUnsettled({ ...order, returned: said as RampOrder["returned"] })), [false, true, false]);
+  // A part is never told as all of it, and the way to Salapi stays.
+  for (const units of ["24999989", "24000000", "1000000"]) {
+    const part = rampView({ ...order, returned: { ...returned, units } });
+    assert.equal(part.title, "Only part of your USDC is back"); assert.match(part.line, /\{back\} of \{sent\}/); assert.match(part.call!.body, /write to us/);
+  }
+  for (const other of [{ ...order, stage: "done" }, { ...order, stage: "sent" }, { ...order, transactionHash: null }] as const) assert.notEqual(rampView({ ...other, returned }).title, back.title);
+});
+
+test("the way back to a withdrawal that lost its USDC comes after an open order, and never calls it the last one", async () => {
+  // The server names it whatever came after it, so newer withdrawals may have finished.
+  const lost = { id: "lost", kind: "withdraw", stage: "failed", currency: "IDR", method: "bank", payUnits: "25000000", feeUnits: null, getUnits: null, partnerOrderId: "p", transactionHash: "a".repeat(64),
+    createdAt: "2026-12-14T10:00:00.000Z", completedAt: null, payBy: null, returned: "unknown" } as const satisfies RampOrder, open = { ...lost, id: "open", stage: "sent", returned: undefined } as const satisfies RampOrder;
+  const asking = (answer: (path: string) => Response) => appRequire({ globals: { window: globalThis, fetch: async (path: string) => answer(path) } })<typeof import("../lib/ui/useRampOrder.ts")>("@/lib/ui/useRampOrder");
+  const leads = (body: object, kind: "deposit" | "withdraw") => asking(() => Response.json({ ok: true, ...body })).readStandingRampOrders(kind, new AbortController().signal).then(orders => orders.map(order => order.id));
+  const older = { ...lost, id: "older" };
+  assert.deepEqual([await leads({ open: [open], lost: [lost] }, "withdraw"), await leads({ open: [], lost: [lost, older] }, "withdraw"), await leads({ open: [], lost: [lost] }, "deposit"), await leads({ open: [], lost: [] }, "withdraw")],
+    [["open"], ["lost", "older"], [], []]);
+  // Its own page knows more than the list: one that was paid out after all, or came back whole, needs no way back. A page that
+  // does not answer, or answers something else, changes nothing.
+  const settled = (page: () => Response, order: RampOrder = lost) => asking(path => { assert.equal(path, `/api/ramp/orders/${order.id}`); return page(); }).isRampOrderSettled(order, new AbortController().signal);
+  const says = (order: object) => () => Response.json({ ok: true, order: { ...lost, ...order } }), back = (units: string) => says({ returned: { units, transactionHash: "b".repeat(64) } });
+  assert.deepEqual([await settled(says({ stage: "done", returned: undefined })), await settled(back("25000000"))], [true, true]);
+  for (const page of [says({}), says({ returned: null }), back("10000000"), says({ id: "older", stage: "done" }), () => new Response("", { status: 503 }), () => { throw new Error("offline"); }]) assert.equal(await settled(page), false);
+  assert.equal(await asking(() => { throw new Error("an open order is not asked about"); }).isRampOrderSettled(open, new AbortController().signal), false);
+  await assert.rejects(asking(says({ stage: "done" })).isRampOrderSettled(lost, AbortSignal.abort()), "a screen that is gone gets no answer");
+  // Choosing another currency asks for the list again: a settled one does not come back for a moment.
+  const app = asking(path => path.endsWith("/lost") ? says({ stage: "done" })() : Response.json({ ok: true, open: [], lost: [lost, older] })), list = () => app.readStandingRampOrders("withdraw", new AbortController().signal).then(orders => orders.map(order => order.id));
+  assert.deepEqual([await list(), await app.isRampOrderSettled(lost, new AbortController().signal), await list()], [["lost", "older"], true, ["older"]]);
+  for (const locale of LOCALES) {
+    const { OpenOrder } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) }, "next/navigation": { useRouter: () => ({}) } } })<typeof import("../components/ramp/RampParts.tsx")>("@/components/ramp/RampParts");
+    const said = renderToStaticMarkup(React.createElement(OpenOrder, { order: lost })).replace(/<[^>]+>/g, " ");
+    assert.match(said, /withdrawal|penarikan|rút tiền/i); assert.doesNotMatch(said, /\blast\b|huli|terakhir|gần nhất/i, locale);
   }
 });
 
@@ -193,7 +242,10 @@ test("an answer that is not an order is no order, and a slow one is asked about 
   const order = { id: "1", kind: "deposit", stage: "processing", currency: "IDR", method: "qris", payUnits: "28100000", feeUnits: null, getUnits: null,
     partnerOrderId: null, transactionHash: null, createdAt: "2026-12-24T10:00:00.000Z", completedAt: null, payBy: null };
   assert.equal(rampOrderFrom(order), order);
+  const returned = { units: "24000000", transactionHash: "b".repeat(64) };
+  for (const right of [{ ...order, returned }, { ...order, returned: null }, { ...order, returned: "unknown" }]) assert.equal(rampOrderFrom(right), right);
+  for (const wrong of ["x", {}, { ...returned, units: "2.4" }, { ...returned, units: 24_000_000 }, { ...returned, transactionHash: "javascript:1" }]) assert.equal(rampOrderFrom({ ...order, returned: wrong }), null);
   for (const wrong of [null, "x", { ...order, stage: "paid" }, { ...order, payUnits: "2.81" }, { ...order, currency: "BTC" }, { ...order, transactionHash: "javascript:1" }, { ...order, feeUnits: undefined }])
     assert.equal(rampOrderFrom(wrong), null);
-  assert.deepEqual([0, 19_999, 20_000].map(rampPollMs), [1_200, 1_200, 4_000]);
+  assert.deepEqual([0, 19_999, 20_000].map(ms => rampPollMs(ms)), [1_200, 1_200, 4_000]); assert.equal(rampPollMs(0, true), 10_000);
 });

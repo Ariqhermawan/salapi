@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import * as sdk from "@stellar/stellar-sdk";
 import { Account, type FeeBumpTransaction, Keypair, MuxedAccount, Networks, Operation, TransactionBuilder, type Transaction, WebAuth } from "@stellar/stellar-sdk";
 import type { RampOrder, RampResult } from "../lib/ramp.ts";
+import { rampView } from "../lib/ramp-view.ts";
 import { filterWalletActivity, USDC_ACTIVITY_ASSET, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC, type WalletActivityItem } from "../lib/wallet-activity.ts";
 import { appRequire } from "./app-require.ts";
 
@@ -96,6 +97,7 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
     const query = { select: () => query, insert: (row: Row) => { added = row; return query; }, update: (row: Row) => { change = row; return query; },
       eq: (column: string, value: unknown) => { filters.push(row => row[column] === value); return query; },
       is: (column: string, value: null) => query.eq(column, value),
+      gte: (column: string, value: string) => { filters.push(row => row[column] !== null && Date.parse(String(row[column])) >= Date.parse(value)); return query; },
       in: (column: string, values: unknown[]) => { filters.push(row => values.includes(row[column])); return query; },
       order: (by: string, { ascending }: { ascending: boolean }) => { sort = [by, ascending]; return query; }, limit: (count: number) => { limit = count; return query; },
       abortSignal: () => query, maybeSingle: one, single: one, then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => run().then(resolve, reject) };
@@ -148,7 +150,7 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
   const partner = {
     challenge: "ok" as Challenge, signIns: 0, signInsAsked: 0, orders: new Map<string, PartnerOrder>(), forms: [] as Row[], made: [] as Row[], reads: 0,
     /** Steps whose answer gets lost after they happened, and steps the partner refuses. */
-    lose: new Set<string>(), refuse: new Set<string>(), tokens: new Set<string>(), pays: true, down: false,
+    lose: new Set<string>(), refuse: new Set<string>(), tokens: new Set<string>(), pays: true, down: false, hangs: false,
     /** What a deposit's transaction shows on Stellar, before it is stored there. */
     credit: (operation: Row) => operation as Row | null, tweak: (() => {}) as (answer: Row) => void, afterForm: () => {}, afterOrder: async () => {},
   };
@@ -190,11 +192,14 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
         return found ? json({ hash, successful: found.status === "SUCCESS", created_at: new Date(found.at * 1000).toISOString(), ...(found.bump ? { fee_bump_transaction: { hash: hashOf(found.bump) } } : {}) }) : json({}, 404);
       }
       const records = chain.operations.get(hash);
-      return records ? json({ _embedded: { records } }) : json({}, 404);
+      // Like Horizon: the transaction, and so its memo, comes only when it is asked for.
+      const shown = url.searchParams.get("join") === "transactions" ? records : records?.map(record => ({ ...record, transaction: undefined }));
+      return shown ? json({ _embedded: { records: shown } }) : json({}, 404);
     }
     const step = `${post ? "POST" : "GET"} ${url.pathname}`;
     const answer = (value: unknown, status = 200) => { if (partner.lose.has(step)) throw new Error("the line dropped"); return json(value, status); };
     if (partner.down) return json({ error: "down" }, 503);
+    if (partner.hangs) return new Promise(() => {});
     if (partner.refuse.has(step)) return json({ msg: "Internal error" });
     if (url.origin === "https://anchor-reference-server-testanchor.stellar.org") {
       const order = [...partner.orders.values()].find(item => token.includes(item.id.slice(0, 8)));
@@ -244,7 +249,9 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
   // ── The app ──────────────────────────────────────────────────────────────────────────────────────────────────
   const wallet = () => ({ publicKey: viewer.address, secret: PERSON.secret(), demo: false });
   const passkeyOnly = "This needs your passkey, and it isn't available for passkey wallets yet. No transaction was submitted.";
-  const load = appRequire({ globals: { fetch, Date: FakeDate, process: { ...process, env }, setTimeout: (run: () => void) => setImmediate(run) }, stubs: {
+  const load = appRequire({ globals: { fetch, Date: FakeDate, process: { ...process, env }, clearTimeout,
+    // The long waits are limits, shorter than the 12 seconds a page waits: one is reached only when the partner hangs.
+    setTimeout: (run: () => void, ms: number) => { assert.ok(ms < 12_000); return ms >= 5_000 && !partner.hangs ? setTimeout(run, ms) : setImmediate(run); } }, stubs: {
     "@stellar/stellar-sdk": {
       WebAuth: { readChallengeTx: (xdr: string, server: string, ...rest: [string, string, string]) => { assert.equal(server, PINNED); return WebAuth.readChallengeTx(xdr, PARTNER.publicKey(), ...rest); } },
       rpc: { Server: class { async getNetwork() { return { passphrase: Networks.TESTNET }; } async getAccount(address: string) { chain.account(); return new Account(address, chain.sequence.toString()); } } },
@@ -520,6 +527,121 @@ test("withdraw: what the partner answers is paid only when it is about this orde
   assert.equal(problem(await down.confirm(waiting)), "partner"); assert.deepEqual([down.rows[0].status, down.chain.submits], ["review", 0], "it can be tried again");
 });
 
+/** A withdrawal whose USDC is with the partner, and what the partner says and Stellar shows about sending it back. */
+async function paidOut() {
+  const w = world(); w.partner.pays = false;
+  const order = ok(await w.prepare()); ok(await w.confirm(order));
+  assert.equal((await w.watch(order.id)).body.order.stage, "sent");
+  const back = "d".repeat(64), payment: Row = { id: back, id_type: "stellar", amount: "2.4000000", fee: "0.1000000" }, move: Row = { type: "transfer", asset_type: "credit_alphanum4", asset_code: "USDC",
+    asset_issuer: USDC_TESTNET_ISSUER, contract_id: USDC_TESTNET_SAC, from: PARTNER_OUT, to: PERSON.publicKey(), amount: "2.4000000" };
+  const operation: Row = { id: "27000000000000001", type: "invoke_host_function", transaction_hash: back, transaction_successful: true, created_at: new Date(Date.now() + MINUTE).toISOString(), asset_balance_changes: [move],
+    transaction: { memo_type: "id", memo: String(w.rows[0].memo) } };
+  const says = (status: string, refunds?: Row) => { w.partner.tweak = answer => { Object.assign(answer, { status }, refunds && { refunds }); }; };
+  return { ...w, id: order.id, back, payment, move, operation, says, refunds: { amount_refunded: "2.4000000", amount_fee: "0.1000000", payments: [payment] } as Row,
+    shows: () => { w.chain.operations.set(back, [operation]); }, look: async () => (await w.watch(order.id)).body.order };
+}
+
+test("withdraw: USDC the partner sends back counts once Stellar shows it, with Stellar's own amount", async () => {
+  const w = await paidOut(); w.says("refunded", w.refunds);
+  for (let looks = 0; looks < 2; looks++) { const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"], "it is over at once, and the partner's word is not enough"); }
+  w.partner.tweak = () => {}; assert.equal(problem(await w.prepare()), "ok review", "a new withdrawal does not wait for it"); w.says("refunded", w.refunds);
+  w.move.amount = "2.4000001"; w.shows();
+  const over = await w.look();
+  assert.deepEqual([over.stage, over.returned], ["failed", { units: "24000001", transactionHash: w.back }]);
+  assert.deepEqual((await w.look()).returned, over.returned, "opened again later it still says so");
+  assert.equal(over.transactionHash, w.rows[0].transaction_hash, "what was sent stays the order's own transaction");
+  assert.deepEqual([w.chain.submits, w.chain.payments.length], [1, 1], "looking never pays");
+  // Nobody can ask: the order still answers, at once, and says that it does not know.
+  w.partner.down = true; assert.equal((await w.look()).returned, "unknown"); w.partner.down = false;
+  w.partner.hangs = true; const waiting = await w.look(); assert.deepEqual([waiting.stage, waiting.returned], ["failed", "unknown"]); w.partner.hangs = false;
+  w.viewer.passkey = true; w.partner.tokens.clear(); assert.equal((await w.look()).returned, "unknown", "a wallet that moved to a passkey cannot ask the partner"); w.viewer.passkey = false;
+  const listed = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { lost: RampOrder[] };
+  assert.deepEqual(listed.lost.map(order => [order.id, order.returned]), [[w.id, "unknown"]], "the list asks nobody");
+  assert.deepEqual((await w.look()).returned, over.returned);
+});
+
+test("withdraw: another payment is never shown as USDC that came back", async () => {
+  type Sent = Awaited<ReturnType<typeof paidOut>>;
+  const cases: Array<[string, (w: Sent) => void]> = [
+    ["someone else's wallet", w => { w.move.to = OTHER.publicKey(); }], ["another issuer", w => { w.move.asset_issuer = OTHER.publicKey(); delete w.move.contract_id; }],
+    ["more than was sent", w => { w.move.amount = w.payment.amount = "2.5000001"; }], ["another amount than the partner says", w => { w.move.amount = "2.0000000"; }],
+    ["from before the USDC left", w => { w.operation.created_at = new Date(Date.now() - 2 * MINUTE).toISOString(); }], ["a failed transaction", w => { w.operation.transaction_successful = false; }],
+    ["the person's own transfer", w => { w.move.from = PERSON.publicKey(); }], ["Stellar out of reach", w => { w.chain.operations.delete(w.back); }],
+    ["a friend's transfer", w => { w.move.from = OTHER.publicKey(); w.operation.transaction = { memo_type: "none" }; }], ["the return of another order", w => { w.operation.transaction = { memo_type: "id", memo: "907711454547681330" }; }],
+    ["the partner's payout of a deposit, which has no memo", w => { delete w.operation.transaction; }],
+  ];
+  for (const [name, change] of cases) {
+    const w = await paidOut(); w.shows(); change(w); w.says("refunded", w.refunds);
+    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"], name);
+  }
+  // A return with no single payment to look up can never be shown: nobody can tell, and the person is sent to the team.
+  for (const [name, refunds] of [["none", undefined], ["no hash", { payments: [{ id: "REF-1", id_type: "external", amount: "2.4" }] }], ["two", { payments: [{ id: "d".repeat(64), amount: "1.2" }, { id: "e".repeat(64), amount: "1.2" }] }],
+    ["a float", { payments: [{ id: "d".repeat(64), amount: 2.4 }] }]] as Array<[string, Row | undefined]>) {
+    const w = await paidOut(); w.shows(); w.says("refunded", refunds);
+    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"], name);
+  }
+});
+
+test("withdraw: a part that came back is that part, and a payout with a part sent back is never a plain success", async () => {
+  const w = await paidOut(); w.move.amount = w.payment.amount = "0.1000000"; w.shows(); w.says("refunded", w.refunds);
+  assert.deepEqual((await w.look()).returned, { units: "1000000", transactionHash: w.back });
+  const split = await paidOut(); split.move.amount = split.payment.amount = "0.1000000"; split.says("completed", split.refunds);
+  const unseen = await split.look(), said = rampView(unseen);
+  assert.deepEqual([unseen.stage, unseen.returned], ["failed", "unknown"]); assert.match(said.line, /payout is not confirmed/, "nobody says that nothing was paid out");
+  assert.deepEqual([split.rows[0].status, split.rows[0].sent_at !== null, split.rows[0].partner_order_id], ["failed", true, unseen.partnerOrderId], "the team finds it by its number");
+  split.shows();
+  const part = await split.look(); assert.deepEqual([part.stage, part.returned], ["failed", { units: "1000000", transactionHash: split.back }]); assert.equal(rampView(part).title, "Only part of your USDC is back");
+  // It names an amount and no payment for it: still not a plain success.
+  for (const payments of [[], undefined]) { const vague = await paidOut(); vague.says("completed", { amount_refunded: "0.1000000", amount_fee: "0", payments } as Row); const now = await vague.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"]); }
+  for (const refunds of [undefined, { amount_refunded: "0", amount_fee: "0", payments: [] }]) { const whole = await paidOut(); whole.says("completed", refunds); assert.equal((await whole.look()).stage, "done"); }
+});
+
+test("withdraw: one the partner pays out after the app gave up reads as done, never as not paid out", async () => {
+  const w = await paidOut(); w.wait(DAY + MINUTE);
+  const over = await w.look(); assert.deepEqual([over.stage, over.returned], ["failed", null]); assert.match(rampView(over).line, /did not finish the payout/);
+  w.says("completed"); const paid = await w.look();
+  assert.deepEqual([paid.stage, "returned" in paid, w.rows[0].status], ["done", false, "failed"]);
+  // While nobody can be asked, the page does not say what the partner did.
+  w.partner.down = true; const silent = await w.look();
+  assert.equal(silent.returned, "unknown"); assert.doesNotMatch(rampView(silent).title + rampView(silent).line, /did not finish/);
+});
+
+test("withdraw: a wallet's key stays while its USDC may be coming back, for a day at most", async () => {
+  const w = await paidOut(), underWay = (owner = OWNER) => w.orders.rampOrderUnderWay(owner);
+  w.says("refunded", w.refunds); await w.look(); assert.equal(w.rows[0].status, "failed");
+  assert.equal(await underWay(), true, "sent back, and Stellar does not show it yet"); assert.equal(await underWay(STRANGER), false);
+  w.partner.down = true; assert.equal(await underWay(), true, "nobody can say"); w.partner.down = false;
+  w.shows(); assert.equal(await underWay(), false, "it is back"); w.chain.operations.clear(); assert.equal(await underWay(), true);
+  w.db.down = true; await assert.rejects(underWay()); w.db.down = false;
+  w.wait(Date.parse(String(w.rows[0].sent_at)) + DAY - Date.now() - w.clock.ahead - MINUTE); assert.equal(await underWay(), true);
+  w.wait(2 * MINUTE); assert.equal(await underWay(), false, "never for good");
+  const refused = await paidOut(); refused.says("error"); await refused.look(); assert.equal(await refused.orders.rampOrderUnderWay(OWNER), false, "the partner speaks of no return");
+  // One whose USDC never left has nothing to wait for.
+  const unpaid = world(), order = ok(await unpaid.prepare()); unpaid.partner.tweak = answer => { answer.withdraw_anchor_account = OTHER.publicKey(); };
+  await unpaid.confirm(order); assert.equal(unpaid.rows[0].status, "failed"); assert.equal(await unpaid.orders.rampOrderUnderWay(OWNER), false);
+});
+
+test("withdraw: one that lost its USDC is listed for 14 days, whatever came after it, the newest of several first", async () => {
+  const w = await paidOut(), list = async () => (await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { lost: RampOrder[] }).lost.map(order => order.id);
+  assert.deepEqual(await list(), []); w.says("refunded", w.refunds); await w.look(); w.partner.tweak = () => {};
+  for (let made = 0; made < 15; made++) { w.wait(1_000); ok(await w.actions.cancelRampOrder(ok(await w.prepare()).id)); }
+  assert.deepEqual(await list(), [w.id]);
+  w.viewer.ownerId = STRANGER; assert.deepEqual(await list(), []); w.viewer.ownerId = OWNER;
+  const at = Date.parse(String(w.rows[0].sent_at)), later = Array.from({ length: 6 }, () => randomUUID());
+  w.rows.push(...later.map((id, i) => ({ ...w.rows[0], id, sent_at: new Date(at + (i + 1) * 1_000).toISOString() })));
+  assert.deepEqual(await list(), later.slice(1).reverse(), "five are enough to lead back to"); w.rows.splice(-6);
+  w.wait(13 * DAY); assert.deepEqual(await list(), [w.id]); w.wait(DAY); assert.deepEqual(await list(), []);
+});
+
+test("withdraw: once the USDC left, only a clear end from the partner ends the order", async () => {
+  for (const status of ["error", "expired"]) { const w = await paidOut(); w.says(status); const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", null], `${status}: the partner speaks of no return`); }
+  const w = await paidOut();
+  w.partner.tweak = answer => { answer.withdraw_memo_type = "text"; };
+  assert.equal((await w.look()).stage, "sent", "it still asks for the payment, in a way nobody can read");
+  w.partner.tweak = () => {}; for (const order of w.partner.orders.values()) order.status = "completed";
+  assert.equal((await w.look()).stage, "done"); assert.equal(w.chain.submits, 1);
+});
+
 test("sign in: only the partner's own challenge for this wallet is signed", async () => {
   for (const challenge of ["payment", "other account", "other network", "other key", "other domain", "expired"] as const) {
     const w = world(); w.partner.challenge = challenge;
@@ -563,8 +685,8 @@ test("someone else's order can be neither read, approved nor cancelled", async (
   const read = await w.watch(order.id);
   assert.deepEqual([read.status, read.body], [404, { ok: false, code: "not_found" }]);
   assert.deepEqual([w.rows[0].status, w.chain.submits], ["review", 0]);
-  const list = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { open: RampOrder[]; recent: RampOrder[] };
-  assert.deepEqual([list.open, list.recent], [[], []]);
+  const list = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { open: RampOrder[]; lost: RampOrder[] };
+  assert.deepEqual([list.open, list.lost], [[], []]);
 });
 
 test("limits: five deposits and twenty withdrawal orders in 24 hours", async () => {
