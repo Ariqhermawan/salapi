@@ -14,7 +14,7 @@ const hash = (n: number) => n.toString(16).padStart(64, "0");
 const origin = "https://store.example";
 const cause = (version: OrganizerCause["version"], id: string, createdAt: string, extra: Partial<OrganizerCause> = {}) => ({
   version, id, title: `Cause ${version}-${id}`, category: "Health", location: "", coverSrc: "", createdAt, state: "Funding", paused: false,
-  netTotal: "0", goal: "0", fundingDeadline: "0", donorCount: 0, goalUsdCents: null, proofDocumented: false, ratings: { count: 0, sum: 0 },
+  total: "0", netTotal: "0", goal: "0", fundingDeadline: "0", donorCount: 0, goalUsdCents: null, proofDocumented: false, ratings: { count: 0, sum: 0 },
   asset: version === "v3" ? "USDC" : "XLM", stageFunded: ["400000000", "0"], ...extra,
 }) as OrganizerCause;
 const causes = [cause("v2", "5", "1765000000"), cause("v3", "7", "1765100000"), cause("v1", "3", "1764000000")];
@@ -135,7 +135,7 @@ test("the organizer's feed puts Cause v5 beside the earlier causes, and one that
 test("a cause with open refunds is a finished one on its organizer's profile, whichever contract it is on", () => {
   const nowSeconds = "1800000000", handle = "readers_club";
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: "/cover.jpg", createdAt: "1799991000", paused: false, goal: "100000000",
-    goalUsdCents: 2_500, netTotal: "30000000", fundingDeadline: "1799992000", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 } };
+    goalUsdCents: 2_500, total: "30000000", netTotal: "30000000", fundingDeadline: "1799992000", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 } };
   const refunding = ["v1", "v2", "v3", "v4", "v5"].map((version, index) => ({ ...base, id: String(index + 1), version, title: `Refunding ${version}`, state: "Refundable" }));
   const causes = [...refunding, { ...base, id: "9", version: "v5", title: "Still open", state: "Funding", fundingDeadline: "1800086400" },
     { ...base, id: "8", version: "v4", title: "Waits for proof", state: "AwaitingProof" }];

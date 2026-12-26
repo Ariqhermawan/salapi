@@ -12,7 +12,7 @@ type PublicCopy = { catalog?: Kept<HomeCatalogCopy>; recent?: Kept<{ ids: string
 const digits = (value: unknown) => typeof value === "string" && /^\d{1,40}$/.test(value);
 const keptCatalog = (value: HomeCatalogCopy) => value?.status === "ready" && digits(value.now) && Array.isArray(value.causes)
   && value.causes.every(cause => typeof cause?.id === "string" && typeof cause.title === "string"
-    && [cause.createdAt, cause.fundingDeadline, cause.goal, cause.netTotal].every(digits));
+    && [cause.createdAt, cause.fundingDeadline, cause.goal, cause.total, cause.netTotal].every(digits));
 const keptRecent = (value: { ids: string; donations: [string, HomePublicDonation[]][] }) => typeof value?.ids === "string"
   && Array.isArray(value.donations) && value.donations.every(([id, list]) => typeof id === "string" && Array.isArray(list)
     && list.every(gift => typeof gift?.id === "string" && digits(gift.amountStroops) && digits(gift.createdAt)

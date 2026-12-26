@@ -15,6 +15,7 @@ import SilkDrift from "@/components/ui/SilkDrift";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { causeStoryPhotos, useWebStory } from "@/components/web/WebStory";
+import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
 import { homeCauseProgress, readHomeRecentDonations, type HomeCause, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -246,9 +247,11 @@ export default function Welcome({ catalog, atSignIn }: { catalog: HomeCauseCatal
         <button type="button" className={styles.ctb} onClick={() => open("photos")} data-testid="welcome-cause-title"><span className={styles.ct}>{cause.title}</span></button>
         <div className={styles.fig}>
           {figures?.raised ? <span className={styles.big}><MoneyFlow value={figures.raised} /></span> : null}
-          {goal ? <span>{causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</span> : null}
-          <span aria-hidden="true">·</span>
-          <span><MoneyLine line={donors} value={String(donorCount)} /></span>
+          {/* One line also at 360 px, or the card grows under UP NEXT: a goal that is met is said in place of the goal and the donors. */}
+          {causeGoalMetStillOpen(cause) ? <span>{causesCopy(locale, "Goal met, still open")}</span> : <>
+            {goal ? <span>{causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</span> : null}
+            <span aria-hidden="true">·</span>
+            <span><MoneyLine line={donors} value={String(donorCount)} /></span></>}
         </div>
         <span className={styles.pg} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: progress })}>
           <i style={{ transform: `scaleX(${Math.min(100, progress) / 100})` }} /></span>

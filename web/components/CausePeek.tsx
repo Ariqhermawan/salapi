@@ -7,6 +7,7 @@ import { RiCloseLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixic
 import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown } from "@/components/WebView";
+import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
 import { homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -14,6 +15,7 @@ import { validateMarketPrices } from "@/lib/market-prices";
 import { causePeekAmounts } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { PROTOTYPE_CATEGORY_ASSETS, type PrototypeCause } from "@/lib/prototype-causes";
@@ -291,6 +293,7 @@ function PeekCause({ cause, now, photoUrl, rating }: {
         <span style={{ width: `${Math.min(100, progress)}%` }} />
       </span>
       <p className={styles.meta}><span>{deadline}</span>{donors && <><span aria-hidden="true">·</span><span>{donors}</span></>}<span className={styles.share}>{percent}</span></p>
+      {causeGoalMetStillOpen(cause) && <p className={styles.meta}>{causesCopy(locale, "Goal met, still open")}</p>}
     </div>
   </>;
 }

@@ -1171,7 +1171,7 @@ test("web Home: every cause once, the news card only for a running illustrated d
   const { webHomeCauses } = appRequire()<typeof import("../components/web/WebHome.tsx")>("@/components/web/WebHome");
   const now = "1800000000";
   const make = (id: string, extra: Partial<HomeCause> = {}): HomeCause => ({ id, title: `Cause ${id}`, category: "Community", coverSrc: `/${id}.jpg`, morePhotos: [],
-    organizer: null, createdAt: "1790000000", fundingDeadline: "1900000000", goal: "1000000000", netTotal: String(id.length * 1_000_000), recentDonorCount: 0, ...extra }) as HomeCause;
+    organizer: null, createdAt: "1790000000", fundingDeadline: "1900000000", goal: "1000000000", total: extra.netTotal ?? String(id.length * 1_000_000), netTotal: String(id.length * 1_000_000), recentDonorCount: 0, ...extra }) as HomeCause;
   const haze = DISASTER_SHOWCASES.find(item => item.routeId === "v4-2")!;
   const places = (result: ReturnType<typeof webHomeCauses>) => {
     const listed = [result.lead, result.news, ...result.week, ...result.more].filter(cause => cause !== null).map(cause => cause.id);

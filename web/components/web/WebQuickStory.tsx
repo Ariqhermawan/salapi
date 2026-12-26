@@ -20,7 +20,7 @@ import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
-import { causeV5RouteId } from "@/lib/cause-deployment";
+import { causeGoalMetStillOpen, causeRaisedUnits, causeV5RouteId } from "@/lib/cause-deployment";
 import { readWebCauseV5Gifts } from "@/lib/web-cause-v5";
 import { localizeQuickStory, readQuickStory, storyParagraphs, type QuickStoryRead } from "@/lib/web-quick-story";
 import { formatUsdcList } from "@/lib/usdc-money";
@@ -119,8 +119,8 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
     !receiver && feeBps !== null ? <CauseFeeRow key="fee" bps={feeBps} info={false} className={causeFactsStyles.feeAlone} /> : null,
     <div key="money" className={styles.storyMoney}>
       <div className={styles.storyFig}>
-        {dollars ? <span><b><MoneyFlow value={formatUsdcList(cause.netTotal)} /></b>
-          <small>{causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</small></span> : <span />}
+        {dollars ? <span><b><MoneyFlow value={formatUsdcList(causeRaisedUnits(cause))} /></b>
+          <small>{causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}{causeGoalMetStillOpen(cause) ? ` · ${causesCopy(locale, "Goal met, still open")}` : ""}</small></span> : <span />}
         <em>{share}%</em>
       </div>
       <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: share })}>

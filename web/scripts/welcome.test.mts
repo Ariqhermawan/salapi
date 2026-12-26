@@ -17,7 +17,7 @@ const NOW = 1_800_000_000;
 const DAY = 86_400;
 function cause(id: string, fields: Partial<HomeCause> = {}): HomeCause {
   return { id, title: `Cause ${id}`, category: "Community", coverSrc: null, createdAt: String(NOW - 40 * DAY), fundingDeadline: String(NOW + DAY),
-    goal: "1000000000", netTotal: "100000000", recentDonorCount: 0, ...fields };
+    goal: "1000000000", total: fields.netTotal ?? "100000000", netTotal: "100000000", recentDonorCount: 0, ...fields };
 }
 const gift = (id: string, createdAt: number): HomePublicDonation => ({ id, amountStroops: "50000000", createdAt: String(createdAt), display: { kind: "anonymous" } });
 

@@ -248,7 +248,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     asset: usdc ? "USDC" : "XLM",
     display: { organizerUsername, media: [], coverSrc: null, goalUsdCents: null,
       ...(serverPhoto !== undefined ? { organizerPhotoUrl: serverPhoto } : {}) },
-    campaign: { id: cause?.id ?? "4", title: cause?.title ?? "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", netTotal: "0", stages: [],
+    campaign: { id: cause?.id ?? "4", title: cause?.title ?? "Roofs for Bantayan", state: "Funding", paused: false, goal: "0", total: "0", netTotal: "0", stages: [],
       config: { creator: ORGANIZER, organizerFeeBps, recurring: false, fundingDeadline: "1900000000" } } };
   function render() {
     cursor = 0;

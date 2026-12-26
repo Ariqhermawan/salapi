@@ -27,7 +27,7 @@ const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { min
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only: source, outsideUrl, raisedNote }: {
+export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only: source, outsideUrl }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
   /** The cause's route id (`v3-12`): donor comments show under their donation, and the viewer's own rows can take one. */
@@ -48,9 +48,6 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   /** The cause's contract on Stellar, once funding is over: donors with no row here (a gift made outside the app, or
    *  by an account since deleted) are pointed there instead of to a list that never comes. */
   outsideUrl?: string;
-  /** Said over the donations where the raised figure is after fees: the gifts under it, each in full, add up to more. A
-   *  Cause v5 passes none, its figure is what donors gave. */
-  raisedNote?: string;
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
@@ -101,7 +98,6 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
             {/* The read stops at the newest 50, so a full list never reads as every donation. */}
             {donations.length >= CAUSE_V2_ACTIVITY_DONATIONS ? t("Latest {n} donations", { n: donations.length })
               : donations.length === 1 ? t("1 record shown") : t("{n} records shown", { n: donations.length })}</p>
-          {raisedNote && <p className={`${styles.paraXs} ${styles.sub}`}>{raisedNote}</p>}
         </div>
         <button type="button" className={styles.caRefresh} data-busy={refreshing || undefined} aria-label={t("Refresh activity")}
           disabled={refreshing} onClick={onRefresh}><RiRefreshLine size={20} aria-hidden="true" /></button>

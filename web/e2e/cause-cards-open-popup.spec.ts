@@ -373,7 +373,7 @@ async function organizer(page: Page, titles: Record<string, string>) {
   const now = Math.floor(Date.now() / 1000);
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: { handle: "readers_club", rating: null, profile: { partial: false, now: String(now), reviews: [], activity: [],
     causes: Object.entries(titles).map(([route_, title], index) => ({ id: route_.slice(3), version: route_.slice(0, 2), title, category: "Education", location: "Jakarta, ID", coverSrc: photosOf(route_.slice(3), index)[0],
-      createdAt: String(now - 86_400), paused: false, goal: "1000000000", goalUsdCents: null, fundingDeadline: String(now + 86_400), donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" })) } } }));
+      createdAt: String(now - 86_400), paused: false, goal: "1000000000", goalUsdCents: null, fundingDeadline: String(now + 86_400), donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", total: "30000000", netTotal: "30000000" })) } } }));
   await page.route(/\/api\/public\/campaigns\?creator=/, route => route.fulfill({ json: { ok: true, now: String(now), campaigns: [] } }));
 }
 
