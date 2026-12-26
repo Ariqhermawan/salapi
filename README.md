@@ -2,7 +2,7 @@
   <a href="https://salapi.app">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.webp">
-      <img src="docs/readme/banner-light.webp" width="100%" alt="Salapi. Crowdfunding that can pay its organizers, in the open. Beside the words are two screens of the live app: a cause that shows its 5% organizer fee, and Home with a Testnet wallet and open causes.">
+      <img src="docs/readme/banner-light.webp" width="100%" alt="Salapi. Crowdfunding that can pay its organizers, in the open. Beside the words are two screens of the app on 23 December 2026: a cause that shows its 5% organizer fee, and Home with a Testnet wallet and open causes.">
     </picture>
   </a>
 </p>
@@ -11,7 +11,8 @@
   <a href="https://salapi.app"><b>Live app</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film"><b>Watch the film</b></a> &nbsp;·&nbsp;
   <a href="https://salapi.app/docs"><b>Docs</b></a> &nbsp;·&nbsp;
-  <a href="docs/how-it-works.md"><b>How it works</b></a>
+  <a href="docs/how-it-works.md"><b>How it works</b></a> &nbsp;·&nbsp;
+  <a href="#built-during-full-orbit-14-to-29-december-2026"><b>Built during Full Orbit</b></a>
 </p>
 
 <p align="center">
@@ -58,7 +59,7 @@ The USDC arrives in the other person's Salapi wallet. Sending it on to a real ba
 
 Every Stellar transaction costs a little XLM, like gas. Salapi wraps yours in a [fee bump](https://developers.stellar.org/docs/build/guides/transactions/fee-bump-transactions) and pays that XLM, so nobody has to buy or hold a second coin.
 
-Fee bumps are built into Stellar: one account can pay the fee for a transaction another account has signed. It covers sending, donating, tipping and withdrawing, [within daily limits](docs/usdc-migration/FEE-SPONSORSHIP.md). Withdrawing has a separate $0.25 Salapi fee.
+Fee bumps are built into Stellar: one account can pay the fee for a transaction another account has signed. It covers sending, donating, tipping and withdrawing, [within daily limits](docs/usdc-migration/FEE-SPONSORSHIP.md). Withdrawing to another Stellar wallet has a separate $0.25 Salapi fee.
 
 <br clear="all">
 
@@ -141,9 +142,9 @@ flowchart TD
 The fee bump wraps a transaction you have already signed. It pays the fee and
 cannot change what is inside, so Salapi can cover the XLM without holding your key.
 
-**Where it stands:** built for sending and donating ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
-[#583](https://github.com/Ariqhermawan/salapi/pull/583)), and not switched on in the
-live app yet. Running a cause is not covered so far, and Salapi would still hold the key
+**Where it stands:** built for sending, donating and withdrawing USDC ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
+[#583](https://github.com/Ariqhermawan/salapi/pull/583), [#740](https://github.com/Ariqhermawan/salapi/pull/740)),
+and not open to users yet. Running a cause is not covered so far, and Salapi would still hold the key
 that approves cause payouts. [The details](docs/how-it-works.md#wallets-on-mainnet).
 
 ## See it in the app
@@ -173,7 +174,8 @@ The contracts run on Testnet and cannot be upgraded:
 | Contract | Source | On StellarExpert |
 |---|---|---|
 | Cause v5, for new causes | [`cause-campaign-v5`](contracts/cause-campaign-v5) | [`CD6VO6I6…WDIL`](https://stellar.expert/explorer/testnet/contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL) |
-| Cause v3, for older causes | [`cause-campaign-v3`](contracts/cause-campaign-v3) | [`CAMC4NZI…PV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) |
+| Cause v3, for causes made from 20 to 24 December | [`cause-campaign-v3`](contracts/cause-campaign-v3) | [`CAMC4NZI…PV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) |
+| Cause v2, for USDC causes made before 20 December | [`cause-campaign-v2`](contracts/cause-campaign-v2) | [`CAJB74NE…TLBH`](https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH) |
 | Tip router | [`tip-router`](contracts/tip-router) | [`CDOLKWJ4…UOF2`](https://stellar.expert/explorer/testnet/contract/CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2) |
 | Username registry | [`username-registry`](contracts/username-registry) | [`CDDINUQX…M4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) |
 
@@ -192,7 +194,7 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
 | Add money and withdraw in a local currency through the [Stellar test anchor](https://testanchor.stellar.org) (SEP-24). The USDC moves on Testnet, the bank side is simulated | Live on Testnet |
 | Add money and cash out with real GCash, QRIS, bank or card payments | Not connected yet |
-| [Non-custodial wallets](#who-holds-the-keys) | Built for sending and donating, not switched on yet |
+| [Non-custodial wallets](#who-holds-the-keys) | Built for sending, donating and withdrawing USDC. Not open to users yet |
 | Mainnet | Planned |
 
 ## Why Stellar
@@ -203,24 +205,30 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 
 ## Built during Full Orbit (14 to 29 December 2026)
 
-Salapi existed before this hackathon. This is the main work merged in the submission period:
+Salapi existed before this hackathon: sending USDC by `@username`, network fees paid by Salapi, and causes paid in stages after proof were already live on Testnet. This is the main work merged in the submission period:
 
 | Work | Pull requests |
 |---|---|
-| Cause v5, used by every new cause: contract, app screens, refunds, its own signing key and a full test run | [#624](https://github.com/Ariqhermawan/salapi/pull/624), [#653](https://github.com/Ariqhermawan/salapi/pull/653), [#664](https://github.com/Ariqhermawan/salapi/pull/664), [#673](https://github.com/Ariqhermawan/salapi/pull/673), [#695](https://github.com/Ariqhermawan/salapi/pull/695), [#696](https://github.com/Ariqhermawan/salapi/pull/696), [#720](https://github.com/Ariqhermawan/salapi/pull/720), [#729](https://github.com/Ariqhermawan/salapi/pull/729) |
-| Organizer fee claimed apart from the cause money, in a new contract | [#611](https://github.com/Ariqhermawan/salapi/pull/611), [#614](https://github.com/Ariqhermawan/salapi/pull/614), [#615](https://github.com/Ariqhermawan/salapi/pull/615) |
-| Payout safety: a 24-hour wait, a hold while a report is open, daily fee limits | [#662](https://github.com/Ariqhermawan/salapi/pull/662), [#666](https://github.com/Ariqhermawan/salapi/pull/666) |
-| Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
+| Cause v5, the contract every new cause uses: organizers withdraw donations any time, their own pay waits for proof, and donors can take back what was never withdrawn. With its app screens, its own signing key and [a full test run on Stellar](#proof-on-stellar) | [#624](https://github.com/Ariqhermawan/salapi/pull/624), [#653](https://github.com/Ariqhermawan/salapi/pull/653), [#664](https://github.com/Ariqhermawan/salapi/pull/664), [#673](https://github.com/Ariqhermawan/salapi/pull/673), [#695](https://github.com/Ariqhermawan/salapi/pull/695), [#696](https://github.com/Ariqhermawan/salapi/pull/696), [#720](https://github.com/Ariqhermawan/salapi/pull/720), [#729](https://github.com/Ariqhermawan/salapi/pull/729), [#730](https://github.com/Ariqhermawan/salapi/pull/730) |
+| Add money and withdraw in a local currency with the Stellar test anchor (SEP-10 and SEP-24). The USDC moves on Testnet ([in](https://stellar.expert/explorer/testnet/tx/ecdf9a2b1d14ffdcd923b96bf7cc4df544ecd83cec87147b05064f8325cbb822), [out](https://stellar.expert/explorer/testnet/tx/5cf2285aae48d224fd191d2c562c43fd1794bc4ccbf9741e32749c65981059f1)), the bank side is simulated | [#741](https://github.com/Ariqhermawan/salapi/pull/741), [#742](https://github.com/Ariqhermawan/salapi/pull/742) |
+| [Non-custodial wallet](#who-holds-the-keys) with a passkey, for sending, donating and withdrawing USDC, not open to users yet | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583), [#740](https://github.com/Ariqhermawan/salapi/pull/740) |
+| Cause v3, the contract before v5: the organizer fee is claimed apart from the cause money | [#611](https://github.com/Ariqhermawan/salapi/pull/611), [#614](https://github.com/Ariqhermawan/salapi/pull/614), [#615](https://github.com/Ariqhermawan/salapi/pull/615) |
+| One fixed 2% fee on new causes and profile tips, all of it to Salapi. The tip router was deployed again for it | [#707](https://github.com/Ariqhermawan/salapi/pull/707), [#727](https://github.com/Ariqhermawan/salapi/pull/727), [#745](https://github.com/Ariqhermawan/salapi/pull/745) |
+| Payout safety: a report or a Salapi admin can put a cause's payouts on hold, older causes wait 24 hours after the third rating, a stopped cause's unsent withdrawal goes back to its donors, and each wallet has a daily limit on the network fees Salapi pays | [#662](https://github.com/Ariqhermawan/salapi/pull/662), [#666](https://github.com/Ariqhermawan/salapi/pull/666), [#710](https://github.com/Ariqhermawan/salapi/pull/710), [#724](https://github.com/Ariqhermawan/salapi/pull/724), [#760](https://github.com/Ariqhermawan/salapi/pull/760) |
+| A daily job that extends the contracts' lifetime on Stellar before they expire | [#472](https://github.com/Ariqhermawan/salapi/pull/472) |
+| More for organizers on Cause v5: change the exchange address while money still waits, send the fee and tips on to that address (a practice account on Testnet), pause, hide or end a cause | [#714](https://github.com/Ariqhermawan/salapi/pull/714), [#719](https://github.com/Ariqhermawan/salapi/pull/719), [#718](https://github.com/Ariqhermawan/salapi/pull/718) |
+| Money history for each cause since Cause v2: every withdrawal that arrived, with its proof photos, also on the organizer's public profile | [#726](https://github.com/Ariqhermawan/salapi/pull/726) |
+| A real ID and selfie check for organizers, with Didit | [#557](https://github.com/Ariqhermawan/salapi/pull/557), [#739](https://github.com/Ariqhermawan/salapi/pull/739) |
 | Donate on one screen, each fee explained, amounts in local currency | [#584](https://github.com/Ariqhermawan/salapi/pull/584), [#585](https://github.com/Ariqhermawan/salapi/pull/585), [#684](https://github.com/Ariqhermawan/salapi/pull/684) |
-| [Non-custodial wallet](#who-holds-the-keys) with a passkey, for sending and donating, not switched on yet | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
-| Contract keep-alive, and checks that stop repeated mistakes and leaked secrets | [#472](https://github.com/Ariqhermawan/salapi/pull/472), [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
+| Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
+| Checks that stop repeated mistakes and leaked secrets | [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
 Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`
 
 ## Security
 
 - **The contracts enforce** the fee split, when refunds open and what they pay. New causes hold the organizer's fee and tips until a proof. Older ones pay out only after a proof and three donor ratings.
-- **Salapi's server enforces the rest:** that a proof has photos, the $15 first withdrawal, and the pauses after a report.
+- **Salapi's server enforces the rest:** that a proof has photos, the $15 first withdrawal, and the pauses after a report. A Salapi admin can also hold a cause: until it is released, the app takes no gifts for it and pays nothing out to its organizer. A hold does not open refunds, and it does not block them.
 - **You still trust Salapi on Testnet.** One server holds the encrypted wallet keys and Salapi's approval keys. [Moving the wallet keys out](#who-holds-the-keys) comes before Mainnet.
 - **Photos and ratings are not proof of delivery.** The contract cannot tell whether a photo is true, and in new causes nobody approves it before the organizer's pay opens. Since 24 December 2026, [Didit](https://didit.me) checks an organizer's real ID and selfie before a new cause starts. That check is about the organizer, not about who receives the help, and earlier causes started without it.
 
