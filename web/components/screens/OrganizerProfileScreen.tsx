@@ -16,6 +16,9 @@ import OrganizerMoney from "@/components/organizer/OrganizerMoney";
 import OrganizerTipsSection from "@/components/organizer/OrganizerTipsSection";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
+import { CardPeek, type OpenPeek } from "@/components/CausePeek";
+import { cardPeek } from "@/lib/home-campaigns";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
 import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import MoneyFlow from "@/components/ui/MoneyFlow";
@@ -111,7 +114,7 @@ const amount = (stroops: bigint, prices: MarketPriceResult | null, unavailable: 
 const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)), estimate: false });
 
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
-  rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false, locale = "en"): ProfileCause {
+  rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false, locale = "en", wallet: string | null = null): ProfileCause {
   const status = causeBrowseStatus(cause, now);
   // Cause v1 keeps its bare id; every later one carries its route prefix (`/cause/v3-16`).
   const id = cause.version === "v1" ? cause.id : `${cause.version}-${cause.id}`;
@@ -137,6 +140,9 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
       ...("raisedUnavailable" in amounts && amounts.raisedUnavailable ? { raisedUnavailable: true } : {}),
       progressPercentOverride: goal > 0n ? causeUnitsPercent(cause.netTotal, cause.goal) : undefined,
       donors: cause.donorCount, organizerFeeBps: 0,
+      peek: cardPeek({ id, title: text.title, category: cause.category, coverSrc: text.coverSrc, createdAt: cause.createdAt, fundingDeadline: cause.fundingDeadline,
+        goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: null, state: cause.state, paused: cause.paused,
+        ...(wallet ? { organizer: { wallet, handle, place: text.location } } : {}) }, now),
     },
   };
 }
@@ -340,6 +346,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const [reportError, setReportError] = useState("");
   const reopenReport = useRef(false);
   const rail = useRef<HTMLDivElement>(null);
+  const peek = useRef<OpenPeek>(null);
   const tabsId = useId();
   const shownTabs = web ? webTabs : tabs;
   const currentTab = shownTabs.find(tab => tab.key && tab.key === params.get("tab"))?.key ?? "";
@@ -417,7 +424,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const quote = validateMarketPrices(prices);
   const quoted = quote.status === "unavailable" ? null : quote;
   const causes = preview ? previewCards(handle) : [
-    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl, dollarsOnly, locale)) ?? []),
+    ...(profile?.causes.map(cause => publicCard(cause, handle, profile.now, quoted, rating, organizer?.photoUrl, dollarsOnly, locale, address)) ?? []),
     ...legacy.map(cause => legacyCard(cause, handle, legacyClock, quoted, rating, organizer?.photoUrl, donationsClosed, dollarsOnly)),
   ];
   const running = causes.filter(cause => !cause.finished);
@@ -769,7 +776,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
                 goToSlide(Math.max(0, Math.min(running.length - 1, shown + (event.key === "ArrowLeft" ? -1 : 1))));
               }}>
               {running.map(cause => <div key={cause.card.id} className={styles.slide}>
-                <FeaturedCard cause={cause.card} href={cause.href} live={!preview} saved={savedCauses.ids.includes(cause.card.id)}
+                <FeaturedCard cause={cause.card} href={cause.href} live={!preview} saved={savedCauses.ids.includes(cause.card.id)} peek={peek}
+                  group={{ label: causesCopy(locale, "Causes"), causes: running.map(({ card }) => card) }}
                   busy={savedCauses.pending === cause.card.id}
                   onSave={cause.version === "legacy" ? undefined : () => void toggleSave(cause.card.id)} />
               </div>)}
@@ -839,6 +847,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     {totalShown && hasData && !donor && <TotalRaisedSheet causes={[...running, ...completed]} total={totalOf(false)} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}
     {report && address && <CauseV1ReportSheet layer={report.layer} open causeId={report.causeId} name={`@${handle}`} organizerWallet={address}
       onClose={() => setReport(null)} onNotifications={() => router.push("/notifications")} onSubmit={submitCauseV1Report} />}
+    <CardPeek ref={peek} cards={running.map(({ card }) => card)} />
     <footer className={styles.powered}><PoweredByStellar /></footer>
     {toastNode}
   </div>;

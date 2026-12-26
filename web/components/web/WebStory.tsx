@@ -12,6 +12,10 @@ const STORY_MS = 5000;
 const SWIPE_PX = 40;
 /** A press held this long only paused the story: letting go does not step. */
 const HOLD_MS = 300;
+/** The same where a tap opens the cause: a slow click must still open it, so only a real long press does not. */
+const OPENS_HOLD_MS = 500;
+/** How far a press on a card's photo moves before it is a drag, which never opens the cause. */
+const DRAG_PX = 8;
 /** How long a photo takes to slide in (WebStory.module.css .track). */
 const SLIDE_MS = 450;
 /** A trackpad swipe steps once: its wheel events count as one gesture until they pause this long. */
@@ -22,7 +26,19 @@ export function causeStoryPhotos(cause: { coverSrc: string | null; morePhotos?: 
   return [cause.coverSrc, ...(cause.morePhotos ?? [])].filter((src): src is string => Boolean(src));
 }
 
-type StoryOptions = {
+/** The click that ends a drag or a long press is no tap: stopped at the window, before WebCauseLinks (it listens on the
+ *  document) or the link itself opens the cause. */
+function dropNextClick() {
+  const drop = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
+  window.addEventListener("click", drop, { capture: true, once: true });
+  window.setTimeout(() => window.removeEventListener("click", drop, true));
+}
+
+export type StoryOptions = {
+  /** What a tap on the photo does. "opens": the link laid over it (`data-story-open`) opens the cause, as on every card
+   *  (WebCauseStory; owner, 26 Dec 2026). Without it a tap steps the photos: only where the cause is already open, in
+   *  Quick donate and the welcome (scripts/web-version.test.mts lists them). */
+  tap?: "opens";
   /** Plays only while true (the hero's cause in view, with no popup over it). */
   active?: boolean;
   /** A story in a row of causes: told 1 past the last photo and -1 before the first. Without it the story loops. */
@@ -44,13 +60,20 @@ const onVisibility = (change: () => void) => {
 /**
  * A cause's photos as an Instagram-like story, the same in Quick donate's popup and Home's hero (owner, 16 Dec 2026):
  * a new photo every 5 s sliding in on one track, bars that fill as each plays, a tap on the left third back and
- * elsewhere on, a drag or a trackpad swipe steps, and a press holds it. Reduced motion keeps it still, by hand only,
- * unless the caller plays it (`playWhenStill`).
+ * elsewhere on (on a card it opens the cause instead, `tap`), a drag or a trackpad swipe steps, and a press holds it.
+ * Reduced motion keeps it still, by hand only, unless the caller plays it (`playWhenStill`).
  * One photo plays nothing in the popup. `frame` and `frameClass` go on the element the story fills; its links and buttons stay theirs.
  */
-export function useWebStory(count: number, { active = true, onEdge, entry = null, start = 0, playWhenStill = false }: StoryOptions = {}) {
+export function useWebStory(count: number, { tap, active = true, onEdge, entry = null, start = 0, playWhenStill = false }: StoryOptions = {}) {
   const loop = !onEdge;
+  const opens = tap === "opens";
   const [story, setStory] = useState<Story>(() => storyStart(count, loop, entry?.last, start));
+  // A row that grows past its one cause, or shrinks to it, keeps the photo in view on the other kind of track.
+  const [looped, setLooped] = useState(loop);
+  if (looped !== loop) {
+    setLooped(loop);
+    setStory({ ...storyStart(count, loop, false, storyAt(story, count, looped)), snap: true });
+  }
   // Brought into view again: in place at once (off screen, so with no slide), where the visit says.
   const [visit, setVisit] = useState(entry?.visit ?? 0);
   if (entry && entry.visit !== visit) {
@@ -111,12 +134,21 @@ export function useWebStory(count: number, { active = true, onEdge, entry = null
 
   const press = useRef<{ x: number; y: number; at: number; still: boolean } | null>(null);
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest("a, button")) return;
+    const control = (event.target as Element).closest("a, button");
+    const link = opens && control?.hasAttribute("data-story-open");
+    // Ctrl on the photo's link is the browser's own (a new tab, a Mac's menu).
+    if (event.button !== 0 || (link ? event.ctrlKey : control)) return;
     // A tap on a box over the photo (Recent donations) turns nothing; a swipe from it still does.
     press.current = { x: event.clientX, y: event.clientY, at: event.timeStamp, still: !!(event.target as Element).closest("[data-story-still]") };
-    // A release outside the frame still ends the press (and the hold).
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // A release outside the frame still ends the press (and the hold). On a card only once it drags (onPointerMove): a
+    // captured press clicks the frame, not the link in it.
+    if (!opens) event.currentTarget.setPointerCapture(event.pointerId);
     setHeld(true);
+  };
+  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+    const from = press.current;
+    if (opens && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onPointerUp = (event: PointerEvent<HTMLElement>) => {
     const from = press.current;
@@ -124,15 +156,20 @@ export function useWebStory(count: number, { active = true, onEdge, entry = null
     setHeld(false);
     if (!from) return;
     const dx = event.clientX - from.x;
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) return step(dx < 0 ? 1 : -1);
-    if (from.still || event.timeStamp - from.at > HOLD_MS) return;
+    const dy = event.clientY - from.y;
+    if (opens && (event.currentTarget.hasPointerCapture(event.pointerId) || Math.hypot(dx, dy) > DRAG_PX || event.timeStamp - from.at > OPENS_HOLD_MS)) dropNextClick();
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) return step(dx < 0 ? 1 : -1);
+    if (from.still || opens || event.timeStamp - from.at > HOLD_MS) return;
     const box = event.currentTarget.getBoundingClientRect();
     step(event.clientX - box.left < box.width / 3 ? -1 : 1);
   };
   const onPointerCancel = () => { press.current = null; setHeld(false); };
 
-  return { story, at, count, loop, playing, round: visit, step, frameClass: movable ? styles.frame : "",
-    frame: movable ? { ref, onPointerDown, onPointerUp, onPointerCancel } : null };
+  // A card's one photo turns nothing, and a drag over it must not open the cause either.
+  return { story, at, count, loop, playing, round: visit, step, frameClass: movable || opens ? styles.frame : "",
+    frame: movable || opens ? { ref, onPointerDown, onPointerMove, onPointerUp, onPointerCancel,
+      // A press that slips off the edge before it is a drag ends there: its release is another element's.
+      onPointerLeave: opens ? onPointerCancel : undefined } : null };
 }
 
 /** The story's photos on their track, and its bars when there is more than one. */

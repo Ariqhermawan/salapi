@@ -36,6 +36,7 @@ const youPay = (all: Node[]) => text(all.find(node => node.props.testId === "cau
 /** The app's answers as plain data: keys set to undefined are left out. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 async function flush() { for (let n = 0; n < 20; n++) await Promise.resolve(); }
+const { TipSplitLine } = appRequire()<typeof import("../components/cause/DonateTipSheet.tsx")>("@/components/cause/DonateTipSheet");
 type Node = React.ReactElement<Record<string, unknown>>;
 type Effect = { callback: () => void | (() => void); deps: readonly unknown[]; cleanup?: () => void };
 function nodes(value: unknown): Node[] {
@@ -49,6 +50,8 @@ function text(value: unknown): string {
   if (!React.isValidElement<Record<string, unknown>>(value)) return "";
   // A money figure (MoneyFlow, its stub here) is a component that prints its value.
   if (value.type === moneyFlowStub.default) return String(value.props.value);
+  // The tip's split: the real line, as it is drawn.
+  if (value.type === TipSplitLine) return renderToStaticMarkup(value).replace(/<[^>]+>/g, "");
   return text(value.props.children);
 }
 
@@ -203,7 +206,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       },
       async checkSubmittedOrganizerTip() { calls.tipChecks++; return tips.check ? tips.check() : { ok: true }; },
     },
-    "@/components/cause/DonateTipSheet": { default: stubs.DonateTipBody },
+    "@/components/cause/DonateTipSheet": { default: stubs.DonateTipBody, TipSplitLine },
     "@/components/UsernameOnboarding": { default: stubs.UsernameOnboarding },
     // The rate, the balance and what it allows are tested on their own; here every gift fits.
     "@/lib/money": { marketUsdToStroops: () => 40_000_000n },
@@ -621,6 +624,9 @@ test("a tip chosen on the sheet: the pay panel adds it; Donate sends the donatio
   assert.equal(text(ui.tipPill(all)), "Extra tip $1.50");
   assert.equal(youPay(all), "$11.50", "donation and tip");
   assert.ok(all.some(node => node.type === "small" && text(node) === "incl. $1.50 tip"));
+  // Its 2% is under the tip, and the fee row is the $10 donation's alone, and says so (owner, 26 Dec 2026).
+  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees")),
+    "MA@maria_sOrganizer feeExtra tip $1.50Edit$0.505%$1.47 to @maria_s, $0.03 to Salapi (2%)SalapiPlatform fee on your donation$0.202%");
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
   all = await ui.settle();
   assert.deepEqual(ui.calls.prepares, ["10.00"], "the donation is the amount alone");
@@ -629,7 +635,7 @@ test("a tip chosen on the sheet: the pay panel adds it; Donate sends the donatio
   assert.deepEqual(plain(ui.calls.tipConfirms), [["tip-1", "USDC", ORGANIZER, true]]);
   const status = ui.tipStatus(all);
   assert.equal(status?.props["data-state"], "sent");
-  assert.equal(text(status), "Tip sent$1.50 to @maria_s");
+  assert.equal(text(status), "Tip sent$1.47 to @maria_s, $0.03 to Salapi (2%)");
   assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined, "no unresolved marker left");
   // Ticked, the tip follows: Anonymous on the donation and on the tip.
   const anon = review({ usdc: true, handle: "rina_p" });

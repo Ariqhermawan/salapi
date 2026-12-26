@@ -446,6 +446,13 @@ export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {
     && causeHasRoom(cause.id, cause.netTotal, cause.goal));
 }
 
+/** A card's cause for the popup its tap opens on Donate, Saved causes and an organizer's page (components/CausePeek.tsx):
+ *  by Home's own rule only while it takes gifts, and never an earlier cause (v1 or v2), which the web version's list of open
+ *  causes does not hold either: it opens its page on both. */
+export function cardPeek(cause: HomeCause, now: string): { cause: HomeCause; now: string } | undefined {
+  return /^v[345]-/.test(cause.id) && openHomeCauses({ causes: [cause], now }).length ? { cause, now } : undefined;
+}
+
 /** The Category picker beside "Causes": All, then every cause category (`causePickerCategories`), not only those an
  *  open cause sits in. A category with no pick shows "No picks in this category." */
 export function homePickCategories(causes: HomeCause[]): string[] {

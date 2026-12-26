@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { RiAddLine, RiApps2Line, RiArrowRightSLine, RiHeart3Line, RiSearchLine } from "@remixicon/react";
 import { CategoryArt } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import { useHeldCauses } from "@/components/web/WebCauseLinks";
 import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, warmCausePhoto, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
 import { ALL, browseCategories, browseCauseRows, categorySlug, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
   webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
@@ -58,6 +59,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   const [query, setQuery] = useState("");
   const [pick, setPicked] = useState<string | null>(null);
   const figures = useLandingFigures(giftAt);
+  useHeldCauses(useMemo(() => causes.flatMap(cause => cause.peek?.cause ?? []), [causes]));
   const searching = query.trim() !== "";
   const shown = searching ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
   const rows = browseCauseRows(shown, browseCategories(shown));

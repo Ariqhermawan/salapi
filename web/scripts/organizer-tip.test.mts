@@ -7,7 +7,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as sdk from "@stellar/stellar-sdk";
+import { tipSplit } from "../lib/cause-v5-money.ts";
 import * as tip from "../lib/organizer-tip.ts";
+import { donateTipDraft } from "../lib/send-asset.ts";
 import { anonymousTip, cardKindLabel, receiptTitle } from "../lib/activity-receipt.ts";
 import { ORGANIZER_PROFILE_COPY } from "../lib/i18n/organizer-profile.ts";
 import { ORGANIZER_TIP_COPY } from "../lib/i18n/organizer-tip.ts";
@@ -816,6 +818,20 @@ test("the router's split matches the contract: 1% each, rounded half up, and the
   assert.equal(tip.tipOrganizerUnits("USDC", "50000000", TIP_ROUTER), "49000000");
   for (const [asset, units, router] of [["XLM", "50000000", TIP_ROUTER], ["USDC", "50000000", undefined], ["USDC", "49", TIP_ROUTER], ["USDC", "5.0", TIP_ROUTER]])
     assert.equal(tip.tipOrganizerUnits(asset, units, router), null, JSON.stringify([asset, units, router]));
+});
+
+test("what a tip comes to for each reads as cents that add up to it, and is a Cause v5's own split too (owner, 26 Dec 2026)", () => {
+  const { tipFigures } = appRequire()<typeof import("../components/cause/DonateTipSheet.tsx")>("@/components/cause/DonateTipSheet");
+  assert.deepEqual(tipFigures(0n), { organizer: "$0.00", salapi: "$0.00" }, "before an amount");
+  for (const [usd, organizerGets, salapi] of [["1", "$0.98", "$0.02"], ["2", "$1.96", "$0.04"], ["1.49", "$1.46", "$0.03"], ["10", "$9.80", "$0.20"], ["1234.56", "$1,209.86", "$24.70"]])
+    assert.deepEqual(tipFigures(donateTipDraft(usd)!.units), { organizer: organizerGets, salapi }, usd);
+  const cents = (figure: string) => { assert.match(figure, /^\$[\d,]+\.\d\d$/); return Number(figure.replace(/\D/g, "")); };
+  for (let tipped = 100; tipped <= 30_000; tipped++) {
+    const units = BigInt(tipped) * 100_000n, figures = tipFigures(units);
+    assert.equal(cents(figures.organizer) + cents(figures.salapi), tipped);
+    assert.ok(cents(figures.salapi) >= 2, "a tip never reads as if nothing went to Salapi");
+    assert.deepEqual(tipSplit(units), tip.tipRouterSplit(units), "one split, the router's and Cause v5's, for every whole cent");
+  }
 });
 
 test("the tipper's routed tip is one Activity row: the whole tip, with its fee parts, Salapi's alone since 25 Dec 2026; the organizer sees their 98%", async () => {

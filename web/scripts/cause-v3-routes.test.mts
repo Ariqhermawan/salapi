@@ -612,7 +612,7 @@ test("the Causes catalog reads v1 to v5 and orders them by each page's role; v3 
   assert.match(screen, /if \(page\.nextBefore === null \|\| catalogBrowseDone\(page, page\.nextBefore, listing\)\) return/);
   assert.match(screen, /\.filter\(set => set\.listing\.listed\)/);
   assert.match(screen, /causes\.sort\(\(a, b\) => rank\(a\) - rank\(b\) \|\|/);
-  assert.match(screen, /id: source === "v1" \? cause\.id : causeRouteId\(source, cause\.id\)/);
+  assert.match(screen, /const id = source === "v1" \? cause\.id : causeRouteId\(source, cause\.id\);/);
   const browse = source("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(browse, /return !live \|\| causeV2RouteId\(id\) \|\| causeV5RouteId\(id\) \? `\/cause\/\$\{id\}` : causeV1DetailPath\(id\);/);
   assert.match(browse, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(route\?\.key \?\? "v1"\)\}\/\$\{route \? route\.id : id\}`/);

@@ -24,10 +24,11 @@
 /* The tag that was tapped, where you are in it, and Close. The row is a handle too. */
 .head { display: flex; flex: none; min-height: 44px; align-items: center; gap: 8px; padding: 0 16px 0 20px; }
 .title { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; column-gap: 8px; }
-.name { display: inline-flex; align-items: center; gap: 6px; margin: 0; font: 500 24px/32px var(--font); white-space: nowrap; }
+/* One line, except a long category on a small phone (Filipino "Pangangalaga sa hayop" at 360 px), which wraps before Close. */
+.name { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; margin: 0; font: 500 24px/32px var(--font); }
 .name > svg { flex: none; width: 20px; height: 20px; }
 .name > svg[data-pick="trending"] { color: #ffb347; }
-.name > svg[data-pick="new"] { color: var(--primary-base); }
+.name > svg[data-pick="new"], .name > svg[data-pick="foryou"] { color: var(--primary-base); }
 .name > svg[data-pick="almost"] { color: #1fc16b; }
 .count { flex: none; margin: 0; color: var(--text-sub-600); font: 400 16px/24px var(--font); font-variant-numeric: tabular-nums; }
 .close {
@@ -37,6 +38,8 @@
   transition: scale 150ms ease-out;
 }
 .close:active { scale: 0.96; }
+/* The 40 px circle takes a 44 px touch. */
+.close::after { position: absolute; inset: -3px; content: ""; }
 
 /* The kit's pager (the story slider's dots), narrower so nine causes and more fit a 320 px phone. */
 .dots { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 0; margin: 0 0 4px; padding: 0 16px; }
