@@ -8,8 +8,10 @@ import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readContract, sc } from "@/lib/server/stellar";
 import { readTestnetAccount, testnetUsdcBalance } from "@/lib/server/usdcWallet";
 import {
-  maxOrganizerBps, settlementOwners, settlementSplit, settlementStep, settlementTime, SPRINT2_CAMPAIGN_VERSION, validSettlementFees,
+  maxOrganizerBps, settlementOwners, settlementSplit, settlementStep, settlementTime, settlementUsdc as amount, SPRINT2_CAMPAIGN_VERSION,
+  validSettlementFees, type SettlementEvent,
 } from "@/lib/sprint2-settlement";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { USDC_TESTNET_SAC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 
 /** D4: what an action must move, fixed at review time and checked against the confirmed Testnet result
@@ -59,11 +61,14 @@ export async function settlementSession() {
   return { config, wallet };
 }
 
+/** A read of the contract that gives up in time to say so: guests wait for it too. */
+const read = (contractId: string, method: string, args: Parameters<typeof readContract>[2] = []) => readContract(contractId, method, args, 10_000);
+
 export async function settlementDeployment() {
   const config = settlementConfig();
   if (!config) throw new Error(UNAVAILABLE);
   const [version, raw] = await Promise.all([
-    readContract(config.contractId, "version"), readContract(config.contractId, "settings"),
+    read(config.contractId, "version"), read(config.contractId, "settings"),
   ]);
   const settings = raw as Record<string, unknown> | null;
   if (version !== SPRINT2_CAMPAIGN_VERSION || settings?.token !== config.token || settings?.treasury !== config.treasury
@@ -80,20 +85,29 @@ type RawCampaign = {
   proof_hash: Uint8Array | null; proof_url: string; approvals: string[];
 };
 
-const amount = (value: bigint) => `${usdcUnitsToAmount(value)} USDC`;
+/** One line of a review. `full`: the whole address or hash behind a short value. `at`: a time in ledger seconds, which the
+ *  screen writes in the reader's own zone. */
+export type SettlementRow = { label: string; value: string; full?: string; at?: number };
+/** What is saved with the review and must read the same at Confirm: every row, whole. */
+const lines = (rows: SettlementRow[]) => rows.map(row => `${row.label} ${row.value}${row.full ? ` · ${row.full}` : ""}`);
+const short = (value: string) => `${value.slice(0, 8)}…${value.slice(-6)}`;
+const until = (label: string, seconds: bigint): SettlementRow => ({ label, value: settlementTime(seconds), at: Number(seconds) });
 const share = (bps: number) => `${bps / 100}%`;
 const validUnits = (value: unknown): value is bigint => typeof value === "bigint" && value >= 0n && value <= (1n << 63n) - 1n;
 const validWallet = (value: unknown): value is string => typeof value === "string" && StrKey.isValidEd25519PublicKey(value);
 
+export type SettlementCampaign = RawCampaign;
+
 export async function readSettlementCampaign(deployment: SettlementDeployment, id: bigint) {
-  const c = await readContract(deployment.contractId, "campaign", [sc.u64(id)]) as RawCampaign | null;
+  const c = await read(deployment.contractId, "campaign", [sc.u64(id)]) as RawCampaign | null;
   if (!c || c.id !== id || typeof c.title !== "string" || !Array.isArray(c.state) || c.state.length !== 1
     || !["Funding", "PendingProof", "Refundable", "Released", "Closed"].includes(c.state[0])
     || !validUnits(c.total) || !validUnits(c.escrow) || c.escrow > c.total
     || !c.config || c.config.token !== deployment.token || !validWallet(c.config.creator) || !validWallet(c.config.beneficiary)
     || new Set([c.config.creator, c.config.beneficiary, deployment.treasury]).size !== 3
     || typeof c.config.funding_deadline !== "bigint" || typeof c.config.review_deadline !== "bigint"
-    || c.config.funding_deadline <= 0n || c.config.review_deadline <= c.config.funding_deadline
+    // The contract takes any number; past the second one no date can be written.
+    || c.config.funding_deadline <= 0n || c.config.review_deadline <= c.config.funding_deadline || c.config.review_deadline > 8_640_000_000_000n
     || !Array.isArray(c.config.approvers) || c.config.approvers.length !== 3 || !c.config.approvers.every(validWallet)
     || new Set(c.config.approvers).size !== 3 || !Array.isArray(c.approvals) || new Set(c.approvals).size !== c.approvals.length
     || !c.approvals.every(approver => c.config.approvers.includes(approver))
@@ -103,9 +117,34 @@ export async function readSettlementCampaign(deployment: SettlementDeployment, i
   return c;
 }
 
+const receipts = (contractId: string, columns: string) => createSupabaseAdmin().from("sprint2_settlement_receipts")
+  .select(columns).eq("contract_id", contractId).eq("status", "confirmed").abortSignal(AbortSignal.timeout(4_000));
+
+/** The newest campaigns made here. Anyone can make one on the contract itself, with a title and a proof link of their own,
+ *  so its own listing is not shown on Salapi's pages. */
+export async function readSettlementCampaigns(deployment: SettlementDeployment): Promise<RawCampaign[]> {
+  const { data, error } = await receipts(deployment.contractId, "id:receipt->>campaignId").eq("action", "create")
+    .order("updated_at", { ascending: false }).limit(10);
+  if (error) throw new Error("The pilot's campaigns could not be read.");
+  return Promise.all(((data ?? []) as unknown as { id: string | null }[]).filter(row => row.id).map(row => readSettlementCampaign(deployment, campaignId(row.id))));
+}
+
+/** When each step of a campaign happened and in which transaction, oldest first, from the pilot's confirmed receipts. All of
+ *  it is public on Stellar Testnet; whose receipt it is, the review and the envelope are never read here. */
+export async function readSettlementEvents(contractId: string, id: bigint): Promise<SettlementEvent[]> {
+  // ponytail: 200 actions of one campaign; only the pilot's own accounts can add one. By name first, so that `approve` (three at
+  // most) and `create`, which says the campaign is Salapi's, are never the ones left out.
+  const { data, error } = await receipts(contractId, "action, hash:transaction_hash, at:receipt->closedAt")
+    .or(`request->>campaignId.eq.${id},receipt->>campaignId.eq.${id}`).order("action").order("updated_at", { ascending: false }).limit(200);
+  if (error) throw new Error("The campaign's receipts could not be read.");
+  // The receipts of 25 Dec 2026, the pilot's own two runs, keep the time as text; later ones as a number.
+  return ((data ?? []) as unknown as (Omit<SettlementEvent, "at"> & { at: number | string | null })[]).map(event => ({ ...event, at: Number(event.at) }))
+    .filter(event => /^[a-f0-9]{64}$/.test(event.hash) && Number.isSafeInteger(event.at) && event.at > 0).sort((a, b) => a.at - b.at);
+}
+
 /** The Testnet ledger's own time in seconds: the one the contract compares its deadlines with. */
 export async function settlementClock(contractId: string): Promise<bigint> {
-  const clock = await readContract(contractId, "clock");
+  const clock = await read(contractId, "clock");
   if (typeof clock !== "bigint" || clock <= 0n) throw new Error("The Testnet ledger clock is unavailable.");
   return clock;
 }
@@ -125,6 +164,8 @@ const requirePayoutLines = (creator: string, organizerBps: number, beneficiary: 
   usdcAvailable("The beneficiary wallet", beneficiary), usdcAvailable("The Salapi treasury", treasury),
   ...(organizerBps > 0 ? [usdcAvailable("The organizer wallet", creator)] : []),
 ]);
+
+const reviewed = (rows: SettlementRow[]) => ({ rows, lines: lines(rows) });
 
 export async function settlementOperation(input: unknown, wallet: string, deployment: SettlementDeployment) {
   if (!input || typeof input !== "object") throw new Error("Choose a campaign action.");
@@ -152,18 +193,18 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       creator_cut_bps: sc.u32(organizerBps), funding_deadline: sc.u64(funding),
       review_deadline: sc.u64(review), approvers: approvers.map(sc.addr),
     }), sc.str(title)];
-    return { method, args, request, expect: NOTHING_MOVES, lines: [
-      `Create “${title}” with Circle USDC on Stellar Testnet.`,
-      `Organizer ${share(organizerBps)} · ${wallet}`, `Salapi ${share(platformBps)} · ${treasury}`,
-      `Beneficiary receives the remainder · ${beneficiary}`,
-      `Funding ends ${settlementTime(funding)}`,
-      `Review ends ${settlementTime(review)}`, `Approvers · ${approvers.join(", ")}`,
-    ] };
+    return { method, args, request, expect: NOTHING_MOVES, ...reviewed([
+      { label: "Campaign", value: title },
+      { label: "Beneficiary", value: share(10_000 - organizerBps - platformBps), full: beneficiary },
+      { label: "Organizer", value: share(organizerBps), full: wallet }, { label: "Salapi", value: share(platformBps), full: treasury },
+      until("Donations close", funding), until("Review ends", review),
+      ...approvers.map((approver, index) => ({ label: `Approver ${index + 1}`, value: short(approver), full: approver })),
+    ]) };
   }
 
   const id = campaignId(v.campaignId);
   const c = await readSettlementCampaign(deployment, id);
-  const header = `Campaign #${id} · ${c.title}`;
+  const header: SettlementRow = { label: "Campaign", value: c.title, full: `#${id}` };
   const request = { kind: method, campaignId: id.toString() };
   const chainId = sc.u64(id);
   const step = settlementStep(c, clock);
@@ -177,11 +218,12 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       if (available < units) throw new Error(`Your wallet has ${amount(available)} available.`);
       return { method, args: [chainId, sc.addr(wallet), sc.i128(units)],
         request: { ...request, amount: usdcUnitsToAmount(units) },
-        expect: { credits: credit(token, contractId, units), debits: [{ token, amountUnits: units.toString() }] }, lines: [
-          header, `Donate ${amount(units)} to escrow.`,
-          `On release, organizer ${share(c.config.creator_cut_bps)} · ${c.config.creator}`,
-          `Salapi ${share(platformBps)} · ${treasury}`, `Beneficiary receives the remainder · ${c.config.beneficiary}`,
-        ] };
+        expect: { credits: credit(token, contractId, units), debits: [{ token, amountUnits: units.toString() }] }, ...reviewed([
+          header, { label: "You donate", value: amount(units) }, { label: "Held by", value: "The contract", full: contractId },
+          { label: "Beneficiary on release", value: share(10_000 - c.config.creator_cut_bps - platformBps), full: c.config.beneficiary },
+          { label: "Organizer on release", value: share(c.config.creator_cut_bps), full: c.config.creator },
+          { label: "Salapi on release", value: share(platformBps), full: treasury },
+        ]) };
     }
     case "submit_proof": {
       if (step.action !== "submit_proof") throw notNow();
@@ -189,7 +231,8 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       const hash = proofHash(v.hash);
       const url = publicProofUrl(v.url);
       return { method, args: [chainId, campaignStruct({ hash: sc.bytes(Buffer.from(hash, "hex")), url: sc.str(url) })],
-        request: { ...request, hash, url }, expect: NOTHING_MOVES, lines: [header, `Submit proof ${hash}`, url] };
+        request: { ...request, hash, url }, expect: NOTHING_MOVES,
+        ...reviewed([header, { label: "Proof link", value: url }, { label: "Fingerprint", value: short(hash), full: hash }]) };
     }
     case "approve": {
       // The third approver may still approve after two did, so this asks the contract's own conditions, not the step.
@@ -198,24 +241,26 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       if (c.approvals.includes(wallet)) throw new Error("Your wallet already approved this proof. Another approver has to sign in.");
       const hash = Buffer.from(c.proof_hash).toString("hex");
       return { method, args: [chainId, sc.addr(wallet), sc.bytes(c.proof_hash)], request, expect: NOTHING_MOVES,
-        lines: [header, `Approve proof ${hash} as ${wallet}.`] };
+        ...reviewed([header, { label: "Proof", value: short(hash), full: hash }, { label: "You approve as", value: short(wallet), full: wallet },
+          { label: "What happens", value: ["One more approval is needed", "The release opens"][c.approvals.length] ?? "The release is already open" }]) };
     }
     case "release": {
       if (step.action !== "release" || !c.proof_hash) throw notNow();
       await requirePayoutLines(c.config.creator, c.config.creator_cut_bps, c.config.beneficiary, treasury);
-      const split = settlementSplit(c.escrow, c.config.creator_cut_bps, platformBps, capBps);
+      const split = settlementSplit(c.escrow, c.config.creator_cut_bps, platformBps, capBps), proof = Buffer.from(c.proof_hash).toString("hex");
       return { method, args: [chainId], request, expect: { debits: [], credits: [
         ...credit(token, c.config.beneficiary, split.beneficiary), ...credit(token, c.config.creator, split.organizer),
-        ...credit(token, treasury, split.platform)] }, lines: [
-        header, `Release ${amount(c.escrow)} approved for proof ${Buffer.from(c.proof_hash).toString("hex")}.`,
-        `Beneficiary ${amount(split.beneficiary)} · ${c.config.beneficiary}`,
-        `Organizer ${amount(split.organizer)} · ${c.config.creator}`,
-        `Salapi treasury ${amount(split.platform)} · ${treasury}`,
-      ] };
+        ...credit(token, treasury, split.platform)] }, ...reviewed([
+        header, { label: "Leaves the contract", value: amount(c.escrow) },
+        { label: "Beneficiary", value: amount(split.beneficiary), full: c.config.beneficiary },
+        { label: "Organizer", value: amount(split.organizer), full: c.config.creator },
+        { label: "Salapi", value: amount(split.platform), full: treasury },
+        { label: "Approved proof", value: short(proof), full: proof },
+      ]) };
     }
     case "refund": {
       if (step.action !== "refund") throw notNow();
-      const contribution = await readContract(contractId, "contribution", [chainId, sc.addr(wallet)]) as
+      const contribution = await read(contractId, "contribution", [chainId, sc.addr(wallet)]) as
         { amount?: unknown; refunded?: unknown } | null;
       if (contribution?.refunded === true) throw new Error("Your wallet already claimed its refund.");
       if (contribution?.amount === 0n) throw new Error("Your wallet did not donate to this campaign.");
@@ -223,9 +268,9 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
         || contribution.refunded !== false) throw new Error("Your wallet's contribution could not be read.");
       await usdcAvailable("Your wallet", wallet);
       return { method, args: [chainId, sc.addr(wallet)], request,
-        expect: { credits: credit(token, wallet, contribution.amount), debits: [] }, lines: [
-        header, `Refund the full ${amount(contribution.amount)} to ${wallet}.`, "Organizer and Salapi allocations are 0 USDC.",
-      ] };
+        expect: { credits: credit(token, wallet, contribution.amount), debits: [] }, ...reviewed([
+        header, { label: "You get back", value: amount(contribution.amount), full: wallet }, { label: "Fees taken", value: "None" },
+      ]) };
     }
     default:
       throw new Error("Choose a supported campaign action.");

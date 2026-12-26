@@ -1,95 +1,51 @@
-import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { campaignId, publicProofUrl } from "@/lib/campaign";
 import { readAccountWallet } from "@/lib/server/accountWallet";
-import { readSettlementCampaign, settlementClock, settlementConfig, settlementDeployment, settlementOpenTo } from "@/lib/server/sprint2Campaign";
-import { maxOrganizerBps, settlementStep, settlementTime } from "@/lib/sprint2-settlement";
-import { usdcUnitsToAmount } from "@/lib/usdc";
-import { SettlementForm, SettlementReceipts } from "./SettlementForm";
-import styles from "./settlement.module.css";
+import {
+  readSettlementCampaign, readSettlementCampaigns, readSettlementEvents, settlementClock, settlementConfig, settlementDeployment, settlementOpenTo,
+} from "@/lib/server/sprint2Campaign";
+import { TIME_ZONE_COOKIE, viewerTimeZone } from "@/lib/time-zone";
+import { cancelSettlement, checkSettlementReceipt, confirmSettlement, listSettlementReceipts, prepareSettlement } from "./actions";
+import SettlementScreen, { type SettlementContent, type SettlementViewer } from "./SettlementScreen";
 
 export const metadata = { title: "Sprint 2 USDC settlement · Salapi", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 // Confirm waits up to 30 seconds for the ledger, after its own reads.
 export const maxDuration = 60;
 
-export default async function SettlementPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
-  if (!settlementConfig()) notFound();
-  const { id } = await searchParams;
-  const path = "/sprint-2/settlement";
+const actions = { prepare: prepareSettlement, confirm: confirmSettlement, cancel: cancelSettlement, check: checkSettlementReceipt, list: listSettlementReceipts };
+
+/** Anyone may read (Ariq, 26 Dec 2026): it shows only what is public on Stellar Testnet. Acting is for the pilot's own
+ *  accounts; what this says about the viewer only chooses the words, each action refuses on its own (settlementSession). */
+async function readViewer(): Promise<SettlementViewer> {
   const viewer = await readAccountWallet();
-  // Production: an account that is not listed sees no pilot at all. The actions refuse it on their own (settlementSession).
-  if (viewer.ownerId && !settlementOpenTo(viewer.ownerId)) notFound();
-  return <main className={styles.page}>
-    <header><h1>USDC campaign settlement</h1><p>Stellar Testnet pilot</p></header>
-    {!viewer.ok ? <section className={styles.card}>
-      {viewer.code === "guest"
-        ? <Link href={`/signin?next=${encodeURIComponent(id ? `${path}?id=${encodeURIComponent(id)}` : path)}`}>Sign in to continue</Link>
-        : viewer.code === "no_wallet" ? <p>Set up your personal Testnet wallet to continue.</p>
-        : <p>Your account could not be read. Reload the page to try again.</p>}
-    </section> : <SettlementContent id={id} address={viewer.address} />}
-  </main>;
+  if (viewer.ownerId && !settlementOpenTo(viewer.ownerId)) return { kind: "reader" };
+  if (!viewer.ok) return { kind: viewer.code as "guest" | "no_wallet" | "unavailable" };
+  return viewer.passkey ? { kind: "passkey" } : { kind: "member", address: viewer.address };
 }
 
-async function readCampaign(contract: Awaited<ReturnType<typeof settlementDeployment>>, id: string) {
-  const [campaign, clock] = await Promise.all([readSettlementCampaign(contract, campaignId(id)), settlementClock(contract.contractId)]);
-  let proofUrl: string | null = null;
-  if (campaign.proof_url) {
-    try { proofUrl = publicProofUrl(campaign.proof_url); } catch { /* Show the hash for proofs without a safe URL. */ }
+export default async function SettlementPage({ searchParams }: { searchParams: Promise<{ id?: string; new?: string }> }) {
+  if (!settlementConfig()) notFound();
+  const { id, new: fresh } = await searchParams;
+  const [viewer, deployment, jar] = await Promise.all([readViewer(), settlementDeployment().catch(() => null), cookies()]);
+
+  async function read(): Promise<SettlementContent> {
+    if (!deployment) return { kind: "unreadable" };
+    if (id === undefined && fresh !== undefined && viewer.kind === "member") return { kind: "new" };
+    try {
+      const clock = settlementClock(deployment.contractId);
+      if (id === undefined) return { kind: "list", campaigns: await readSettlementCampaigns(deployment), clock: await clock };
+      const number = campaignId(id);
+      const [campaign, events] = await Promise.all([readSettlementCampaign(deployment, number), readSettlementEvents(deployment.contractId, number).catch(() => null)]);
+      // Anyone can make a campaign on the contract itself, with any title and proof link: Salapi shows a stranger only its own.
+      // Without the receipts nobody can tell, so only the pilot's own accounts still get what the contract says.
+      if (viewer.kind !== "member" && !events?.some(event => event.action === "create")) return { kind: events ? "missing" : "unreadable" };
+      let proofUrl: string | null = null;
+      if (campaign.proof_url) try { proofUrl = publicProofUrl(campaign.proof_url); } catch { /* A proof without a safe link shows its fingerprint. */ }
+      return { kind: "campaign", campaign, clock: await clock, events, proofUrl };
+    } catch { return id === undefined ? { kind: "unreadable" } : { kind: "missing" }; }
   }
-  return { campaign, clock, proofUrl, step: settlementStep(campaign, clock) };
-}
-
-/** A deadline with how far it is from the ledger's clock, so nobody has to work out UTC to know how long to wait. */
-function deadline(seconds: bigint, clock: bigint) {
-  const left = seconds - clock;
-  return `${settlementTime(seconds)} · ${left <= 0n ? "passed" : left < 3600n ? `in ${left / 60n} min ${left % 60n} s`
-    : `in ${left / 3600n} h ${left % 3600n / 60n} min`}`;
-}
-
-async function SettlementContent({ id, address }: { id?: string; address: string }) {
-  const deployment = await settlementDeployment().catch(() => null);
-  if (!deployment) return <div className={styles.card} role="alert">
-    <p>The pilot contract could not be read, or its settings are not the ones configured here.</p>
-    <Link href="/sprint-2/settlement">Try again</Link>
-  </div>;
-  const read = id ? await readCampaign(deployment, id).catch(() => null) : undefined;
-  if (read === null) return <div className={styles.card} role="alert">
-    <p>Campaign #{id} was not found, or Stellar Testnet could not be read.</p>
-    <Link href="/sprint-2/settlement">Open settlement</Link>
-  </div>;
-  const campaign = read?.campaign;
-  return <>
-    <form className={styles.search}>
-      <label>Campaign ID <input name="id" inputMode="numeric" pattern="[0-9]+" defaultValue={id} required /></label>
-      <button>Open campaign</button>
-      {campaign && <Link href="/sprint-2/settlement">Create campaign</Link>}
-    </form>
-    <p>Your wallet · {address}</p>
-    {read && campaign && <section className={styles.card}>
-      <h2>#{campaign.id.toString()} · {campaign.title}</h2>
-      <dl>
-        <dt>Status</dt><dd>{campaign.state[0]} · {read.step.text}</dd>
-        <dt>Testnet clock</dt><dd>{settlementTime(read.clock)} when this page loaded. Reload it after a deadline passes.</dd>
-        <dt>Funding ends</dt><dd>{deadline(campaign.config.funding_deadline, read.clock)}</dd>
-        <dt>Review ends</dt><dd>{deadline(campaign.config.review_deadline, read.clock)}</dd>
-        <dt>Donated in total</dt><dd>{usdcUnitsToAmount(campaign.total)} USDC</dd>
-        <dt>Recorded escrow</dt><dd>{usdcUnitsToAmount(campaign.escrow)} USDC</dd>
-        <dt>Approvals</dt><dd>{campaign.approvals.length} given, 2 needed
-          <ul>{campaign.config.approvers.map(approver => <li key={approver}>
-            {approver} · {campaign.approvals.includes(approver) ? "approved" : "not yet"}</li>)}</ul></dd>
-        <dt>Organizer</dt><dd>{campaign.config.creator_cut_bps / 100}% · {campaign.config.creator}</dd>
-        <dt>Salapi treasury</dt><dd>{deployment.platformBps / 100}% · {deployment.treasury}</dd>
-        <dt>Beneficiary</dt><dd>{campaign.config.beneficiary}</dd>
-        {campaign.proof_hash && <>
-          <dt>Proof</dt><dd>{read.proofUrl && <a href={read.proofUrl} target="_blank" rel="noopener noreferrer">Public proof </a>}
-            {Buffer.from(campaign.proof_hash).toString("hex")}</dd>
-        </>}
-      </dl>
-    </section>}
-    <SettlementForm key={campaign?.id.toString() ?? "create"} campaignId={campaign?.id.toString()} next={read ? read.step.action : "create"}
-      maxShare={maxOrganizerBps(deployment.platformBps, deployment.capBps) / 100} />
-    <SettlementReceipts />
-    <p><a href={`https://stellar.expert/explorer/testnet/contract/${deployment.contractId}`}>Testnet contract</a></p>
-  </>;
+  return <SettlementScreen viewer={viewer} deployment={deployment} content={await read()} actions={actions}
+    timeZone={viewerTimeZone(jar.get(TIME_ZONE_COOKIE)?.value) ?? "UTC"} />;
 }

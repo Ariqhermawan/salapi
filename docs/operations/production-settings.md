@@ -68,9 +68,10 @@ Sejak 8 Desember 2026 sekitar 17:28 WIB, Production memakai `NETWORK_FEE_SPONSOR
 | `SPRINT2_SETTLEMENT_TREASURY` | Alamat treasury yang dikunci kontrak itu, yaitu wallet fee utama (`USDC_WITHDRAWAL_FEE_WALLET` di `web/lib/usdc.ts`). |
 | `SPRINT2_SETTLEMENT_PLATFORM_BPS` | Bagian Salapi, `200` (2%). |
 | `SPRINT2_SETTLEMENT_CAP_BPS` | Batas gabungan, `700` (7%). Bagian penggalang paling banyak adalah sisanya, 5%. |
-| `SPRINT2_SETTLEMENT_OWNERS` | User id Supabase yang boleh memakainya di Production, dipisah koma. |
+| `SPRINT2_SETTLEMENT_OWNERS` | User id Supabase yang boleh bertindak di Production, dipisah koma. |
 
-- Di Production, kosong berarti tertutup. Akun yang tidak terdaftar melihat halaman tidak ditemukan dan semua aksinya ditolak server; tamu hanya melihat tautan masuk. Preview dan development lokal tetap terbuka untuk semua akun yang masuk.
+- Di Production, kosong berarti halamannya tertutup untuk semua orang. Kalau terisi, siapa pun boleh membaca kampanye, langkah, dan tautan transaksinya tanpa masuk (keputusan Ariq, 26 Desember 2026), karena semuanya sudah publik di Stellar Testnet. Hanya akun terdaftar yang bisa bertindak; server menolak semua aksi dari akun lain. Preview dan development lokal membolehkan semua akun yang masuk.
+- Jangan menutup halaman ini selama Stellar masih menilai Sprint 2, karena catatan buktinya menunjuk ke sini.
 - Empat setelan pertama harus sama persis dengan `settings` di kontrak. Kalau berbeda, halaman menyebut kontraknya tidak terbaca atau setelannya tidak cocok, dan tidak ada yang bisa disiapkan.
 - Terapkan migrasi `20261209123000_sprint2_settlement_receipts`, lalu `20261225181000_sprint2_settlement_expired`, sebelum mengisi setelannya. File kedua wajib: `20261217130000` sudah berjalan di Production saat tabelnya belum ada, jadi tanpa file kedua tabelnya menolak status `expired` dan satu transaksi yang hilang mengunci wallet itu dari semua aksi pilot berikutnya.
 - Untuk menutup lagi, kosongkan `SPRINT2_SETTLEMENT_OWNERS` lalu redeploy build terbaru. Sebelum itu, selesaikan rilis atau refund setiap kampanye yang masih memegang USDC, karena aksinya ikut tertutup. Kontraknya sendiri tetap berjalan di Testnet.
