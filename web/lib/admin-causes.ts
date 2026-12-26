@@ -1,5 +1,6 @@
 // The admin panel's list of causes: what lib/server/adminCauses.ts reads and lib/admin-causes-view.ts draws.
 import type { Segment } from "./admin-money.ts";
+import type { CauseGifts } from "./admin-overview.ts";
 import type { CauseControl, ControlRow } from "./cause-controls.ts";
 
 /** `ended`: no new gifts, the money still has a way to go. `paid`: it went to the cause. `refunding`: donors can take it back.
@@ -36,6 +37,8 @@ export type AdminCausesData = {
   held: number | null;
   /** Every open report in the queue, also one about an NGO or an earlier cause with the same number. null: not read. */
   reports: { open: number; review: number } | null;
+  /** What real people gave, by controlKey(), as the ledger had it at `readAt`; `since`: its first day. null: not read. */
+  gifts: { byCause: ReadonlyMap<string, CauseGifts>; since: string | null; readAt: string } | null;
   /** The last steps, newest first. null: not read. */
   log: readonly ControlRow[] | null;
   /** The usernames of the admins behind the steps, by lowercase account id. */

@@ -7,6 +7,7 @@ import { CLEAR, CLOCK, DAY, dayFormat, dayMs, type Desk, FEE_ENDS, type FlowKey,
 import { flow } from "./admin-money-flow.ts";
 import { checking, did, figure, forDays, heldMoney, inRoomOf, isOut, lent, nearly, outWords, personLink, sayRunway, stamp, unfinished, wallet } from "./admin-money-view.ts";
 import { accountSegment, dailySignups, onlyReal as realOf } from "./admin-users.ts";
+import { controlKey } from "./cause-controls.ts";
 
 const MEASURES = [["pendapatan", "Pendapatan", "USDC"], ["donasi", "Donasi", "USDC"], ["tip", "Tip", "USDC"], ["gas", "Gas fee", "XLM"]] as const;
 const KINDS = [["semua", "Semua"], ["donasi", "Donasi"], ["tip", "Tip"], ["fee", "Fee masuk"], ["gas", "Gas fee"]] as const;
@@ -33,6 +34,8 @@ const goTo = (view: View, patch: Partial<View> = {}) => { const params = new URL
 export type Act = { hash: string; at: number; day: string; row: RealRow; donated: bigint | null; tipped: bigint | null; fee: bigint | null; gas: bigint | null;
   /** What Salapi gets of this donation once the organizer withdraws. null: no donation, or a contract whose share is not known. */
   due: bigint | null };
+/** What real people gave to one cause, and who they are. */
+export type CauseGifts = { units: bigint; gifts: number; donors: ReadonlySet<string> };
 const isTip = (row: RealRow) => row.kind === "tip" || row.kind === "gift_tip";
 /** Newest first. */
 export function actsOf(D: Desk): Act[] {
@@ -44,6 +47,17 @@ export function actsOf(D: Desk): Act[] {
   }
   // An estimate, rounded down: a contract may round its share of one donation a unit differently.
   return [...map.values()].map(act => { const bps = D.data.feeBps?.get(contract.get(act.hash) ?? ""); return { ...act, due: act.donated === null || bps === undefined ? null : act.donated * BigInt(bps) / 10_000n }; }).sort((a, b) => b.at - a.at);
+}
+/** What real people gave, by cause (controlKey): the same donations as Ringkasan's "Donasi lewat Salapi", over all time. */
+export function giftsByCause(D: Desk): Map<string, CauseGifts> {
+  const cause = new Map(D.data.ledger!.rows.flatMap(row => row.contractId && row.campaignId !== null ? [[row.hash, controlKey(row.contractId, row.campaignId)] as const] : [])), map = new Map<string, { units: bigint; gifts: number; donors: Set<string> }>();
+  for (const { hash, donated, row } of actsOf(D)) {
+    const key = cause.get(hash);
+    if (!donated || !key) continue;
+    const at = map.get(key) ?? { units: 0n, gifts: 0, donors: new Set<string>() };
+    at.units += donated; at.gifts++; at.donors.add(row.pid); map.set(key, at);
+  }
+  return map;
 }
 /** An amount in a sentence: the digits that say something, the exact one on hover. */
 const about = (units: bigint, unit: string) => html`<span class="amt" title="${text(units)} ${unit}">${rounded(units)} ${unit}</span>`;
