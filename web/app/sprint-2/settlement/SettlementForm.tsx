@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import {
   RiAddLine, RiArrowDownSLine, RiArrowGoBackLine, RiCheckDoubleLine, RiFileTextLine, RiHandHeartLine, RiSendPlaneLine, RiShieldUserLine, RiTimeLine,
 } from "@remixicon/react";
@@ -36,8 +36,9 @@ const WORDS: Record<SettlementAction, { review: string; go: string; receipt: str
 const STATUS: Record<string, [word: string, tone: "success" | "warning" | "faded"]> = {
   confirmed: ["Confirmed", "success"], pending: ["No result yet", "warning"], submitting: ["No result yet", "warning"], failed: ["Failed", "faded"], expired: ["Never sent", "faded"],
 };
-/** The addresses and hashes typed by hand are shown whole before they are signed. */
-const TYPED: readonly SettlementAction[] = ["create", "submit_proof"];
+/** Says to an open "Your receipts" that this wallet has just sent, or tried to send, something. */
+const SENT = "salapi:settlement-sent";
+const sent = () => { window.dispatchEvent(new Event(SENT)); };
 
 export function SettlementHeader({ sub }: { sub: string }) {
   const back = useGoBack("/app");
@@ -66,7 +67,9 @@ export function MemberPanel({ campaignId, panel, proofUrl, wallet, maxShare, act
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
-  const router = useRouter();
+  const router = useRouter(), result = useRef<HTMLDivElement>(null);
+  // What was pressed may be gone with the campaign's next step: the reader goes on from the answer.
+  useEffect(() => { if (outcome) result.current?.focus(); }, [outcome]);
 
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,6 +91,7 @@ export function MemberPanel({ campaignId, panel, proofUrl, wallet, maxShare, act
       setReview(null);
       if (result.ok) setOutcome({ ...result, id, action: kind });
       else setError(result.error);
+      sent();
       router.refresh();
     });
   }
@@ -97,6 +101,7 @@ export function MemberPanel({ campaignId, panel, proofUrl, wallet, maxShare, act
       const result = await actions.check(id).catch(lost);
       if (!result.ok) return setError(result.error);
       setOutcome({ ...result, id, action: kind });
+      sent();
       router.refresh();
     });
   }
@@ -110,7 +115,7 @@ export function MemberPanel({ campaignId, panel, proofUrl, wallet, maxShare, act
   return <section className={`${styles.card} ${styles.next}`} data-act={action ?? undefined}>
     <span className={styles.big} data-tone={panel.finished ? "done" : undefined} aria-hidden="true">{action ? WORDS[action].icon : panel.finished ? <RiCheckDoubleLine size={24} /> : <RiTimeLine size={24} />}</span>
     <h2>{panel.title}</h2><p>{panel.text}</p>
-    <div role="status" className={styles.live}>
+    <div role="status" className={styles.live} ref={result} tabIndex={-1}>
       {outcome ? <Result outcome={outcome} busy={busy} onCheck={() => check(outcome)} /> : null}
       {busy && !review ? <p>Waiting for Stellar Testnet. This can take up to a minute.</p> : null}
     </div>
@@ -146,23 +151,27 @@ function Field({ label, code, ...input }: { label: string; code?: boolean } & Re
 }
 
 function ReviewBody({ review, busy, onConfirm, onCancel }: { review: Review; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
-  const left = () => Math.max(0, Math.ceil((new Date(review.expiresAt).getTime() - Date.now()) / 1000));
-  const [seconds, setSeconds] = useState(left);
-  useEffect(() => { const timer = window.setInterval(() => setSeconds(left()), 1000); return () => window.clearInterval(timer); });
+  const [end] = useState(() => performance.now() + review.seconds * 1000), [seconds, setSeconds] = useState(review.seconds);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(Math.max(0, Math.ceil((end - performance.now()) / 1000))), 1000);
+    return () => window.clearInterval(timer);
+  }, [end]);
+  const expired = !busy && !seconds;
   const [zone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  return <>
+  return <div lang="en">
     <dl className={styles.review}>
       {[...review.rows, { label: "Network fee", value: review.fee }].map(({ label, value, full, at }: Review["rows"][number]) => <div key={label}>
-        <dt>{label}</dt><dd title={full}>{at ? settlementWhen(at, zone, true) : value}{full && TYPED.includes(review.action) ? <small>{full}</small> : null}</dd></div>)}
+        <dt>{label}</dt><dd>{at ? settlementWhen(at, zone, true) : value}{full ? <small>{full}</small> : null}</dd></div>)}
     </dl>
     <div className={kit.sheetActions}>
-      <button type="button" className={`${kit.btn} ${kit.btnFull} ${kit.btnPrimary}`} disabled={!busy && !seconds} aria-busy={busy || undefined} aria-disabled={busy || undefined}
-        onClick={() => { if (!busy) onConfirm(); }}>{busy ? "Waiting for Stellar…" : WORDS[review.action].go}</button>
+      {/* Never `disabled`: the focus would fall out of the sheet as it expires. */}
+      <button type="button" className={`${kit.btn} ${kit.btnFull} ${kit.btnPrimary} ${expired ? styles.expired : ""}`} aria-busy={busy || undefined} aria-disabled={busy || expired || undefined}
+        onClick={() => { if (!busy && !expired) onConfirm(); }}>{busy ? "Waiting for Stellar…" : WORDS[review.action].go}</button>
       <button type="button" className={`${kit.btn} ${kit.btnFull} ${kit.btnSecondary}`} disabled={busy} onClick={onCancel}>Cancel</button>
     </div>
-    <p className={styles.expires}>{busy ? "This can take up to a minute. Keep this page open." : seconds
-      ? <span role="timer">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span> : "This review expired. Cancel it and review again."}</p>
-  </>;
+    {busy || expired ? null : <p className={styles.expires} role="timer">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</p>}
+    <p className={styles.expires} role="status">{busy ? "This can take up to a minute. Keep this page open." : expired ? "This review expired. Cancel it and review again." : null}</p>
+  </div>;
 }
 
 function Result({ outcome, busy, onCheck }: { outcome: Outcome; busy: boolean; onCheck: () => void }) {
@@ -173,7 +182,7 @@ function Result({ outcome, busy, onCheck }: { outcome: Outcome; busy: boolean; o
     <p className={styles.links}>
       {outcome.link ? <a href={outcome.link} target="_blank" rel="noopener noreferrer">View on Stellar</a> : null}
       {outcome.campaignId ? <Link href={campaignLink(outcome.campaignId)}>Open campaign #{outcome.campaignId}</Link> : null}
-      {outcome.status === "pending" ? <button type="button" disabled={busy} onClick={onCheck}>Check status</button> : null}
+      {outcome.status === "pending" ? <button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) onCheck(); }}>Check status</button> : null}
     </p>
   </div>;
 }
@@ -183,13 +192,18 @@ export function SettlementReceipts({ actions }: { actions: SettlementActions }) 
   const [rows, setRows] = useState<Receipt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
-  const router = useRouter();
+  const router = useRouter(), card = useRef<HTMLDetailsElement>(null);
   async function refresh() {
     const result = await actions.list().catch(() => ({ ok: false as const, error: "No answer arrived. Close this and open it again." }));
     if (result.ok) { setRows(result.receipts); setError(null); }
     else setError(result.error);
   }
-  return <details className={`${styles.card} ${styles.fold}`} onToggle={event => { if (event.currentTarget.open) start(refresh); }}>
+  useEffect(() => {
+    const again = () => { if (card.current?.open) start(refresh); };
+    window.addEventListener(SENT, again);
+    return () => window.removeEventListener(SENT, again);
+  });
+  return <details ref={card} className={`${styles.card} ${styles.fold}`} onToggle={event => { if (event.currentTarget.open) start(refresh); }}>
     <summary><h2>Your receipts</h2><RiArrowDownSLine size={22} aria-hidden="true" /></summary>
     {error ? <p role="alert" className={styles.error}>{error}</p> : null}
     {!rows && !error ? <p className={styles.note} role="status">Reading your receipts…</p> : null}
@@ -201,12 +215,14 @@ export function SettlementReceipts({ actions }: { actions: SettlementActions }) 
         <p className={styles.links}>
           {row.link ? <a href={row.link} target="_blank" rel="noopener noreferrer">View on Stellar</a> : null}
           {row.campaignId ? <Link href={campaignLink(row.campaignId)}>Campaign #{row.campaignId}</Link> : null}
-          {open ? <button type="button" disabled={busy} onClick={() => start(async () => {
+          {open ? <button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) start(async () => {
             const result = await actions.check(row.id).catch(lost);
             if (!result.ok) return setError(result.error);
             await refresh();
+            // This button goes with its answer.
+            card.current?.querySelector("summary")?.focus();
             router.refresh();
-          })}>Check status</button> : null}
+          }); }}>Check status</button> : null}
         </p>
       </li>;
     })}</ul> : null}

@@ -39,6 +39,8 @@ export default async function SettlementPage({ searchParams }: { searchParams: P
       const number = campaignId(id);
       // The times and links are an extra: without them the page still says what the contract says.
       const [campaign, events] = await Promise.all([readSettlementCampaign(deployment, number), readSettlementEvents(deployment.contractId, number).catch(() => null)]);
+      // Anyone can make a campaign on the contract itself, with any title and proof link: Salapi shows a stranger only its own.
+      if (events && viewer.kind !== "member" && !events.some(event => event.action === "create")) return { kind: "missing" };
       let proofUrl: string | null = null;
       if (campaign.proof_url) try { proofUrl = publicProofUrl(campaign.proof_url); } catch { /* A proof without a safe link shows its fingerprint. */ }
       return { kind: "campaign", campaign, clock: await clock, events, proofUrl };

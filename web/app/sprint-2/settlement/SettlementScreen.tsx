@@ -35,8 +35,10 @@ export default function SettlementScreen({ viewer, deployment, content, timeZone
 }) {
   const member = viewer.kind === "member" ? viewer.address : null;
   const id = content.kind === "campaign" ? content.campaign.id : undefined;
+  // This wallet's own card stays right under the blue one on a phone, also after its answer: it is there in the page's order.
+  const acts = content.kind === "campaign" && member !== null;
   const maxShare = deployment ? maxOrganizerBps(deployment.platformBps, deployment.capBps) / 100 : 0;
-  return <div className={styles.page} data-web-wide="" data-settlement={content.kind}>
+  return <div className={styles.page} lang="en" data-web-wide="" data-settlement={content.kind}>
     <header className={styles.bar} data-web-only="">
       <Link href="/app" className={styles.logo}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the local mark, as the other app marks draw it. */}
@@ -48,12 +50,13 @@ export default function SettlementScreen({ viewer, deployment, content, timeZone
     {content.kind === "unreadable" ? <Notice title="The pilot could not be read" line="Stellar Testnet did not answer, or the contract's settings are not the ones expected here." action="Try again" href={SETTLEMENT_PATH} />
       : content.kind === "missing" ? <Notice title="This campaign could not be read" line="Its number may be wrong, or Stellar Testnet did not answer." action="See all campaigns" href={SETTLEMENT_PATH} />
       : <div className={styles.cols}>
-        <div>{content.kind === "campaign" ? <Campaign {...content} deployment={deployment!} timeZone={timeZone} />
+        {acts ? <><Hero {...content} timeZone={timeZone} />
+          <MemberPanel key={String(id)} campaignId={String(id)} panel={memberPanel(content, member)} proofUrl={content.proofUrl} wallet={member} maxShare={maxShare} actions={actions} /></> : null}
+        <div>{content.kind === "campaign" ? <>{acts ? null : <Hero {...content} timeZone={timeZone} />}<Campaign {...content} deployment={deployment!} timeZone={timeZone} /></>
           : content.kind === "list" ? <List {...content} timeZone={timeZone} />
           : <MemberPanel panel={{ action: "create", title: "Make a new campaign", text: "It is made on Stellar Testnet and cannot be changed after that." }} wallet={member!} maxShare={maxShare} actions={actions} />}</div>
         <aside>
-          {content.kind === "campaign" && member ? <MemberPanel key={String(id)} campaignId={String(id)} panel={memberPanel(content, member)} proofUrl={content.proofUrl} wallet={member} maxShare={maxShare} actions={actions} />
-            : content.kind === "new" ? null : <Reader viewer={viewer} id={id} />}
+          {acts || content.kind === "new" ? null : <Reader viewer={viewer} id={id} />}
           {content.kind === "campaign" ? <Aside {...content} viewer={member} deployment={deployment!} timeZone={timeZone} /> : null}
           {member ? <SettlementReceipts actions={actions} /> : null}
           {content.kind === "new" ? null : <form className={`${styles.card} ${styles.find}`} action={SETTLEMENT_PATH}>
@@ -117,23 +120,27 @@ function memberPanel({ campaign: c, clock }: CampaignProps, wallet: string) {
   }
 }
 
+function Hero({ campaign: c, clock, events, timeZone }: CampaignProps & { timeZone: string }) {
+  const { status } = settlementStory(c, clock, events ?? []);
+  const when = status.at ? settlementWhen(status.at, timeZone, true) : status.until ? `until ${settlementWhen(status.until, timeZone)}` : status.note;
+  return <section className={styles.hero} aria-label={c.title}>
+    <div className={styles.heroTop}><span className={styles.testnet}>Testnet</span>
+      <span className={styles.badge} data-tone={status.tone} aria-hidden="true">{status.tone === "done" ? <RiCheckLine size={26} /> : status.tone === "back" ? <RiArrowGoBackLine size={24} /> : <RiTimeLine size={26} />}</span>
+      <span className={styles.stellar} role="img" aria-label="Stellar" /></div>
+    <h2>{c.title}</h2>
+    <p className={styles.amount}>{settlementUsdc(c.total).split(" ")[0]} <span>USDC</span></p>
+    <p className={styles.status} data-tone={status.tone}>{status.text}{when ? <span> · {when}</span> : null}</p>
+  </section>;
+}
+
 function Campaign({ campaign: c, clock, events, deployment, timeZone }: CampaignProps & { deployment: SettlementDeployment; timeZone: string }) {
-  const { action, status, lines } = settlementStory(c, clock, events ?? []);
-  const when = (seconds: number, year = false) => settlementWhen(seconds, timeZone, year);
+  const { action, lines } = settlementStory(c, clock, events ?? []);
+  const when = (seconds: number) => settlementWhen(seconds, timeZone);
   const back = c.total > 0n && (action === "refund" || c.state[0] === "Closed");
   const { creator_cut_bps: organizer } = c.config, { platformBps: platform } = deployment;
   const split = settlementSplit(c.total, organizer, platform, deployment.capBps);
   const amount = (units: bigint) => <strong>{settlementUsdc(units)}</strong>;
   return <>
-    <section className={styles.hero} aria-label={c.title}>
-      <div className={styles.heroTop}><span className={styles.testnet}>Testnet</span>
-        <span className={styles.badge} data-tone={status.tone} aria-hidden="true">{status.tone === "done" ? <RiCheckLine size={26} /> : status.tone === "back" ? <RiArrowGoBackLine size={24} /> : <RiTimeLine size={26} />}</span>
-        <span className={styles.stellar} role="img" aria-label="Stellar" /></div>
-      <h2>{c.title}</h2>
-      <p className={styles.amount}>{settlementUsdc(c.total).split(" ")[0]} <span>USDC</span></p>
-      <p className={styles.status} data-tone={status.tone}>{status.text}
-        {status.note || status.at || status.until ? <span> · {status.at ? when(status.at, true) : status.until ? `until ${when(status.until)}` : status.note}</span> : null}</p>
-    </section>
     {back ? <Card title="Where the money goes back">
       <div className={styles.split} aria-hidden="true"><i style={{ flexGrow: Number(c.total - c.escrow) }} /><i style={{ flexGrow: Number(c.escrow) }} /></div>
       <ul>

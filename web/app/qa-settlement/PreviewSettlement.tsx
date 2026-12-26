@@ -48,7 +48,7 @@ function actions(answer: string): SettlementActions {
       seen("prepare", input);
       if (answer === "refused") return later({ ok: false as const, error: "Your wallet has 0.5 USDC available." });
       return later({ ok: true as const, id: "11111111-1111-4111-8111-111111111111", fee: "Paid by Salapi",
-        expiresAt: new Date(Date.now() + (answer === "expired" ? 1500 : 118_000)).toISOString(), rows: [
+        seconds: answer === "expired" ? 1 : 118, rows: [
           { label: "Campaign", value: "School kits for one classroom", full: "#1" }, { label: "Proof", value: "cccccccc…cccccc", full: "cc".repeat(32) },
           { label: "Donations close", value: "2026-12-25 13:40:00 UTC", at: Number(FUNDING) }, { label: "What happens", value: "The release opens" }] });
     },

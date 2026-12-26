@@ -50,6 +50,7 @@ test("Approve sends once, however often it is pressed, and says what came back",
   await page.getByRole("button", { name: "Review approval" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Approve" }).dblclick();
   await expect(page.getByRole("status").getByText("Confirmed")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Confirmed" })).toBeFocused();
   expect((await calls(page)).map(([name]) => name)).toEqual(["prepare", "confirm"]);
 });
 
@@ -62,6 +63,15 @@ test("without an answer nobody is told to send it again: the receipts keep it, w
   await expect(page.getByText("No result yet")).toBeVisible();
   await page.getByRole("button", { name: "Check status" }).click();
   await expect.poll(async () => (await calls(page)).map(([name]) => name)).toEqual(["prepare", "confirm", "list", "check", "list"]);
+});
+
+test("receipts that are already open read again after an attempt, so they never say it was not sent", async ({ page, baseURL }) => {
+  await open(page, baseURL!, "state=approve&viewer=approver&answer=lost");
+  await page.getByText("Your receipts", { exact: true }).click();
+  await expect(page.getByText("No result yet")).toBeVisible();
+  await page.getByRole("button", { name: "Review approval" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
+  await expect.poll(async () => (await calls(page)).map(([name]) => name)).toEqual(["list", "prepare", "confirm", "list"]);
 });
 
 test("a pending action asks to be checked, not repeated", async ({ page, baseURL }) => {
@@ -77,7 +87,8 @@ test("a review that ran out cannot be signed", async ({ page, baseURL }) => {
   await open(page, baseURL!, "state=approve&viewer=approver&answer=expired");
   await page.getByRole("button", { name: "Review approval" }).click();
   await expect(page.getByText(/This review expired/)).toBeVisible();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Approve" })).toBeDisabled();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click({ force: true });
+  expect((await calls(page)).map(([name]) => name)).toEqual(["prepare"]);
 });
 
 test("each wallet is offered only what it can do now", async ({ page, baseURL }) => {
@@ -116,6 +127,8 @@ test.describe("on a phone", () => {
     const top = async (name: string) => (await page.getByRole("heading", { name, exact: true }).boundingBox())!.y;
     expect(await top("Your approval is needed")).toBeGreaterThan(await top("School kits for one classroom"));
     expect(await top("Your approval is needed")).toBeLessThan(await top("Where the money will go"));
+    // The page's own order, not only what the eye sees: a keyboard or a screen reader comes to the review before the steps.
+    expect(await page.evaluate(() => { const at = (text: string) => [...document.querySelectorAll("h2")].findIndex(title => title.textContent === text); return [at("School kits for one classroom"), at("Your approval is needed"), at("Where the money will go"), at("Step by step"), at("Proof")]; })).toEqual([0, 1, 2, 3, 4]);
     await expect(page.getByRole("navigation")).toHaveCount(0);
     await page.getByRole("button", { name: "Review approval" }).tap();
     await expect(page.getByRole("dialog", { name: "Review approval" })).toBeVisible();

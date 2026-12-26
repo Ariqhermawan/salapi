@@ -49,7 +49,9 @@ export async function prepareSettlement(input: unknown) {
     }).select("intent_id").single();
     if (error || !data) throw new Error("The pilot could not save this review. Nothing was sent.");
     return { ok: true as const, id: data.intent_id as string, rows: operation.rows,
-      fee: networkFeeSponsored() ? "Paid by Salapi" : `${formatStroops(tx.feeStroops)} XLM`, expiresAt };
+      fee: networkFeeSponsored() ? "Paid by Salapi" : `${formatStroops(tx.feeStroops)} XLM`,
+      // Counted on the device from its arrival: a clock that is minutes off must not make every review look expired.
+      seconds: Math.max(0, Math.floor(Number(tx.maxTime) - Date.now() / 1000)) };
   } catch (error) { return failure(error); }
 }
 
@@ -112,7 +114,7 @@ export async function confirmSettlement(idValue: unknown) {
       .select("intent_id").maybeSingle();
     // 23505: the one-unresolved-per-wallet index. Nothing was sent for this review.
     if (claimed.error?.code === "23505")
-      throw new Error("Nothing was sent: an earlier action of this wallet has no result yet. Load your receipts below and press Check status.");
+      throw new Error("Nothing was sent: an earlier action of this wallet has no result yet. Open Your receipts and press Check status.");
     if (claimed.error || !claimed.data) throw new Error("This review expired or was already used. Nothing was sent.");
     await recordReceiptEvent({ source: "settlement", intentId: id, ownerId: wallet.ownerId, hash, from: "review", to: "submitting" });
     const result = await submitPreparedContractCallAs(signer.secret, transactionXdr, expected);

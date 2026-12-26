@@ -97,7 +97,7 @@ export function settlementStory(c: Parameters<typeof settlementStep>[0] & {
   const lines = [
     done("Campaign made", "organizer", of("create")[0]),
     action === "donate" ? now(given ? `${settlementUsdc(c.total)} donated so far` : "Open for donations", "held by the contract", funding)
-      : given ? done(`${settlementUsdc(c.total)} donated`, gifts.length > 1 ? `${gifts.length} donations, held by the contract` : "held by the contract", gifts.at(-1))
+      : given ? done(`${settlementUsdc(c.total)} donated`, gifts.length > 1 ? `${gifts.length} donations, into the contract` : "into the contract", gifts.at(-1))
       : { state: "missed", title: "Nothing was donated", note: "donations have closed" } as SettlementLine,
     c.proof_hash ? done("Proof added", "organizer", of("submit_proof")[0])
       : action === "submit_proof" ? now("Waiting for the proof", "the organizer adds it", review)

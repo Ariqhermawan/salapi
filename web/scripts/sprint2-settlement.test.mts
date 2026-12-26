@@ -288,7 +288,8 @@ test("each moment of a campaign names its one next step, and an action out of tu
   await assert.rejects(settlementServer(reviewing).settlementOperation(approve, donor, deployment), /not one of this campaign's three approvers/);
   await assert.rejects(settlementServer(reviewing).settlementOperation(approve, approver1, deployment), /already approved/);
   // The contract still takes the third approval after two, so the pilot does too.
-  assert.equal((await settlementServer({ clock: 1150n }).settlementOperation(approve, approver3, deployment)).method, "approve");
+  const happens = async (approvals: string[]) => (await settlementServer({ clock: 1150n, approvals }).settlementOperation(approve, approver3, deployment)).rows.at(-1)!.value;
+  assert.deepEqual([await happens([]), await happens([approver1]), await happens([approver1, approver2])], ["One more approval is needed", "The release opens", "The release is already open"]);
   const refund = { kind: "refund", campaignId: "1" }, ended = { clock: 1200n, approvals: [approver1] };
   await assert.rejects(settlementServer({ ...ended, contribution: { amount: 0n, refunded: false } }).settlementOperation(refund, donor, deployment), /did not donate/);
   await assert.rejects(settlementServer({ ...ended, contribution: { amount: 5n, refunded: true } }).settlementOperation(refund, donor, deployment), /already claimed/);
@@ -301,16 +302,18 @@ test("the receipts table ends up holding every status a receipt can reach, in th
   assert.deepEqual(statuses(read("20261225181000_sprint2_settlement_expired.sql")), [...RECEIPT_STATUSES].sort());
 });
 
+const MADE = { id: "1", action: "create", hash: "cd".repeat(32), at: 1000 };
 type PageProps = { viewer: SettlementViewer; content: SettlementContent; timeZone: string };
 /** The page as the server draws it for `account`, over the sample chain. `tables`: which tables it read, and with which columns. */
-async function page(account: Row, query: { id?: string; new?: string } = { id: "1" }, options: Options = {}, receipts: Row[] | null = []) {
+async function page(account: Row, query: { id?: string; new?: string } = { id: "1" }, options: Options = {}, receipts: Row[] | null = [MADE]) {
   const stubs = chain(options), tables: string[] = [];
-  const read = stubs["@/lib/server/stellar"].readContract;
+  const read: (id: string, method: string) => Promise<unknown> = stubs["@/lib/server/stellar"].readContract;
   const load = appRequire({ stubs: { ...stubs,
-    "@/lib/server/stellar": { ...stubs["@/lib/server/stellar"], readContract: async (id: string, method: string) => method === "campaigns" ? [await read(id, "campaign")] : read(id, method) },
+    "@/lib/server/stellar": { ...stubs["@/lib/server/stellar"], readContract: async (id: string, method: string, _: unknown, timeout?: number) => {
+      assert.ok(timeout, `${method} is read with a time limit`); assert.notEqual(method, "campaigns", "the contract's own listing holds what strangers made"); return read(id, method); } },
     "@/lib/server/accountWallet": { readAccountWallet: async () => account },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) {
-      const query: Record<string, unknown> = { select(columns: string) { tables.push(`${table}: ${columns}`); return query; }, eq: () => query, or: () => query, order: () => query,
+      const query: Record<string, unknown> = { select(columns: string) { tables.push(`${table}: ${columns}`); return query; }, abortSignal: () => query, eq: () => query, or: () => query, order: () => query,
         limit: async () => receipts ? { data: receipts, error: null } : { data: null, error: { code: "offline" } } };
       return query;
     } }) },
@@ -344,12 +347,20 @@ test("anyone may read a campaign on Production, and only a listed account with i
 test("what a guest is given of the receipts is the action, its hash and its time, never whose it is, the review or the envelope", async () => {
   const receipt = { action: "release", hash: "ab".repeat(32), at: 1500 };
   const { content, tables } = await page({ ok: false, code: "guest", ownerId: null }, { id: "1" }, { state: "Released", escrow: 0n },
-    [{ ...receipt }, { action: "donate", hash: "not a hash", at: 1400 }, { action: "create", hash: "cd".repeat(32), at: null }]);
+    [{ ...receipt }, { action: "donate", hash: "not a hash", at: 1400 }, { action: "approve", hash: "cd".repeat(32), at: null }, MADE]);
   assert.deepEqual(tables, ["sprint2_settlement_receipts: action, hash:transaction_hash, at:receipt->closedAt"]);
-  assert.ok(content.kind === "campaign"); assert.deepEqual(content.events!.map(event => ({ ...event })), [receipt]);
+  assert.ok(content.kind === "campaign"); assert.deepEqual(content.events!.map(event => ({ ...event })), [MADE, receipt]);
   // Receipts that cannot be read take the times and links away, never the page.
   const without = (await page({ ok: false, code: "guest", ownerId: null }, { id: "1" }, {}, null)).content;
   assert.ok(without.kind === "campaign"); assert.equal(without.events, null);
+});
+
+test("a campaign a stranger made on the contract itself is never shown to a guest, by its number or in the list", async () => {
+  const guest = { ok: false, code: "guest", ownerId: null }, reader = { ok: true, ownerId: "00000000-0000-4000-8000-000000000002", address: donor };
+  for (const account of [guest, reader]) assert.equal((await page(account, { id: "1" }, {}, [])).content.kind, "missing");
+  assert.equal((await page({ ok: true, ownerId: OWNER, address: donor }, { id: "1" }, {}, [])).content.kind, "campaign");
+  const listed = async (receipts: Row[] | null) => { const { content } = await page(guest, {}, {}, receipts); return content.kind === "list" ? content.campaigns.map(c => c.title) : content.kind; };
+  assert.deepEqual([...await listed([MADE])], ["Fixture"]); assert.deepEqual([...await listed([])], []); assert.equal(await listed(null), "unreadable");
 });
 
 test("a campaign's story says only what the contract holds, in five steps, whatever the receipts add", () => {
@@ -369,7 +380,9 @@ test("a campaign's story says only what the contract holds, in five steps, whate
   assert.deepEqual(states("Closed", 1300n, { escrow: 0n }), ["Refunded in full", "done done missed missed done"]);
   assert.deepEqual(states("Closed", 1300n, { total: 0n, escrow: 0n }), ["Ended", "done missed missed missed missed"]);
   const { lines, status } = story("Released", 1300n, { ...two, escrow: 0n }, [event("create", 901), event("donate", 1002), event("donate", 1003), event("submit_proof", 1104), event("approve", 1105), event("approve", 1106), event("release", 1207)]);
-  assert.deepEqual(lines.map(line => line.at), [901, 1003, 1104, 1106, 1207]); assert.equal(status.at, 1207); assert.match(lines[1].note, /2 donations/);
+  // Never "held by the contract": by then it may have left.
+  assert.deepEqual([lines[1].note, story("PendingProof", 1150n, two).lines[1].note], ["2 donations, into the contract", "into the contract"]);
+  assert.deepEqual(lines.map(line => line.at), [901, 1003, 1104, 1106, 1207]); assert.equal(status.at, 1207);
 });
 
 test("a ledger time is written in the reader's own zone and names it", () => {

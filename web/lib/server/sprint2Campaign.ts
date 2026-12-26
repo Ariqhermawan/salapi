@@ -61,11 +61,14 @@ export async function settlementSession() {
   return { config, wallet };
 }
 
+/** A read of the contract that gives up in time to say so: guests wait for it too. */
+const read = (contractId: string, method: string, args: Parameters<typeof readContract>[2] = []) => readContract(contractId, method, args, 10_000);
+
 export async function settlementDeployment() {
   const config = settlementConfig();
   if (!config) throw new Error(UNAVAILABLE);
   const [version, raw] = await Promise.all([
-    readContract(config.contractId, "version"), readContract(config.contractId, "settings"),
+    read(config.contractId, "version"), read(config.contractId, "settings"),
   ]);
   const settings = raw as Record<string, unknown> | null;
   if (version !== SPRINT2_CAMPAIGN_VERSION || settings?.token !== config.token || settings?.treasury !== config.treasury
@@ -96,38 +99,15 @@ const validWallet = (value: unknown): value is string => typeof value === "strin
 export type SettlementCampaign = RawCampaign;
 
 export async function readSettlementCampaign(deployment: SettlementDeployment, id: bigint) {
-  const c = await readContract(deployment.contractId, "campaign", [sc.u64(id)]) as RawCampaign | null;
-  if (c?.id !== id) throw new Error("Invalid USDC campaign state.");
-  return checkedCampaign(deployment, c);
-}
-
-/** The newest campaigns on the contract, by its own bounded listing. */
-export async function readSettlementCampaigns(deployment: SettlementDeployment): Promise<RawCampaign[]> {
-  const page = await readContract(deployment.contractId, "campaigns", [sc.u64(0n), sc.u32(10)]);
-  if (!Array.isArray(page)) throw new Error("Invalid USDC campaign list.");
-  return page.map(c => checkedCampaign(deployment, c as RawCampaign));
-}
-
-/** When each step of a campaign happened and in which transaction, oldest first, from the pilot's confirmed receipts. All of
- *  it is public on Stellar Testnet; whose receipt it is, the review and the envelope are never read here. */
-export async function readSettlementEvents(contractId: string, id: bigint): Promise<SettlementEvent[]> {
-  // ponytail: the newest 200 actions of one campaign; only the pilot's own accounts can add one.
-  const { data, error } = await createSupabaseAdmin().from("sprint2_settlement_receipts")
-    .select("action, hash:transaction_hash, at:receipt->closedAt").eq("contract_id", contractId).eq("status", "confirmed")
-    .or(`request->>campaignId.eq.${id},receipt->>campaignId.eq.${id}`).order("updated_at", { ascending: false }).limit(200);
-  if (error) throw new Error("The campaign's receipts could not be read.");
-  return ((data ?? []) as unknown as SettlementEvent[])
-    .filter(event => /^[a-f0-9]{64}$/.test(event.hash) && Number.isSafeInteger(event.at) && event.at > 0).sort((a, b) => a.at - b.at);
-}
-
-function checkedCampaign(deployment: SettlementDeployment, c: RawCampaign | null) {
-  if (!c || typeof c.id !== "bigint" || c.id <= 0n || typeof c.title !== "string" || !Array.isArray(c.state) || c.state.length !== 1
+  const c = await read(deployment.contractId, "campaign", [sc.u64(id)]) as RawCampaign | null;
+  if (!c || c.id !== id || typeof c.title !== "string" || !Array.isArray(c.state) || c.state.length !== 1
     || !["Funding", "PendingProof", "Refundable", "Released", "Closed"].includes(c.state[0])
     || !validUnits(c.total) || !validUnits(c.escrow) || c.escrow > c.total
     || !c.config || c.config.token !== deployment.token || !validWallet(c.config.creator) || !validWallet(c.config.beneficiary)
     || new Set([c.config.creator, c.config.beneficiary, deployment.treasury]).size !== 3
     || typeof c.config.funding_deadline !== "bigint" || typeof c.config.review_deadline !== "bigint"
-    || c.config.funding_deadline <= 0n || c.config.review_deadline <= c.config.funding_deadline
+    // The contract takes any number; past the second one no date can be written.
+    || c.config.funding_deadline <= 0n || c.config.review_deadline <= c.config.funding_deadline || c.config.review_deadline > 8_640_000_000_000n
     || !Array.isArray(c.config.approvers) || c.config.approvers.length !== 3 || !c.config.approvers.every(validWallet)
     || new Set(c.config.approvers).size !== 3 || !Array.isArray(c.approvals) || new Set(c.approvals).size !== c.approvals.length
     || !c.approvals.every(approver => c.config.approvers.includes(approver))
@@ -137,9 +117,32 @@ function checkedCampaign(deployment: SettlementDeployment, c: RawCampaign | null
   return c;
 }
 
+const receipts = (contractId: string, columns: string) => createSupabaseAdmin().from("sprint2_settlement_receipts")
+  .select(columns).eq("contract_id", contractId).eq("status", "confirmed").abortSignal(AbortSignal.timeout(4_000));
+
+/** The newest campaigns made here. Anyone can make one on the contract itself, with a title and a proof link of their own,
+ *  so its own listing is not shown on Salapi's pages. */
+export async function readSettlementCampaigns(deployment: SettlementDeployment): Promise<RawCampaign[]> {
+  const { data, error } = await receipts(deployment.contractId, "id:receipt->>campaignId").eq("action", "create")
+    .order("updated_at", { ascending: false }).limit(10);
+  if (error) throw new Error("The pilot's campaigns could not be read.");
+  return Promise.all(((data ?? []) as unknown as { id: string | null }[]).filter(row => row.id).map(row => readSettlementCampaign(deployment, campaignId(row.id))));
+}
+
+/** When each step of a campaign happened and in which transaction, oldest first, from the pilot's confirmed receipts. All of
+ *  it is public on Stellar Testnet; whose receipt it is, the review and the envelope are never read here. */
+export async function readSettlementEvents(contractId: string, id: bigint): Promise<SettlementEvent[]> {
+  // ponytail: the newest 200 actions of one campaign; only the pilot's own accounts can add one.
+  const { data, error } = await receipts(contractId, "action, hash:transaction_hash, at:receipt->closedAt")
+    .or(`request->>campaignId.eq.${id},receipt->>campaignId.eq.${id}`).order("updated_at", { ascending: false }).limit(200);
+  if (error) throw new Error("The campaign's receipts could not be read.");
+  return ((data ?? []) as unknown as SettlementEvent[])
+    .filter(event => /^[a-f0-9]{64}$/.test(event.hash) && Number.isSafeInteger(event.at) && event.at > 0).sort((a, b) => a.at - b.at);
+}
+
 /** The Testnet ledger's own time in seconds: the one the contract compares its deadlines with. */
 export async function settlementClock(contractId: string): Promise<bigint> {
-  const clock = await readContract(contractId, "clock");
+  const clock = await read(contractId, "clock");
   if (typeof clock !== "bigint" || clock <= 0n) throw new Error("The Testnet ledger clock is unavailable.");
   return clock;
 }
@@ -237,7 +240,7 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
       const hash = Buffer.from(c.proof_hash).toString("hex");
       return { method, args: [chainId, sc.addr(wallet), sc.bytes(c.proof_hash)], request, expect: NOTHING_MOVES,
         ...reviewed([header, { label: "Proof", value: short(hash), full: hash }, { label: "You approve as", value: short(wallet), full: wallet },
-          { label: "What happens", value: c.approvals.length ? "The release opens" : "One more approval is needed" }]) };
+          { label: "What happens", value: ["One more approval is needed", "The release opens"][c.approvals.length] ?? "The release is already open" }]) };
     }
     case "release": {
       if (step.action !== "release" || !c.proof_hash) throw notNow();
@@ -255,7 +258,7 @@ export async function settlementOperation(input: unknown, wallet: string, deploy
     }
     case "refund": {
       if (step.action !== "refund") throw notNow();
-      const contribution = await readContract(contractId, "contribution", [chainId, sc.addr(wallet)]) as
+      const contribution = await read(contractId, "contribution", [chainId, sc.addr(wallet)]) as
         { amount?: unknown; refunded?: unknown } | null;
       if (contribution?.refunded === true) throw new Error("Your wallet already claimed its refund.");
       if (contribution?.amount === 0n) throw new Error("Your wallet did not donate to this campaign.");
