@@ -46,8 +46,9 @@ export function ActivityMonthHead({ at, items, whole, given, owner, refreshKey }
   const read = useActivityMonth(given && !whole && owner ? `${owner}:${from}:${to}` : "", refreshKey);
   const answer = read && read !== "failed" && read.complete ? read : null;
   const totals = whole ? activityTotals([...items], from, to) : answer?.totals ?? null;
-  // The rows already hold their tips. The server says them apart; when it could not tell, no figure stands.
-  const tips = whole || totals?.out.tip === 0n ? 0n : answer?.giftTips ?? null;
+  // The rows already hold their tips. The server says them apart (a tip can land in the month after its gift, so a month's
+  // own tips say nothing about it); when it could not tell, no figure stands.
+  const tips = whole ? 0n : answer?.giftTips ?? null;
   const shown = given && totals && tips !== null && totals.causes && totals.xlmGifts === 0 && totals.out.donated > 0n
     ? { causes: totals.causes, units: totals.out.donated + tips } : null;
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();

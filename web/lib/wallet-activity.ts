@@ -39,7 +39,8 @@ export type WalletActivityContext = {
   /** The cover of the Cause this donation, refund or payout belongs to, set by the server only when the cause's
    *  published row verifies against the campaign on-chain (the catalog's own check). Never inferred. */
   coverSrc?: string;
-  /** The Cause's creator wallet, from its public on-chain record: their public profile photo stands on a gift's photo. */
+  /** The Cause's creator wallet, from its public on-chain record: a tip sent to it right after the gift is written inside
+   *  the gift (foldGiftTipRows). */
   organizer?: string;
   /** Set by the server on a CB76 (XLM) Disaster Vault row only once this viewer's current vault is the USDC one, so the
    *  row opens CB76's archive instead of `/vault`. Absent while the rollout is off (every row exactly as before). */
@@ -226,10 +227,23 @@ export function foldGiftTipRows(items: readonly WalletActivityItem[], more: bool
   return items.flatMap(item => inside.has(item.id) ? [] : [joined.get(item.id) ?? item]);
 }
 
-/** The receipt of the tip given with a gift, from the gift's own address (`/activity/<gift>?tip=<tip>`); null for
- *  anything that is not a receipt's id. */
-export function tipReceiptHref(value: unknown): string | null {
-  return typeof value === "string" && parseWalletActivityDetailId(value) ? `/activity/${value}` : null;
+/** The tip a gift's receipt links to: its own receipt, and its amount, or null units when that could not be read. */
+export type GiftTip = { href: string; units: string | null };
+/**
+ * The tip named by a gift's own address (`/activity/<gift>?tip=<tip>`, written by the phone's list), checked again by the
+ * list's own rule: an address alone proves nothing. `tip` is that movement as this wallet's own read has it, or undefined
+ * when it could not be read. The link then stands without an amount, as it does when the tip's or the cause's own labels
+ * were not read: a failed read never says there was no tip. A movement that is not this gift's tip gives null.
+ */
+export function giftTip(id: unknown, gift: WalletActivityItem | null | undefined, tip: WalletActivityItem | undefined): GiftTip | null {
+  if (typeof id !== "string" || !parseWalletActivityDetailId(id) || !gift || !sentGift(gift) || ![3, 4].includes(gift.context?.causeVersion ?? 0)) return null;
+  const href = `/activity/${id}`;
+  if (!tip) return { href, units: null };
+  if (walletActivityDetailHref(tip) !== href || tip.direction !== "sent" || tip.context || !followsGift(tip, gift)) return null;
+  const [row, apart] = foldGiftTipRows([tip, gift], false);
+  if (!apart) return { href, units: row.context?.tipUnits ?? null };
+  const organizer = gift.context?.organizer;
+  return !organizer || (organizer === tip.counterparty && tip.tip?.salapiUnits === undefined) ? { href, units: null } : null;
 }
 const MAX_CURSOR = 18_446_744_073_709_551_615n;
 

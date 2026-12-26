@@ -28,7 +28,7 @@ const modules = screenModules(["components/screens/ActivityScreen", "lib/wallet-
 const readCss = (name: string) => readFileSync(join(process.cwd(), `components/screens/${name}.module.css`), "utf8");
 const css = `${readCss("ActivityRevamp")}\n${readCss("ActivityReceiptSheet").replace(/\.([a-zA-Z][\w-]*)/g, ".receiptSheet-$1")}\n${
   readCss("ActivityDiary").replace(/:global\(([^()]*(?:\([^)]*\))?[^()]*)\)/g, "$1").replace(/(?<![\w-])\.(?!sl-|webp)([a-zA-Z][\w-]*)(?![^{]*\})/g, ".diary-$1")}`;
-async function mount(page: Page, width = 390, stream = true, withQuote = false, over: { locale?: string; items?: unknown[] } = {}) {
+async function mount(page: Page, width = 390, stream = true, withQuote = false, over: { locale?: string; items?: unknown[]; identities?: unknown[] } = {}) {
   await page.setViewportSize({ width, height: 844 });
   await page.clock.install();
   await page.route("https://activity-fixture.test/**", route => {
@@ -167,12 +167,14 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await page.screenshot({ path: testInfo.outputPath(`activity-live-${width}.png`) }); expect(errors).toEqual([]);
 });
 // The tidy list (owner pick A, 26 Dec 2026) on the narrowest phone: one row height, one right edge, nothing cut or over
-// another part, in every language, with the longest title and figure a person can meet.
+// another part, in every language, with the longest title, name and figure a person can meet.
 const usdc = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", contractId: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA", decimals: 7, network: "testnet" };
 const cause = "C" + "D".repeat(55);
 const move = (n: number, createdAt: string, direction: "sent" | "received", dollars: number, extra: object = {}) => ({ id: `${25791987282128900 + n * 4}:sac-0`, hash: "a".repeat(64),
   createdAt, direction, amountStroops: String(Math.round(dollars * 1e7)), counterparty, kind: "soroban-transfer", asset: usdc, fee: { status: "unavailable" }, ...extra });
 const onCause = (type: string, more: object = {}) => ({ counterparty: cause, context: { type, contractId: cause, referenceId: "4", title: `${campaignTitle} together!`, causeVersion: 3, coverSrc: coverPath, organizer: counterparty, ...more } });
+const unvalued = { asset: { ...usdc, code: "XLM", issuer: null, contractId: null }, usdAtTime: null };
+const longName = { address: "G" + "E".repeat(55), handle: "maria_clara_delacruz_of_batangas", photoUrl: null };
 const everyKind = [
   move(9, "2026-10-08T09:10:10Z", "sent", 200, { tip: { anonymous: false, vaultUnits: "0", salapiUnits: "4000000" } }),
   move(8, "2026-10-08T09:10:00Z", "sent", 1034.56, onCause("campaign-donation")),
@@ -181,23 +183,28 @@ const everyKind = [
   move(4, "2026-10-08T06:00:00Z", "received", 100, { grant: true }), move(3, "2026-10-08T05:00:00Z", "received", 10, { topup: true }),
   move(2, "2026-10-08T04:00:00Z", "sent", 15, { cashout: true, context: { type: "wallet-withdrawal", referenceId: null, title: null } }),
   move(1, "2026-10-08T03:00:00Z", "received", 1234.56, onCause("campaign-payout")),
-  move(0, "2026-10-08T02:00:00Z", "sent", 3, { asset: { ...usdc, code: "XLM", issuer: null, contractId: null }, usdAtTime: null }),
+  move(0, "2026-10-08T02:00:00Z", "sent", 3, unvalued),
+  ...["disaster-contribution", "arisan-funding", "arisan-refund", "savings-deposit"].map((type, n) => move(-1 - n, `2026-10-07T0${8 - n}:00:00Z`, type === "arisan-refund" ? "received" : "sent", 4, { ...unvalued, counterparty: cause, context: { type, contractId: cause, referenceId: "12", title: null } })),
+  move(-5, "2026-10-07T03:00:00Z", "sent", 1234.56, { counterparty: longName.address, context: { type: "wallet-withdrawal", referenceId: null, title: null } }),
 ];
 for (const locale of ["en", "tl", "id", "vi"]) test(`every kind of row keeps one shape at 360 px (${locale})`, async ({ page }) => {
-  await mount(page, 360, true, false, { locale, items: everyKind });
+  await mount(page, 360, true, false, { locale, items: everyKind, identities: [{ address: wallet, handle: "wallet_handle", photoUrl: null }, { address: counterparty, handle: "counterparty_handle", photoUrl: null }, longName] });
   await page.addStyleTag({ content: `@font-face{font-family:Outfit;src:url("/landing/assets/outfit-latin.woff2");font-weight:100 900}body{font-family:Outfit}` });
   await page.evaluate(() => document.fonts.load('16px Outfit'));
   const rows = page.locator("[data-activity-receipt-trigger]");
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(14);
   // The gift holds the tip sent right after it, and both receipts stay reachable.
   await expect(rows.first()).toContainText("$1,234.56");
   await expect(rows.first().locator("[data-activity-tip]")).toContainText("$200.00");
   await expect(rows.first()).toHaveAttribute("href", /^\/activity\/a{64}\.\d+\.sac-0\?tip=a{64}\.\d+\.sac-0$/);
   const shape = await rows.evaluateAll(all => all.map(row => {
     const at = (name: string) => row.querySelector(`.diary-${name}`)!.getBoundingClientRect(), sub = row.querySelector(".diary-sub")!;
-    return { height: row.getBoundingClientRect().height, right: Math.round(at("amount").right), apart: at("words").right <= at("amount").left, whole: sub.scrollWidth <= sub.clientWidth };
+    return { height: row.getBoundingClientRect().height, right: Math.round(at("amount").right), apart: at("words").right <= at("amount").left, whole: sub.scrollWidth <= sub.clientWidth,
+      cut: [...sub.firstElementChild!.children].filter(part => part.scrollWidth > part.clientWidth).map(part => `${part.textContent} (${getComputedStyle(part).textOverflow})`) };
   }));
-  for (const row of shape) expect(row).toEqual({ height: 68, right: shape[0].right, apart: true, whole: true });
+  // Only a name too long for the line is shortened, and it says so with an ellipsis.
+  for (const row of shape.slice(0, -1)) expect(row).toEqual({ height: 68, right: shape[0].right, apart: true, whole: true, cut: [] });
+  expect(shape.at(-1)).toEqual({ height: 68, right: shape[0].right, apart: true, whole: true, cut: [expect.stringMatching(/@maria_clara_delacruz_of_batangas \(ellipsis\)$/)] });
   expect(await page.locator("#app-content").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
   // Owner (26 Dec 2026): the app's drawings for money sent and received stay, with the other person on them.
   for (const art of ["sent", "received"]) {

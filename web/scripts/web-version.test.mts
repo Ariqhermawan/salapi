@@ -737,7 +737,7 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   const seen: unknown[] = [];
   let owner: string | null = "owner-1";
   let pageCount = pages.length;
-  let organizer: string | undefined = "GORG";
+  let organizer: string | undefined = "GORG", tipRead = "read";
   const server = appRequire({ stubs: {
     "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (key: string) => key === "GWALLET" } },
     "@/lib/local-preview": { isLocalPreview: false },
@@ -751,7 +751,9 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
     } },
     "@/lib/server/walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (who: string, _wallet: string, rows: WalletActivityItem[]) => { seen.push(["withdrawals", who, rows.length]); return rows; } },
     // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
-    "@/lib/server/organizerTips": { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) },
+    "@/lib/server/organizerTips": { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => {
+      if (tipRead === "throws") throw new Error("unavailable");
+      return tipRead === "unread" ? { items: rows.map(row => ({ ...row, tip: undefined })), unread: true } : { items: rows.filter(row => row.id !== "s0"), unread: false }; } },
     "@/lib/server/walletActivityContext": { resolveActivityContextTitles: async (rows: WalletActivityItem[]) => {
       seen.push(["organizers", rows.map(row => row.id)]);
       return (all: WalletActivityItem[]) => all.map(row => row.context?.type === "campaign-donation" ? { ...row, context: { ...row.context, organizer } } : row); } },
@@ -782,7 +784,9 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   assert.equal(tips.giftTips, "20000000");
   assert.equal(JSON.stringify(tips.out), JSON.stringify(monthTotalsJson(activityTotals(gifts, from, to)).out));
   assert.equal(JSON.stringify(seen.at(-1)), JSON.stringify(["organizers", ["25791987282128898:sac-0"]]));
-  organizer = undefined;
+  // Tips that were not read look like plain sends: unknown too, so the month says no figure under a row that holds one.
+  for (tipRead of ["unread", "throws"]) assert.equal((await server.currentWalletActivityMonth(from, to)).giftTips, null, tipRead);
+  tipRead = "read"; organizer = undefined;
   assert.equal((await server.currentWalletActivityMonth(from, to)).giftTips, null);
   owner = null;
   assert.equal(JSON.stringify(await server.currentWalletActivityMonth(from, to)), JSON.stringify({ ok: false, code: "unauthenticated" }));

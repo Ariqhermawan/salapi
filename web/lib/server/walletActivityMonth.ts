@@ -55,16 +55,19 @@ async function giftTips(address: string, items: WalletActivityItem[], from: numb
 
 async function readMonth(owner: string, address: string, from: number, to: number): Promise<WalletActivityMonthAnswer> {
   const items: WalletActivityItem[] = [];
-  let cursor: string | null = null;
+  let cursor: string | null = null, tipsUnread = false;
   for (let page = 0; page < MAX_MONTH_PAGES; page += 1) {
     const read = await readWalletActivityPage(address, cursor, { fees: false });
     if (!read.ok) throw new Error("History unavailable");
     const labelled = await attachConfirmedWalletWithdrawals(owner, address, read.items);
-    items.push(...(await attachOrganizerTips(address, labelled, owner).catch(() => ({ items: labelled }))).items);
+    const tipped = await attachOrganizerTips(address, labelled, owner).catch(() => ({ items: labelled, unread: true }));
+    items.push(...tipped.items);
+    // A tip that could not be told from a send may stand inside a gift on the list: that part is then not known, never zero.
+    tipsUnread ||= tipped.unread;
     // A page can hold no rows (failed or self payments only): read on until a page reaches past the month or none is left.
     const oldest = read.items.at(-1);
     if (!read.nextCursor || (oldest && Date.parse(oldest.createdAt) < from))
-      return { ok: true, ownerId: owner, complete: true, giftTips: await giftTips(address, items, from, to), ...monthTotalsJson(activityTotals(items, from, to)) };
+      return { ok: true, ownerId: owner, complete: true, giftTips: tipsUnread ? null : await giftTips(address, items, from, to), ...monthTotalsJson(activityTotals(items, from, to)) };
     cursor = read.nextCursor;
   }
   return { ok: true, ownerId: owner, complete: false, giftTips: null, ...monthTotalsJson(activityTotals(items, from, to)) };

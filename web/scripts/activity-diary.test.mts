@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
-import { foldGiftTipRows, tipReceiptHref, USDC_ACTIVITY_ASSET, walletActivityDetailHref, XLM_ACTIVITY_ASSET, type WalletActivityItem } from "../lib/wallet-activity.ts";
+import { foldGiftTipRows, giftTip, USDC_ACTIVITY_ASSET, walletActivityDetailHref, XLM_ACTIVITY_ASSET, type WalletActivityItem } from "../lib/wallet-activity.ts";
 import { activityTotals, monthRange, monthTotalsFromJson, monthTotalsJson } from "../lib/web-activity.ts";
 
 // The phone's Activity diary (components/screens/ActivityDiary.tsx): what stands under which day, which tip is written
@@ -54,7 +54,7 @@ test("a tip sent right after its gift is written inside it, and its own receipt 
   assert.deepEqual(rows.map(item => item.id), [id(9), id(1), id(0)]);
   assert.equal(rows[1].amountStroops, "50000000");
   assert.equal(rows[1].context?.tipUnits, "20000000");
-  assert.equal(tipReceiptHref(rows[1].tipReceiptId), walletActivityDetailHref(items[1]));
+  assert.equal(`/activity/${rows[1].tipReceiptId}`, walletActivityDetailHref(items[1]));
   assert.equal(sum(rows), sum(items));
   assert.equal(JSON.stringify(items), frozen, "the rows given, which the tab keeps, are not changed");
   // The owner's own two gifts of 26 Dec 2026: 35 seconds apart, each with its tip. The organizer tells them apart.
@@ -86,7 +86,23 @@ test("a tip that could be read another way stays its own row", () => {
   const edge = [tip(2, 10), v3(1, 0)];
   assert.deepEqual(foldGiftTipRows(edge, true), edge);
   assert.equal(foldGiftTipRows(edge, false).length, 1);
-  assert.deepEqual([undefined, null, ["a"], "", "../you", "https://evil.example"].map(tipReceiptHref), Array(6).fill(null));
+});
+
+test("a gift's receipt says its tip's amount only when the tip named in its address is that gift's", () => {
+  const gift = v3(1, 0), given = tip(2, 10), href = walletActivityDetailHref(given)!, named = href.slice("/activity/".length);
+  assert.deepEqual(giftTip(named, gift, given), { href, units: "20000000" });
+  // Not read: the link stands and says no amount, never "no tip".
+  const { salapiUnits: _unread, ...unread } = given.tip!; void _unread;
+  const nameless = v3(1, 0, ORGANIZER, { context: { type: "campaign-donation", contractId: "CC", referenceId: "8", title: null, causeVersion: 3 } });
+  const { tip: _label, ...unlabelled } = given; void _label;
+  for (const [why, of, item] of [["the tip", gift, undefined], ["its fee", gift, { ...given, tip: unread }], ["its label", gift, unlabelled], ["the organizer", nameless, given]] as const)
+    assert.deepEqual(giftTip(named, of, item), { href, units: null }, why);
+  // Read, and not this gift's tip; or an address that names no receipt.
+  for (const [why, item] of [["another person", tip(2, 10, OTHER)], ["a plain send to another person", { ...unlabelled, counterparty: OTHER }], ["an hour later", tip(2, 3600)], ["a plain send to the organizer an hour later", { ...unlabelled, createdAt: sec(3600) }], ["before the gift", tip(2, -5)],
+    ["received", tip(2, 10, ORGANIZER, { direction: "received" })], ["another gift", { ...v3(2, 10) }], ["another movement", tip(3, 10)]] as const) assert.equal(giftTip(named, gift, item), null, why);
+  assert.equal(giftTip(named, v3(1, 0, ORGANIZER, {}, 5), given), null, "a Cause v5 gift holds its tip itself");
+  assert.equal(giftTip(named, null, given), null);
+  for (const id of [undefined, null, [named], "", "../you", "https://evil.example"]) assert.equal(giftTip(id, gift, given), null, String(id));
 });
 
 test("a month says what was given to how many causes, counting a cause once", () => {
@@ -112,11 +128,11 @@ test("a month that goes on past the loaded rows waits for the server's total, an
   assert.deepEqual(asked.splice(0), [`owner:${from}:${to}`]);
   answer = "failed"; assert.equal(head(), "|December|");
   answer = { totals, complete: false }; assert.equal(head(), "|December|");
-  answer = { totals, complete: true }; assert.equal(head(), "|December|$3.00| given to 2 causes|");
+  answer = { totals, complete: true, giftTips: 0n }; assert.equal(head(), "|December|$3.00| given to 2 causes|");
   // An answer from a server without the two new counts (a deploy in progress) is read, and writes no line.
   const older = monthTotalsFromJson({ ...monthTotalsJson(totals), causes: undefined, xlmGifts: undefined })!;
   assert.deepEqual([older.causes, older.xlmGifts, older.out.donated], [null, null, 30000000n]);
-  answer = { totals: older, complete: true }; assert.equal(head(), "|December|");
+  answer = { totals: older, complete: true, giftTips: 0n }; assert.equal(head(), "|December|");
 });
 
 // The figure beside a month is what its rows add up to: a tip written inside its gift is in it, one on its own row is not.
@@ -129,6 +145,10 @@ test("a month's figure is what its rows add up to, from the rows and from the se
   assert.equal(totals.out.donated, 30000000n);
   answer = { totals, complete: true, giftTips: 20000000n }; assert.equal(head(false), "|December|$5.00| given to 1 cause|");
   for (const giftTips of [null, undefined]) { answer = { totals, complete: true, giftTips }; assert.equal(head(false), "|December|", "a tip that may be inside a gift: no figure"); }
+  // The tip landed after midnight on the 1st: the gift's month has no tip of its own, and the row still holds it.
+  const late = activityTotals([v3(1, 0)], from, to); assert.equal(late.out.tip, 0n);
+  answer = { totals: late, complete: true, giftTips: 20000000n }; assert.equal(head(false), "|December|$5.00| given to 1 cause|");
+  answer = { totals: late, complete: true, giftTips: null }; assert.equal(head(false), "|December|", "the tips were not read: no tip counted is not no tip");
   asked.length = 0; answer = null;
 });
 
