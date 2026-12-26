@@ -4,6 +4,11 @@
       "count": 4
     }
   },
+  "app/campaign-actions.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
   "app/disaster-actions.ts": {
     "salapi/raw-error-text": {
       "count": 5
@@ -12,6 +17,16 @@
   "app/disaster-v4-actions.ts": {
     "salapi/raw-error-text": {
       "count": 4
+    }
+  },
+  "app/inbox-actions.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "app/owned-causes-actions.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
     }
   },
   "app/usdc-wallet-actions.ts": {
@@ -193,6 +208,9 @@
     "salapi/setting-owner": {
       "count": 5
     },
+    "salapi/unread-as-empty": {
+      "count": 1
+    },
     "salapi/untranslated-text": {
       "count": 4
     }
@@ -306,6 +324,9 @@
     },
     "salapi/setting-owner": {
       "count": 3
+    },
+    "salapi/unread-as-empty": {
+      "count": 1
     },
     "salapi/untranslated-text": {
       "count": 80
@@ -430,6 +451,26 @@
       "count": 2
     }
   },
+  "lib/arisan-list.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/cause-v2-disaster-feed.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/cause-v2-recent-donations.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/circles/local-support.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
   "lib/featured-disaster.ts": {
     "salapi/date-time-zone": {
       "count": 1
@@ -440,9 +481,47 @@
       "count": 1
     }
   },
+  "lib/local-preview-history.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/local-preview.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/saved-causes.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/savings.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/adminCauses.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/adminFeedback.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
   "lib/server/causeCampaignV2.ts": {
     "salapi/raw-error-text": {
       "count": 2
+    },
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/causeDonorComments.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
     }
   },
   "lib/server/causeV1Drafts.ts": {
@@ -450,13 +529,83 @@
       "count": 20
     }
   },
+  "lib/server/causeV2Activity.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/causeV5Lists.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/causeV5Pages.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/causeV5Tips.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/circlesTestnet.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/diditKyc.ts": {
+    "salapi/unread-as-empty": {
+      "count": 2
+    }
+  },
+  "lib/server/organizerTips.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/rampAnchor.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
   "lib/server/stellar.ts": {
     "salapi/raw-error-text": {
       "count": 12
     }
   },
+  "lib/server/walletActivity.ts": {
+    "salapi/unread-as-empty": {
+      "count": 3
+    }
+  },
+  "lib/server/walletActivityContext.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/server/walletActivityIdentity.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/stellar-result-codes.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
   "lib/transfer-share.ts": {
     "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "lib/ui/recent-send-recipients.ts": {
+    "salapi/unread-as-empty": {
+      "count": 1
+    }
+  },
+  "lib/ui/useSavedCauses.ts": {
+    "salapi/unread-as-empty": {
       "count": 1
     }
   }
