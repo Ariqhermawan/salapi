@@ -137,10 +137,13 @@ test("a D4 cause takes proof from its creator and approval from its reviewers on
 });
 
 test("Enable USDC and Savings sign only with the key of the account's own wallet", async () => {
-  const runs: [string, (s: Setup) => Promise<Result>][] = [
-    ["enable", s => { s.world.enabled = false; return s.usdc.enableWalletUsdc(); }],
-    ["savings", s => s.wallet.smartSavingsOpen({ currency: "tl", amount: "100" }, OWNER.publicKey)],
+  const amount = { currency: "tl", amount: "100" };
+  const savings: [string, (s: Setup, address?: string) => Promise<Result>][] = [
+    ["savings open", (s, address = OWNER.publicKey) => s.wallet.smartSavingsOpen(amount, address)],
+    ["savings deposit", (s, address = OWNER.publicKey) => s.wallet.smartSavingsDeposit(amount, address)],
+    ["savings withdraw", (s, address = OWNER.publicKey) => s.wallet.smartSavingsWithdraw(address)],
   ];
+  const runs: [string, (s: Setup) => Promise<Result>][] = [["enable", s => { s.world.enabled = false; return s.usdc.enableWalletUsdc(); }], ...savings];
   for (const [name, run] of runs) {
     const own = setup(), done = await run(own);
     assert.equal(done.ok, true, `${name}: ${done.error}`);
@@ -152,9 +155,11 @@ test("Enable USDC and Savings sign only with the key of the account's own wallet
       assert.equal(s.calls.sent, 0, `${name}: ${who}`);
     }
   }
-  const other = setup();
-  assert.equal((await other.wallet.smartSavingsOpen({ currency: "tl", amount: "100" }, STRANGER.publicKey).catch(() => ({ ok: false }))).ok, false);
-  assert.equal(other.calls.sent, 0, "a savings screen of another wallet sends nothing");
+  for (const [name, run] of savings) {
+    const other = setup();
+    assert.equal((await run(other, STRANGER.publicKey).catch(() => ({ ok: false }))).ok, false, name);
+    assert.equal(other.calls.sent, 0, `${name}: a savings screen of another wallet sends nothing`);
+  }
 });
 
 test("the first Disaster Vault is proposed, approved and executed by its own signers only", async () => {

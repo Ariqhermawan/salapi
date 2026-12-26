@@ -27,13 +27,19 @@ export const authenticatedSigner = (now: () => Session) => async (expectedOwnerI
 };
 
 export type Row = Record<string, unknown>;
-/** createSupabaseAdmin over plain rows: every filter counts, so a query that forgets whose row it wants finds another's. */
-export function memoryAdmin(tables: Record<string, Row[]>) {
+/** createSupabaseAdmin over plain rows: every filter counts, so a query that forgets whose row it wants finds another's.
+ *  `afterRead` runs once a read is answered: what happens to the rows before the write that follows it. */
+export function memoryAdmin(tables: Record<string, Row[]>, afterRead = () => {}) {
   return { from(name: string) {
     const rows = tables[name] ??= [];
     let found = [...rows], write: (() => void) | undefined;
     const keep = (match: (row: Row) => boolean) => { found = found.filter(match); return query; };
-    const answer = () => { write?.(); write = undefined; return found; };
+    const answer = () => {
+      if (write) { write(); write = undefined; return found; }
+      const read = structuredClone(found);
+      afterRead();
+      return read;
+    };
     const one = async () => { const [row] = answer(); return { data: row ?? null, error: null }; };
     const same = () => query;
     const query = { select: same, order: same, limit: same, abortSignal: same, single: one, maybeSingle: one,

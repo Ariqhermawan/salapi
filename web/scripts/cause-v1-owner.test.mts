@@ -149,6 +149,11 @@ test("a Cause v1 is changed only by the organizer it names on chain, at prepare 
     const result = await action.confirm(s);
     assert.deepEqual([result.ok, result.pending, s.calls.sent, s.calls.edited, s.calls.published], [false, true, 1, 0, 0], action.name);
   }
+  // Launched, but the cause on chain pays another wallet than the one that was reviewed.
+  const [publish] = ACTIONS, s = await reviewed(publish);
+  s.world.landed = () => { publish.landed?.(s); s.world.campaign.config.beneficiary = STRANGER.publicKey; };
+  const result = await publish.confirm(s);
+  assert.deepEqual([result.ok, result.pending, s.calls.sent, s.calls.published], [false, true, 1, 0]);
 });
 
 test("a Cause v1 launch pays the wallet that launches it, from that wallet's own draft", async () => {
@@ -199,24 +204,30 @@ test("a Cause v1's settings, cover upload and organizer view open only for its o
   assert.deepEqual([calls.tickets, calls.discarded], [[OWNER.ownerId], [OWNER.ownerId]], "one upload and one discard, each the owner's own");
 });
 
-test("a saved Cause v1 operation and a published record are found by their own owner and wallet only", async () => {
-  const row = (change: Row): Row => ({ operation_id: "op", owner_id: OWNER.ownerId, wallet_address: OWNER.publicKey, creator_wallet: OWNER.publicKey, contract_id: contractId, campaign_id: "7",
-    action: "end", status: "pending", transaction_hash: hash, transaction_xdr: "xdr", fee_stroops: "100", payload: { kind: "x" }, ...change });
-  const tables: Record<string, Row[]> = {};
-  const keep = (value: Row) => { tables.cause_campaign_v1_operations = tables.cause_campaign_v1_drafts = [value]; return value; };
+const row = (change: Row): Row => ({ operation_id: "op", owner_id: OWNER.ownerId, wallet_address: OWNER.publicKey, creator_wallet: OWNER.publicKey, contract_id: contractId, campaign_id: "7",
+  action: "end", status: "pending", transaction_hash: hash, transaction_xdr: "xdr", fee_stroops: "100", payload: { kind: "x" }, ...change });
+const publishedRow = (change: Row = {}) => row({ status: "published", draft_id: draftId, metadata_json: published, metadata_hash: sha(published),
+  public_media: [1, 2, 3].map(n => { const path = `public/${draftId}/00000000-0000-4000-8000-00000000001${n}.jpg`; return { path, url: `https://fixture.supabase.co/storage/v1/object/public/cause-campaign-v1-media/${path}`,
+    type: "image", mimeType: "image/jpeg", sizeBytes: 12, sha256: `${n}`.repeat(64), cover: n === 1 }; }), ...change });
+
+/** The real modules that keep Cause v1 operations and drafts, over one saved row, read by OWNER. */
+function storage() {
+  const tables: Record<string, Row[]> = {}, world = { afterRead: () => {} };
+  const keep = (value: Row) => { world.afterRead = () => {}; tables.cause_campaign_v1_operations = tables.cause_campaign_v1_drafts = [value]; return value; };
   const load = appRequire({ globals: { process: { env: {} } }, stubs: {
-    "@/lib/supabase/admin": { createSupabaseAdmin: () => memoryAdmin(tables) },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ ...memoryAdmin(tables, () => world.afterRead()), storage: { from: () => ({}) } }) },
     "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: OWNER.ownerId, address: OWNER.publicKey }) },
     "@/lib/server/publicCatalogSnapshot": { dropCatalogSnapshots() {} },
     "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, causeCampaignV2Id: () => null },
   } });
-  const operations = load<typeof import("../lib/server/causeV1Operations.ts")>("@/lib/server/causeV1Operations");
-  const drafts = load<typeof import("../lib/server/causeV1Drafts.ts")>("@/lib/server/causeV1Drafts");
+  return { keep, world, operations: load<typeof import("../lib/server/causeV1Operations.ts")>("@/lib/server/causeV1Operations"),
+    drafts: load<typeof import("../lib/server/causeV1Drafts.ts")>("@/lib/server/causeV1Drafts") };
+}
+
+test("a saved Cause v1 operation and a published record are found by their own owner and wallet only", async () => {
+  const { keep, operations, drafts } = storage();
   const save = () => operations.saveCauseV1Operation({ ownerId: OWNER.ownerId, campaignId: "7", action: "end", transactionHash: hash, transactionXdr: "xdr", feeStroops: "100", payload: { kind: "x" } });
-  const publishedRow = (change: Row = {}) => row({ status: "published", draft_id: draftId, metadata_json: published, metadata_hash: sha(published), ...change,
-    public_media: [1, 2, 3].map(n => { const path = `public/${draftId}/00000000-0000-4000-8000-00000000001${n}.jpg`; return { path, url: `https://fixture.supabase.co/storage/v1/object/public/cause-campaign-v1-media/${path}`,
-      type: "image", mimeType: "image/jpeg", sizeBytes: 12, sha256: `${n}`.repeat(64), cover: n === 1 }; }) });
 
   const own = keep(row({}));
   assert.equal((await save()).operationId, "op");
@@ -240,5 +251,55 @@ test("a saved Cause v1 operation and a published record are found by their own o
   for (const change of [{ owner_id: STRANGER.ownerId }, { creator_wallet: STRANGER.publicKey }]) {
     keep(publishedRow(change));
     assert.equal((await drafts.readOwnedPublishedCauseV1Metadata(OWNER.ownerId, "7")).ok, false);
+  }
+});
+
+test("each step of a Cause v1 launch, and the public page of an edit, is read and written for its own account and wallet only", async () => {
+  const { keep, world, drafts } = storage();
+  const metadata = JSON.stringify({ beneficiaryProofs: [] }), next = JSON.stringify({ title: "Clean water for Leyte" });
+  const form = { title: "Water for Leyte", category: "Community", story, beneficiaryKind: "Families", beneficiaryName: "Leyte families", location: "Leyte", about: "", links: "", payout: "owner",
+    goalCents: 10_000, organizerFeeBps: 0, recurring: false, fundingDeadline: "2030-01-01T00:00:00.000Z", stages: [{ title: "One-time payout", amountCents: 10_000 }], budget: [] };
+  const draft = (status: string) => () => publishedRow({ status, public_acknowledged: true, form_data: form, beneficiary_proofs: [], campaign_id: null, metadata_json: metadata, metadata_hash: sha(metadata) });
+  const markPublished = (ownerId: string) => drafts.markCauseV1Published(ownerId, draftId, sha(metadata), hash, "7");
+  /** `refused` is the answer of the read, where the write behind it would refuse as well. */
+  const steps: { name: string; row: () => Row; run: (ownerId: string) => Promise<{ ok: boolean; error?: string } | boolean>; writes?: "directly" | "after a read"; refused?: RegExp }[] = [
+    { name: "read the launch", row: draft("media_uploaded"), run: ownerId => drafts.readCauseV1PublishDraft(ownerId, draftId) },
+    { name: "prepare", row: draft("media_uploaded"), run: ownerId => drafts.savePreparedCauseV1Metadata(ownerId, draftId, OWNER.publicKey, next, sha(next)), writes: "after a read", refused: /could not be found|cannot be prepared/ },
+    { name: "submitted", row: draft("prepared"), run: ownerId => drafts.markCauseV1Submitted(ownerId, draftId, sha(metadata), hash), writes: "directly" },
+    { name: "read the pending launch", row: draft("submitted"), run: ownerId => drafts.readSubmittedCauseV1Draft(ownerId, draftId) },
+    { name: "beneficiary proofs", row: draft("submitted"), run: ownerId => drafts.publishCauseV1BeneficiaryProofs(ownerId, draftId, sha(metadata), hash, "7") },
+    { name: "published", row: draft("submitted"), run: markPublished, writes: "after a read" },
+    { name: "published before", row: () => ({ ...draft("published")(), campaign_id: "7" }), run: markPublished },
+    { name: "failed", row: draft("submitted"), run: ownerId => drafts.markCauseV1Failed(ownerId, draftId, hash), writes: "directly" },
+    { name: "edited page", row: publishedRow, run: ownerId => drafts.saveEditedPublishedCauseV1Metadata(ownerId, "7", sha(published), next, sha(next)), writes: "after a read", refused: /could not be verified/ },
+  ];
+  const strangers = [{ owner_id: STRANGER.ownerId }, { creator_wallet: STRANGER.publicKey }];
+  for (const { name, row: start, run, writes, refused } of steps) {
+    const own = keep(start()), done = await run(OWNER.ownerId);
+    assert.equal(typeof done === "boolean" ? done : done.ok, true, `${name}: ${JSON.stringify(done)}`);
+    if (writes) assert.notDeepEqual(own, start(), `${name}: its own row is written`);
+    const refuses = async (saved: Row, ownerId: string, who: string, words = /./) => {
+      const before = structuredClone(saved), result = await run(ownerId);
+      // markCauseV1Failed answers only whether the store did, so there the row is what counts.
+      if (typeof result !== "boolean") { assert.equal(result.ok, false, `${name}: ${who}`); assert.match(result.error!, words, `${name}: ${who}`); }
+      assert.deepEqual(saved, before, `${name}: ${who}, the row is not written`);
+    };
+    await refuses(keep(start()), STRANGER.ownerId, "asked for by another account");
+    for (const change of strangers) {
+      const [who] = Object.keys(change);
+      await refuses(keep({ ...start(), ...change }), OWNER.ownerId, `another ${who}`, refused);
+      if (writes !== "after a read") continue;
+      const moved = keep(start());
+      world.afterRead = () => { Object.assign(moved, change); };
+      const result = await run(OWNER.ownerId);
+      assert.equal(typeof result === "object" && result.ok, false, `${name}: another ${who} once it was read`);
+      assert.deepEqual(moved, { ...start(), ...change }, `${name}: another ${who} once it was read, the row is not written`);
+    }
+  }
+  // The write found nothing, and the same words are saved now, but on a row that is another's: not a success.
+  for (const change of strangers) {
+    const moved = keep(publishedRow());
+    world.afterRead = () => { Object.assign(moved, change, { metadata_hash: sha(next) }); };
+    assert.equal((await drafts.saveEditedPublishedCauseV1Metadata(OWNER.ownerId, "7", sha(published), next, sha(next))).ok, false);
   }
 });
