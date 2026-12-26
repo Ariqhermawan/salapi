@@ -275,7 +275,7 @@ test("the public profile lists Cause v5 only while its switch is default, and no
   assert.deepEqual([profile?.causes.map(cause => cause.version).sort(), profile?.partial, count.publications], [["v1", "v2", "v5"], false, 3]);
   // The card the catalog draws: what donors gave whole, in USDC, and no rating of its own, so the organizer's stays.
   assert.deepEqual(profile!.causes.find(cause => cause.version === "v5"), { version: "v5", asset: "USDC", id: "1", title: "Books 1", category: "Education", location: "Cebu", coverSrc: "/cover.webp", createdAt: "1800000000",
-    state: "Funding", paused: false, netTotal: "250000000", goal: "5000000000", goalUsdCents: null, fundingDeadline: "1900000000", donorCount: 2, ratings: { count: 0, sum: 0 }, proofDocumented: true });
+    state: "Funding", paused: false, total: "250000000", netTotal: "250000000", goal: "5000000000", goalUsdCents: null, fundingDeadline: "1900000000", donorCount: 2, ratings: { count: 0, sum: 0 }, proofDocumented: true });
   assert.deepEqual(rating, { count: 4, figure: "4.0" });
   assert.doesNotMatch(JSON.stringify(profile), /pass-through/, "the wallet a withdrawal passes through is nobody's profile");
 });

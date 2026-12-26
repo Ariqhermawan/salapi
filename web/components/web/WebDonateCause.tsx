@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import MediaImg from "@/components/ui/MediaImg";
 import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import source from "@/components/cause/CauseSource.module.css";
+import { causeGoalMetStillOpen, causeRaisedUnits } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { causeV2ProgressPercent, causeV2Reach } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
@@ -26,8 +27,8 @@ export function WebDonatePhoto({ cover, loading = false, label, children }: { co
  * signing in, beside the form, as Send and Tip have their card. Its photo, category, title, place and figures, read with
  * the page. Shown only on a computer with the web version (data-web-only); a phone and the Donate popup never mount it.
  */
-export default function WebDonateCause({ campaign, cover, place, usdc, now }: {
-  campaign: CauseV2Campaign; cover: string | null; place?: string; usdc: boolean; now: string;
+export default function WebDonateCause({ routeId, campaign, cover, place, usdc, now }: {
+  routeId: string; campaign: CauseV2Campaign; cover: string | null; place?: string; usdc: boolean; now: string;
 }) {
   const t = useCauseCopy();
   // The cause page's own figures ("285.12 USDC"), exact for a USDC cause; an XLM cause reads in the XLM it holds.
@@ -35,9 +36,10 @@ export default function WebDonateCause({ campaign, cover, place, usdc, now }: {
   const share = causeV2ProgressPercent(campaign);
   const { donors, daysLeft } = causeV2Reach(campaign, now);
   const hasGoal = BigInt(campaign.goal) > 0n;
-  const raised = money(campaign.netTotal);
+  const raised = money(causeRaisedUnits(campaign));
   const facts = [
     hasGoal ? t("{raised} raised of {goal}", { raised, goal: money(campaign.goal) }) : t("{amount} raised", { amount: raised }),
+    causeGoalMetStillOpen({ ...campaign, id: routeId }) ? t("The goal is reached, and you can still give.") : "",
     donors > 0 ? donors === 1 ? t("1 donor") : t("{n} donors", { n: donors.toLocaleString("en-US") }) : t("No donors yet"),
     daysLeft ? daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: daysLeft }) : "",
   ].filter(Boolean).join(" · ");

@@ -286,7 +286,7 @@ test("local preview renders its sample activity and prototype causes", () => {
 });
 
 test("live Home passes only open verified Cause v1 data and retains the Testnet wallet", () => {
-  const baseCause = { category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "200", goal: "100000000", netTotal: "25000000", recentDonorCount: 0 };
+  const baseCause = { category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "200", goal: "100000000", total: "25000000", netTotal: "25000000", recentDonorCount: 0 };
   const html = render({
     guest: false,
     handle: "edwin",
@@ -300,7 +300,7 @@ test("live Home passes only open verified Cause v1 data and retains the Testnet 
         { id: "donor-1", amountStroops: "1500000", createdAt: "99", display: { kind: "public_handle", handle: "donor_1" } },
       ] },
       { ...baseCause, id: "104", title: "Expired cause", fundingDeadline: "99" },
-      { ...baseCause, id: "105", title: "Fully funded cause", netTotal: "100000000" },
+      { ...baseCause, id: "105", title: "Fully funded cause", total: "100000000", netTotal: "100000000" },
     ] },
     onRetryWallet() {},
     onRetryCatalog() {},
@@ -327,7 +327,7 @@ test("a signed-in Home never greets as a guest while its @username is still bein
   assert.match(render({ ...live, handlePending: false }), /Welcome to Salapi/);
 });
 test("live Home hands the LIVE strip the Cause v2 donations read after it settled, for the open causes only", () => {
-  const baseCause = { category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "200", goal: "100000000", netTotal: "25000000", recentDonorCount: 0 };
+  const baseCause = { category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "200", goal: "100000000", total: "25000000", netTotal: "25000000", recentDonorCount: 0 };
   const data = (recentDonations: Map<string, unknown[]> | null) => render({
     guest: true, handle: null, wallet: null, walletLoading: false, walletError: "", vaultBalanceStroops: null, vaultLoading: false,
     catalog: { status: "ready", now: "100", causes: [

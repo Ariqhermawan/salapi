@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
   RiShieldCheckLine } from "@remixicon/react";
-import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeApiNamespace, causeRaisedUnits, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_HELD } from "@/lib/cause-controls";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
@@ -486,8 +486,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     finally { setLoading(false); }
   }
 
-  const goalPercent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
-  const raised = amount(campaign.netTotal);
+  const goalPercent = causeV1ProgressPercent(causeRaisedUnits(campaign), campaign.goal);
+  const raised = amount(causeRaisedUnits(campaign));
   // Every organizer action on the cause, in the source's order (manageActions).
   const hubRows: Array<{ title: string; sub: string; detail?: string; info?: boolean; icon: typeof RiShieldCheckLine; path: string }> = [
     ...(view?.owner ? [{ title: c("Edit cause"), sub: campaign.config.recurring
@@ -559,9 +559,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <div className={styles.goalLine}><span>{c("Goal")}</span><span>{goalUsdCents !== null ? `${formatUsdCents(goalUsdCents).slice(1)} USDC`
             : asset === "USDC" ? `${formatUsdcExact(campaign.goal).slice(1)} USDC` : dollarsOnly ? amount(campaign.goal).primary : `${formatStroops(campaign.goal)} XLM`}</span></div>
           <div className={styles.progress} role="img" aria-label={c("{percent} of goal", { percent: `${Number(goalPercent.toFixed(2))}%` })}><span style={{ width: `${goalPercent}%` }} /></div>
-          <p className={styles.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
+          <p className={styles.progressLabel}>{BigInt(causeRaisedUnits(campaign)) === 0n ? c("0 USDC raised · No donors yet")
             : "unknown" in raised ? raised.primary : c("{percent} of goal · {raised} raised", { percent: `${Number(goalPercent.toFixed(2))}%`, raised: raised.primary })}</p>
-          {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
+          {BigInt(causeRaisedUnits(campaign)) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
         </section>
         {usdcWarning}
         <div className={styles.shareSlot}><button type="button" className={styles.primaryButton} onClick={() => void share()}>{c("Share")}</button></div></WebColumn>

@@ -515,7 +515,7 @@ test("Cause v2 edits stay open for 15 minutes after launch, on the ledger clock,
   assert.equal(causeV2EditSecondsLeft(editCampaign(), launched + 900n), 0);
   // Funding that closed early, met its goal or ended leaves nothing to edit.
   assert.equal(causeV2EditSecondsLeft(editCampaign({ fundingClosedAt: "1800000010" }), launched + 20n), 0);
-  assert.equal(causeV2EditSecondsLeft(editCampaign({ netTotal: "1000" }), launched + 20n), 0);
+  assert.equal(causeV2EditSecondsLeft(editCampaign({ total: "1000", netTotal: "1000" }), launched + 20n), 0);
   assert.equal(causeV2EditSecondsLeft(editCampaign({ state: "AwaitingProof" }), launched + 20n), 0);
   assert.doesNotThrow(() => checkCauseV2EditAllowed(editCampaign(), ownerWallet, launched + 60n, "edit_metadata"));
   assert.doesNotThrow(() => checkCauseV2EditAllowed(editCampaign(), ownerWallet, launched + 60n, "update_goal"));

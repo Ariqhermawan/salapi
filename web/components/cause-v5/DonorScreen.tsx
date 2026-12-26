@@ -247,7 +247,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
               : state !== "Frozen" && <span>{view.deadlineAt > now ? daysLeft : <>{t("Closed")} <LocalDate seconds={deadline} locale={locale} withYear={false} /></>}</span>}
             {state !== "Frozen" && <span aria-hidden="true">·</span>}<span>{donors}</span>
           </p>
-          {taking && goal > 0n && donated >= goal && <p className={styles.reach}>{v("The goal is reached, and you can still give.")}</p>}
+          {taking && goal > 0n && donated >= goal && <p className={styles.reach}>{t("The goal is reached, and you can still give.")}</p>}
           {standing && <div className={styles.standing} role="status">
             <span className={`${styles.badge} ${styles.chip}`} data-tone={standing.tone}>{standing.chip}</span>
             <p className={`${styles.paraXs} ${styles.sub}`}>{standing.line}</p>

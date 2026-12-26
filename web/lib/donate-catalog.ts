@@ -1,4 +1,4 @@
-import { causeHasRoom } from "./cause-deployment.ts";
+import { causeHasRoom, causeRaisedUnits } from "./cause-deployment.ts";
 import { byShareOfGoal, homeCausePickLists, type HomePickKind } from "./home-campaigns.ts";
 import type { CauseV1CatalogCause } from "./cause-v1-catalog.ts";
 import type { PrototypeCause } from "./prototype-causes.ts";
@@ -60,7 +60,7 @@ export const causeTakesGifts = (cause: PrototypeCause) => cause.status === "Fund
   && (!cause.pick || causeHasRoom(cause.id, cause.pick.netTotal, cause.pick.goal));
 
 /** How much of its goal a cause has, as [raised, goal] in one unit: on-chain units when read live, else cents. */
-const goalShare = (cause: PrototypeCause): [bigint, bigint] => cause.pick ? [BigInt(cause.pick.netTotal), BigInt(cause.pick.goal)]
+const goalShare = (cause: PrototypeCause): [bigint, bigint] => cause.pick ? [BigInt(causeRaisedUnits(cause.pick)), BigInt(cause.pick.goal)]
   : [BigInt(Math.round(cause.raised)), BigInt(Math.round(cause.target))];
 
 /** Closest to its goal first, by Home's own rule (lib/home-campaigns.ts `byShareOfGoal`). */
@@ -102,7 +102,7 @@ export function donatePicks(causes: PrototypeCause[]) {
       category: cause.category,
       createdAt: cause.pick?.createdAt ?? String(Number(now) - days * DAY),
       goal: cause.pick?.goal ?? String(cause.target),
-      netTotal: cause.pick?.netTotal ?? String(cause.raised),
+      total: cause.pick?.total ?? String(cause.raised),
       recentDonorCount: cause.pick ? cause.pick.recentDonorCount : cause.donors * Math.min(1, 7 / Math.max(1, days)),
       recentDonors72h: cause.pick?.recentDonors72h ?? null,
       recentNetTotal: cause.pick?.recentNetTotal ?? null,

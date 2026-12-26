@@ -119,7 +119,7 @@ test("the organizer profile header, its cards and the cause organizer row show t
   const seen = await mockReads(page);
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: "/cause-v1-qa-assets/cover.jpg", createdAt: "1799991000",
     paused: false, goal: "100000000", goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5,
-    proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+    proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", total: "30000000", netTotal: "30000000" };
   await page.route("**/api/public/cause-organizers/*", route => {
     const profile = new URL(route.request().url()).searchParams.get("scope") === "profile";
     return route.fulfill({ json: { handle: "readers_club", rating: null, photoUrl: photoUrl(noPhoto),

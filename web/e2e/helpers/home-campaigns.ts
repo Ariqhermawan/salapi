@@ -7,7 +7,7 @@ const CONTRACT_ID = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 export function homeCause(id: string, title: string, fields: Partial<Omit<HomeCause, "id" | "title">> = {}): HomeCause {
   return {
     id, title, category: "Medical", coverSrc: null, createdAt: String(HOME_CATALOG_NOW - 86_400),
-    fundingDeadline: String(HOME_CATALOG_NOW + 86_400), goal: "100000000", netTotal: "25000000",
+    fundingDeadline: String(HOME_CATALOG_NOW + 86_400), goal: "100000000", total: fields.netTotal ?? "25000000", netTotal: "25000000",
     recentDonorCount: 0, ...fields,
   };
 }

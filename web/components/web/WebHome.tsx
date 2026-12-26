@@ -17,6 +17,7 @@ import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import { openQuickDonate, useHeldCauses } from "@/components/web/WebCauseLinks";
 import WebCauseStory from "@/components/web/WebCauseStory";
 import { causeStoryPhotos } from "@/components/web/WebStory";
+import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
 import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
 import { causePeekAmounts, causeToGo } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
@@ -157,7 +158,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
       <span className={styles.money}>
         <span>{raised === null ? VALUE_UNAVAILABLE[locale] : <><b><MoneyFlow value={raised} /></b> {causesCopy(locale, "raised")}</>}</span>
         {toGo !== null ? <span className={styles.toGo}><MoneyLine line={webCausesCopy(locale, "{amount} to go", { amount: MONEY_SLOT })} value={toGo} /></span>
-          : goal ? <span>{entryCopy(locale, "Goal {amount}", { amount: goal })}</span> : null}
+          : causeGoalMetStillOpen(cause) ? <span>{causesCopy(locale, "Goal met, still open")}</span> : goal ? <span>{entryCopy(locale, "Goal {amount}", { amount: goal })}</span> : null}
       </span>
     </>;
   };
@@ -212,7 +213,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
             <span className={styles.rowCopy}>
               <strong>{cause.title}</strong>
               <span className={styles.rowMoney} data-testid="web-week-money">{raised === null ? VALUE_UNAVAILABLE[locale] : <>
-                <b>{raised}</b> {goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised")}
+                <b>{raised}</b> {causeGoalMetStillOpen(cause) ? `${causesCopy(locale, "raised")} · ${causesCopy(locale, "Goal met, still open")}` : goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised")}
               </>}</span>
               <span className={styles.rowBar}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, percent)}%` }} /></span><b>{percent}%</b></span>
             </span>
@@ -233,7 +234,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
           return <li key={cause.id}>{opener(cause, causeSwipeCardClass, "web-more-card", <CauseSwipeCard title={cause.title} percent={homeCauseProgress(cause)}
             photo={<>{cause.coverSrc ? <MediaImg className={styles.cover} src={cause.coverSrc} alt="" loading="lazy" sizes="420px" minWidth={640} /> : null}{showcaseOf(cause) ? illustrated : null}</>}
             organizer={by ? by.handle ? `@${by.handle}` : `${by.wallet.slice(0, 6)}…${by.wallet.slice(-4)}` : null} photoUrl={by ? photos.get(by.wallet) ?? null : null} place={by?.place}
-            tag={tagLine(cause)} note={daysLine(cause)} raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={goal} />)}</li>;
+            tag={tagLine(cause)} note={daysLine(cause)} raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={goal} goalMet={causeGoalMetStillOpen(cause)} />)}</li>;
         })}
       </ul>
     </section> : null}

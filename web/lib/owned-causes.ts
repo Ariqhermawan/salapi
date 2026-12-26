@@ -2,7 +2,7 @@ import { readOwnedCausePages } from "@/app/owned-causes-actions";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_HELD } from "@/lib/cause-controls";
-import { causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "@/lib/cause-deployment";
+import { causeRaisedUnits, causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "@/lib/cause-deployment";
 import type { CauseV5HomeMoney, CauseV5HomeRow, CauseV5OwnedResult, CauseV5State } from "@/lib/cause-v5-view";
 import type { CauseStatusPhrase } from "@/lib/i18n/cause-status";
 import { seedCauseCover } from "@/lib/i18n/cause-seed-content";
@@ -37,7 +37,7 @@ export type OwnedCause = {
   createdAt: number;
   donorCount: number; status: OwnedCauseStatus; tone: OwnedCauseTone;
   asset: "USDC" | "XLM";
-  /** What donors gave, on Cause v5 (fees come off when it is withdrawn); what is left after the fees, on the earlier kinds. */
+  /** What donors gave, in full, on every kind (lib/cause-deployment.ts causeRaisedUnits). */
   raisedUnits: string; goalUnits: string;
   /** The two balances of a Cause v5 (`feePercent`: the organizer's fee; `photosOver`: nothing locked opens any more;
    *  `onHold`: why the withdrawals wait, for a report under review or an admin's hold). Null for the earlier kinds, which pay
@@ -104,7 +104,7 @@ function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campai
   const status = step.done && campaign.state !== "Released" ? "Ended" : earlierCauseStatus(campaign);
   return { routeId, title: campaign.title, category: campaign.category, photoUrl: seedCauseCover({ routeId }, campaign.title, photos?.[routeId] ?? null), createdAt: ledgerMs(BigInt(campaign.createdAt)),
     donorCount: campaign.donorCount, status, tone: TONE[status], asset: isUsdcCauseRouteKey(key) ? "USDC" : "XLM",
-    raisedUnits: campaign.netTotal, goalUnits: campaign.goal, money: null,
+    raisedUnits: causeRaisedUnits(campaign), goalUnits: campaign.goal, money: null,
     past: key === "v1" ? null : (campaign as CauseV2Campaign).stages.some(stage => stage.released || stage.proofHash !== null),
     // As the profile leaves them out (lib/server/causeOrganizer.ts): hidden, or closed before anyone gave.
     onProfile: !campaign.unlisted && !controls?.hidden.includes(routeId) && !(campaign.state === "Closed" && campaign.total === "0"), step };

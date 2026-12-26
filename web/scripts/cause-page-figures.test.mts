@@ -49,20 +49,32 @@ for (const locale of LOCALES) test(`Proof: confirmed is every gift in full, neve
   assert.match(proof.slice(escrow), /409\.00 USDC/);
   assert.ok(proof.slice(confirmed, escrow).includes(t("After the 2% fee · {amount}", { amount: "$400.82" })));
   assert.ok(proof.includes(t("{n}% of what was donated", { n: 100 })));
-  // The top of the page keeps the raised figure it had (which one it should be is the owner's decision).
-  assert.match(proof.slice(0, confirmed), /400\.82 USDC/);
+  // The top of the page says the same: raised is every gift in full (owner, 26 Dec 2026).
+  assert.match(proof.slice(0, confirmed), /409\.00 USDC/);
+  assert.doesNotMatch(proof.slice(0, confirmed), /400\.82/);
   // An organizer fee comes off that figure too, so the line does not blame the 2% alone.
   const withFee = v3(locale, { initialTab: "Proof", campaign: WITH_FEE });
   assert.ok(withFee.includes(t("After the 2% and organizer fees · {amount}", { amount: "$380.37" })));
   assert.ok(!withFee.includes(t("After the 2% fee · {amount}", { amount: "$380.37" })));
 });
 
-for (const locale of LOCALES) test(`Activity: the gifts add up to more than raised, and one line says why (${locale})`, () => {
-  const t = causeCopy(locale), activity = { donationsAvailable: true, updatesAvailable: true, payouts: [], updates: [], donations: [{ id: "1", donor: null, donorPhotoUrl: null,
+for (const locale of LOCALES) test(`Activity: the page says raised for all that was given, so its gifts add up to it (${locale})`, () => {
+  const activity = { donationsAvailable: true, updatesAvailable: true, payouts: [], updates: [], donations: [{ id: "1", donor: null, donorPhotoUrl: null,
     confirmedAt: "2026-12-24T02:00:00Z", grossStroops: "4090000000", amountUsd: "409.00", transactionHash: "a".repeat(64) }] };
-  assert.equal(v3(locale, { activity }).split(t("The raised figure is after the 2% fee.")).length, 2);
-  assert.ok(v3(locale, { activity, campaign: WITH_FEE }).includes(t("The raised figure is after the 2% and organizer fees.")));
-  assert.ok(!v3(locale, {}).includes(t("The raised figure is after the 2% fee.")), "no gift is listed");
+  for (const campaign of [CAMPAIGN, WITH_FEE]) {
+    const page = v3(locale, { activity, campaign });
+    assert.match(page, /409\.00 USDC/);
+    assert.doesNotMatch(page, /400\.82|380\.37/, "no figure after the fees beside them");
+  }
+});
+
+for (const locale of LOCALES) test(`the goal reached before the fees, while the contract still takes gifts, is said in words (${locale})`, () => {
+  const words = causeCopy(locale)("The goal is reached, and you can still give.");
+  // 455 donated of 450, 445.90 after the fee: the contract closes at 450 after the fee.
+  const page = (changes: Record<string, unknown>) => v3(locale, { campaign: { ...CAMPAIGN, total: "4550000000", netTotal: "4459000000", ...changes } });
+  assert.ok(page({}).includes(words));
+  for (const [what, changes] of [["short of the goal", { total: "4499999999" }], ["the contract refuses gifts", { netTotal: "4500000000", state: "AwaitingProof" }], ["paused", { paused: true }]] as const)
+    assert.ok(!page(changes).includes(words), what);
 });
 
 test("a Cause v1 reads the same way", () => {

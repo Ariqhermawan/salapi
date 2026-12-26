@@ -44,7 +44,7 @@ test("Donate's tabs follow each rule's own order and unrated organizers have no 
     ["three", "1799999700", "800", 0],
   ].map(([id, createdAt, netTotal, recentDonorCount]) => ({
     id: String(id), title: String(id), category: "Medical", coverSrc: null, createdAt: String(createdAt),
-    fundingDeadline: "1800000500", goal: "1000", netTotal: String(netTotal), recentDonorCount: Number(recentDonorCount),
+    fundingDeadline: "1800000500", goal: "1000", total: String(netTotal), netTotal: String(netTotal), recentDonorCount: Number(recentDonorCount),
   }));
   const browse: PrototypeCause[] = causes.map(cause => ({ ...PROTOTYPE_CAUSES[0], id: cause.id, pick: { ...cause, now } }));
   const picks = donatePicks(browse);
@@ -66,7 +66,7 @@ test("web Causes' highlights: each holds all of its causes as Home's do, and the
   const now = 1_800_000_000;
   const browse = (rows: [string, number, string, number][]): PrototypeCause[] => rows.map(([id, age, netTotal, recentDonorCount]) => ({
     ...PROTOTYPE_CAUSES[0], id, status: "Funding",
-    pick: { createdAt: String(now - age), now: String(now), goal: "1000", netTotal, recentDonorCount, fundingDeadline: String(now + 86_400) },
+    pick: { createdAt: String(now - age), now: String(now), goal: "1000", total: netTotal, netTotal, recentDonorCount, fundingDeadline: String(now + 86_400) },
   }));
   const picked = webCauseHighlights(browse([["one", 100, "900", 5], ["two", 200, "500", 1], ["three", 300, "800", 0]]));
   assert.deepEqual(picked.slots.map(slot => [slot.kind, slot.causes.map(cause => cause.id)]),

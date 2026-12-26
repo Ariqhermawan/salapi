@@ -204,7 +204,7 @@ test("figures, status words and reach come from the verified campaign and the se
   const config = { creator: "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", beneficiary: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y",
     token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", organizerFeeBps: 500, recurring: false,
     fundingDeadline: String(1800000000 + 18 * 86_400 - 60) };
-  const base = { state: "Funding" as const, paused: false, config, netTotal: "862070000", goal: "1540000000", fundingClosedAt: "0", donorCount: 41 };
+  const base = { state: "Funding" as const, paused: false, config, total: "862070000", netTotal: "862070000", goal: "1540000000", fundingClosedAt: "0", donorCount: 41 };
   assert.equal(causeV2FundingOpen(base, now), true);
   assert.equal(causeV2Finished(base, now), false);
   // Whole days, rounded down like the Causes list: a minute short of 18 days is 17.

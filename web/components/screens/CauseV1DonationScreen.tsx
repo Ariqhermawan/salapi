@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { Btn, Ico } from "@/components/ui/kit";
 import { causeV1CancelDonation, causeV1CheckDonation, causeV1ConfirmDonation,
   causeV1PendingDonation, causeV1PrepareDonation, causeV1SignedInState } from "@/app/cause-v1-actions";
+import { causeRaisedUnits } from "@/lib/cause-deployment";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { marketUsdToStroops } from "@/lib/money";
@@ -453,8 +454,8 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
         <section className={styles.causeCard}>
           {cover && <MediaImage src={cover} width={72} height={72} alt="" loading="eager" />}
           <div><strong className="sl-cause-title">{campaign.title}</strong><small>{organizer}</small>
-            {BigInt(campaign.goal) > 0n && <><span className={styles.miniProgress}><i style={{ width: `${Math.min(100, Math.round(Number(BigInt(campaign.netTotal) * 10_000n / BigInt(campaign.goal)) / 100))}%` }} /></span>
-              <small>{`${formatStroops(campaign.netTotal, xlmPriceUsd ?? 0) ?? "—"} raised of ${formatStroops(campaign.goal, xlmPriceUsd ?? 0) ?? "—"}`}</small></>}
+            {BigInt(campaign.goal) > 0n && <><span className={styles.miniProgress}><i style={{ width: `${Math.min(100, Math.round(Number(BigInt(causeRaisedUnits(campaign)) * 10_000n / BigInt(campaign.goal)) / 100))}%` }} /></span>
+              <small>{`${formatStroops(causeRaisedUnits(campaign), xlmPriceUsd ?? 0) ?? "—"} raised of ${formatStroops(campaign.goal, xlmPriceUsd ?? 0) ?? "—"}`}</small></>}
           </div>
         </section>
         {walletBelowMinimum ? <section className={styles.empty} data-testid="cause-v1-low-balance">

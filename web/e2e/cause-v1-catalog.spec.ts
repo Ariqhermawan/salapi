@@ -94,16 +94,16 @@ test("live Cause cards use verified catalog data, market estimates, and their de
   const rated = education.getByRole("link", { name: /A community library in Jakarta/ });
   await expect(rated).toContainText("4.5");
   await expect(rated).toContainText("(8)");
-  // "$83.33 raised", "of $200.00" (owner decisions, 22 and 23 Dec 2026: every amount says "$"), no "≈".
+  // "$84.17 raised", "of $200.00" (owner decisions, 22 and 23 Dec 2026: every amount says "$"), no "≈".
   // The market estimate is still said to assistive technology.
   // The raised figure rolls (MoneyFlow): its shadow DOM holds 0-9 for each digit, so it is read whole by its name.
-  await expect(featured.getByRole("img", { name: "$83.33", exact: true })).toBeVisible();
+  await expect(featured.getByRole("img", { name: "$84.17", exact: true })).toBeVisible();
   await expect(featured).toContainText(/raised.*of \$200\.00/);
   await expect(featured).not.toContainText("≈");
   await expect(featured).not.toContainText("USDC");
   await expect(featured.locator(".sr-only").filter({ hasText: "market estimate" })).toHaveCount(1);
   await expect(featured).toContainText("12 donors");
-  await expect(featured.getByRole("img", { name: "50% of goal" })).toBeVisible();
+  await expect(featured.getByRole("img", { name: "50.5% of goal" })).toBeVisible();
 
   const filters = page.getByRole("group", { name: "Filters", exact: true });
   await expect(filters.getByRole("button", { name: "Status: Status", exact: true })).toBeVisible();

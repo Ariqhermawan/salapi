@@ -1,8 +1,10 @@
+import { causeRaisedUnits } from "./cause-deployment.ts";
 import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
 import type { PrototypeCause } from "./prototype-causes.ts";
 import { causeBrowseStatus } from "./donate-catalog.ts";
 import { CAUSE_DATE_LOCALES } from "./cause-date.ts";
 import type { Locale } from "./i18n/config.ts";
+import { causeUnitsPercent } from "./cause-trending.ts";
 import { causeV1DonationSplit } from "./cause-v1-money.ts";
 
 /**
@@ -31,7 +33,7 @@ export function causeV2FundingOpen(campaign: Pick<CauseV2Campaign, "state" | "co
   return campaign.state === "Funding" && BigInt(campaign.config.fundingDeadline) > BigInt(now);
 }
 
-/** Reached its goal or its deadline (prototype `causeFinished`): the switch adds Reviews. */
+/** Reached its goal, as the contract closes it (after the fees), or its deadline (prototype `causeFinished`): the switch adds Reviews. */
 export function causeV2Finished(campaign: Pick<CauseV2Campaign, "state" | "config" | "netTotal" | "goal">, now: string) {
   if (!causeV2FundingOpen(campaign, now)) return true;
   return BigInt(campaign.goal) > 0n && BigInt(campaign.netTotal) >= BigInt(campaign.goal);
@@ -57,10 +59,8 @@ export function causeV2Reach(campaign: Pick<CauseV2Campaign, "state" | "config" 
   return { daysLeft: causeDaysLeft(campaign.config.fundingDeadline, now), lastDaySeconds: null, closedAt: null, donors: campaign.donorCount };
 }
 
-export function causeV2ProgressPercent(campaign: Pick<CauseV2Campaign, "netTotal" | "goal">) {
-  const goal = BigInt(campaign.goal);
-  if (goal <= 0n) return 0;
-  return Math.min(100, Number(BigInt(campaign.netTotal) * 10_000n / goal) / 100);
+export function causeV2ProgressPercent(campaign: Pick<CauseV2Campaign, "total" | "goal">) {
+  return causeUnitsPercent(causeRaisedUnits(campaign), campaign.goal);
 }
 
 /** Gross released to the payout wallet so far, across the stages already paid. */

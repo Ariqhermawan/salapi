@@ -198,9 +198,9 @@ test("Your causes lists every Cause v5 beside the earlier ones, newest first, ea
   assert.deepEqual(causes.map(cause => cause.routeId), ["v4-300", "v5-5", "v5-4", "v5-3", "v5-2", "v5-1", "v2-3"]);
   assert.equal(problem, false);
   const [v4, v5] = causes, xlm = causes.at(-1)!;
-  // What donors gave a v5 cause is whole: its fees come off when it is withdrawn. The earlier kinds show what is left after theirs.
+  // What donors gave a v5 cause is whole: its fees come off when it is withdrawn. The earlier kinds say raised the same way (owner, 26 Dec 2026).
   assert.deepEqual([v5.asset, v5.raisedUnits, v5.goalUnits, v5.donorCount, v5.category, v5.money?.feePercent], ["USDC", "50000000", "1000000000", 3, "Education", 3]);
-  assert.deepEqual([v4.asset, v4.raisedUnits, v4.money, xlm.asset, xlm.status], ["USDC", "50000000", null, "XLM", "Live"]);
+  assert.deepEqual([v4.asset, v4.raisedUnits, v4.money, xlm.asset, xlm.status], ["USDC", "60000000", null, "XLM", "Live"]);
 });
 
 test("every cause but a Cause v1 has a history, and the list says which hold something yet", () => {

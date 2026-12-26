@@ -6,6 +6,7 @@ import PrototypeDoodle from "@/components/screens/PrototypeDoodle";
 import { ArrowRight } from "@phosphor-icons/react";
 import { RiArrowRightSLine, RiEdit2Line, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
+import { causeRaisedUnits } from "@/lib/cause-deployment";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
@@ -113,8 +114,8 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
   const editStatus = editLeft > 0 ? c("Time left to edit: {time}", { time: `${Math.floor(editSeconds / 60)}:${String(editSeconds % 60).padStart(2, "0")}` })
     : c("Closed 15 minutes after launch");
   const alias = `v1-${campaign.id}`;
-  const percent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
-  const raised = usdFirst(campaign.netTotal, prices, unavailable);
+  const percent = causeV1ProgressPercent(causeRaisedUnits(campaign), campaign.goal);
+  const raised = usdFirst(causeRaisedUnits(campaign), prices, unavailable);
   const rows = [
     { title: c("Edit cause"), sub: campaign.config.recurring
       ? c("You can edit the title, story and photos for 15 minutes after you launch your cause.")
@@ -132,9 +133,9 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
       <p className={hub.standing}>{c(earlierCauseStatus(campaign))}</p>
       <div className={hub.goalLine}><span>{c("Goal")}</span><span>{goalCents !== null ? `${formatUsdCents(goalCents).slice(1)} USDC` : unavailable !== null ? usdFirst(campaign.goal, prices, unavailable).primary : `${formatStroops(campaign.goal)} XLM`}</span></div>
       <div className={hub.progress} role="img" aria-label={c("{percent} of goal", { percent: `${Number(percent.toFixed(2))}%` })}><span style={{ width: `${percent}%` }} /></div>
-      <p className={hub.progressLabel}>{BigInt(campaign.netTotal) === 0n ? c("0 USDC raised · No donors yet")
+      <p className={hub.progressLabel}>{BigInt(causeRaisedUnits(campaign)) === 0n ? c("0 USDC raised · No donors yet")
         : raised.known ? c("{percent} of goal · {raised} raised", { percent: `${Number(percent.toFixed(2))}%`, raised: raised.primary }) : raised.primary}</p>
-      {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={hub.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
+      {BigInt(causeRaisedUnits(campaign)) > 0n && raised.secondary && <p className={hub.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
     </section>
     <div className={hub.shareSlot}><button type="button" className={hub.primaryButton} onClick={onShare}>{c("Share")}</button></div>
     <section className={hub.navRows} aria-label={c("Cause management")}>
@@ -501,12 +502,12 @@ export default function CauseV1ManageScreen({ mode, id, section = "" }: { mode: 
       <div className={styles.updateFormActions} data-dock><Btn disabled>Post update</Btn></div>
     </section> : null}
     {section === "donations" ? <>
-      {dollarsOnly ? <div className={styles.donationStats}><article><span>Raised</span><strong>{xlmFigure(campaign.netTotal)}</strong></article><article><span>In escrow</span><strong>{xlmFigure(campaign.escrow)}</strong></article></div>
-        : <div className={styles.donationStats}><article><span>Raised</span><strong>{xlm(campaign.netTotal)} XLM</strong></article><article><span>In escrow</span><strong>{xlm(campaign.escrow)} XLM</strong></article></div>}
+      {dollarsOnly ? <div className={styles.donationStats}><article><span>Raised</span><strong>{xlmFigure(causeRaisedUnits(campaign))}</strong></article><article><span>In escrow</span><strong>{xlmFigure(campaign.escrow)}</strong></article></div>
+        : <div className={styles.donationStats}><article><span>Raised</span><strong>{xlm(causeRaisedUnits(campaign))} XLM</strong></article><article><span>In escrow</span><strong>{xlm(campaign.escrow)} XLM</strong></article></div>}
       <section className={styles.card}><h2>Donation activity</h2><p>Individual donor receipts are not available in the Cause v1 organizer view yet.</p></section>
     </> : null}
     {section === "payout" ? <>
-      <section className={styles.card}><h2 className="sl-cause-title">{campaign.title}</h2>{dollarsOnly ? <p>Raised {xlmFigure(campaign.netTotal)} · {xlmFigure(campaign.escrow)} in escrow</p> : <p>Raised {xlm(campaign.netTotal)} XLM · {xlm(campaign.escrow)} XLM in escrow</p>}
+      <section className={styles.card}><h2 className="sl-cause-title">{campaign.title}</h2>{dollarsOnly ? <p>Raised {xlmFigure(causeRaisedUnits(campaign))} · {xlmFigure(campaign.escrow)} in escrow</p> : <p>Raised {xlm(causeRaisedUnits(campaign))} XLM · {xlm(campaign.escrow)} XLM in escrow</p>}
         <ol className={styles.steps}>{campaign.stages.map((stage, index) => <li key={index}>
           <span className={styles.stepNumber}>{index + 1}</span><span className={styles.stepInfo}><strong>{stage.title}</strong>{dollarsOnly ? <small>{xlmFigure(stage.funded)} funded · {stage.ratingsCount} donor ratings</small> : <small>{xlm(stage.funded)} XLM funded · {stage.ratingsCount} donor ratings</small>}</span>
           <em>{stage.released ? "Done" : stage.proofHash ? stage.approved ? "Approved" : "In review" : "Waiting"}</em>

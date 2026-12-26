@@ -37,7 +37,7 @@ function world() {
   const keyOf = (contractId: string) => Object.keys(pins).find(key => pins[key].contractId === contractId)!;
   const add = (key: string, row: Record<string, unknown>) => { (chain[key] ??= []).push(row); chain[key].sort((a, b) => Number((b.id as bigint) - (a.id as bigint))); };
   /** A cause of the contracts before v5, as they answer it. */
-  const old = (key: string, id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add(key, { id, title: `Old ${id}`, category: "Medical", state: ["Funding"], paused: false, unlisted: false, goal: 100n * USD, net_total: 40n * USD, escrow: 10n * USD, donor_count: 4, created_at: seconds(500),
+  const old = (key: string, id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add(key, { id, title: `Old ${id}`, category: "Medical", state: ["Funding"], paused: false, unlisted: false, goal: 100n * USD, net_total: 40n * USD, total: (change.net_total as bigint | undefined) ?? 40n * USD, escrow: 10n * USD, donor_count: 4, created_at: seconds(500),
     stages: [{ funded: 30n * USD, released: true }, { funded: 10n * USD, released: false }], config: { creator: TESTER, token: pins[key].tokenSac, organizer_fee_bps: 300, funding_deadline: seconds(-500), ...config }, ...change });
   const v5 = (id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add("v5", { id, config: { creator: REAL, cause_wallet: CAUSE_WALLET, token: pins.v5.tokenSac, organizer_fee_bps: 300, goal: 100n * USD, deadline: seconds(-240), ...config },
     title: `Books ${id}`, category: "Education", summary: "New school books for sixty children in Barangay Malaya.", metadata_uri: "https://x.test/m", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: seconds(48), kyc_waived: true, state: ["Open"], donated: 50n * USD, donor_count: 2,
@@ -108,7 +108,7 @@ test("a report counts for the cause it is about: a bare number is Cause v1, and 
 
 test("the money is what real people gave, also to a cause of a test account; every cause donors see counts, and the list says whose", async () => {
   const w = world();
-  w.v5(1n, { donated: 12_345_6789012n }); w.v5(2n, { category: "Medical" }); w.old("v3", 1n, { net_total: 999n * USD }); w.old("v2", 1n, { net_total: 7n * USD }, { creator: REAL });
+  w.v5(1n, { donated: 12_345_6789012n }); w.v5(2n, { category: "Medical" }); w.old("v3", 1n, { total: 1_020n * USD, net_total: 999n * USD }); w.old("v2", 1n, { net_total: 7n * USD }, { creator: REAL });
   w.gift("v3", 1, 2_000_0000001n); w.gift("v3", 1, 5n * USD, PASSKEY); w.gift("v5", 1, 3n * USD); w.gift("v5", 2, 1n); w.gift("v3", 1, 900n * USD, TESTER); w.gift("v3", 1, null); w.gift("v3", 99, 4n * USD);
   const { text } = await w.page();
   assert.deepEqual([tile(text, "aktif"), tile(text, "uang")], ["4", "2.008,00"]);
@@ -117,7 +117,7 @@ test("the money is what real people gave, also to a cause of a test account; eve
   assert.match(text, /hanya dari orang asli[^<]*\(sejak \d+ \w+ \d{4}\)/);
   const active = (await w.page("grafik=aktif")).text; assert.match(active, /data-tip="Kesehatan: 3 cause aktif"/); assert.match(active, /data-tip="Pendidikan: 1 cause aktif"/);
   const list = rows(text); assert.deepEqual([...list.keys()].sort(), ["v2-1", "v3-1", "v5-1", "v5-2"]);
-  assert.match(list.get("v5-1")!, /<b>12\.345,6789012<\/b> dari 100 USDC<\/p>[\s\S]*?<\/span>12\.345%<\/p>/); assert.match(list.get("v3-1")!, /@qa\.one<\/a> \(akun tes\)/);
+  assert.match(list.get("v5-1")!, /<b>12\.345,6789012<\/b> dari 100 USDC<\/p>[\s\S]*?<\/span>12\.345%<\/p>/); assert.match(list.get("v3-1")!, /<b>1\.020<\/b> dari 100 USDC<\/p>/, "every donation in full, as on every screen"); assert.match(list.get("v3-1")!, /@qa\.one<\/a> \(akun tes\)/);
   // Without the ledger, or without knowing who is real, no amount is said; the causes still count.
   for (const [what, note] of [["ledger", /3 milik orang asli/], ["accounts", /Pemiliknya belum terbaca/]] as const) { w.down.add(what); const { text: page } = await w.page(); w.down.clear();
     assert.deepEqual([tile(page, "aktif"), tile(page, "uang")], ["4", "?"], what); assert.match(page, note); assert.match(page, /Donasi orang asli belum terbaca|Akun belum terbaca/); assert.match(page, /data-tip="Kesehatan: 3 cause aktif"/); assert.doesNotMatch(page, /USDC dari orang asli/); }

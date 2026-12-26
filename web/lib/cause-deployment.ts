@@ -64,6 +64,28 @@ export function causeHasRoom(routeId: string, netTotal: string, goal: string): b
   return causeV5RouteId(routeId) !== null || BigInt(netTotal) < BigInt(goal);
 }
 
+/**
+ * What "raised" is on every cause (owner, 26 Dec 2026): all donations in full, before Salapi's 2% and the organizer's fee,
+ * exactly as the contract counts them (`total`). Every raised figure, percent, "to go" and closest-to-goal order starts
+ * here. `netTotal`, what is left after the fees, is only the earlier contracts' closing rule (`causeHasRoom`) and the
+ * lines that say "after the fee"; it is never shown as raised. With no readable total it throws: no other figure stands in.
+ */
+export function causeRaisedUnits(cause: { total: string }): string {
+  if (typeof cause.total !== "string" || !/^\d{1,39}$/.test(cause.total)) throw new Error("The donations of this cause could not be read.");
+  return cause.total;
+}
+
+/**
+ * Whether donors gave the whole goal while the contract still takes gifts, so a full bar says so in words. A Cause v5 stays
+ * open past its goal; v3 and v4 close only once the goal is reached after the fees, a little later than donors reach it.
+ * State, deadline and pause are the caller's. Never for v1 and v2: the app sends them no new gift.
+ */
+export function causeGoalMetStillOpen(cause: { id: string; total: string; netTotal: string; goal: string }): boolean {
+  const route = parseCauseRouteId(cause.id);
+  return route !== null && "key" in route && isUsdcCauseRouteKey(route.key) && BigInt(cause.goal) > 0n
+    && BigInt(causeRaisedUnits(cause)) >= BigInt(cause.goal) && causeHasRoom(cause.id, cause.netTotal, cause.goal);
+}
+
 /** Whether a read failed because the contract has no cause with this number (its `Missing`, #1 in every Cause contract). After any
  *  other failure the cause is only unread, and is never said not to exist. */
 export function isMissingCause(error: unknown): boolean {

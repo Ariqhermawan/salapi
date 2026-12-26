@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
 import { parseCauseFeeClaims, parseCauseV2Campaign, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { controlKey } from "@/lib/cause-controls";
-import { isMissingCause } from "@/lib/cause-deployment";
+import { causeRaisedUnits, isMissingCause } from "@/lib/cause-deployment";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { causeV1RatingTotals } from "@/lib/cause-v1-detail";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -296,7 +296,7 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
       const trend = causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, Number(trending.asOf));
       cause.recentDonorCount = trend.donors7d;
       cause.recentDonors72h = trend.donors72h;
-      cause.recentNetTotal = trend.net7d;
+      cause.recentNetTotal = trend.raised7d;
       cause.recentDonorHeat = trend.heat;
     }
     return { ok: true, page: { contractId, now: now.toString(),
@@ -439,7 +439,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           coverSrc: cover.url,
           media: [cover, ...media.filter(item => item.url !== cover.url)],
           goal: campaign.goal,
-          raised: campaign.netTotal,
+          raised: causeRaisedUnits(campaign),
           createdAt: campaign.createdAt,
           state: campaign.state,
           fundingDeadline: campaign.config.fundingDeadline,
