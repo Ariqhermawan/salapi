@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { giveView, GIVE_NOW } from "../lib/cause-v5-give-preview.ts";
 import { causeStoryStart } from "../lib/cause-v2-view.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
+import { causeHistoryCopy } from "../lib/i18n/cause-history.ts";
 import { causesCopy } from "../lib/i18n/causes-catalog.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { youCopy } from "../lib/i18n/you-profile.ts";
@@ -55,6 +56,26 @@ for (const locale of LOCALES) test(`Proof: confirmed is every gift in full, neve
   const withFee = v3(locale, { initialTab: "Proof", campaign: WITH_FEE });
   assert.ok(withFee.includes(t("After the 2% and organizer fees · {amount}", { amount: "$380.37" })));
   assert.ok(!withFee.includes(t("After the 2% fee · {amount}", { amount: "$380.37" })));
+});
+
+for (const locale of LOCALES) test(`Proof: money that left the cause names the fees that came out with it (${locale})`, () => {
+  const c = causeHistoryCopy(locale), both = (salapi: string, organizer: string) => c("Fees: Salapi 2% {salapi} · organizer {organizer}", { salapi, organizer });
+  // The figures of v4-1 on Stellar Testnet.
+  const paid = { ...stage, amount: "502200000", funded: "502200000", vaultFee: "5400000", salapiFee: "5400000", organizerFee: "27000000", proofHash: "ab".repeat(32), released: true };
+  const page = (changes: Record<string, unknown>, props: Record<string, unknown> = {}) => v3(locale, { initialTab: "Proof", campaign: { ...CAMPAIGN, stages: [{ ...paid, ...changes }] }, ...props }).replace(/ (?= )/g, "");
+  const fees = causeHistoryCopy(locale)("Fees: Salapi 2% {salapi}", { salapi: "" }).trim();
+  assert.ok(page({}).includes(both("$1.08", "$2.70")), page({}));
+  assert.ok(!page({ released: false }).includes(fees), "nothing left the cause yet");
+  // The cause that held XLM names it, and says that a value is not known to someone whose money is USDC.
+  const held = { asset: "XLM" };
+  assert.ok(page({}, held).includes(both("1.08 XLM", "2.70 XLM")));
+  const inDollars = page({}, { ...held, dollarsOnly: true }).replaceAll("&#x27;", "'");
+  assert.ok(inDollars.includes(c("The fees of this withdrawal can't be shown right now.")));
+  assert.ok(!inDollars.includes(fees));
+  // Cause v5, every withdrawal of its own page.
+  const view = giveView("open")!, money = plain(draw("cause-v5/MoneyWent", locale, { view }));
+  assert.ok(view.withdrawals!.length > 0);
+  assert.equal(money.split(fees).length - 1, view.withdrawals!.length);
 });
 
 for (const locale of LOCALES) test(`Activity: the gifts add up to more than raised, and one line says why (${locale})`, () => {

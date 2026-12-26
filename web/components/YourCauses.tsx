@@ -203,7 +203,8 @@ function MoneySheet({ cause, locale, c, history, onRetry, onClose }: Pick<Card, 
       <h3>{c("This cause's donations")}</h3><strong>{units(cause.raisedUnits)}</strong><p>{c("raised of {goal}", { goal: units(cause.goalUnits) })}</p>
     </section>}
     <h3 className={styles.past}>{c("History")}</h3>
-    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} amount={item => units(item.units ?? "0")} />
+    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} amount={item => units(item.units ?? "0")}
+      feeAmount={cause.asset === "USDC" ? undefined : (_, fee) => units(fee)} />
     {money && cause.onProfile ? <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{c("On your profile, donors see each withdrawal that arrived and your photos, never your exchange address.")}</p> : null}
   </div>;
 }

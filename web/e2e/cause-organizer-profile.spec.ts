@@ -299,8 +299,8 @@ test("Trust lists the money of each cause: withdrawals with their receipt, photo
   await page.route("**/api/public/cause-history/*", async route => route.request().url().endsWith("/v4-2") ? route.fulfill({ json: { ok: true, history: [] } })
     : (await asked, down) ? route.fulfill({ status: 503, json: { ok: false, error: "down" } }) : route.fulfill({ json: { ok: true, history: [
       { id: "proof:0", kind: "proof", at: Date.UTC(2026, 11, 20, 9, 45), photos: [cover, `${cover}?2`] },
-      { id: "out:1", kind: "out", at: Date.UTC(2026, 11, 18, 2, 12), units: "317000000", note: "Seeds and trays", hash: "c".repeat(64) },
-      { id: "out:0", kind: "out", at: Date.UTC(2026, 11, 16, 2, 12), units: "150000000", note: "First small withdrawal to check the address", hash: "d".repeat(64) }] } }));
+      { id: "out:1", kind: "out", at: Date.UTC(2026, 11, 18, 2, 12), units: "317000000", fees: { salapi: "6817204", organizer: "17043010" }, note: "Seeds and trays", hash: "c".repeat(64) },
+      { id: "out:0", kind: "out", at: Date.UTC(2026, 11, 16, 2, 12), units: "150000000", fees: { salapi: "3225806", organizer: "8064516" }, note: "First small withdrawal to check the address", hash: "d".repeat(64) }] } }));
   await harness(page, "?surface=organizer&tab=trust");
   const money = page.getByTestId("organizer-money"), sheet = page.getByRole("dialog", { name: "Money and history" });
   await expect(money.getByRole("listitem")).toHaveCount(3);
@@ -324,6 +324,7 @@ test("Trust lists the money of each cause: withdrawals with their receipt, photo
   expect(await top()).toBe(before);
   await expect(rows.nth(1)).toContainText("$31.70 withdrawn");
   await expect(rows.nth(1)).toContainText("Seeds and trays");
+  await expect(rows.nth(1).getByTestId("withdrawal-fees")).toHaveText("Fees: Salapi 2% $0.68 · organizer $1.70");
   await expect(rows.nth(1).getByRole("link", { name: "Receipt: $31.70 withdrawn" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"c".repeat(64)}`);
   await expect(sheet.getByRole("link", { name: "Open cause" })).toHaveAttribute("href", "/cause/v5-7?tab=proof");
   // The photo opens over the sheet, and Escape closes one of them at a time.
