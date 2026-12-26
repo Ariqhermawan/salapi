@@ -63,9 +63,10 @@ test.describe("on a phone", () => {
 });
 
 test("a picture that is not there never runs the app on the admin host", async ({ request, baseURL }) => {
-  const at = new URL(baseURL!); at.hostname = "admin.localhost";
-  const missing = await request.get(`${at.origin}/illustrations/missing.png`);
+  // Named in the header, not the address: Chromium knows every *.localhost, Node asks the machine, and CI did not know it.
+  const at = new URL(baseURL!), headers = { host: `admin.localhost:${at.port}` };
+  const missing = await request.get(`${at.origin}/illustrations/missing.png`, { headers });
   expect(missing.status()).toBe(404);
   expect(missing.headers()["content-security-policy"]).toBe("default-src 'none'; sandbox");
-  expect((await request.get(`${at.origin}/app`)).status()).toBe(404);
+  expect((await request.get(`${at.origin}/app`, { headers })).status()).toBe(404);
 });
