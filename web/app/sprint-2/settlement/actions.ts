@@ -48,8 +48,8 @@ export async function prepareSettlement(input: unknown) {
       transaction_xdr: tx.transactionXdr, fee_stroops: tx.feeStroops, expires_at: expiresAt,
     }).select("intent_id").single();
     if (error || !data) throw new Error("The pilot could not save this review. Nothing was sent.");
-    return { ok: true as const, id: data.intent_id as string, lines: operation.lines,
-      fee: `${formatStroops(tx.feeStroops)} XLM${networkFeeSponsored() ? ", paid by Salapi" : ""}`, expiresAt };
+    return { ok: true as const, id: data.intent_id as string, rows: operation.rows,
+      fee: networkFeeSponsored() ? "Paid by Salapi" : `${formatStroops(tx.feeStroops)} XLM`, expiresAt };
   } catch (error) { return failure(error); }
 }
 

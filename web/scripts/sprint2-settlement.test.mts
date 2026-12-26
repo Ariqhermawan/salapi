@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { StrKey } from "@stellar/stellar-sdk";
 import { appRequire } from "./app-require.ts";
+import type { SettlementContent, SettlementViewer } from "../app/sprint-2/settlement/SettlementScreen.tsx";
 import * as settlement from "../lib/sprint2-settlement.ts";
 import { RECEIPT_STATUSES } from "../lib/transaction-receipt.ts";
 import { USDC_TESTNET_SAC } from "../lib/wallet-activity.ts";
@@ -66,7 +67,7 @@ test("a timely quorum can release after the deadline and discloses all recipient
   assert.equal(release.method, "release");
   assert.ok(release.lines.includes(`Beneficiary 9.5000062 USDC · ${beneficiary}`));
   assert.ok(release.lines.includes(`Organizer 0.3000001 USDC · ${organizer}`));
-  assert.ok(release.lines.includes(`Salapi treasury 0.2000001 USDC · ${treasury}`));
+  assert.ok(release.lines.includes(`Salapi 0.2000001 USDC · ${treasury}`));
   // D4: the receipt must show exactly these three credits, summing to the released escrow, and nothing from the caller.
   assert.deepEqual(JSON.parse(JSON.stringify(release.expect)), { debits: [], credits: [
     { token: USDC_TESTNET_SAC, to: beneficiary, amountUnits: "95000062" },
@@ -86,7 +87,7 @@ test("one approval blocks release and full refund opens at the ledger deadline",
   await assert.rejects(deadline.settlementOperation({ kind: "release", campaignId: "1" }, organizer, deployment), /ended without two approvals/);
   const refund = await deadline.settlementOperation(request, donor, deployment);
   assert.equal(refund.method, "refund");
-  assert.ok(refund.lines.includes(`Refund the full 10.0000064 USDC to ${donor}.`));
+  assert.ok(refund.lines.includes(`You get back 10.0000064 USDC · ${donor}`)); assert.ok(refund.lines.includes("Fees taken None"));
   // D4: a refund credits the donor the whole recorded contribution and takes nothing from the caller.
   assert.deepEqual(JSON.parse(JSON.stringify(refund.expect)), { credits: [{ token: USDC_TESTNET_SAC, to: donor, amountUnits: "100000064" }], debits: [] });
 });
@@ -190,7 +191,9 @@ const funding = { state: "Funding", clock: 1000n, approvals: [] };
 async function confirmDonation(result: Row, seen: unknown = null) {
   const pilot = actions({ env: "production", owners: LISTED, ...funding }, result, seen);
   const review = await pilot.api.prepareSettlement(donation);
-  assert.ok(review.ok, JSON.stringify(review)); assert.equal(review.fee, "0.00001 XLM, paid by Salapi");
+  assert.ok(review.ok, JSON.stringify(review)); assert.equal(review.fee, "Paid by Salapi");
+  // What the screen shows and what Confirm compares are the same rows: nothing is signed that was not on the review.
+  assert.deepEqual(JSON.parse(JSON.stringify(pilot.rows[0].review)), review.rows.map(row => `${row.label} ${row.value}${row.full ? ` · ${row.full}` : ""}`));
   return { ...pilot, outcome: await pilot.api.confirmSettlement(review.id) };
 }
 
@@ -248,7 +251,7 @@ test("with a combined cap of 700 an organizer can take 0% to 5%, and 5.01% is re
   const api = settlementServer({ capBps: 700 });
   for (const share of ["0", "5"]) {
     const operation = await api.settlementOperation(create(share), organizer, capped);
-    assert.ok(operation.lines.includes(`Organizer ${share}% · ${organizer}`)); assert.ok(operation.lines.includes("Funding ends 1970-01-01 00:25:00 UTC"));
+    assert.ok(operation.lines.includes(`Organizer ${share}% · ${organizer}`)); assert.ok(operation.lines.includes("Donations close 1970-01-01 00:25:00 UTC"));
     // Confirm reads the saved request back through the same path and must arrive at the same review.
     assert.deepEqual([...(await api.settlementOperation(operation.request, organizer, capped)).lines], [...operation.lines]);
   }
@@ -258,7 +261,7 @@ test("with a combined cap of 700 an organizer can take 0% to 5%, and 5.01% is re
   const refused = await actions({ env: "production", owners: LISTED, capBps: 700 }).api.prepareSettlement(create("5.01"));
   assert.deepEqual(refused, { ok: false, error: "The organizer share must be 0% to 5%, with at most two decimals." });
   // The form takes its limit from the deployment, never from a number of its own.
-  assert.doesNotMatch(readFileSync(new URL("../app/sprint-2/settlement/SettlementForm.tsx", import.meta.url), "utf8"), /max="/);
+  for (const file of ["SettlementForm.tsx", "SettlementScreen.tsx"]) assert.doesNotMatch(readFileSync(new URL(`../app/sprint-2/settlement/${file}`, import.meta.url), "utf8"), /max="/, file);
 });
 
 test("a wallet that cannot hold USDC is named before a campaign is made, funded or released", async () => {
@@ -296,4 +299,82 @@ test("the receipts table ends up holding every status a receipt can reach, in th
   const statuses = (sql: string) => [...sql.matchAll(/check \(status in \(([^)]*)\)\)/g)].at(-1)![1].match(/\w+/g)!.sort();
   assert.ok(!statuses(read("20261209123000_sprint2_settlement_receipts.sql")).includes("expired"), "why the second file is needed");
   assert.deepEqual(statuses(read("20261225181000_sprint2_settlement_expired.sql")), [...RECEIPT_STATUSES].sort());
+});
+
+type PageProps = { viewer: SettlementViewer; content: SettlementContent; timeZone: string };
+/** The page as the server draws it for `account`, over the sample chain. `tables`: which tables it read, and with which columns. */
+async function page(account: Row, query: { id?: string; new?: string } = { id: "1" }, options: Options = {}, receipts: Row[] | null = []) {
+  const stubs = chain(options), tables: string[] = [];
+  const read = stubs["@/lib/server/stellar"].readContract;
+  const load = appRequire({ stubs: { ...stubs,
+    "@/lib/server/stellar": { ...stubs["@/lib/server/stellar"], readContract: async (id: string, method: string) => method === "campaigns" ? [await read(id, "campaign")] : read(id, method) },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => account },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) {
+      const query: Record<string, unknown> = { select(columns: string) { tables.push(`${table}: ${columns}`); return query; }, eq: () => query, or: () => query, order: () => query,
+        limit: async () => receipts ? { data: receipts, error: null } : { data: null, error: { code: "offline" } } };
+      return query;
+    } }) },
+    "next/headers": { cookies: async () => ({ get: () => undefined }) },
+    "next/navigation": { notFound() { throw new Error("404"); }, useRouter: () => ({}) },
+    "@/app/sprint-2/settlement/actions": {},
+  }, globals: { process: { env: settlementEnv({ env: "production", owners: LISTED, ...options }) } } });
+  const Page = load<typeof import("../app/sprint-2/settlement/page.tsx")>("@/app/sprint-2/settlement/page").default;
+  const { props } = await Page({ searchParams: Promise.resolve(query) }) as unknown as { props: PageProps };
+  return { ...props, tables };
+}
+
+test("anyone may read a campaign on Production, and only a listed account with its own signing wallet is offered an action", async () => {
+  const guest = { ok: false, code: "guest", ownerId: null }, stranger = "00000000-0000-4000-8000-000000000002";
+  const kinds: [Row, SettlementViewer][] = [[guest, { kind: "guest" }], [{ ok: false, code: "unavailable", ownerId: null }, { kind: "unavailable" }],
+    [{ ok: true, ownerId: stranger, address: approver1 }, { kind: "reader" }], [{ ok: false, code: "no_wallet", ownerId: stranger }, { kind: "reader" }],
+    [{ ok: false, code: "no_wallet", ownerId: OWNER }, { kind: "no_wallet" }], [{ ok: true, ownerId: OWNER, address: donor, passkey: true }, { kind: "passkey" }],
+    [{ ok: true, ownerId: OWNER, address: donor }, { kind: "member", address: donor }]];
+  for (const [account, expected] of kinds) {
+    const { viewer, content } = await page(account);
+    assert.deepEqual({ ...viewer }, expected); assert.equal(content.kind, "campaign", JSON.stringify(expected));
+  }
+  // The form for a new campaign is a member's; anyone else who types that address gets the list.
+  assert.equal((await page(guest, { new: "1" })).content.kind, "list");
+  assert.equal((await page({ ok: true, ownerId: OWNER, address: donor }, { new: "1" })).content.kind, "new");
+  // Without the pilot's settings there is no page at all.
+  await assert.rejects(page(guest, { id: "1" }, { env: "production", owners: "" }), /404/);
+  assert.equal((await page(guest, { id: "x" })).content.kind, "missing");
+});
+
+test("what a guest is given of the receipts is the action, its hash and its time, never whose it is, the review or the envelope", async () => {
+  const receipt = { action: "release", hash: "ab".repeat(32), at: 1500 };
+  const { content, tables } = await page({ ok: false, code: "guest", ownerId: null }, { id: "1" }, { state: "Released", escrow: 0n },
+    [{ ...receipt }, { action: "donate", hash: "not a hash", at: 1400 }, { action: "create", hash: "cd".repeat(32), at: null }]);
+  assert.deepEqual(tables, ["sprint2_settlement_receipts: action, hash:transaction_hash, at:receipt->closedAt"]);
+  assert.ok(content.kind === "campaign"); assert.deepEqual(content.events!.map(event => ({ ...event })), [receipt]);
+  // Receipts that cannot be read take the times and links away, never the page.
+  const without = (await page({ ok: false, code: "guest", ownerId: null }, { id: "1" }, {}, null)).content;
+  assert.ok(without.kind === "campaign"); assert.equal(without.events, null);
+});
+
+test("a campaign's story says only what the contract holds, in five steps, whatever the receipts add", () => {
+  const event = (action: string, at: number) => ({ action, at, hash: String(at % 10).repeat(64) });
+  const story = (state: string, clock: bigint, change: Row = {}, events: settlement.SettlementEvent[] = []) => settlement.settlementStory({ state: [state], total: 20000000n, escrow: 20000000n, approvals: [], proof_hash: null,
+    config: { funding_deadline: 1100n, review_deadline: 1200n, creator_cut_bps: 500 }, ...change } as Parameters<typeof settlement.settlementStory>[0], clock, events);
+  const states = (...args: Parameters<typeof story>) => { const { status, lines } = story(...args); assert.equal(lines.length, 5); return [status.text, lines.map(line => line.state).join(" ")]; };
+  const proof_hash = new Uint8Array(32), two = { proof_hash, approvals: ["a", "b"] };
+  assert.deepEqual(states("Funding", 1000n, { total: 0n, escrow: 0n }), ["Open for donations", "done now todo todo todo"]);
+  assert.deepEqual(states("Funding", 1100n), ["Waiting for the proof", "done done now todo todo"]);
+  assert.deepEqual(states("PendingProof", 1150n, { proof_hash }), ["Waiting for two approvals", "done done done now todo"]);
+  assert.deepEqual(states("PendingProof", 1150n, { proof_hash, approvals: ["a"] }), ["Waiting for one more approval", "done done done now todo"]);
+  assert.deepEqual(states("PendingProof", 1150n, two), ["Ready to release", "done done done done now"]);
+  assert.deepEqual(states("Released", 1300n, { ...two, escrow: 0n }), ["Released", "done done done done done"]);
+  assert.deepEqual(states("PendingProof", 1200n, { proof_hash, approvals: ["a"] }), ["Refunds are open", "done done done missed now"]);
+  assert.deepEqual(states("Refundable", 1300n), ["Refunds are open", "done done missed missed now"]);
+  assert.deepEqual(states("Closed", 1300n, { escrow: 0n }), ["Refunded in full", "done done missed missed done"]);
+  assert.deepEqual(states("Closed", 1300n, { total: 0n, escrow: 0n }), ["Ended", "done missed missed missed missed"]);
+  const { lines, status } = story("Released", 1300n, { ...two, escrow: 0n }, [event("create", 901), event("donate", 1002), event("donate", 1003), event("submit_proof", 1104), event("approve", 1105), event("approve", 1106), event("release", 1207)]);
+  assert.deepEqual(lines.map(line => line.at), [901, 1003, 1104, 1106, 1207]); assert.equal(status.at, 1207); assert.match(lines[1].note, /2 donations/);
+});
+
+test("a ledger time is written in the reader's own zone and names it", () => {
+  const at = 1798208424;
+  assert.equal(settlement.settlementWhen(at, "Asia/Jakarta"), "25 Dec, 21:20 WIB");
+  assert.equal(settlement.settlementWhen(at, "UTC", true), "25 Dec 2026, 14:20 UTC");
+  assert.equal(settlement.settlementWhen(at, "Asia/Manila"), "25 Dec, 22:20 GMT+8");
 });

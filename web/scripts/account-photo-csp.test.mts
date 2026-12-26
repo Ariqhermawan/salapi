@@ -213,17 +213,21 @@ test("the admin host's Sign in is the web version on a computer and the phone's 
     "@/lib/auth/google-identity": { googleWebClientId: () => "" },
   } })<{ proxy(request: NextRequest): Promise<NextResponse> }>("@/proxy");
   const computer = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0 Safari/537.36";
-  const page = async (url: string, agent: string) => {
+  const phone = "Mozilla/5.0 (Linux; Android 16) Chrome/143.0.0.0 Mobile Safari/537.36";
+  const page = async (url: string, agent: string, kept?: string) => {
     const response = await proxy(new NextRequest(url, { headers: { host: new URL(url).host, "user-agent": agent } }));
-    assert.equal(response.cookies.get("salapi_view"), undefined, url);
-    assert.equal(directive(response.headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'none'", url);
+    assert.equal(response.cookies.get("salapi_view")?.value, kept, url);
+    assert.equal(directive(response.headers.get("Content-Security-Policy")!, "frame-src"), kept ? "frame-src 'self'" : "frame-src 'none'", url);
     return response.headers.get("x-middleware-request-cookie") ?? "";
   };
   assert.match(await page("https://admin.salapi.app/signin?next=%2F", computer), /salapi_view=web/);
-  assert.doesNotMatch(await page("https://admin.salapi.app/signin?next=%2F", "Mozilla/5.0 (Linux; Android 16) Chrome/143.0.0.0 Mobile Safari/537.36"), /salapi_view/);
+  assert.doesNotMatch(await page("https://admin.salapi.app/signin?next=%2F", phone), /salapi_view/);
   assert.doesNotMatch(await page("https://admin.salapi.app/signin?next=%2F", "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Version/26.0 Mobile/15E148 Safari/604.1"), /salapi_view/);
   assert.doesNotMatch(await page("https://admin.salapi.app/", computer), /salapi_view/);
   assert.doesNotMatch(await page("https://salapi.app/signin?next=%2F", computer), /salapi_view/);
+  // The settlement page is reached by a link too. From it people go on into the app, so there the browser keeps the look.
+  assert.match(await page("https://salapi.app/sprint-2/settlement?id=1", computer, "web"), /salapi_view=web/);
+  assert.doesNotMatch(await page("https://salapi.app/sprint-2/settlement?id=1", phone), /salapi_view/);
   // A picture public/ does not have draws the app's "not found" page there, which must not run; the app host is as before.
   const file = async (host: string) => (await proxy(new NextRequest(`https://${host}/illustrations/missing.png`, { headers: { host } }))).headers.get("Content-Security-Policy");
   assert.equal(await file("admin.salapi.app"), "default-src 'none'; sandbox");

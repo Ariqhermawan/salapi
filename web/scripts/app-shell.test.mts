@@ -19,6 +19,8 @@ test("the tab bar leaves every task flow, cause page and receipt the source's `i
     `/activity/${"a".repeat(64)}.25791987282128897.payment`, "/vaults/sample/activity/a1", "/onboarding", "/offline", "/docs", "/circles/mei",
     // Owner report (5 Dec 2026): the tab bar showed behind the tip review's pinned "Review tip".
     "/organizer/jamamam/tip", "/organizer/jamamam/tip/",
+    // The settlement page people reach from the Sprint 2 record: a page of its own (Ariq, 26 Dec 2026).
+    "/sprint-2/settlement",
   ];
   for (const path of hidden) assert.equal(tabBarHidden(path, null, false), true, path);
   const shown = ["/", "/app", "/causes", "/causes/medical", "/activity", "/notifications", "/learn", "/learn/fund", "/you", "/you/feedback",

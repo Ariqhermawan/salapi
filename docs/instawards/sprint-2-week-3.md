@@ -2,7 +2,7 @@
 
 The Dec. 10, 2026 implementation decision uses Circle USDC on Stellar Testnet for contributions, escrow, settlement and refunds. Stellar network fees use XLM. The Sprint 2 SOW specifies native XLM for settlement. Record this asset change alongside the USDC receipts in the Week 3 submission.
 
-The settlement pilot runs on Production at `/sprint-2/settlement`, open only to listed accounts. It has its own immutable contract on Stellar Testnet, `CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB` ([deployment record](../operations/deployments.md)). The contract pays the organizer and Salapi treasury their individually rounded-down shares and pays the remainder to the beneficiary. Release requires two distinct configured approvals on the same proof. The funding and review boundaries use the ledger timestamp in seconds. A refund returns the entire recorded USDC contribution to the original donor.
+The settlement pilot runs on Production at [`/sprint-2/settlement`](https://salapi.app/sprint-2/settlement). Anyone can read its campaigns there without signing in; only listed accounts can act on them. It has its own immutable contract on Stellar Testnet, `CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB` ([deployment record](../operations/deployments.md)). The contract pays the organizer and Salapi treasury their individually rounded-down shares and pays the remainder to the beneficiary. Release requires two distinct configured approvals on the same proof. The funding and review boundaries use the ledger timestamp in seconds. A refund returns the entire recorded USDC contribution to the original donor.
 
 ## Run checks
 

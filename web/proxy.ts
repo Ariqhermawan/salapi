@@ -42,7 +42,7 @@ import { googleWebClientId } from "@/lib/auth/google-identity";
 import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/config";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { hiddenVaultRoute, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "@/lib/vault-key";
-import { isWebView, WEB_VIEW_COOKIE } from "@/lib/web-view";
+import { isWebView, WEB_VIEW_COOKIE, WEB_VIEW_MAX_AGE } from "@/lib/web-view";
 
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
@@ -213,10 +213,13 @@ export async function proxy(request: NextRequest) {
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
   const adminHost = isAdminHost(hostHeaderName(request.headers.get("host")));
-  // Sign in on the admin host looks as the app's own does (Ariq, 26 Dec 2026): the web version on a computer, the phone's
-  // screen on a phone. Nobody opens /web there, so the browser says which. The look alone: its CSP below stays as it is.
-  if (adminHost && request.nextUrl.pathname === "/signin" && !/Android|Mobi/.test(request.headers.get("user-agent") ?? ""))
-    request.cookies.set(WEB_VIEW_COOKIE, "web");
+  // Two pages people reach by a link, without ever opening /web: Sign in on the admin host and the settlement page the
+  // Sprint 2 record links to (Ariq, 26 Dec 2026). The browser says which look they get: the web version on a computer, the
+  // phone's screen on a phone. The admin host's CSP below stays as it is. From the settlement page people go on into the
+  // app, so there the browser keeps it, as /web does (withCsp).
+  const webPage = request.nextUrl.pathname === (adminHost ? "/signin" : "/sprint-2/settlement")
+    && !isWebView(request.cookies?.get(WEB_VIEW_COOKIE)?.value) && !/Android|Mobi/.test(request.headers.get("user-agent") ?? "");
+  if (webPage) request.cookies.set(WEB_VIEW_COOKIE, "web");
   // A page opened by someone who never chose a language (a shared cause link) comes in their phone's language: set on the
   // request before its headers are copied below, so the first HTML is in it, and on the response (withCsp) for the browser,
   // readable by I18nProvider. A choice, the cookie or the one in localStorage, always wins. Not on the admin host.
@@ -240,6 +243,7 @@ export async function proxy(request: NextRequest) {
 
   const withCsp = (res: NextResponse) => {
     if (phoneLocale) res.cookies.set(LOCALE_COOKIE, phoneLocale, { path: "/", maxAge: 31536000, sameSite: "lax" });
+    if (webPage && !adminHost) res.cookies.set(WEB_VIEW_COOKIE, "web", { path: "/", maxAge: WEB_VIEW_MAX_AGE, sameSite: "lax", secure: request.nextUrl.protocol === "https:" });
     if (wantsCsp) {
       res.headers.set("Content-Security-Policy", csp);
       // A Cause v5 organizer may scan their exchange's QR here, and only here (components/cause-v5/WithdrawSheet.tsx). The

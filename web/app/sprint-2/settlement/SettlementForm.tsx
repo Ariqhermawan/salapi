@@ -2,23 +2,49 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
-import type { SettlementAction } from "@/lib/sprint2-settlement";
-import { cancelSettlement, checkSettlementReceipt, confirmSettlement, listSettlementReceipts, prepareSettlement } from "./actions";
+import { useEffect, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import {
+  RiAddLine, RiArrowDownSLine, RiArrowGoBackLine, RiCheckDoubleLine, RiFileTextLine, RiHandHeartLine, RiSendPlaneLine, RiShieldUserLine, RiTimeLine,
+} from "@remixicon/react";
+import { accountKitStyles as kit, BottomSheet, ScreenHeader } from "@/components/screens/AccountKit";
+import { SETTLEMENT_PATH, settlementWhen, type SettlementAction } from "@/lib/sprint2-settlement";
+import { useGoBack } from "@/lib/ui/useGoBack";
+import type { cancelSettlement, checkSettlementReceipt, confirmSettlement, listSettlementReceipts, prepareSettlement } from "./actions";
 import styles from "./settlement.module.css";
 
-type Review = Extract<Awaited<ReturnType<typeof prepareSettlement>>, { ok: true }>;
-type Outcome = Extract<Awaited<ReturnType<typeof confirmSettlement>>, { ok: true }>;
-type Receipt = Extract<Awaited<ReturnType<typeof listSettlementReceipts>>, { ok: true }>["receipts"][number];
-const campaignLink = (id: string) => `/sprint-2/settlement?id=${encodeURIComponent(id)}`;
-/** A dropped connection rejects the call itself. The action may still have gone through, so nobody is told to repeat it. */
-const lost = () => ({ ok: false as const, error: "No answer arrived. Load your receipts below before you try again." });
-const labels: Record<string, string> = {
-  create: "Create campaign", donate: "Donate", submit_proof: "Submit proof", approve: "Approve proof",
-  release: "Release funds", refund: "Claim refund",
+export type SettlementActions = {
+  prepare: typeof prepareSettlement; confirm: typeof confirmSettlement; cancel: typeof cancelSettlement;
+  check: typeof checkSettlementReceipt; list: typeof listSettlementReceipts;
 };
+type Ok<T extends (...args: never[]) => Promise<unknown>> = Extract<Awaited<ReturnType<T>>, { ok: true }>;
+type Review = Ok<typeof prepareSettlement> & { action: SettlementAction };
+type Outcome = Ok<typeof confirmSettlement> & { id: string; action: SettlementAction };
+type Receipt = Ok<typeof listSettlementReceipts>["receipts"][number];
 
-function formRequest(form: FormData, action: string, campaignId?: string) {
+const campaignLink = (id: string) => `${SETTLEMENT_PATH}?id=${encodeURIComponent(id)}`;
+/** A dropped connection rejects the call itself. The action may still have gone through, so nobody is told to repeat it. */
+const lost = () => ({ ok: false as const, error: "No answer arrived. Open Your receipts and check there before you try again." });
+/** What each action is called on its button, on its review and on its receipt. */
+const WORDS: Record<SettlementAction, { review: string; go: string; receipt: string; icon: ReactNode }> = {
+  create: { review: "Review campaign", go: "Make campaign", receipt: "Campaign made", icon: <RiAddLine size={24} /> },
+  donate: { review: "Review donation", go: "Donate", receipt: "Donation", icon: <RiHandHeartLine size={24} /> },
+  submit_proof: { review: "Review proof", go: "Add proof", receipt: "Proof", icon: <RiFileTextLine size={24} /> },
+  approve: { review: "Review approval", go: "Approve", receipt: "Approval", icon: <RiShieldUserLine size={24} /> },
+  release: { review: "Review release", go: "Release", receipt: "Release", icon: <RiSendPlaneLine size={24} /> },
+  refund: { review: "Review refund", go: "Claim refund", receipt: "Refund", icon: <RiArrowGoBackLine size={24} /> },
+};
+const STATUS: Record<string, [word: string, tone: "success" | "warning" | "faded"]> = {
+  confirmed: ["Confirmed", "success"], pending: ["No result yet", "warning"], submitting: ["No result yet", "warning"], failed: ["Failed", "faded"], expired: ["Never sent", "faded"],
+};
+/** The addresses and hashes typed by hand are shown whole before they are signed. */
+const TYPED: readonly SettlementAction[] = ["create", "submit_proof"];
+
+export function SettlementHeader({ sub }: { sub: string }) {
+  const back = useGoBack("/app");
+  return <ScreenHeader title="USDC settlement" sub={sub} backLabel="Back" onBack={back} />;
+}
+
+function formRequest(form: FormData, action: SettlementAction, campaignId?: string) {
   if (action === "create") {
     const date = (field: string) => String(Math.floor(new Date(String(form.get(field))).getTime() / 1000));
     return { kind: action, title: form.get("title"), beneficiary: form.get("beneficiary"),
@@ -30,10 +56,12 @@ function formRequest(form: FormData, action: string, campaignId?: string) {
   return { kind: action, campaignId };
 }
 
-/** `next` is the action that moves the campaign on; null when none is left. `maxShare` is this deployment's limit in percent. */
-export function SettlementForm({ campaignId, next, maxShare }: { campaignId?: string; next: SettlementAction | null; maxShare: number }) {
-  const [chosen, setChosen] = useState<string | null>(null);
-  const action = chosen ?? next;
+/** What this wallet can do now. `panel.action` is null when it has nothing to do; `maxShare` is the deployment's limit in percent. */
+export function MemberPanel({ campaignId, panel, proofUrl, wallet, maxShare, actions }: {
+  campaignId?: string; panel: { action: SettlementAction | null; title: string; text: string; finished?: boolean };
+  proofUrl?: string | null; wallet: string; maxShare: number; actions: SettlementActions;
+}) {
+  const { action } = panel;
   const [review, setReview] = useState<Review | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,92 +70,145 @@ export function SettlementForm({ campaignId, next, maxShare }: { campaignId?: st
 
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action) return;
+    if (!action || busy) return;
     const request = formRequest(new FormData(event.currentTarget), action, campaignId);
-    setError(null);
-    setOutcome(null);
+    setError(null); setOutcome(null);
     start(async () => {
-      const result = await prepareSettlement(request).catch(lost);
-      if (result.ok) setReview(result);
-      else setError(result.error);
+      const result = await actions.prepare(request).catch(lost);
+      if (result.ok) return setReview({ ...result, action });
+      setError(result.error);
+      // The campaign may have moved on since this page was read.
+      router.refresh();
     });
   }
+  function confirm({ id, action: kind }: Review) {
+    start(async () => {
+      setError(null);
+      const result = await actions.confirm(id).catch(lost);
+      setReview(null);
+      if (result.ok) setOutcome({ ...result, id, action: kind });
+      else setError(result.error);
+      router.refresh();
+    });
+  }
+  function check({ id, action: kind }: Outcome) {
+    start(async () => {
+      setError(null);
+      const result = await actions.check(id).catch(lost);
+      if (!result.ok) return setError(result.error);
+      setOutcome({ ...result, id, action: kind });
+      router.refresh();
+    });
+  }
+  function close() {
+    if (busy || !review) return;
+    // A review that could not be cancelled was never signed, and expires by itself within two minutes.
+    void actions.cancel(review.id).catch(() => {});
+    setReview(null);
+  }
 
-  return <section className={styles.card}>
-    <h2>{review ? "Review transaction" : "Campaign action"}</h2>
-    {error && <p role="alert">{error}</p>}
-    {busy && <p role="status">Waiting for Stellar Testnet. This can take up to a minute.</p>}
-    {review && <>
-      <ul>{review.lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
-      <p>Network fee estimate · {review.fee}</p>
-      <p>Review expires {new Date(review.expiresAt).toLocaleTimeString()}.</p>
-      <div className={styles.buttons}>
-        <button disabled={busy} onClick={() => start(async () => {
-          setError(null);
-          const result = await confirmSettlement(review.id).catch(lost);
-          setReview(null);
-          if (result.ok) { setOutcome(result); setChosen(null); }
-          else setError(result.error);
-          router.refresh();
-        })}>Confirm</button>
-        <button disabled={busy} onClick={() => start(async () => {
-          const result = await cancelSettlement(review.id).catch(lost);
-          if (result.ok) { setReview(null); setError(null); }
-          else setError(result.error);
-        })}>Cancel</button>
-      </div>
-    </>}
-    {!action ? <p>No action is left on this campaign.</p> : <form onSubmit={prepare} hidden={!!review}>
-      <fieldset disabled={busy}>
-        {campaignId ? <label>Action <select value={action} onChange={event => setChosen(event.target.value)}>
-          {Object.entries(labels).filter(([key]) => key !== "create").map(([key, label]) =>
-            <option key={key} value={key}>{label}</option>)}
-        </select></label> : <>
-          <label>Title <input name="title" maxLength={120} required /></label>
-          <label>Beneficiary wallet <input name="beneficiary" maxLength={56} required /></label>
-          <label>Organizer share (0% to {maxShare}%) <input name="creatorCut" type="number" min="0" max={maxShare} step="0.01" defaultValue="0" required /></label>
-          <label>Funding ends (local time) <input name="fundingDeadline" type="datetime-local" step="1" required /></label>
-          <label>Review ends (local time) <input name="reviewDeadline" type="datetime-local" step="1" required /></label>
-          {[1, 2, 3].map(index => <label key={index}>Approver {index} wallet <input name="approver" maxLength={56} required /></label>)}
-        </>}
-        {action === "donate" && <label>Amount (USDC) <input name="amount" inputMode="decimal" required /></label>}
-        {action === "submit_proof" && <>
-          <label>SHA-256 proof hash <input name="hash" maxLength={64} required /></label>
-          <label>Public proof URL <input name="url" type="url" maxLength={512} required /></label>
-        </>}
-        <button>Review {labels[action].toLowerCase()}</button>
-      </fieldset>
-    </form>}
-    {outcome && <p role="status">{outcome.status}{outcome.reason && <> · {outcome.reason}</>}
-      {outcome.link && <> · <a href={outcome.link}>View transaction</a></>}
-      {outcome.status === "pending" && " · Load your receipts below and press Check status."}
-      {outcome.campaignId && <> · <Link href={campaignLink(outcome.campaignId)}>Open campaign #{outcome.campaignId}</Link></>}</p>}
+  return <section className={`${styles.card} ${styles.next}`} data-act={action ?? undefined}>
+    <span className={styles.big} data-tone={panel.finished ? "done" : undefined} aria-hidden="true">{action ? WORDS[action].icon : panel.finished ? <RiCheckDoubleLine size={24} /> : <RiTimeLine size={24} />}</span>
+    <h2>{panel.title}</h2><p>{panel.text}</p>
+    <div role="status" className={styles.live}>
+      {outcome ? <Result outcome={outcome} busy={busy} onCheck={() => check(outcome)} /> : null}
+      {busy && !review ? <p>Waiting for Stellar Testnet. This can take up to a minute.</p> : null}
+    </div>
+    {error && !review ? <p role="alert" className={styles.error}>{error}</p> : null}
+    {action ? <form onSubmit={prepare} className={styles.form}>
+      {action === "create" ? <>
+        <Field label="Title" name="title" maxLength={120} />
+        <Field label="Beneficiary wallet" name="beneficiary" maxLength={56} code />
+        <Field label={`Organizer share, 0% to ${maxShare}%`} name="creatorCut" type="number" min="0" max={maxShare} step="0.01" defaultValue="0" />
+        <Field label="Donations close, your local time" name="fundingDeadline" type="datetime-local" step="1" />
+        <Field label="Review ends, your local time" name="reviewDeadline" type="datetime-local" step="1" />
+        {[1, 2, 3].map(index => <Field key={index} label={`Approver ${index} wallet`} name="approver" maxLength={56} code />)}
+      </> : null}
+      {action === "donate" ? <Field label="Amount in USDC" name="amount" inputMode="decimal" placeholder="0.00" /> : null}
+      {action === "submit_proof" ? <>
+        <Field label="Public proof link" name="url" type="url" maxLength={512} placeholder="https://" />
+        <Field label="SHA-256 fingerprint" name="hash" maxLength={64} code />
+      </> : null}
+      {/* Busy, it keeps the keyboard's focus: the sheet it opens hands the focus back to it. */}
+      <button className={`${kit.btn} ${kit.btnFull} ${kit.btnPrimary}`} aria-busy={busy || undefined} aria-disabled={busy || undefined}>{WORDS[action].review}</button>
+    </form> : null}
+    {action === "approve" && proofUrl ? <a className={`${kit.btn} ${kit.btnFull} ${kit.btnSecondary}`} href={proofUrl} target="_blank" rel="noopener noreferrer">Open the proof</a> : null}
+    {panel.finished ? <Link className={`${kit.btn} ${kit.btnFull} ${kit.btnSecondary}`} href={`${SETTLEMENT_PATH}?new=1`}>Make a new campaign</Link> : null}
+    <p className={styles.note}>Your wallet · {wallet.slice(0, 4)}…{wallet.slice(-4)}</p>
+    <BottomSheet open={!!review} onClose={close} title={review ? WORDS[review.action].review : ""} closeLabel="Cancel">
+      {review ? <ReviewBody key={review.id} review={review} busy={busy} onConfirm={() => confirm(review)} onCancel={close} /> : null}
+    </BottomSheet>
   </section>;
 }
 
-export function SettlementReceipts() {
+function Field({ label, code, ...input }: { label: string; code?: boolean } & React.ComponentProps<"input">) {
+  return <label><span>{label}</span><input {...input} required autoComplete="off" spellCheck={code ? false : undefined} data-code={code || undefined} /></label>;
+}
+
+function ReviewBody({ review, busy, onConfirm, onCancel }: { review: Review; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const left = () => Math.max(0, Math.ceil((new Date(review.expiresAt).getTime() - Date.now()) / 1000));
+  const [seconds, setSeconds] = useState(left);
+  useEffect(() => { const timer = window.setInterval(() => setSeconds(left()), 1000); return () => window.clearInterval(timer); });
+  const [zone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  return <>
+    <dl className={styles.review}>
+      {[...review.rows, { label: "Network fee", value: review.fee }].map(({ label, value, full, at }: Review["rows"][number]) => <div key={label}>
+        <dt>{label}</dt><dd title={full}>{at ? settlementWhen(at, zone, true) : value}{full && TYPED.includes(review.action) ? <small>{full}</small> : null}</dd></div>)}
+    </dl>
+    <div className={kit.sheetActions}>
+      <button type="button" className={`${kit.btn} ${kit.btnFull} ${kit.btnPrimary}`} disabled={!busy && !seconds} aria-busy={busy || undefined} aria-disabled={busy || undefined}
+        onClick={() => { if (!busy) onConfirm(); }}>{busy ? "Waiting for Stellar…" : WORDS[review.action].go}</button>
+      <button type="button" className={`${kit.btn} ${kit.btnFull} ${kit.btnSecondary}`} disabled={busy} onClick={onCancel}>Cancel</button>
+    </div>
+    <p className={styles.expires}>{busy ? "This can take up to a minute. Keep this page open." : seconds
+      ? <span role="timer">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span> : "This review expired. Cancel it and review again."}</p>
+  </>;
+}
+
+function Result({ outcome, busy, onCheck }: { outcome: Outcome; busy: boolean; onCheck: () => void }) {
+  const [word, tone] = STATUS[outcome.status] ?? [outcome.status, "faded"];
+  return <div className={styles.result}>
+    <p><b>{WORDS[outcome.action].receipt}</b> <span className={kit.chip} data-tone={tone}>{word}</span></p>
+    {outcome.reason ? <p>{outcome.reason}</p> : outcome.status === "pending" ? <p>It was sent, but Stellar has not answered yet. Do not send it again.</p> : null}
+    <p className={styles.links}>
+      {outcome.link ? <a href={outcome.link} target="_blank" rel="noopener noreferrer">View on Stellar</a> : null}
+      {outcome.campaignId ? <Link href={campaignLink(outcome.campaignId)}>Open campaign #{outcome.campaignId}</Link> : null}
+      {outcome.status === "pending" ? <button type="button" disabled={busy} onClick={onCheck}>Check status</button> : null}
+    </p>
+  </div>;
+}
+
+/** This wallet's own sent actions, read when the card is opened. One without a result keeps the wallet from sending more. */
+export function SettlementReceipts({ actions }: { actions: SettlementActions }) {
   const [rows, setRows] = useState<Receipt[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
+  const router = useRouter();
   async function refresh() {
-    const result = await listSettlementReceipts().catch(lost);
+    const result = await actions.list().catch(() => ({ ok: false as const, error: "No answer arrived. Close this and open it again." }));
     if (result.ok) { setRows(result.receipts); setError(null); }
     else setError(result.error);
   }
-  return <section className={styles.card}>
-    <h2>Your settlement receipts</h2>
-    <button disabled={busy} onClick={() => start(refresh)}>Load receipts</button>
-    {error && <p role="alert">{error}</p>}
-    {rows?.length === 0 && <p>No submitted actions yet.</p>}
-    {rows && rows.length > 0 && <ul>{rows.map(row => <li key={row.id}>
-      {labels[row.action]} · {row.status}{row.link ? <> · <a href={row.link}>View transaction</a></> : " · never sent"}
-      {row.campaignId && <> · <Link href={campaignLink(row.campaignId)}>Campaign #{row.campaignId}</Link></>}
-      {(row.status === "pending" || row.status === "submitting") && <> · <button disabled={busy}
-        onClick={() => start(async () => {
-          const result = await checkSettlementReceipt(row.id).catch(lost);
-          if (result.ok) await refresh();
-          else setError(result.error);
-        })}>Check status</button></>}
-    </li>)}</ul>}
-  </section>;
+  return <details className={`${styles.card} ${styles.fold}`} onToggle={event => { if (event.currentTarget.open) start(refresh); }}>
+    <summary><h2>Your receipts</h2><RiArrowDownSLine size={22} aria-hidden="true" /></summary>
+    {error ? <p role="alert" className={styles.error}>{error}</p> : null}
+    {!rows && !error ? <p className={styles.note} role="status">Reading your receipts…</p> : null}
+    {rows?.length === 0 ? <p className={styles.note}>This wallet has sent nothing here yet.</p> : null}
+    {rows?.length ? <ul>{rows.map(row => {
+      const [word, tone] = STATUS[row.status] ?? [row.status, "faded"], open = row.status === "pending" || row.status === "submitting";
+      return <li key={row.id} className={styles.receipt}>
+        <p><b>{WORDS[row.action as SettlementAction]?.receipt ?? row.action}</b> <span className={kit.chip} data-tone={tone}>{row.link ? word : "Never sent"}</span></p>
+        <p className={styles.links}>
+          {row.link ? <a href={row.link} target="_blank" rel="noopener noreferrer">View on Stellar</a> : null}
+          {row.campaignId ? <Link href={campaignLink(row.campaignId)}>Campaign #{row.campaignId}</Link> : null}
+          {open ? <button type="button" disabled={busy} onClick={() => start(async () => {
+            const result = await actions.check(row.id).catch(lost);
+            if (!result.ok) return setError(result.error);
+            await refresh();
+            router.refresh();
+          })}>Check status</button> : null}
+        </p>
+      </li>;
+    })}</ul> : null}
+  </details>;
 }
