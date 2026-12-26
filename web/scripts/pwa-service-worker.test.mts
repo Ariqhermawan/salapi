@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { shellCopy } from "../lib/i18n/app-shell.ts";
 
@@ -10,16 +10,16 @@ type FetchEvent = {
   request: { url: string; method: string; mode: string };
   respondWith(response: Promise<Response>): void;
 };
-type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void };
+type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void; data?: unknown };
 
 function setup(options: { offline?: boolean; status?: number; cacheFailure?: boolean } = {}) {
   let offline = options.offline ?? false;
   let silent = false;
+  const missing = new Set<string>(); // files the server does not hand out
   const timers = new Map<number, { run: () => void; ms: number }>();
   const stores = new Map<string, Map<string, Response>>();
   const fetches: { url: string; cache?: string }[] = [];
   const writes: { cache: string; url: string }[] = [];
-  const precaches: { cache: string; urls: string[] }[] = [];
   const deleted: string[] = [];
   const lifecycle: string[] = [];
   const handlers = {} as Record<string, (event: FetchEvent & LifecycleEvent) => void>;
@@ -48,17 +48,23 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
       async open(name: string) {
         if (options.cacheFailure) throw new Error("storage unavailable");
         const store = storeFor(name);
+        // As the browser does: nothing is kept unless every file of the call arrived.
+        const addAll = async (paths: string[]) => {
+          if (offline || paths.some(path => missing.has(path))) throw new TypeError("Failed to fetch");
+          for (const path of paths) store.set(key(path), new Response("fresh " + path));
+        };
         return {
-          async addAll(urls: string[]) { precaches.push({ cache: name, urls: Array.from(urls) }); },
-          async put(request: { url: string }, response: Response) {
-            writes.push({ cache: name, url: request.url });
+          addAll, add: (path: string) => addAll([path]),
+          async match(request: string | { url: string }) { return store.get(key(request))?.clone(); },
+          async put(request: string | { url: string }, response: Response) {
+            writes.push({ cache: name, url: key(request) });
             store.set(key(request), response);
           },
         };
       },
       async keys() { return Array.from(stores.keys()); },
       async delete(name: string) { deleted.push(name); return stores.delete(name); },
-      async match(request: { url: string }) {
+      async match(request: string | { url: string }) {
         for (const store of stores.values()) {
           const hit = store.get(key(request));
           if (hit) return hit.clone();
@@ -76,53 +82,101 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
     });
     return response ? await response : null;
   }
-  async function runLifecycle(name: "install" | "activate") {
+  async function runLifecycle(name: "install" | "activate" | "message", data?: unknown) {
     let pending: Promise<unknown> | undefined;
-    handlers[name]({ waitUntil(value) { pending = value; } } as FetchEvent & LifecycleEvent);
+    handlers[name]({ data, waitUntil(value) { pending = value; } } as FetchEvent & LifecycleEvent);
     await pending;
   }
   return {
-    stores, fetches, writes, precaches, deleted, lifecycle, timers, fetchEvent, runLifecycle,
+    stores, missing, fetches, writes, deleted, lifecycle, timers, fetchEvent, runLifecycle,
     setSilent(value: boolean) { silent = value; },
     setOffline(value: boolean) { offline = value; },
     seed(name: string, path: string, body: string) { storeFor(name).set(key(path), new Response(body)); },
   };
 }
 
-test("v7 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
+const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"];
+const [LIGHT, DARK] = ASSETS.slice(3);
+const saved = (sw: ReturnType<typeof setup>, name = "salapi-v8") => Array.from(sw.stores.get(name)?.keys() ?? [], url => new URL(url).pathname).sort();
+const all = [...ASSETS].sort();
+
+test("v8 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
   const sw = setup();
   await sw.runLifecycle("install");
-  assert.deepEqual(sw.precaches, [{ cache: "salapi-v7", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"] }]);
+  assert.deepEqual([Array.from(sw.stores.keys()), saved(sw)], [["salapi-v8"], all]);
   assert.deepEqual(sw.lifecycle, ["skipWaiting"]);
 });
 
-test("activation retires old Salapi cache versions and keeps v7", async () => {
+test("every precached path, and every picture the offline page asks for, is a file the app serves", async () => {
+  for (const path of ASSETS) {
+    const file = path === "/manifest.webmanifest" ? "../app/manifest.ts" : `../public${path}`;
+    assert.ok(existsSync(new URL(file, import.meta.url)), path);
+  }
+  const pictures = Array.from((await offlinePage()).matchAll(/src='([^']+)'/g), match => match[1]);
+  assert.deepEqual(pictures.sort(), [DARK, LIGHT].sort());
+});
+
+test("one file that fails to arrive does not lose the others, and is fetched later", async () => {
+  const sw = setup();
+  sw.missing.add(LIGHT);
+  await sw.runLifecycle("install");
+  assert.deepEqual(saved(sw), all.filter(path => path !== LIGHT));
+  await sw.runLifecycle("message", "something else");
+  await sw.runLifecycle("message", "save-missing");
+  assert.deepEqual(saved(sw), all.filter(path => path !== LIGHT), "still missing, and nothing else is lost");
+  sw.missing.clear();
+  await sw.runLifecycle("message", "something else");
+  assert.equal(saved(sw).includes(LIGHT), false, "only the app's own message asks");
+  await sw.runLifecycle("message", "save-missing");
+  assert.deepEqual(saved(sw), all);
+  sw.setOffline(true);
+  assert.equal(await (await sw.fetchEvent(LIGHT))!.text(), "fresh " + LIGHT);
+});
+
+test("an update whose files do not arrive still installs, and keeps the copies of the version before", async () => {
+  const sw = setup();
+  for (const path of ASSETS) sw.seed("salapi-v7", path, "v7 " + path);
+  sw.missing.add(DARK);
+  await sw.runLifecycle("install");
+  await sw.runLifecycle("activate");
+  assert.deepEqual([sw.deleted, saved(sw)], [["salapi-v7"], all]);
+  sw.setOffline(true);
+  assert.equal(await (await sw.fetchEvent(DARK))!.text(), "v7 " + DARK);
+  assert.equal(await (await sw.fetchEvent(LIGHT))!.text(), "fresh " + LIGHT);
+});
+
+test("without any storage the worker still installs", async () => {
+  await setup({ cacheFailure: true }).runLifecycle("install");
+});
+
+test("activation retires old Salapi cache versions and keeps v8", async () => {
   const sw = setup();
   sw.seed("salapi-v1", "/manifest.webmanifest", "old v1");
   sw.seed("salapi-v2", "/manifest.webmanifest", "old v2");
   sw.seed("salapi-v6", "/manifest.webmanifest", "old v6");
-  sw.seed("salapi-v7", "/icon.svg", "current icon");
+  sw.seed("salapi-v7", "/manifest.webmanifest", "old v7");
+  sw.seed("salapi-v8", "/icon.svg", "current icon");
   await sw.runLifecycle("activate");
-  assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2", "salapi-v6"]);
-  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v7"]);
+  assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2", "salapi-v6", "salapi-v7"]);
+  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v8"]);
   assert.deepEqual(sw.lifecycle, ["claim"]);
 });
 
 test("a cached manifest cannot mask fresh install metadata", async () => {
   const sw = setup();
-  sw.seed("salapi-v7", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v8", "/manifest.webmanifest", "older description");
   const response = await sw.fetchEvent("/manifest.webmanifest");
   assert.ok(response);
   assert.equal(await response.text(), "fresh public response");
   assert.deepEqual(sw.fetches, [{ url: ORIGIN + "/manifest.webmanifest", cache: "no-store" }]);
-  assert.deepEqual(sw.writes, [{ cache: "salapi-v7", url: ORIGIN + "/manifest.webmanifest" }]);
+  assert.deepEqual(sw.writes, [{ cache: "salapi-v8", url: ORIGIN + "/manifest.webmanifest" }]);
   sw.setOffline(true);
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "fresh public response");
 });
 
 test("offline manifest fallback uses only the cached public response", async () => {
   const sw = setup({ offline: true });
-  sw.seed("salapi-v7", "/manifest.webmanifest", "cached public metadata");
+  sw.seed("salapi-v8", "/manifest.webmanifest", "cached public metadata");
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "cached public metadata");
   assert.deepEqual(sw.writes, []);
 });
@@ -135,7 +189,7 @@ test("a manifest without a cached fallback honestly rejects when offline", async
 
 test("server errors do not become successful cached manifests", async () => {
   const sw = setup({ status: 503 });
-  sw.seed("salapi-v7", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v8", "/manifest.webmanifest", "older description");
   assert.equal((await sw.fetchEvent("/manifest.webmanifest"))!.status, 503);
   assert.deepEqual(sw.writes, []);
 });
@@ -207,7 +261,7 @@ test("a page request that is never answered ends in the reconnect shell after 15
 
 test("the remaining static icons retain cache-first behavior", async () => {
   const sw = setup();
-  sw.seed("salapi-v7", "/icon.svg", "cached public icon");
+  sw.seed("salapi-v8", "/icon.svg", "cached public icon");
   assert.equal(await (await sw.fetchEvent("/icon.svg"))!.text(), "cached public icon");
   assert.deepEqual(sw.fetches, []);
   assert.deepEqual(sw.writes, []);
@@ -251,7 +305,9 @@ test("the offline page carries Dark colours and the Dark drawing, keyed on data-
   assert.match(body, /<meta name=theme-color content='#f7f7f7'>/, "Light is the page's own default");
   assert.match(body, /html\[data-theme=dark\] body\{background:#171717;color:#fff\}/);
   assert.match(body, /html\[data-theme=dark\] p\{color:#a3a3a3\}/);
-  assert.match(body, /html\[data-theme=dark\] img\{content:url\('\/illustrations\/empty-offline-dark\.webp'\)\}/);
+  assert.match(body, /img\[src\*=dark\],html\[data-theme=dark\] img\{display:none\}html\[data-theme=dark\] img\[src\*=dark\]\{display:block\}/);
+  assert.deepEqual(body.match(/<img [^>]*>/g), [LIGHT, DARK].map(src => `<img src='${src}' width=240 height=240 alt='' onerror='this.remove()'>`),
+    "a drawing that is not saved leaves the page instead of an empty frame with a broken-picture mark");
   assert.ok(body.indexOf("<script>") < body.indexOf("<style>") && body.indexOf("<script>") < body.indexOf("<main>"), "the theme is set before anything paints");
   assert.doesNotMatch(body, /<script[^>]*\bsrc=/, "no network");
 });

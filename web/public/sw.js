@@ -1,6 +1,6 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
-const CACHE = "salapi-v7";
+const CACHE = "salapi-v8";
 // The offline screen's drawing is cached too, in its Light and Dark files: it is needed exactly when the network is not there.
 const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"];
 
@@ -29,6 +29,8 @@ const OFFLINE_WORDS_SCRIPT =
   "if(m){document.documentElement.lang=m[1];(" + JSON.stringify(OFFLINE_WORDS) + ")[m[1]].forEach(function(t,i){" +
   "document.querySelector(['h1','p','a'][i]).textContent=t})}" +
   "addEventListener('online',function(){location.reload()})})()";
+// Light and Dark each have their own <img>, and one whose file is not saved yet leaves the page (a drawing swapped in by
+// CSS `content` would leave an empty frame with a broken-picture mark there).
 const OFFLINE_HTML =
   "<!doctype html><html lang=en><meta charset=utf-8>" +
   "<meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>" +
@@ -41,8 +43,11 @@ const OFFLINE_HTML =
   "border-radius:999px;background:linear-gradient(180deg,#2547d0,#4d82ff);color:#fff;font-weight:500;text-decoration:none}" +
   "a:active{scale:.96}" +
   "html[data-theme=dark]{color-scheme:dark}html[data-theme=dark] body{background:#171717;color:#fff}" +
-  "html[data-theme=dark] p{color:#a3a3a3}html[data-theme=dark] img{content:url('/illustrations/empty-offline-dark.webp')}</style>" +
-  "<main><img src='/illustrations/empty-offline.webp' width=240 height=240 alt='' style='display:block;margin:0 auto 16px;opacity:.32'>" +
+  "html[data-theme=dark] p{color:#a3a3a3}" +
+  "img{display:block;margin:0 auto 16px;opacity:.32}img[src*=dark],html[data-theme=dark] img{display:none}" +
+  "html[data-theme=dark] img[src*=dark]{display:block}</style>" +
+  "<main><img src='/illustrations/empty-offline.webp' width=240 height=240 alt='' onerror='this.remove()'>" +
+  "<img src='/illustrations/empty-offline-dark.webp' width=240 height=240 alt='' onerror='this.remove()'>" +
   "<h1>You're offline</h1><p>Reconnect to use Salapi. Your money is safe on-chain.</p>" +
   "<a href=''>Try again</a></main><script>" + OFFLINE_WORDS_SCRIPT + "</script></html>";
 
@@ -53,9 +58,34 @@ const offlinePage = () => new Response(OFFLINE_HTML, {
 // without an answer the offline page comes, with its Try again. Only the wait for the answer counts, not the page itself.
 const PAGE_WAIT_MS = 15_000;
 
+// Each file is saved on its own: cache.addAll keeps nothing when one file fails, so one lost answer used to cost every
+// picture, for good. A file that does not arrive keeps the copy of the version before (activate deletes that cache
+// next); with no copy either it stays missing until the next call. Never rejects: that would hold back the update.
+const saveMissing = async () => {
+  try {
+    const cache = await caches.open(CACHE);
+    await Promise.allSettled(ASSETS.map(async (path) => {
+      if (await cache.match(path)) return;
+      try {
+        await cache.add(path);
+      } catch {
+        const former = await caches.match(path);
+        if (former) await cache.put(path, former);
+      }
+    }));
+  } catch {
+    // No storage at all: pages and pictures still come from the network, and the offline page's words are in this file.
+  }
+};
+
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS).catch(() => {})));
+  e.waitUntil(saveMissing());
+});
+
+// Sent by components/PwaRegister.tsx on each page load, once the screen has settled.
+self.addEventListener("message", (e) => {
+  if (e.data === "save-missing") e.waitUntil(saveMissing());
 });
 
 self.addEventListener("activate", (e) => {
