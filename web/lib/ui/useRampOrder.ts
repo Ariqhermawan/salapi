@@ -98,18 +98,22 @@ export function useRampOrder(id: string) {
   return { ...look, typed, take: (order: RampOrder) => { acted.current++; take(order); }, retry: () => setRound(value => value + 1) };
 }
 
-/** The order of this kind to lead back to, asked once when a screen opens: the open one, or else the last withdrawal that
- *  failed after its USDC left, because nothing else in the app opens that one. Null when there is neither. */
-export async function readOpenRampOrder(kind: RampKind, signal: AbortSignal): Promise<RampOrder | null> {
+/** The orders of this kind to lead back to, from Salapi's own table: the open one, or else the withdrawals that failed after
+ *  their USDC left, newest first, because nothing else in the app opens those. */
+export async function readStandingRampOrders(kind: RampKind, signal: AbortSignal): Promise<RampOrder[]> {
   const { body } = await ask("/api/ramp/orders", signal);
   if (!body) throw new Error("No orders in the answer.");
-  const mine = (value: unknown) => { const order = rampOrderFrom(value); return order?.kind === kind ? order : null; };
-  const open = (Array.isArray(body.open) ? body.open : []).map(mine).find(order => order !== null);
-  const lost = mine(body.lost);
-  if (open || !lost) return open ?? null;
-  // The list reads Salapi's own table, where it stays failed for good. Its page also asks the partner: one that was paid out
-  // after all, or whose USDC came back whole, has nothing left to lead back to.
-  const { body: page } = await ask(`/api/ramp/orders/${lost.id}`, signal).catch(error => { if (signal.aborted) throw error; return { body: null }; });
-  const now = mine(page?.order) ?? lost;
-  return now.stage === "failed" && !rampReturned(now)?.whole ? now : null;
+  const mine = (rows: unknown) => (Array.isArray(rows) ? rows : []).map(rampOrderFrom).filter((order): order is RampOrder => order?.kind === kind);
+  const [open] = mine(body.open);
+  return open ? [open] : mine(body.lost);
+}
+
+/** Whether nothing is left to lead back to. In Salapi's table a withdrawal that lost its USDC stays failed for good, but its
+ *  own page also asks the partner: it may have been paid out after all, or its USDC came back whole. No answer is a no. */
+export async function isRampOrderSettled(order: RampOrder, signal: AbortSignal): Promise<boolean> {
+  if (isRampOpen(order.stage)) return false;
+  const answer = await ask(`/api/ramp/orders/${order.id}`, signal).catch(() => null);
+  if (signal.aborted) throw new Error("Nobody waits for this answer any more.");
+  const now = rampOrderFrom(answer?.body?.order);
+  return now?.id === order.id && (now.stage === "done" || !!rampReturned(now)?.whole);
 }

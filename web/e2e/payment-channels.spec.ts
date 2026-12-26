@@ -114,7 +114,7 @@ async function openRamp(page: Page, baseURL: string, answer: (name: string, inpu
       usdc: { prices: { usd: 1, php: 61, idr: 17_820, vnd: 26_300, eur: 0.86, sgd: 1.29 }, updatedAt: now } } } });
   });
   const open = () => server.order && !["done", "cancelled", "expired", "failed"].includes(server.order.stage) ? [server.order] : [];
-  await page.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: open(), lost: server.lost } }));
+  await page.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: open(), lost: server.lost ? [server.lost] : [] } }));
   await page.route("**/api/ramp/orders/*", route => {
     server.looks++;
     if (server.down) return route.fulfill({ status: 503, json: { ok: false, code: "unavailable" } });
@@ -614,6 +614,14 @@ test("local money on: a withdrawal that lost its USDC is found again from Withdr
   await expect(page.getByRole("link", { name: "Contact support" })).toBeVisible();
   server.order = { ...server.order, returned };
   await expect(page.getByRole("heading", { name: "Your USDC came back" })).toBeVisible({ timeout: 15_000 });
+  // A partner is slow just when orders get lost: the card is there before it answers, and goes once it says all is settled.
+  let answer!: () => void;
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  await page.route("**/api/ramp/orders/*", async route => { await held; await route.fallback(); });
+  await page.goto("/withdraw");
+  await expect(card).toBeVisible();
+  answer();
+  await expect(card).toHaveCount(0);
 });
 
 test("local money off: an order's address leads back to the screens of before", async ({ page, baseURL }) => {

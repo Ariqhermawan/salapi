@@ -555,8 +555,8 @@ test("withdraw: USDC the partner sends back counts once Stellar shows it, with S
   w.partner.down = true; assert.equal((await w.look()).returned, "unknown"); w.partner.down = false;
   w.partner.hangs = true; const waiting = await w.look(); assert.deepEqual([waiting.stage, waiting.returned], ["failed", "unknown"]); w.partner.hangs = false;
   w.viewer.passkey = true; w.partner.tokens.clear(); assert.equal((await w.look()).returned, "unknown", "a wallet that moved to a passkey cannot ask the partner"); w.viewer.passkey = false;
-  const listed = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { lost: RampOrder };
-  assert.deepEqual([listed.lost.id, listed.lost.returned], [w.id, "unknown"], "the list asks nobody");
+  const listed = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { lost: RampOrder[] };
+  assert.deepEqual(listed.lost.map(order => [order.id, order.returned]), [[w.id, "unknown"]], "the list asks nobody");
   assert.deepEqual((await w.look()).returned, over.returned);
 });
 
@@ -621,13 +621,16 @@ test("withdraw: a wallet's key stays while its USDC may be coming back, for a da
   await unpaid.confirm(order); assert.equal(unpaid.rows[0].status, "failed"); assert.equal(await unpaid.orders.rampOrderUnderWay(OWNER), false);
 });
 
-test("withdraw: one that lost its USDC is listed for 14 days, whatever came after it", async () => {
-  const w = await paidOut(), list = async () => (await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { lost: RampOrder | null }).lost;
-  assert.equal(await list(), null); w.says("refunded", w.refunds); await w.look(); w.partner.tweak = () => {};
+test("withdraw: one that lost its USDC is listed for 14 days, whatever came after it, the newest of several first", async () => {
+  const w = await paidOut(), list = async () => (await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { lost: RampOrder[] }).lost.map(order => order.id);
+  assert.deepEqual(await list(), []); w.says("refunded", w.refunds); await w.look(); w.partner.tweak = () => {};
   for (let made = 0; made < 15; made++) { w.wait(1_000); ok(await w.actions.cancelRampOrder(ok(await w.prepare()).id)); }
-  assert.equal((await list())?.id, w.id);
-  w.viewer.ownerId = STRANGER; assert.equal(await list(), null); w.viewer.ownerId = OWNER;
-  w.wait(13 * DAY); assert.equal((await list())?.id, w.id); w.wait(DAY); assert.equal(await list(), null);
+  assert.deepEqual(await list(), [w.id]);
+  w.viewer.ownerId = STRANGER; assert.deepEqual(await list(), []); w.viewer.ownerId = OWNER;
+  const at = Date.parse(String(w.rows[0].sent_at)), later = Array.from({ length: 6 }, () => randomUUID());
+  w.rows.push(...later.map((id, i) => ({ ...w.rows[0], id, sent_at: new Date(at + (i + 1) * 1_000).toISOString() })));
+  assert.deepEqual(await list(), later.slice(1).reverse(), "five are enough to lead back to"); w.rows.splice(-6);
+  w.wait(13 * DAY); assert.deepEqual(await list(), [w.id]); w.wait(DAY); assert.deepEqual(await list(), []);
 });
 
 test("withdraw: once the USDC left, only a clear end from the partner ends the order", async () => {
@@ -682,8 +685,8 @@ test("someone else's order can be neither read, approved nor cancelled", async (
   const read = await w.watch(order.id);
   assert.deepEqual([read.status, read.body], [404, { ok: false, code: "not_found" }]);
   assert.deepEqual([w.rows[0].status, w.chain.submits], ["review", 0]);
-  const list = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { open: RampOrder[]; lost: RampOrder | null };
-  assert.deepEqual([list.open, list.lost], [[], null]);
+  const list = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { open: RampOrder[]; lost: RampOrder[] };
+  assert.deepEqual([list.open, list.lost], [[], []]);
 });
 
 test("limits: five deposits and twenty withdrawal orders in 24 hours", async () => {

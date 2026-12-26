@@ -13,7 +13,7 @@ import { RAMP_CURRENCY_NAME, RAMP_PARTNER, RAMP_PROBLEM_TEXT, rampCopy, rampMeth
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { RAMP_CURRENCIES, RAMP_METHODS, type RampCurrency, type RampKind, type RampOrder, type RampProblem } from "@/lib/ramp";
 import { isRampOpen, rampCurrencyOrder, rampOrderPath, rampView, type RampLook } from "@/lib/ramp-view";
-import { readOpenRampOrder } from "@/lib/ui/useRampOrder";
+import { isRampOrderSettled, readStandingRampOrders } from "@/lib/ui/useRampOrder";
 import { wasChosen } from "./useRampNav";
 import css from "./Ramp.module.css";
 
@@ -128,13 +128,20 @@ export function OpenCard({ of, label, title, onView, refused, ref }: { of: "orde
   </section>;
 }
 
-/** The order of this kind to lead back to (readOpenRampOrder), asked when the currencies or an amount open. */
+/** The order of this kind to lead back to (readStandingRampOrders), asked when the currencies or an amount open. It shows at
+ *  once, because a partner that is slow to answer is just when orders get lost, and goes only once its page says it is settled. */
 export function useOpenOrder(kind: RampKind, currency: RampCurrency | null): RampOrder | null {
   const [order, setOrder] = useState<RampOrder | null>(null);
   useEffect(() => {
     const stop = new AbortController();
     // Without an answer there is no card: starting a new order still says when one is open.
-    readOpenRampOrder(kind, stop.signal).then(setOrder).catch(() => {});
+    (async () => {
+      for (const next of await readStandingRampOrders(kind, stop.signal)) {
+        setOrder(next);
+        if (!await isRampOrderSettled(next, stop.signal)) return;
+      }
+      setOrder(null);
+    })().catch(() => {});
     return () => stop.abort();
   }, [kind, currency]);
   return order;
