@@ -75,7 +75,7 @@ lists, which stops no money and changes nobody's rating.
 
 A hold does not stop the contract's clocks. A Cause v5 closes withdrawals and opens refunds 60 days after its deadline, and an
 approved payout of the earlier kinds becomes a refund 30 days after its approval unless the payout wallet's identity check is
-on the contract by then. A report lets go by itself on day 23 because of that; a hold does not, until Ariq decides otherwise.
+on the contract by then. A report lets go by itself on day 23 because of that; a hold does not: it stays until an admin releases it (Ariq, 26 Dec 2026).
 So the panel shows that day in the form and on every held cause, and the daily digest names the ones within a week. The tests are in `cause-controls.test.mts` and `usdc-cause-flows.test.mts`. The contract's own
 freeze stays Ariq's command (below).
 
