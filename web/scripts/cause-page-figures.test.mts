@@ -72,7 +72,7 @@ for (const locale of LOCALES) test(`Proof: money that left the cause names the f
   const held = { asset: "XLM" };
   assert.ok(page({}, held).includes(both("1.08 XLM", "2.70 XLM")));
   const inDollars = page({}, { ...held, dollarsOnly: true }).replaceAll("&#x27;", "'");
-  assert.ok(inDollars.includes(c("The fees of this withdrawal can't be shown right now.")));
+  assert.ok(inDollars.includes(c("These fees can't be shown right now.")));
   assert.ok(!inDollars.includes(fees));
   // A fee worth less than half a cent is small, never nothing.
   const at = Math.floor(Date.now() / 1000), prices = (usd: number) => ({ updatedAt: at, prices: { usd, php: usd * 58, idr: usd * 16_000, vnd: usd * 25_000 } });

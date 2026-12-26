@@ -46,7 +46,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Your session has ended. Sign in again to delete your account.",
       organizer: "You have launched a cause, so this account is deleted by request. Email hallo@salapi.app from the address you sign in with.",
-      sweep_failed: "Your Testnet USDC could not be returned yet, so nothing was deleted. Try again in a minute, or email hallo@salapi.app.",
+      sweep_failed: "Your Testnet USDC could not be returned yet, or a withdrawal is still being checked, so nothing was deleted. Try again later, or email hallo@salapi.app.",
       passkey: "Your wallet uses a passkey, so this account can't be deleted here yet. Nothing was deleted. Email hallo@salapi.app from the address you sign in with.",
       unavailable: "Your account could not be deleted right now. Try again later, or email hallo@salapi.app.",
     },
@@ -81,7 +81,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Tapos na ang session mo. Mag-sign in ulit para i-delete ang account mo.",
       organizer: "Naglunsad ka ng cause, kaya ide-delete ang account na ito kapag hiniling. Mag-email sa hallo@salapi.app mula sa address na ginagamit mo sa pag-sign in.",
-      sweep_failed: "Hindi pa maibalik ang Testnet USDC mo, kaya walang na-delete. Subukan ulit pagkalipas ng isang minuto, o mag-email sa hallo@salapi.app.",
+      sweep_failed: "Hindi pa maibalik ang Testnet USDC mo, o may withdrawal na chine-check pa, kaya walang na-delete. Subukan ulit mamaya, o mag-email sa hallo@salapi.app.",
       passkey: "Passkey ang gamit ng wallet mo, kaya hindi pa made-delete dito ang account na ito. Walang na-delete. Mag-email sa hallo@salapi.app mula sa address na ginagamit mo sa pag-sign in.",
       unavailable: "Hindi ma-delete ang account mo ngayon. Subukan ulit mamaya, o mag-email sa hallo@salapi.app.",
     },
@@ -116,7 +116,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Sesimu sudah berakhir. Masuk lagi untuk menghapus akun.",
       organizer: "Kamu pernah meluncurkan galang dana, jadi akun ini dihapus lewat permintaan. Kirim email ke hallo@salapi.app dari alamat yang kamu pakai untuk masuk.",
-      sweep_failed: "USDC Testnet-mu belum bisa dikembalikan, jadi belum ada yang dihapus. Coba lagi sebentar lagi, atau kirim email ke hallo@salapi.app.",
+      sweep_failed: "USDC Testnet-mu belum bisa dikembalikan, atau ada penarikan yang masih dicek, jadi belum ada yang dihapus. Coba lagi nanti, atau kirim email ke hallo@salapi.app.",
       passkey: "Wallet-mu memakai passkey, jadi akun ini belum bisa dihapus di sini. Tidak ada yang dihapus. Kirim email ke hallo@salapi.app dari alamat yang kamu pakai untuk masuk.",
       unavailable: "Akunmu belum bisa dihapus sekarang. Coba lagi nanti, atau kirim email ke hallo@salapi.app.",
     },
@@ -151,7 +151,7 @@ const COPY: Record<Locale, Copy> = {
     errors: {
       signed_out: "Phiên đăng nhập đã hết. Hãy đăng nhập lại để xóa tài khoản.",
       organizer: "Bạn đã phát động một mục đích gây quỹ nên tài khoản này được xóa theo yêu cầu. Hãy gửi email đến hallo@salapi.app từ địa chỉ bạn dùng để đăng nhập.",
-      sweep_failed: "Chưa thể trả lại USDC Testnet của bạn nên chưa có gì bị xóa. Hãy thử lại sau một phút hoặc gửi email đến hallo@salapi.app.",
+      sweep_failed: "Chưa thể trả lại USDC Testnet của bạn, hoặc còn một lần rút tiền đang được kiểm tra, nên chưa có gì bị xóa. Hãy thử lại sau hoặc gửi email đến hallo@salapi.app.",
       passkey: "Ví của bạn dùng passkey nên chưa thể xóa tài khoản này tại đây. Chưa có gì bị xóa. Hãy gửi email đến hallo@salapi.app từ địa chỉ bạn dùng để đăng nhập.",
       unavailable: "Hiện chưa thể xóa tài khoản của bạn. Hãy thử lại sau hoặc gửi email đến hallo@salapi.app.",
     },

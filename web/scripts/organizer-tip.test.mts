@@ -167,7 +167,7 @@ test("the tip context is exactly a kind, the organizer wallet and the display ch
 });
 
 type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; receipts: string[]; consumed: unknown[][]; saved: string[] };
-function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown; ready?: boolean } = {}) {
+function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; receipt?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown; ready?: boolean } = {}) {
   const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], receipts: [], consumed: [], saved: [] };
   const api = appRequire({ stubs: {
     "@/app/actions": {
@@ -175,7 +175,7 @@ function tipActions(options: { handle?: string | null; confirm?: unknown; status
       async prepareUsernameSend(...args: unknown[]) { calls.prepare.push(args); return { ok: true, intentId, recipient: organizer, amountStroops: "50000000", feeStroops: "100", sender: tipper }; },
       async confirmUsernameSend(...args: unknown[]) { calls.confirm.push(args); return options.confirm ?? { ok: true, to: organizer, hash, link: `https://x/${hash}`, amountStroops: "50000000", tipId: intentId }; },
       async checkSubmittedTransaction(value: string) { calls.status.push(value); return options.status ?? { ok: true, hash: value, link: `https://x/${value}` }; },
-      async checkSendReceipt(id: string) { calls.receipts.push(id); return { ok: true }; },
+      async checkSendReceipt(id: string) { calls.receipts.push(id); return options.receipt ?? { ok: false, pending: true, hash, error: "Pending" }; },
     },
     "@/lib/server/confirmationIntent": {
       async readConsumedConfirmationIntent(...args: unknown[]) { calls.consumed.push(args); return options.intent === undefined ? {
@@ -253,8 +253,8 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
     const h = tipActions({ status });
     assert.equal((await h.api.checkSubmittedOrganizerTip(intentId, hash)).ok, false);
     assert.deepEqual(h.calls.record, []); assert.deepEqual(h.calls.consumed, []);
-    // A known answer also settles the saved receipt, or the next tip to this organizer would wait for it.
-    assert.deepEqual(h.calls.receipts, "pending" in status ? [] : [intentId]);
+    // Every check also settles the saved receipt, or the next tip to this organizer would wait for it.
+    assert.deepEqual(h.calls.receipts, [intentId]);
   }
   // Confirmed, but not the saved review's own transaction, not a tip, or no saved review: nothing recorded.
   const plainSend = { id: intentId, ownerId: owner, walletAddress: tipper, transactionXdr: "saved-xdr", feeStroops: "100",
@@ -274,6 +274,26 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
   assert.equal((await bumped.api.checkSubmittedOrganizerTip(intentId, hash)).tipId, intentId);
   assert.deepEqual(bumped.calls.saved, [otherHash]);
   assert.equal((bumped.calls.record[0] as Row).transactionHash, otherHash);
+});
+
+// 26 Dec 2026: the hash read alone says "pending" for ever about a tip that never landed, while its receipt held the next one.
+test("Check submitted tip ends with what the tip's receipt settled, and only with that", async () => {
+  const status = { ok: false, pending: true, hash, error: "Unknown" };
+  const expired = { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." };
+  const gone = tipActions({ status, receipt: expired });
+  assert.deepEqual(plain(await gone.api.checkSubmittedOrganizerTip(intentId, hash)), expired);
+  assert.deepEqual(gone.calls.record, [], "nothing was sent, so nothing is recorded");
+  const failed = { ok: false, error: `Transaction failed on Testnet. hash=${hash}` };
+  assert.deepEqual(plain(await tipActions({ status, receipt: failed }).api.checkSubmittedOrganizerTip(intentId, hash)), failed);
+  // Confirmed long ago, once the RPC no longer keeps it: the tip went through, and is recorded.
+  const landed = tipActions({ status, receipt: { ok: true, hash, link: "x" } });
+  assert.deepEqual(plain(await landed.api.checkSubmittedOrganizerTip(intentId, hash)), { ok: true, hash, link: "x", tipId: intentId });
+  assert.equal(landed.calls.record.length, 1);
+  // Not known, another account's, or no receipt saved: still unknown, never "not sent".
+  for (const receipt of [{ ok: false, pending: true, hash: null, error: "?" }, { ok: false, foreign: true, error: "?" }, { ok: false, unsent: true, error: "?" }])
+    assert.deepEqual(plain(await tipActions({ status, receipt }).api.checkSubmittedOrganizerTip(intentId, hash)), status, JSON.stringify(receipt));
+  // What Stellar itself answered for the hash stands, whatever the receipt could read.
+  assert.equal((await tipActions({ receipt: expired }).api.checkSubmittedOrganizerTip(intentId, hash)).ok, true);
 });
 
 // ── The server module: records, the public history and Activity ────────────────────────────────────────────────────

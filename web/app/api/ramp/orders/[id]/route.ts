@@ -14,7 +14,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   return rampRead(request, ownerId => cachedRead(`ramp:${ownerId}:${id}`, ASK_EVERY_MS, async () => {
     const row = await readRampOrder(id, ownerId);
     if (!row) return null;
-    const now = await settleRampOrder(row).catch(() => row), returned = await readReturn(now);
-    return { order: { ...rampOrderOf(now), ...(returned === undefined ? {} : { returned }) } };
+    const now = await settleRampOrder(row).catch(() => row), order = rampOrderOf(now), returned = await readReturn(now);
+    // The table never changes a failed order, so one the partner paid out later is done only here.
+    return { order: returned === "paid" ? { ...order, stage: "done", returned: undefined } : { ...order, returned } };
   }));
 }

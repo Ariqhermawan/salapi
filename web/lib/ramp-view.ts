@@ -118,13 +118,14 @@ export function rampView(order: Pick<RampOrder, "kind" | "stage" | "transactionH
   if (stage === "sent") return wait(2, "Your money is on its way", stays, "The partner has your USDC", "It is finishing the simulated payout.");
   // A withdrawal shows its transaction only once that landed: the money is out, whatever the partner did next.
   const paid = !deposit && order.transactionHash !== null;
-  const back = paid ? rampReturned(order) : null;
+  const back = paid ? rampReturned(order) : null, unknown = paid && order.returned === "unknown";
   if (back?.whole) return { look: "fail", steps, at: 2, title: "Your USDC came back", line: "The partner could not pay it out and sent it back.", call: null };
   if (back) return { look: "fail", steps, at: 2, title: "Only part of your USDC is back", line: "The partner sent back {back} of {sent} USDC.",
     call: { title: "What now?", body: "Salapi gets a daily report of orders like this. Keep the order number and write to us." } };
-  return { look: "fail", steps, at: paid ? 2 : deposit ? 1 : 0, title: ENDED[stage] ?? "This order did not finish",
-    line: paid ? "The USDC left your balance, but the partner did not finish the payout." : "Your balance has not changed.",
-    call: paid && order.returned === "unknown" ? { title: "Did the USDC come back?", body: "We cannot tell yet. This page keeps checking, or you can write to us." }
+  return { look: "fail", steps, at: paid ? 2 : deposit ? 1 : 0, title: unknown ? "We are checking this withdrawal" : ENDED[stage] ?? "This order did not finish",
+    line: unknown ? "The USDC left, but the payout is not confirmed."
+      : paid ? "The USDC left your balance, but the partner did not finish the payout." : "Your balance has not changed.",
+    call: unknown ? { title: "Did the USDC come back?", body: "We cannot tell yet. This page keeps checking, or you can write to us." }
       : { title: "What now?", body: paid ? "Salapi gets a daily report of orders like this. Keep the order number and write to us."
       : deposit && stage === "failed" ? "You can start a new one. If USDC still arrives later, you will see it in Activity." : "You can start a new one any time." } };
 }
