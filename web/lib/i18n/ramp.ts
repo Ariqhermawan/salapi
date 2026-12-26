@@ -122,7 +122,7 @@ export const RAMP_COPY = {
   "Testnet simulation: no real bank or e-wallet takes part.": ["Testnet simulation: walang totoong bank o e-wallet na kasali.", "Simulasi Testnet: tanpa bank atau e-wallet sungguhan.", "Mô phỏng Testnet: không có ngân hàng hay ví điện tử thật."],
   "This order was cancelled": ["Nakansela ang order na ito", "Pesanan ini dibatalkan", "Đơn này đã bị hủy"],
   "This order has expired": ["Nag-expire na ang order na ito", "Waktu pesanan ini habis", "Đơn này đã hết hạn"],
-  "We are checking this withdrawal": ["Chine-check namin ang withdrawal na ito", "Penarikan ini sedang dicek", "Lần rút tiền này đang được kiểm tra"],
+  "Checking this withdrawal": ["Chine-check ang withdrawal", "Penarikan sedang dicek", "Đang kiểm tra lần rút tiền"],
   "This order did not finish": ["Hindi natapos ang order na ito", "Pesanan ini gagal", "Đơn này không thành công"],
   "Your balance has not changed.": ["Hindi nagbago ang balance mo.", "Saldomu tidak berubah.", "Số dư của bạn không thay đổi."],
   "The USDC left your balance, but the partner did not finish the payout.": ["Umalis na ang USDC sa balance mo, pero hindi tinapos ng partner ang payout.", "USDC sudah keluar dari saldomu, tapi mitra gagal menyelesaikan pembayarannya.", "USDC đã rời khỏi số dư, nhưng đối tác không hoàn tất được khoản chi."],
