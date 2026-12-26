@@ -179,6 +179,14 @@ test("only a finished order says so, and one whose money left never says the bal
   }
 });
 
+test("USDC that came back is said only when it is shown, and never as a finished withdrawal", () => {
+  const order = { kind: "withdraw", stage: "failed", transactionHash: "a".repeat(64) } as const, returned = { units: "24000000", transactionHash: "b".repeat(64) };
+  const back = rampView({ ...order, returned }), unknown = rampView({ ...order, returned: null });
+  assert.deepEqual([back.look, back.title, back.call], ["fail", "Your USDC came back", null]);
+  assert.deepEqual(unknown, rampView(order)); assert.match(unknown.call!.body, /write to us/);
+  for (const other of [{ ...order, stage: "done" }, { ...order, stage: "sent" }, { ...order, transactionHash: null }] as const) assert.notEqual(rampView({ ...other, returned }).title, back.title);
+});
+
 test("the texts are whole in four languages, honest, and every problem says what to do next", () => {
   for (const [key, row] of Object.entries(RAMP_COPY) as [RampText, readonly string[]][]) for (const text of [key as string, ...row]) {
     assert.ok(text.trim(), key);
@@ -193,6 +201,9 @@ test("an answer that is not an order is no order, and a slow one is asked about 
   const order = { id: "1", kind: "deposit", stage: "processing", currency: "IDR", method: "qris", payUnits: "28100000", feeUnits: null, getUnits: null,
     partnerOrderId: null, transactionHash: null, createdAt: "2026-12-24T10:00:00.000Z", completedAt: null, payBy: null };
   assert.equal(rampOrderFrom(order), order);
+  const returned = { units: "24000000", transactionHash: "b".repeat(64) };
+  for (const right of [{ ...order, returned }, { ...order, returned: null }]) assert.equal(rampOrderFrom(right), right);
+  for (const wrong of ["x", {}, { ...returned, units: "2.4" }, { ...returned, units: 24_000_000 }, { ...returned, transactionHash: "javascript:1" }]) assert.equal(rampOrderFrom({ ...order, returned: wrong }), null);
   for (const wrong of [null, "x", { ...order, stage: "paid" }, { ...order, payUnits: "2.81" }, { ...order, currency: "BTC" }, { ...order, transactionHash: "javascript:1" }, { ...order, feeUnits: undefined }])
     assert.equal(rampOrderFrom(wrong), null);
   assert.deepEqual([0, 19_999, 20_000].map(rampPollMs), [1_200, 1_200, 4_000]);

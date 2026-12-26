@@ -148,7 +148,7 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
   const partner = {
     challenge: "ok" as Challenge, signIns: 0, signInsAsked: 0, orders: new Map<string, PartnerOrder>(), forms: [] as Row[], made: [] as Row[], reads: 0,
     /** Steps whose answer gets lost after they happened, and steps the partner refuses. */
-    lose: new Set<string>(), refuse: new Set<string>(), tokens: new Set<string>(), pays: true, down: false,
+    lose: new Set<string>(), refuse: new Set<string>(), tokens: new Set<string>(), pays: true, down: false, hangs: false,
     /** What a deposit's transaction shows on Stellar, before it is stored there. */
     credit: (operation: Row) => operation as Row | null, tweak: (() => {}) as (answer: Row) => void, afterForm: () => {}, afterOrder: async () => {},
   };
@@ -195,6 +195,7 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
     const step = `${post ? "POST" : "GET"} ${url.pathname}`;
     const answer = (value: unknown, status = 200) => { if (partner.lose.has(step)) throw new Error("the line dropped"); return json(value, status); };
     if (partner.down) return json({ error: "down" }, 503);
+    if (partner.hangs) return new Promise(() => {});
     if (partner.refuse.has(step)) return json({ msg: "Internal error" });
     if (url.origin === "https://anchor-reference-server-testanchor.stellar.org") {
       const order = [...partner.orders.values()].find(item => token.includes(item.id.slice(0, 8)));
@@ -244,7 +245,9 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
   // ── The app ──────────────────────────────────────────────────────────────────────────────────────────────────
   const wallet = () => ({ publicKey: viewer.address, secret: PERSON.secret(), demo: false });
   const passkeyOnly = "This needs your passkey, and it isn't available for passkey wallets yet. No transaction was submitted.";
-  const load = appRequire({ globals: { fetch, Date: FakeDate, process: { ...process, env }, setTimeout: (run: () => void) => setImmediate(run) }, stubs: {
+  const load = appRequire({ globals: { fetch, Date: FakeDate, process: { ...process, env }, clearTimeout,
+    // The long waits are limits, shorter than the 12 seconds a page waits: one is reached only when the partner hangs.
+    setTimeout: (run: () => void, ms: number) => { assert.ok(ms < 12_000); return ms >= 5_000 && !partner.hangs ? setTimeout(run, ms) : setImmediate(run); } }, stubs: {
     "@stellar/stellar-sdk": {
       WebAuth: { readChallengeTx: (xdr: string, server: string, ...rest: [string, string, string]) => { assert.equal(server, PINNED); return WebAuth.readChallengeTx(xdr, PARTNER.publicKey(), ...rest); } },
       rpc: { Server: class { async getNetwork() { return { passphrase: Networks.TESTNET }; } async getAccount(address: string) { chain.account(); return new Account(address, chain.sequence.toString()); } } },
@@ -518,6 +521,65 @@ test("withdraw: what the partner answers is paid only when it is about this orde
   assert.equal(problem(await moved.confirm(order)), "partner"); assert.deepEqual([moved.rows[0].status, moved.chain.submits], ["failed", 0]);
   const down = world(), waiting = ok(await down.prepare()); down.partner.down = true;
   assert.equal(problem(await down.confirm(waiting)), "partner"); assert.deepEqual([down.rows[0].status, down.chain.submits], ["review", 0], "it can be tried again");
+});
+
+/** A withdrawal whose USDC is with the partner, and what the partner says and Stellar shows about sending it back. */
+async function paidOut() {
+  const w = world(); w.partner.pays = false;
+  const order = ok(await w.prepare()); ok(await w.confirm(order));
+  assert.equal((await w.watch(order.id)).body.order.stage, "sent");
+  const back = "d".repeat(64), payment: Row = { id: back, id_type: "stellar", amount: "2.4000000", fee: "0.1000000" }, move: Row = { type: "transfer", asset_type: "credit_alphanum4", asset_code: "USDC",
+    asset_issuer: USDC_TESTNET_ISSUER, contract_id: USDC_TESTNET_SAC, from: PARTNER_OUT, to: PERSON.publicKey(), amount: "2.4000000" };
+  const operation: Row = { id: "27000000000000001", type: "invoke_host_function", transaction_hash: back, transaction_successful: true, created_at: new Date(Date.now() + MINUTE).toISOString(), asset_balance_changes: [move] };
+  const says = (status: string, refunds?: Row) => { w.partner.tweak = answer => { Object.assign(answer, { status }, refunds && { refunds }); }; };
+  return { ...w, id: order.id, back, payment, move, operation, says, refunds: { amount_refunded: "2.4000000", amount_fee: "0.1000000", payments: [payment] } as Row,
+    shows: () => { w.chain.operations.set(back, [operation]); }, look: async () => (await w.watch(order.id)).body.order };
+}
+
+test("withdraw: USDC the partner sends back counts once Stellar shows it, with Stellar's own amount", async () => {
+  const w = await paidOut(); w.says("refunded", w.refunds);
+  for (let looks = 0; looks < 2; looks++) { const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["sent", undefined], "the partner's word is not enough"); }
+  w.move.amount = "2.4000001"; w.shows();
+  const over = await w.look();
+  assert.deepEqual([over.stage, over.returned], ["failed", { units: "24000001", transactionHash: w.back }]);
+  assert.deepEqual((await w.look()).returned, over.returned, "opened again later it still says so");
+  assert.equal(over.transactionHash, w.rows[0].transaction_hash, "what was sent stays the order's own transaction");
+  assert.deepEqual([w.chain.submits, w.chain.payments.length], [1, 1], "looking never pays");
+  // Nobody can ask: the order reads as before, at once, and nothing says that no USDC came back.
+  w.partner.down = true; assert.equal("returned" in await w.look(), false); w.partner.down = false;
+  w.partner.hangs = true; const waiting = await w.look(); assert.deepEqual([waiting.stage, "returned" in waiting], ["failed", false]); w.partner.hangs = false;
+  assert.deepEqual((await w.look()).returned, over.returned);
+});
+
+test("withdraw: another payment is never shown as USDC that came back", async () => {
+  type Sent = Awaited<ReturnType<typeof paidOut>>;
+  const cases: Array<[string, (w: Sent) => void]> = [
+    ["someone else's wallet", w => { w.move.to = OTHER.publicKey(); }], ["another issuer", w => { w.move.asset_issuer = OTHER.publicKey(); delete w.move.contract_id; }],
+    ["more than was sent", w => { w.move.amount = w.payment.amount = "2.5000001"; }], ["another amount than the partner says", w => { w.move.amount = "2.0000000"; }],
+    ["from before the USDC left", w => { w.operation.created_at = new Date(Date.now() - 2 * MINUTE).toISOString(); }], ["a failed transaction", w => { w.operation.transaction_successful = false; }],
+    ["the person's own transfer", w => { w.move.from = PERSON.publicKey(); }], ["Stellar out of reach", w => { w.chain.operations.delete(w.back); }],
+    ["the payout of this person's own deposit", w => { w.rows.push({ ...w.rows[0], id: randomUUID(), kind: "deposit", status: "done", transaction_hash: w.back }); }],
+  ];
+  for (const [name, change] of cases) {
+    const w = await paidOut(); w.shows(); change(w); w.says("refunded", w.refunds);
+    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["sent", undefined], name);
+    w.wait(DAY + MINUTE); const late = await w.look(); assert.deepEqual([late.stage, late.returned], ["failed", undefined], `${name}, a day later`);
+  }
+  // A return with no single payment to look up can never be shown: it ends like any other failure, for the team to look into.
+  for (const [name, refunds] of [["none", undefined], ["no hash", { payments: [{ id: "REF-1", id_type: "external", amount: "2.4" }] }], ["two", { payments: [{ id: "d".repeat(64), amount: "1.2" }, { id: "e".repeat(64), amount: "1.2" }] }],
+    ["a float", { payments: [{ id: "d".repeat(64), amount: 2.4 }] }]] as Array<[string, Row | undefined]>) {
+    const w = await paidOut(); w.shows(); w.says("refunded", refunds);
+    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", undefined], name);
+  }
+});
+
+test("withdraw: once the USDC left, only a clear end from the partner ends the order", async () => {
+  for (const status of ["error", "expired"]) { const w = await paidOut(); w.says(status); const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", undefined], status); }
+  const w = await paidOut();
+  w.partner.tweak = answer => { answer.withdraw_memo_type = "text"; };
+  assert.equal((await w.look()).stage, "sent", "it still asks for the payment, in a way nobody can read");
+  w.partner.tweak = () => {}; for (const order of w.partner.orders.values()) order.status = "completed";
+  assert.equal((await w.look()).stage, "done"); assert.equal(w.chain.submits, 1);
 });
 
 test("sign in: only the partner's own challenge for this wallet is signed", async () => {

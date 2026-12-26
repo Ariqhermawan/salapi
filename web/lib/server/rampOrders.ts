@@ -8,7 +8,7 @@ import { readAccountWallet } from "@/lib/server/accountWallet";
 import { parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { networkFeeRefused } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
-import { readOrder, type PartnerAnswer, type RampSigner } from "@/lib/server/rampAnchor";
+import { readOrder, type PartnerAnswer, type PartnerReturn, type RampSigner } from "@/lib/server/rampAnchor";
 import { rampPhase, rampShownTo } from "@/lib/server/rampRollout";
 import { forgetReads } from "@/lib/server/shortReadCache";
 import { HORIZON, readAccountSequence, signedPaymentHash, submitSignedPayment } from "@/lib/server/stellar";
@@ -55,6 +55,8 @@ const SETTLE_ALL_MS = 25_000;
 /** Less than this before `payBy` is too late to start a payment. */
 const LAST_PAYMENT_MS = 30_000;
 const PREPARE_MS = 10_000;
+/** How long an ended order's page waits for the partner: less than the page itself waits (lib/ui/useRampOrder.ts). */
+const RETURN_MS = 6_000;
 /** The partner's payout can miss its own figure by a few units (it counts in floats). */
 const CREDIT_SLACK = 10n;
 const timeout = () => AbortSignal.timeout(4_000);
@@ -197,21 +199,53 @@ const signerOf = (row: RampRow): RampSigner => ({ address: row.walletAddress, se
 } });
 
 /** The USDC this transaction put in the order's wallet, read from Stellar. Null until Stellar shows exactly one such payment
- *  of what the partner said it pays: without that figure any transfer would fit, so none does. */
-async function credited(row: RampRow, hash: string): Promise<{ units: bigint; from: string } | null> {
-  if (row.getUnits === null) return null;
+ *  of what the partner said it is, and never more than the order was for. The partner names the transaction, so one from
+ *  before `since` does not count. */
+async function arrived(row: RampRow, hash: string, said: bigint, since: number): Promise<{ units: bigint; from: string } | null> {
   try {
     const response = await fetch(`${HORIZON}/transactions/${hash}/operations?limit=20`, { cache: "no-store", redirect: "error", signal: timeout() });
     if (!response.ok) return null;
     const body = await response.json() as { _embedded?: { records?: unknown } };
     const read = publicTransaction(body._embedded?.records, hash);
-    // The partner names the transaction, so an older one of this wallet must not count.
-    if (!read || Date.parse(read.createdAt) < Date.parse(row.createdAt) - MINUTE) return null;
+    if (!read || Date.parse(read.createdAt) < since) return null;
     const paid = read.moves.filter(move => move.asset.code === "USDC" && move.to === row.walletAddress && move.from !== row.walletAddress);
     if (paid.length !== 1) return null;
-    const units = BigInt(paid[0].amountStroops), off = units - row.getUnits;
+    const units = BigInt(paid[0].amountStroops), off = units - said;
     return units <= row.payUnits && off <= CREDIT_SLACK && off >= -CREDIT_SLACK ? { units, from: paid[0].from } : null;
   } catch { return null; }
+}
+
+/** A deposit's payout. Without the partner's figure any transfer would fit, so none does. */
+const credited = async (row: RampRow, hash: string) =>
+  row.getUnits === null ? null : arrived(row, hash, row.getUnits, Date.parse(row.createdAt) - MINUTE);
+
+/** The USDC of a withdrawal that came back, as Stellar shows it, or null while it does not. A payment that belongs to an
+ *  order already, this one or another, is no return. Throws when that cannot be read. */
+async function cameBack(row: RampRow, payment: PartnerReturn): Promise<RampOrder["returned"]> {
+  const back = row.sentAt === null ? null : await arrived(row, payment.hash, payment.units, Date.parse(row.sentAt));
+  if (!back) return null;
+  const { data, error } = await table().select("id").eq("transaction_hash", payment.hash).limit(1).abortSignal(timeout());
+  check(error);
+  if (!Array.isArray(data)) throw new Error("Orders are unavailable.");
+  return data.length ? null : { units: back.units.toString(), transactionHash: payment.hash };
+}
+
+/**
+ * What came back of a withdrawal that failed after its USDC left. Null: nothing Stellar shows, or nobody could say in time,
+ * so it never means that nothing came back.
+ * ponytail: asked again on every look, because ramp_orders has no column for a return. The admin panel and the daily digest
+ * therefore still count the order as unfinished; store it once the table can hold it.
+ */
+export async function readReturn(row: RampRow): Promise<RampOrder["returned"]> {
+  const { partnerOrderId } = row;
+  if (row.kind !== "withdraw" || row.status !== "failed" || row.sentAt === null || partnerOrderId === null) return null;
+  const look = async () => {
+    const answer = await readOrder(signerOf(row), row.kind, partnerOrderId);
+    return answer?.state === "returned" && answer.payment ? cameBack(row, answer.payment) : null;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([look().catch(() => null), new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), RETURN_MS); })])
+    .finally(() => clearTimeout(timer));
 }
 
 /** Asks Stellar what became of the saved payment. */
@@ -249,11 +283,14 @@ async function settleDeposit(row: RampRow, answer: PartnerAnswer | null, age: nu
 }
 
 async function settleWithdrawal(row: RampRow, answer: PartnerAnswer | null, age: number): Promise<RampRow> {
-  if (answer?.state === "refused") return moveRampOrder(row, failed);
   if (row.status === "sent") {
     if (answer?.state === "completed") return moveRampOrder(row, { ...done, completed_at: new Date().toISOString() });
-    return Date.now() - Date.parse(row.sentAt ?? row.createdAt) > GIVE_UP_MS ? moveRampOrder(row, failed) : row;
+    // The USDC is with the partner, so only a clear end counts: that it failed, or that it sent the USDC back. A return it
+    // names is waited for until Stellar shows it; one it does not name can never be shown. An `unusable` answer is no end.
+    const over = answer?.state === "refused" || answer?.state === "returned" && (!answer.payment || await cameBack(row, answer.payment));
+    return over || Date.now() - Date.parse(row.sentAt ?? row.createdAt) > GIVE_UP_MS ? moveRampOrder(row, failed) : row;
   }
+  if (answer?.state === "refused" || answer?.state === "unusable" || answer?.state === "returned") return moveRampOrder(row, failed);
   if (row.payBy === null || row.payBy <= Date.now() || answer?.state === "incomplete" && age > STARTED_MS) return moveRampOrder(row, expired);
   if (answer?.state !== "payable") return row;
   // It is about another amount than the person asked for: never offered for approval.

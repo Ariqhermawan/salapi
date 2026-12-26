@@ -96,6 +96,8 @@ const order = (kind: RampOrder["kind"], stage: RampOrder["stage"], more: Partial
   method: kind === "deposit" ? "qris" : "bank", payUnits: "28100000", feeUnits: "2800000", getUnits: "25300000", partnerOrderId: "9f3c21ab-7d04-4aaa-8bbb-0123456789ab",
   transactionHash: null, createdAt: new Date().toISOString(), completedAt: null, payBy: kind === "withdraw" ? new Date(Date.now() + 25 * 60_000).toISOString() : null, ...more });
 
+const returned = { units: "27100000", transactionHash: "d".repeat(64) };
+
 const uuid = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const middle = async (button: Locator) => { const box = (await button.boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2] as const; };
 
@@ -528,9 +530,9 @@ test("local money on: while an order runs and after it ended, a short phone show
   const number = page.locator("[data-ramp-order] section button");
   for (const locale of ["en", "tl", "id", "vi"]) {
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    for (const [width, height] of SHORT_PHONES) for (const [kind, stage, transactionHash] of [["withdraw", "failed", hash], ["withdraw", "sending", hash], ["withdraw", "expired", null], ["deposit", "failed", null]] as const) {
+    for (const [width, height] of SHORT_PHONES) for (const [kind, stage, transactionHash] of [["withdraw", "failed", hash], ["withdraw", "sending", hash], ["withdraw", "expired", null], ["deposit", "failed", null], ["withdraw", "returned", hash]] as const) {
       await page.setViewportSize({ width, height });
-      server.order = order(kind, stage, { transactionHash });
+      server.order = stage === "returned" ? order(kind, "failed", { transactionHash, returned }) : order(kind, stage, { transactionHash });
       await page.goto(`/${kind === "deposit" ? "topup" : "withdraw"}/order/${id}`);
       await expect(number).toBeVisible();
       await expect.poll(async () => ({ ...await wholePage(page), above: (await number.boundingBox())!.y + (await number.boundingBox())!.height <= (await page.locator("[data-wallet-cta]").boundingBox())!.y }),
@@ -551,6 +553,19 @@ test("local money on: a payout that failed after the USDC left is written to Sal
   await page.setViewportSize({ width: 360, height: 740 });
   await expect.poll(() => page.locator("#app-content").evaluate(scroller => scroller.scrollHeight - scroller.clientHeight)).toBe(0);
   await page.getByRole("button", { name: "Back to Home" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+test("local money on: USDC that came back shows its own amount and transaction, and nobody has to write to Salapi", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  server.order = order("withdraw", "failed", { transactionHash: hash, returned });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/withdraw/order/${id}`);
+  await expect(page.getByRole("heading", { name: "Your USDC came back" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "2.71 USDC" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${returned.transactionHash}`);
+  await expect(page.getByRole("link", { name: "Contact support" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0);
+  await page.getByRole("button", { name: "See balance" }).click();
   await expect(page).toHaveURL(/\/app$/);
 });
 

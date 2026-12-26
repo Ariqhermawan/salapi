@@ -1,4 +1,4 @@
-import { rampOrderOf, readRampOrder, settleRampOrder } from "@/lib/server/rampOrders";
+import { rampOrderOf, readRampOrder, readReturn, settleRampOrder } from "@/lib/server/rampOrders";
 import { rampRead } from "@/lib/server/rampRead";
 import { cachedRead } from "@/lib/server/shortReadCache";
 
@@ -13,6 +13,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   return rampRead(request, ownerId => cachedRead(`ramp:${ownerId}:${id}`, ASK_EVERY_MS, async () => {
     const row = await readRampOrder(id, ownerId);
-    return row && { order: rampOrderOf(await settleRampOrder(row).catch(() => row)) };
+    if (!row) return null;
+    const now = await settleRampOrder(row).catch(() => row), returned = await readReturn(now);
+    return { order: { ...rampOrderOf(now), ...(returned ? { returned } : {}) } };
   }));
 }

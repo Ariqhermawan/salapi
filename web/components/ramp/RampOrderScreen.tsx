@@ -99,9 +99,10 @@ function Order({ order, typed, at, slow, next, take, retry, nav }: { order: Ramp
         <p>{c(slow && view.look === "wait" ? "The connection is slow. We keep checking." : view.call.body)}</p></Call> : null}
     </div>
     {problem ? <Problem problem={problem} say={problem === "open_order" ? "You already approved this order, so it cannot be cancelled." : undefined} path={rampOrderPath(order, next)} next={next} onUsdc={() => nav.choose("USDC")} /> : null}
-    <div className={css.more} data-short={view.call ? "" : undefined}><Rows label={c("Details")}>
+    <div className={css.more} data-short={view.call || order.returned ? "" : undefined}><Rows label={c("Details")}>
       <CopyRow label={c("Order number")} shown={short(id)} text={id} copyLabel={c("Copy the order number")} copiedLabel={c("Copied")} failedLabel={c("Couldn’t copy")} />
       {order.transactionHash ? <ListRow label={c("Proof on Stellar")} value={<a className={css.act} href={`https://stellar.expert/explorer/testnet/tx/${order.transactionHash}`} target="_blank" rel="noopener noreferrer">{c("Open")}</a>} /> : null}
+      {order.returned ? <ListRow label={c("Sent back to you")} value={<a className={css.act} href={`https://stellar.expert/explorer/testnet/tx/${order.returned.transactionHash}`} target="_blank" rel="noopener noreferrer">{`${rampExact(order.returned.units)} USDC`}</a>} /> : null}
       {local ? <ListRow label={c("In US dollars")} value={`$${rampExact(deposit ? order.payUnits : get)}`} /> : null}
       {order.feeUnits ? <ListRow label={c("Partner fee")} value={`$${rampExact(order.feeUnits)}`} /> : null}
     </Rows></div>
@@ -114,9 +115,9 @@ function Order({ order, typed, at, slow, next, take, retry, nav }: { order: Ramp
           onClick={() => void run("approve", () => confirmRampWithdraw({ orderId: order.id, payUnits: order.payUnits, getUnits: order.getUnits! }))}>{c("Approve and send")}</WalletButton>
       </> : view.look === "wait" ? home
         // The USDC left and nobody was paid: that is not a thing to do again.
-        : view.look === "fail" && !deposit && order.transactionHash ? <>{home}
+        : view.look === "fail" && !deposit && order.transactionHash && !order.returned ? <>{home}
           <a className={`${kit.btn} ${kit.btnFull} ${kit.btnPrimary} ${css.mail}`} href={`mailto:${DELETE_ACCOUNT_EMAIL}?subject=${encodeURIComponent(`${c("Order number")}: ${id}`)}`}>{c("Contact support")}</a></>
-          : view.look === "fail" ? <WalletButton onClick={() => nav.choose(currency)}>{c("Start again")}</WalletButton>
+          : view.look === "fail" && !order.returned ? <WalletButton onClick={() => nav.choose(currency)}>{c("Start again")}</WalletButton>
             : <WalletButton onClick={nav.home}>{c(next ? "Continue" : "See balance")}</WalletButton>}
     </CtaBar>
   </>;
