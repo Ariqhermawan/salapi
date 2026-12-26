@@ -95,16 +95,17 @@ test("unknown Learn topics return 404, and Terms state today's cause rules with 
   const main = page.locator("#app-content");
   await expect(main.getByRole("heading", { level: 1, name: "Terms", exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: "Back", exact: true })).toBeVisible();
-  await expect(main.getByText(/^Last updated 24 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/^Last updated 26 December 2026$/)).toBeVisible();
   await expect(main.getByText(/New causes run on Salapi's current cause contract/)).toBeVisible();
   // The one-time 100 Testnet USDC grant (PR-14): a server-added Circle trustline, and Circle can freeze USDC.
   await expect(main.getByText(/Salapi can add the Circle Testnet USDC trustline to your wallet and send it 100 Testnet USDC once/)).toBeVisible();
   await expect(main.getByText(/Circle, its issuer, can freeze any USDC balance/)).toBeVisible();
-  await expect(main.getByText(/The 1% for disaster relief is part of the amount entered/i)).toBeVisible();
+  await expect(main.getByText(/On causes created before 24 December 2026, Salapi's fee is 2%: half of that goes to Salapi's disaster aid fund/)).toBeVisible();
+  await expect(main.getByText(/1% platform fee|1% for disaster relief/i)).toHaveCount(0);
   await expect(main.getByText(/Salapi no longer prepares new donations for legacy Cause v1/i)).toBeVisible();
   await expect(main.getByText(/Causes started before Cause v2 settle under their own original rules/i)).toBeVisible();
   await expect(main.getByText(/rolling 24-hour cap of 20% of the current balance/i)).toBeVisible();
-  await expect(main.getByText(/Direct contributions to that fund are closed for now/i)).toBeVisible();
+  await expect(main.getByText(/Direct contributions to the fund, the v4 contract, are closed for now/i)).toBeVisible();
   await expect(main.getByText(/two distinct assigned partner wallets accept/i)).toBeVisible();
   await expect(main.getByText(/informational draft/i)).toBeVisible();
   await expect(main.getByText(/Two configured wallets must approve|creator share/i)).toHaveCount(0);

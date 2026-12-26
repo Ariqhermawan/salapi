@@ -25,7 +25,8 @@ type Core = { status?: string; memberCount?: number; members?: string[]; paid?: 
   firstKocok?: number; pooled?: bigint; fullyFundedCount?: number; name?: string };
 type Options = { preview?: boolean; arisanOpen?: boolean; env?: string; scheduled?: boolean; scheduledEnv?: string; scheduledOnly?: unknown;
   scheduleReadThrows?: boolean; intervalDays?: number; scheduleVersion?: number; legacyEnv?: string; auth?: boolean; authSequence?: boolean[];
-  viewer?: string; signerViewer?: string; signerDemo?: boolean; signerThrows?: boolean; infoToken?: string;
+  /** Who is signed in; a list answers one check after another, the last one from there on. */
+  viewer?: string | string[]; signerViewer?: string; signerDemo?: boolean; signerThrows?: boolean; infoToken?: string;
   infoVersion?: number; readThrows?: boolean; cores?: Core[]; core?: Core; resolvedIds?: number[];
   result?: unknown; phase?: string; roomCount?: number; listThrowsRoom?: number;
   won?: boolean; committed?: boolean; revealed?: boolean; commitCount?: number;
@@ -40,7 +41,8 @@ function setup(options: Options = {}) {
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => {
       const index = calls.auth++;
       const authorized = options.authSequence?.[Math.min(index, options.authSequence.length - 1)] ?? options.auth ?? true;
-      return authorized ? { ok: true, publicKey: options.viewer ?? caller } : { ok: false, error: "Sign in with your saved wallet." };
+      const viewers = [options.viewer ?? caller].flat();
+      return authorized ? { ok: true, publicKey: viewers[Math.min(index, viewers.length - 1)] } : { ok: false, error: "Sign in with your saved wallet." };
     } },
     "@/lib/server/userWallet": { getAuthenticatedSigner: async () => {
       calls.signers++;
@@ -412,6 +414,49 @@ test("room operation review blocks contract, account, deadline and round changes
   const swapped = setup({ core, signerViewer: other });
   assert.equal((await swapped.api.fundingCancel(operationReview)).ok, false); assert.equal(swapped.calls.sends.length, 0);
 });
+test("every room action is the reviewed account's own: the session, the saved wallet and the signer are each checked", async () => {
+  const full = { host: caller, members: [caller, other, third], paid: [30_000_000n, 30_000_000n, 30_000_000n] };
+  const active = { ...full, status: "Active", firstKocok: now + 300, round: 1, pooled: 90_000_000n };
+  const drawReview = { ...operationReview, round: 1 };
+  const actions: [string, unknown[], Options][] = [
+    ["fundingCreate", [createInput], {}], ["fundingJoin", [review], { core: { members: [third] } }],
+    ["fundingDeposit", [{ ...review, paidBeforeStroops: "0", amountStroops: "1" }], { core: { members: [caller, other] } }],
+    ["fundingStart", [operationReview], { core: full }], ["fundingCancel", [operationReview], { core: full }],
+    ["fundingLeave", [operationReview], { core: { ...full, host: third } }],
+    ["fundingCommit", [drawReview], { core: active }], ["fundingReveal", [drawReview], { core: active, phase: "Reveal", committed: true }],
+    ["fundingFinalize", [drawReview], { core: active, phase: "Finalizable" }], ["fundingPostpone", [drawReview, 60], { core: active }],
+  ];
+  for (const [method, args, options] of actions) {
+    const own = setup(options);
+    assert.equal((await own.api[method](...args)).ok, true, method); assert.equal(own.calls.sends.length, 1, method);
+    // Another account is refused before the room is read at all, then again if it takes over before the wallet is opened.
+    const foreign = setup({ ...options, viewer: other, signerViewer: other });
+    assert.equal((await foreign.api[method](...args)).ok, false, method);
+    assert.deepEqual([foreign.calls.reads.length, foreign.calls.signers, foreign.calls.sends.length], [0, 0, 0], method);
+    const switched = setup({ ...options, viewer: [caller, other], signerViewer: other });
+    assert.equal((await switched.api[method](...args)).ok, false, method);
+    assert.deepEqual([switched.calls.signers, switched.calls.sends.length], [0, 0], method);
+    for (const signer of [{ signerViewer: other }, { signerDemo: true }]) {
+      const swapped = setup({ ...options, ...signer });
+      assert.equal((await swapped.api[method](...args)).ok, false, method); assert.equal(swapped.calls.sends.length, 0, method);
+    }
+    // A member's action is refused to someone without a seat, and the host's to a member.
+    if (args[0] === operationReview || args[0] === drawReview || method === "fundingDeposit") {
+      const seat = method === "fundingStart" || method === "fundingPostpone" ? { host: other } : { members: [other, third], host: other, paid: [30_000_000n, 30_000_000n], pooled: 60_000_000n };
+      const outsider = setup({ ...options, core: { ...options.core, ...seat } });
+      assert.equal((await outsider.api[method](...args)).ok, false, method); assert.equal(outsider.calls.signers, 0, method);
+    }
+  }
+});
+test("a room shows its code and its controls only to its members, and a host always holds a seat", async () => {
+  const core = { host: other, members: [other, third] };
+  const outside = await setup({ core }).api.fundingState(1);
+  assert.equal(outside.ready, true);
+  assert.deepEqual([outside.isMember, outside.isHost, outside.code, outside.canLeave], [false, false, null, false]);
+  const list = await setup({ core }).api.fundingList();
+  assert.equal(list.ready, true); assert.equal((list.rooms as unknown[]).length, 0);
+  assert.equal((await setup({ core: { host: caller, members: [other, third] } }).api.fundingState(1)).ready, false);
+});
 test("active lifecycle uses exact reviewed round and participant-bound commit/reveal", async () => {
   const core = { status: "Active", firstKocok: now + 300, round: 1, host: caller,
     members: [caller, other, third], paid: [30_000_000n, 30_000_000n, 30_000_000n], pooled: 90_000_000n };
@@ -464,6 +509,10 @@ test("confirmed create can recover its exact room by code without resubmitting",
   const result = await api.fundingCreate(createInput);
   assert.equal(result.ok, true); assert.equal(result.id, 1); assert.equal(result.hash, hash);
   assert.equal(calls.sends.length, 1); assert.equal(calls.reads.filter(method => method === "room_by_code").length, 1);
+  // The same terms in somebody else's room are not the room this account just created.
+  const foreign = await setup({ result: { ok: true, hash, value: null }, core: {
+    host: other, members: [other, caller], name: "Family", code: "444444", deadline: now + 7 * 86400 } }).api.fundingCreate(createInput);
+  assert.equal(foreign.ok, false); assert.equal(foreign.pending, true); assert.equal(foreign.id, undefined);
 });
 test("confirmed create with unreadable room remains retry-locked even after RPC SUCCESS, until receipt verification", async () => {
   const data = new Map<string, string>();

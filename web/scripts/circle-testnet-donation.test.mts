@@ -33,8 +33,8 @@ test("review key binds contract, campaign, recipients, reviewers, cut and deadli
 
 type Options = { preview?: boolean; identity?: unknown; identityAfter?: unknown; mapping?: CircleTestnetCampaignResult; wallet?: string | null; walletError?: boolean; signer?: { publicKey: string; secret: string; demo: boolean }; signerError?: boolean; outcome?: unknown; throws?: boolean };
 function setup(options: Options = {}) {
-  const calls = { identity: 0, mapping: 0, wallet: 0, signer: 0, invokes: [] as unknown[][] };
-  const db = { select() { return db; }, eq(_column: string, value: string) { assert.equal(value, ownerId); return db; }, async maybeSingle() { calls.wallet++; return { error: options.walletError ? {} : null, data: options.wallet === null ? null : { public_key: options.wallet ?? "saved-wallet" } }; } };
+  const calls = { identity: 0, mapping: 0, wallet: 0, walletOf: [] as string[], signer: 0, invokes: [] as unknown[][] };
+  const db = { select() { return db; }, eq(column: string, value: string) { assert.equal(value, ownerId); calls.walletOf.push(column); return db; }, async maybeSingle() { calls.wallet++; return { error: options.walletError ? {} : null, data: options.wallet === null ? null : { public_key: options.wallet ?? "saved-wallet" } }; } };
   // An empty env keeps the legacy XLM donation gate (lib/server/legacyXlmDonations.ts) open.
   const actions = appRequire({ globals: { process: { env: {} } }, stubs: {
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
@@ -60,6 +60,9 @@ test("local preview and malformed input do not read auth or chain", async () => 
 });
 test("changed account at first check is rejected", async () => {
   const s = setup({ identity: { status: "verified", ownerId: "other" } }); assert.equal((await s.run(input())).ok, false); assert.equal(s.calls.invokes.length, 0);
+  // Back to the reviewed account by the last look: the first one still refuses, before anything about it is read.
+  const back = setup({ identity: { status: "verified", ownerId: "other" }, identityAfter: { status: "verified", ownerId } }); assert.equal((await back.run(input())).ok, false); assert.deepEqual([back.calls.mapping, back.calls.invokes.length], [0, 0]);
+  const own = setup(); assert.equal((await own.run(input())).ok, true); assert.deepEqual(own.calls.walletOf, ["user_id"], "the wallet compared with the signer's is the donor's own saved one");
 });
 test("closed, missing and drifted mappings cannot sign", async () => {
   for (const mapping of [{ ...ready, donationOpen: false }, { ...ready, contractId: "wrong" }, { ...ready, ok: false }] as CircleTestnetCampaignResult[]) {
