@@ -39,13 +39,16 @@ function CauseMoney({ cause, onClose }: { cause: MoneyCause; onClose: () => void
   }, [cause.id, attempt]);
   // A viewer whose money is USDC reads an XLM payout in dollars at its own time or "Value unavailable", as in Activity.
   const xlm = useLegacyXlmDollars();
-  const atTime = useXlmValuesAtTime(useMemo(() => cause.asset === "XLM" ? (items ?? []).map(item => ({ key: item.id, stroops: item.units ?? "", at: item.at })) : [], [cause.asset, items]), xlm.dollarsOnly);
+  const atTime = useXlmValuesAtTime(useMemo(() => cause.asset === "XLM" ? (items ?? []).flatMap(item => [{ key: item.id, stroops: item.units ?? "", at: item.at },
+    ...item.fees ? [{ key: `${item.id}:salapi`, stroops: item.fees.salapi, at: item.at }, { key: `${item.id}:organizer`, stroops: item.fees.organizer, at: item.at }] : []]) : [], [cause.asset, items]), xlm.dollarsOnly);
   const inXlm = (item: CauseHistoryItem) => xlm.dollarsOnly ? dollarsOrUnavailable(atTime.figure(item.id), locale) : `${formatXlmDisplay(item.units ?? "0")} XLM`;
+  const feeInXlm = (item: CauseHistoryItem, fee: string, part: string) => !xlm.dollarsOnly ? `${formatXlmDisplay(fee)} XLM`
+    : atTime.figure(`${item.id}:${part}`) === null ? null : dollarsOrUnavailable(atTime.figure(`${item.id}:${part}`), locale);
   return <div className={styles.causeMoney} data-tall>
     <p className={styles.causeMoneyOf}><Cover image={cause.image} /><strong className="sl-cause-title">{cause.title}</strong></p>
     <p className={styles.causeMoneyRaised}>{c("Total raised")}<strong>{cause.raised}</strong></p>
     <h3>{c("History")}</h3>
-    <CauseHistory items={items} none={c("No money has reached the organizer yet.")} amount={cause.asset === "XLM" ? inXlm : undefined}
+    <CauseHistory items={items} none={c("No money has reached the organizer yet.")} amount={cause.asset === "XLM" ? inXlm : undefined} feeAmount={cause.asset === "XLM" ? feeInXlm : undefined}
       onRetry={() => { setItems(undefined); setAttempt(value => value + 1); }} />
     <div className={`${source.sheetActions2} ${styles.causeMoneyActions}`}>
       <Link href={cause.href} className={`${source.btn} ${source.btnSecondary}`}>{c("Open cause")}</Link>

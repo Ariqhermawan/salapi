@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { giveView, GIVE_NOW } from "../lib/cause-v5-give-preview.ts";
 import { causeStoryStart } from "../lib/cause-v2-view.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
+import { causeHistoryCopy } from "../lib/i18n/cause-history.ts";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer.ts";
 import { causesCopy } from "../lib/i18n/causes-catalog.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
@@ -57,6 +58,35 @@ for (const locale of LOCALES) test(`Proof: confirmed is every gift in full, neve
   const withFee = v3(locale, { initialTab: "Proof", campaign: WITH_FEE });
   assert.ok(withFee.includes(t("After the 2% and organizer fees · {amount}", { amount: "$380.37" })));
   assert.ok(!withFee.includes(t("After the 2% fee · {amount}", { amount: "$380.37" })));
+});
+
+for (const locale of LOCALES) test(`Proof: money that left the cause names the fees that came out with it (${locale})`, () => {
+  const c = causeHistoryCopy(locale), both = (salapi: string, organizer: string) => c("Fees: Salapi 2% {salapi} · organizer {organizer}", { salapi, organizer });
+  // The figures of v4-1 on Stellar Testnet.
+  const paid = { ...stage, amount: "502200000", funded: "502200000", vaultFee: "5400000", salapiFee: "5400000", organizerFee: "27000000", proofHash: "ab".repeat(32), released: true };
+  const page = (changes: Record<string, unknown>, props: Record<string, unknown> = {}) => v3(locale, { initialTab: "Proof", campaign: { ...CAMPAIGN, stages: [{ ...paid, ...changes }] }, ...props }).replace(/ (?= )/g, "");
+  const fees = causeHistoryCopy(locale)("Fees: Salapi 2% {salapi}", { salapi: "" }).trim();
+  assert.ok(page({}).includes(both("$1.08", "$2.70")), page({}));
+  assert.ok(!page({ released: false }).includes(fees), "nothing left the cause yet");
+  // The cause that held XLM names it, and says that a value is not known to someone whose money is USDC.
+  const held = { asset: "XLM" };
+  assert.ok(page({}, held).includes(both("1.08 XLM", "2.70 XLM")));
+  const inDollars = page({}, { ...held, dollarsOnly: true }).replaceAll("&#x27;", "'");
+  assert.ok(inDollars.includes(c("These fees can't be shown right now.")));
+  assert.ok(!inDollars.includes(fees));
+  // A fee worth less than half a cent is small, never nothing.
+  const at = Math.floor(Date.now() / 1000), prices = (usd: number) => ({ updatedAt: at, prices: { usd, php: usd * 58, idr: usd * 16_000, vnd: usd * 25_000 } });
+  const market = { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: { xlm: prices(.2), usdc: prices(1) } };
+  const tiny = { funded: "9500000", vaultFee: "100000", salapiFee: "100000", organizerFee: "500000" };
+  for (const dollarsOnly of [false, true]) assert.ok(page(tiny, { ...held, market, dollarsOnly }).replaceAll("&lt;", "<").includes(both("< $0.01", dollarsOnly ? "≈ $0.01" : "$0.01")));
+  // Cause v5, every withdrawal of its own page.
+  const view = giveView("open")!, money = plain(draw("cause-v5/MoneyWent", locale, { view }));
+  assert.ok(view.withdrawals!.length > 0);
+  assert.equal(money.split(fees).length - 1, view.withdrawals!.length);
+  // One that Salapi stopped: the page never says the organizer's fee is gone while its refund card offers it.
+  const back = c("Fees: Salapi 2% {salapi} · {organizer} back to donors", { salapi: "$1.07", organizer: "$2.69" });
+  assert.ok(!money.includes(back));
+  assert.ok(plain(draw("cause-v5/MoneyWent", locale, { view: giveView("frozen-back") })).replace(/ (?= )/g, "").includes(back));
 });
 
 for (const locale of LOCALES) test(`Activity: the page says raised for all that was given, so its gifts add up to it (${locale})`, () => {

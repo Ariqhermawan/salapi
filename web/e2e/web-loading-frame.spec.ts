@@ -21,6 +21,33 @@ test("a cause page's loading frame is the web version's two columns with the coo
   expect(phone.includes('data-testid="cause-detail-loading" data-web-wide'), "no web columns on the phone").toBe(false);
 });
 
+// Owner, 26 Dec 2026: on a computer the cover is at least 320px high, and the title, the progress and Donate still show at once.
+test("a cause's cover is tall on a computer, in its loading frame too, with the title, progress and Donate in view; a phone keeps its own", async ({ page, browser, baseURL }) => {
+  const cookies = (view: string[][]) => [...view, ["salapi_e2e_phase", "default"], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: baseURL! }));
+  const cover = '[class*="coverEmpty"], [class*="heroImage"]', height = (of: Page, where: string) => of.locator(where).first().evaluate(node => node.getBoundingClientRect().height);
+  await page.context().addCookies(cookies([["salapi_view", "web"]]));
+  // Without scripts the page never replaces the frame it streamed first.
+  const still = await browser.newContext({ javaScriptEnabled: false, baseURL, isMobile: false, hasTouch: false });
+  await still.addCookies(cookies([["salapi_view", "web"]]));
+  const frame = await still.newPage();
+  for (const [width, tall, expected] of [[1366, 768, 320], [1280, 720, 320], [1440, 860, 320], [1920, 1080, 456]]) {
+    const size = { width, height: tall }, at = `${width}x${tall}`;
+    await page.setViewportSize(size); await frame.setViewportSize(size);
+    await page.goto("/cause/v3-90001"); await frame.goto("/cause/v3-90001");
+    const detail = page.getByTestId("cause-v2-detail");
+    for (const seen of [detail.getByRole("heading", { level: 1 }), detail.getByRole("img", { name: /% of goal/ }), page.getByTestId("cause-v2-donate")]) await expect(seen, at).toBeInViewport({ ratio: 1 });
+    expect(await height(page, cover), at).toBe(expected);
+    expect(await height(frame, '[data-testid="cause-detail-loading"] [class*="cover"]'), `${at}, loading`).toBe(expected);
+  }
+  await still.close();
+  await page.context().clearCookies(); await page.context().addCookies(cookies([]));
+  for (const [width, expected] of [[390, 270], [360, 226]]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/cause/v3-90001");
+    expect(await height(page, cover), `phone ${width}`).toBe(expected);
+  }
+});
+
 /** The harness cause's cover in the Causes list (lib/server/e2eHarness.ts): on no server. */
 const COVER = "https://salapi.invalid/e2e-harness-cover.jpg";
 

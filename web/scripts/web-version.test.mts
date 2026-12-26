@@ -641,7 +641,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(panel, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
   assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
   // The cause page shows the same Proof of delivery card.
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}\n\s+feeAmount=/);
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
@@ -931,23 +931,24 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
 });
 
 // Owner, 16 Dec 2026 (screenshot /cause/v3-11): "donate itu menyatu saja" with the raised card and opens in a popup, the
-// cover a little smaller so the left column reaches the story, and the Vault's Contribute opens over the Vault too.
-test("web cause page: Save, Share and Donate in the raised card, a shorter cover; web Contribute in a popup", () => {
+// cover at least 320px high (26 Dec 2026, instead of the smaller one of 16 Dec), and the Vault's Contribute opens over the Vault too.
+test("web cause page: Save, Share and Donate in the raised card, a tall cover; web Contribute in a popup", () => {
   const detail = read("../components/screens/CauseV2DetailScreen.tsx");
   assert.match(detail, /const barInCard = useWebLayoutShown\(\);/);
   assert.match(detail, /\{frame && !barInCard && createPortal\(ctaBar, frame\)\}/);
   assert.match(detail, /\{barInCard && ctaBar\}\n {6}<\/section>/);
   assert.match(detail, /href=\{\x60\/donate\/\$\{savedId\}\x60\} data-testid="cause-v2-donate" data-quick-donate="">/);
   const css = read("../components/cause/CauseSource.module.css");
-  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\); \}/);
-  // The strip that height leaves on a laptop keeps the faces in view (25 Dec 2026): the photo and the story's later ones alike.
-  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.storySlide\) \{ object-position: 50% 32%; \}/);
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: var\(--cause-cover\); \}/);
+  // The loading frame and a showcase cause's clip take the same height (e2e/web-loading-frame.spec.ts measures the first two).
+  for (const file of ["route-loading/RouteLoading", "vault/DisasterShowcase"]) assert.match(read(`../components/${file}.module.css`), /main\[data-web-cause\][^\n]*\{ height: var\(--cause-cover\);/, file);
+  // What the cover cuts of a photo leaves the faces in view (26 Dec 2026): the photo and the story's later ones alike.
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.storySlide\) \{ object-position: var\(--cover-at\); \}/);
   // The tapped card's photo behind the cover has the same crop, so nothing jumps when the cover is in.
-  assert.match(css, /\.screen\[data-web-cause\] \{ --cover-at: 50% 32%; \}/);
+  assert.match(css, /\.screen\[data-web-cause\] \{ --cover-at: 50% 25%; --cause-cover: clamp\(320px, calc\(100vh - 624px\), 520px\); \}/);
   assert.match(read("../lib/ui/cause-card-handoff.ts"), /var\(--cover-at, center\) \/ cover url/);
   assert.match(css, /\.screen\[data-web-cause\] \.funding > \.ctaBar \{ position: static;/);
   assert.doesNotMatch(css, /\.ctaBar\[data-cause\] \{ right: max\(/);
-  assert.match(read("../components/vault/DisasterShowcase.module.css"), /main\[data-web-cause\]\) > \.hero \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\);/);
   const controls = read("../components/DisasterControls.tsx");
   assert.match(controls, /<ContributeButton className=\{[^\n]+\} label=\{copy\("Contribute"\)\} onContribute=\{onContribute\} \/>/);
   const popup = read("../components/web/WebContribute.tsx");
