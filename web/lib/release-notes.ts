@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 258,
+    date: "2026-12-27",
+    items: {
+      en: ["Send and Tip now check your earlier transfer first, so you don't pay the same person twice by mistake.", "Activity, Notifications and Causes tell you when something couldn't be loaded, instead of looking empty."],
+      tl: ["Chine-check muna ng Send at Tip ang nauna mong transfer, para hindi ka magkamaling magbayad nang dalawang beses sa iisang tao.", "Sinasabi na ng Aktibidad, Notifications at Causes kapag may hindi ma-load, hindi na mukhang walang laman."],
+      id: ["Kirim dan Tip sekarang mengecek transfer sebelumnya dulu, supaya kamu tidak salah bayar dua kali ke orang yang sama.", "Aktivitas, Notifikasi, dan daftar galang dana memberi tahu kalau ada yang belum bisa dimuat, bukan terlihat kosong."],
+      vi: ["Gửi tiền và Tip nay kiểm tra giao dịch trước đó của bạn trước, để bạn không trả nhầm hai lần cho cùng một người.", "Hoạt động, Thông báo và danh sách mục đích sẽ báo khi có nội dung chưa tải được, thay vì trông như trống."],
+    },
+  },
+  {
     id: 257,
     date: "2026-12-27",
     items: {
