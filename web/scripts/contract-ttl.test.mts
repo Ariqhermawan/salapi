@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { Contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 import {
   CONTRACT_SELF_EXTEND_BELOW, contractTtlKeeperMode, contractTtlSteps, planContractTtl, TTL_ALERT_BELOW, TTL_EXTEND_BELOW, TTL_EXTEND_TO, type TtlEntry,
 } from "../lib/contract-ttl-plan.ts";
@@ -35,7 +37,7 @@ test("a missing instance or code alerts; a missing data entry is skipped", () =>
 });
 
 test("the policy stays far above every tracked contract's own self-extend line and under the network maximum", () => {
-  for (const contract of ["tip-router", "cause-campaign-v2", "disaster-v4", "donation-campaign"]) {
+  for (const contract of ["tip-router", "cause-campaign-v2", "disaster-v4", "donation-campaign", "sprint2-campaign"]) {
     const source = readFileSync(new URL(`../../contracts/${contract}/src/lib.rs`, import.meta.url), "utf8");
     const threshold = Number(/const TTL_THRESHOLD: u32 = ([\d_]+);/.exec(source)?.[1].replaceAll("_", ""));
     assert.equal(threshold, CONTRACT_SELF_EXTEND_BELOW, contract);
@@ -49,6 +51,32 @@ test("the policy stays far above every tracked contract's own self-extend line a
   assert.match(keeper, /\{ label: "Cause v5 · USDC", id: CONTRACTS\.causeCampaignV5Usdc, data: "cause" \}/);
   assert.ok(CONTRACT_SELF_EXTEND_BELOW < TTL_ALERT_BELOW && TTL_ALERT_BELOW < TTL_EXTEND_BELOW && TTL_EXTEND_BELOW < TTL_EXTEND_TO);
   assert.ok(TTL_EXTEND_TO < 3_110_400, "Testnet maxEntryTTL is 3,110,400 ledgers");
+});
+
+test("the Sprint 2 settlement pilot is watched whole, instance, code and every campaign, with no app setting", async () => {
+  const evidence = readFileSync(new URL("../../docs/instawards/evidence/sprint-2-week-4-d4-index.json", import.meta.url), "utf8");
+  const pilot = /"pilotContract": \{\s*"id": "(C[A-Z2-7]{55})"/.exec(evidence)?.[1];
+  assert.ok(pilot, "the deployment evidence names the contract");
+  // The pilot's instance as Testnet holds it: two campaigns made, so NextId is 3. No other contract answers here.
+  const instance = { type: "contractData", contractData: { val: { type: "scvContractInstance", instance: {
+    executable: { type: "contractExecutableWasm", wasmHash: { toBytes: () => Buffer.alloc(32, 7) } },
+    storage: [{ key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("NextId")]), val: nativeToScVal(3n, { type: "u64" }) }] } } } };
+  const pilotKey = new Contract(pilot).getFootprint().toXDR("base64");
+  class Server {
+    async getLatestLedger() { return { sequence: LATEST }; }
+    async getLedgerEntries(...keys: xdr.LedgerKey[]) {
+      return { entries: keys.filter(key => key.toXDR("base64") === pilotKey).map(key => ({ key, val: instance, liveUntilLedgerSeq: LATEST + 2_900_000 })) };
+    }
+  }
+  const { runContractTtlKeeper } = appRequire({ stubs: { "@stellar/stellar-sdk": { rpc: { Server } } }, globals: { process: { env: {} } } })<
+    typeof import("../lib/server/contractTtl.ts")>("@/lib/server/contractTtl");
+  const watched = (await runContractTtlKeeper({ mode: "report" })).entries.filter(item => item.label.startsWith("Settlement pilot"));
+  assert.deepEqual(watched.map(item => [item.label, item.required]), [["Settlement pilot · USDC instance", true], ["Settlement pilot · USDC code", true],
+    ["Settlement pilot · USDC campaign 1", false], ["Settlement pilot · USDC campaign 2", false]]);
+  assert.equal(watched[0].key, pilotKey);
+  // "Usdc" in its name: the fee ledger reads every other pinned contract as moving XLM (XLM_CONTRACTS, lib/server/feeLedger.ts).
+  const { CONTRACTS } = appRequire()<{ CONTRACTS: Record<string, string> }>("@/lib/server/stellar");
+  assert.match(Object.entries(CONTRACTS).find(([, id]) => id === pilot)![0], /Usdc/);
 });
 
 test("a run serves every instance and code before any campaign entry, however many campaigns are due", () => {
