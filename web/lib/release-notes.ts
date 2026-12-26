@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 254,
+    date: "2026-12-26",
+    items: {
+      en: ["Clearer Terms: Salapi's fee is 2%, and it says where that fee goes on causes created before 24 December 2026."],
+      tl: ["Mas malinaw na Mga tuntunin: 2% ang fee ng Salapi, at nakasulat na rin kung saan napupunta ang fee sa mga cause na ginawa bago ang Disyembre 24, 2026."],
+      id: ["Ketentuan lebih jelas: biaya Salapi 2%, dan kini tertulis ke mana biaya itu pergi untuk galang dana yang dibuat sebelum 24 Desember 2026."],
+      vi: ["Điều khoản rõ hơn: phí của Salapi là 2%, và nay ghi rõ phí đó đi đâu với các mục đích gây quỹ được tạo trước ngày 24 tháng 12 năm 2026."],
+    },
+  },
+  {
     id: 253,
     date: "2026-12-26",
     items: {
