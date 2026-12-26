@@ -194,7 +194,7 @@ function landing(setting: string | undefined, v5: Record<string, unknown>[]) {
     "@/lib/server/causeV5Pages": strict("causeV5Pages", { causeV5PageOf: () => ({ location: "Manila", photos: ["https://media.example.test/a.jpg"] }) }),
     "@/lib/server/causeV1Drafts": strict("causeV1Drafts", { readPublishedCausesByCampaign: async (_contract: string, ids: string[]) => ids.map(campaignId => ({ campaignId, media: [] })) }),
     "@/lib/server/causeV2Trending": strict("causeV2Trending", { readCauseV2Trending: async () => null }),
-    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, CONTRACTS: { ...registry.stellar.CONTRACTS as object, tipRouterUsdc: sdk.StrKey.encodeContract(Buffer.alloc(32, 9)) }, sc: { u64: (value: bigint) => value, u32: (value: number) => value, addr: (value: string) => value },
+    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, CONTRACTS: { ...registry.stellar.CONTRACTS as object, tipRouterUsdc: sdk.StrKey.encodeContract(Buffer.alloc(32, 9)), tipRouterUsdcV1: sdk.StrKey.encodeContract(Buffer.alloc(32, 8)) }, sc: { u64: (value: bigint) => value, u32: (value: number) => value, addr: (value: string) => value },
       async readContract(contractId: string, method: string, args: [bigint, number]) {
         if (method === "username_of") return null;
         assert.equal(contractId, IDS.v5);
@@ -226,10 +226,10 @@ test("the landing counts a v5 gift once: the amount added at once is the full co
 
   // GIVER gives $25 and tips $2.50: one call to the cause contract, and the contract's own total holds the $25.
   causes[4] = onChain(1n, { donated: 145n * USD, donor_count: 2, tips: 25_000_000n, income_held: 24_500_000n });
-  w.tables.cause_campaign_v2_operations.push(w.gave(IDS.v5, "1", GIVER));
+  w.tables.cause_campaign_v2_operations.push({ ...w.gave(IDS.v5, "1", GIVER), tip: "25000000" });
   w.chain.payments[GIVER] = [called(IDS.v5, "donate", GIVER, IDS.v5, "27.5000000")];
-  const given = { ...before, donors: 2, raised: String(152n * USD) };
-  assert.deepEqual(await w.after(gift(25n * USD)), [{ ...before, raised: given.raised }, given]);
+  const given = { ...before, donors: 2, raised: String(152n * USD), sent: "24500000" };
+  assert.deepEqual(await w.after({ add: { ...gift(25n * USD).add, tip: 24_500_000n } }), [{ ...before, raised: given.raised, sent: given.sent }, given]);
 
   // The organizer withdraws it, takes the fee and tips after the proof, and sends money on to an exchange (here even one
   // whose address is a Salapi wallet). None of it is a gift or a Send.
@@ -240,7 +240,7 @@ test("the landing counts a v5 gift once: the amount added at once is the full co
 
   // A Send between two Salapi wallets still counts, beside them.
   w.chain.payments[GIVER].push(called(IDS.usdcSac, "transfer", GIVER, FRIEND, "1.0000000"));
-  assert.deepEqual(await w.after(), [{ ...given, sent: String(USD) }]);
+  assert.deepEqual(await w.after(), [{ ...given, sent: String(USD + 24_500_000n) }]);
 });
 
 test("until the switch is `default` a v5 gift moves no landing figure and v5 is not read; an unread v5 list keeps the last figures", async () => {

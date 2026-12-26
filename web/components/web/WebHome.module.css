@@ -140,7 +140,7 @@
 .quick[open] { animation:quick-in 220ms cubic-bezier(.32,.72,0,1); }
 @keyframes quick-in { from { opacity:0; transform:translateY(12px) scale(.98); } }
 .quickBox { display:grid; grid-template-columns:minmax(0,1fr) 440px; height:100%; }
-.quickCause { position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; background:#0e121b; color:#fff; }
+.quickCause { position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; min-height:0; overflow:clip; background:#0e121b; color:#fff; }
 /* The words' shade is measured from the foot, where they stand: a three-line title is as readable on a white photo in a low
    window as a short one in a tall one. */
 .quickShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 24%), linear-gradient(0deg, rgb(14 18 27 / .88) 0, rgb(14 18 27 / .62) 200px, rgb(14 18 27 / .5) 280px, rgb(14 18 27 / 0) 460px); }

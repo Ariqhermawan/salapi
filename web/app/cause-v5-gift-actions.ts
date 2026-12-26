@@ -3,6 +3,7 @@
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5Gift, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftInput, CauseV5GiftResult, CauseV5GiftReview } from "@/lib/cause-v5-view";
+import { tipSplit } from "@/lib/cause-v5-money";
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeHeld, stoppedNow } from "@/lib/server/causeControls";
@@ -170,8 +171,8 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
       if (sent.ok) {
         const given = await closeGift(gift, "confirmed", Date.now());
-        // What the cause got, tip apart, as the contract's own total. Only here: one found later is counted whole (settleGift).
-        refreshLandingStatsAfter({ add: { kind: "gift", contractId, campaignId: id.toString(), unlisted: campaign.unlisted, units: amount } });
+        // What the cause got, and the organizer's part of the tip apart, as the full count has them. Only here: one found later is counted whole (settleGift).
+        refreshLandingStatsAfter({ add: { kind: "gift", contractId, campaignId: id.toString(), unlisted: campaign.unlisted, units: amount, tip: tipSplit(tip).organizer } });
         return { ok: true, gift: given };
       }
       if (!sent.pending) {

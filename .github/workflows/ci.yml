@@ -274,7 +274,13 @@ jobs:
           # The ephemeral signer has no Horizon account. Assert its honest
           # unavailable/retry UI, rather than requiring a funded live wallet.
           E2E_EXPECT_UNFUNDED_WALLET: "1"
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/6
+        # Dealt one by one: --shard cuts the list by file name, and the slow files stand together (610 s in one part, 187 s in
+        # another, 26 Dec 2026). The "Total" line stops the run when a dealt test would not run.
+        run: |
+          npx playwright test --list > all-tests.txt
+          grep ' › ' all-tests.txt | awk 'NR % 6 == ${{ matrix.shard }} % 6' > part.txt
+          npx playwright test --test-list=part.txt --list | grep "^Total: $(wc -l < part.txt) tests"
+          npx playwright test --test-list=part.txt
 
       - name: Upload E2E traces
         if: ${{ always() }}

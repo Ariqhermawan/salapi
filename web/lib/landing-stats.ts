@@ -1,5 +1,6 @@
 import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { accountSegment, markTeam, type AdminAuthUser } from "./admin-users.ts";
+import { tipSplit } from "./cause-v5-money.ts";
 import { activityXlmToStroops, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "./wallet-activity.ts";
 
 /** The landing hero's four figures, counted from Stellar Testnet (owner decision, 2 Dec 2026: real Testnet counts
@@ -31,7 +32,9 @@ export type LandingStats = {
 export type LandingStatsCause = { contractId: string; id: string; creatorWallet: string; total: string; donorCount: number;
   /** The cause's token; absent is XLM (every cause before USDC). A USDC total is never added to an XLM one. */
   asset?: "XLM" | "USDC" };
-export type LandingDonation = { contractId: string; campaignId: string; wallet: string };
+export type LandingDonation = { contractId: string; campaignId: string; wallet: string;
+  /** The tip given in the same payment (Cause v5), gross, in units. */
+  tip?: string };
 
 const STROOPS = /^(?:0|[1-9]\d{0,38})$/;
 const WALLET = /^G[A-Z2-7]{55}$/;
@@ -81,6 +84,19 @@ export function countLandingDonors(causes: LandingStatsCause[], donations: Landi
   return Math.max(wallets.size, causeDonorFloor);
 }
 
+/** The organizers' part of the tips given with a donation to the public causes. Cause v5 takes gift and tip in one call, so
+ *  no Send holds them. Null when one cannot be read, so a bad read never becomes a figure. */
+export function sumDonationTips(causes: LandingStatsCause[], donations: LandingDonation[]): bigint | null {
+  const visible = new Set(causes.map(cause => `${cause.contractId}:${cause.id}`));
+  let total = 0n;
+  for (const { contractId, campaignId, tip } of donations) {
+    if (tip === undefined || !visible.has(`${contractId}:${campaignId}`)) continue;
+    if (!STROOPS.test(tip)) return null;
+    total += tipSplit(BigInt(tip)).organizer;
+  }
+  return total;
+}
+
 // Owner decision (10 Dec 2026, landing q1): the landing's amount also counts user-to-user USDC Sends confirmed on
 // Stellar Testnet, never the sign-up grant, a referral reward, a payout, refund or withdrawal, XLM or a sponsor's fee.
 // Two calls qualify: a direct USDC SAC `transfer` (a Send), and a `tip` through the tip router, for what reached the
@@ -94,9 +110,9 @@ const TIP_METHOD = xdr.ScVal.scvSymbol("tip").toXDR("base64");
 const tipRecipient = (parameters: unknown) => Address.fromScVal(xdr.ScVal.fromXDR(String((parameters as Array<{ value?: unknown } | null>)[3]?.value), "base64")).toString();
 
 /** The exact USDC units `sender` sent to other Salapi wallets in these Horizon `/payments` records, tips through
- *  `tipRouter` included. Throws on a record it cannot read, so a partial read never becomes a figure. */
-export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWallets: ReadonlySet<string>, tipRouter: string): bigint {
-  const router = new Address(tipRouter).toScVal().toXDR("base64");
+ *  any of `tipRouters` included (the live one and the one before it). Throws on a record it cannot read, so a partial read never becomes a figure. */
+export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWallets: ReadonlySet<string>, tipRouters: readonly string[]): bigint {
+  const routers = new Set<unknown>(tipRouters.map(router => new Address(router).toScVal().toXDR("base64")));
   let total = 0n;
   for (const record of records) {
     if (!record || typeof record !== "object") throw new Error("Invalid payment record.");
@@ -106,7 +122,7 @@ export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWal
     if (raw.type !== "invoke_host_function") continue;
     const [contract, method] = Array.isArray(raw.parameters) ? raw.parameters as Array<Record<string, unknown> | null> : [];
     if (contract?.type !== "Address" || method?.type !== "Sym") continue;
-    const tip = contract.value === router && method.value === TIP_METHOD;
+    const tip = routers.has(contract.value) && method.value === TIP_METHOD;
     if (!tip && (contract.value !== SEND_CONTRACT || method.value !== SEND_METHOD)) continue;
     const changes = raw.asset_balance_changes;
     // The router pays its two 1% shares first (none on a tiny tip) and the organizer last (contracts/tip-router).
