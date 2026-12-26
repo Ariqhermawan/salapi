@@ -325,7 +325,7 @@ test("an organizer's page: each running cause opens the popup, an earlier one it
   // An earlier cause (v1 or v2) opens its page, as on a computer.
   const v2: Row = { ...LAMPS, route: "v2-4", title: "An earlier cause still open", takes: false };
   const cause = (row: Row) => ({ id: row.route.slice(3), version: row.route.slice(0, 2), title: row.title, category: row.category, location: "Jakarta, ID", coverSrc: photoOf(row), createdAt: String(now - row.days * DAY),
-    paused: false, goal: "1000000000", goalUsdCents: null, fundingDeadline: String(now + 9 * DAY), donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: row.state ?? "Funding", netTotal: row.raised });
+    paused: false, goal: "1000000000", goalUsdCents: null, fundingDeadline: String(now + 9 * DAY), donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: row.state ?? "Funding", total: row.raised, netTotal: row.raised });
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: { handle: "readers_club", rating: null, profile: { partial: false, now: String(now), reviews: [], activity: [],
     causes: [...ROWS, v1, v2].map(cause) } } }));
   await page.route(/\/api\/public\/campaigns\?creator=/, route => route.fulfill({ json: { ok: true, now: String(now), campaigns: [] } }));
@@ -351,7 +351,7 @@ test("Saved causes: each card opens the popup, and the bookmark only takes it of
   const now = Math.floor(Date.now() / 1000), css = { Causes: "components/screens/PrototypeCausesScreen.module.css", Peek: "components/CausePeek.module.css" };
   const causes = ROWS.map(row => ({ id: row.route, title: row.title, category: row.category, image: photoOf(row), photos: [photoOf(row)], organizer: "@readers_club", place: "Jakarta, ID", raised: 600, target: 10_000, donors: 6,
     daysLeft: 9, organizerFeeBps: 0, status: row.takes ? "Funding" : "Awaiting proof", ...(row.takes ? { peek: { now: String(now), cause: { id: row.route, title: row.title, category: row.category, coverSrc: photoOf(row),
-      createdAt: String(now - DAY), fundingDeadline: String(now + 9 * DAY), goal: "1000000000", netTotal: row.raised, recentDonorCount: 0 } } } : {}) }));
+      createdAt: String(now - DAY), fundingDeadline: String(now + 9 * DAY), goal: "1000000000", total: row.raised, netTotal: row.raised, recentDonorCount: 0 } } } : {}) }));
   await page.route("https://saved.test/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><html><body><div class=frame><div id=app-content></div><div id=phone-layer></div></div></body></html>" }));
   await page.route("https://media.example/**", route => route.fulfill({ contentType: "image/jpeg", body: readFileSync(`public/prototype-causes${new URL(route.request().url()).pathname}`) }));
   await page.goto("https://saved.test/saved");

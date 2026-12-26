@@ -6,10 +6,12 @@ import { causeV5Phase } from "./causeV5Rollout";
 import { vaultDeployment } from "./vaultDeployments";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
 import { readDonationCoverPublications, verifiedDonationCover, type DonationCoverPublication } from "./activityDonationCovers";
+import { isInternalD4Title } from "../campaign-discovery";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
 import { tipSplit } from "../cause-v5-money";
 import type { WalletActivityContext, WalletActivityItem } from "../wallet-activity";
+import type { Campaign } from "../campaign";
 import type { VaultKey } from "../vault-key";
 
 type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null;
@@ -227,7 +229,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
   // immutable contract config below, never inferred from a QA-looking title.
   const configured = deployments();
   const mappingsRead = [...candidates.values()].some(context => context.type.startsWith("campaign-") && context.contractId === configured.campaign)
-    ? readCircleDiscoveryMappings().catch(() => []) : Promise.resolve([]);
+    ? readCircleDiscoveryMappings().catch(() => null) : null;
   let next = 0;
   const pending = [...candidates.entries()];
   // A Cause donation's, refund's or payout's cover: the published rows of these campaigns, read beside the campaigns themselves (one
@@ -267,7 +269,10 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
         snapshots.set(key, raw);
         const matches = object(raw) && (campaign ? String(raw.id) === campaignId : typeof raw.host === "string" && StrKey.isValidEd25519PublicKey(raw.host));
         const name = matches ? title(raw[campaign ? "title" : "name"]) : null;
-        if (name) names.set(key, name);
+        // A D4 cause's internal label is never shown: its verified link below names it, else (no link, or links that could
+        // not be read) the row says "Cause #36".
+        if (name && !(context.contractId === configured.campaign && object(raw) && object(raw.config) && isInternalD4Title({ id: campaignId!, title: name,
+          config: { creator: raw.config.creator, funding_deadline: String(raw.config.funding_deadline) } as Campaign["config"] }))) names.set(key, name);
         if (matches && context.causeVersion && object(raw.config) && typeof raw.config.creator === "string" && StrKey.isValidEd25519PublicKey(raw.config.creator)) organizers.set(key, raw.config.creator);
         // Cause v1/v2 lock the organizer fee at launch, so a donation's fee split can be derived
         // exactly from the campaign's own immutable config, never guessed.
@@ -295,7 +300,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
     }
   }
   const linked = new Map<string, { name: string; circleId: string }>();
-  for (const mapping of await mappingsRead) {
+  for (const mapping of await mappingsRead ?? []) {
     const key = `${donationCampaignId()}:${mapping.campaignId}`;
     if (!validatedCircleTestnetCampaign(snapshots.get(key), mapping, CONTRACTS.tokenXlmSac)) continue;
     const circle = SEED_CIRCLES.find(circle => circle.id === mapping.circleId);

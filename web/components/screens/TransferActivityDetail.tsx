@@ -29,7 +29,7 @@ import { donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
 import MediaImg from "@/components/ui/MediaImg";
 import {
   activityAmountText, activityContextHref, activityDollarShare, activityUsdcEquivalent, activityValueAtTime, approximateFigure, approximateSignedFigure, causeDonationSplit,
-  type WalletActivityIdentity, type WalletActivityItem,
+  type GiftTip, type WalletActivityIdentity, type WalletActivityItem,
 } from "@/lib/wallet-activity";
 import ReceiptMissing from "./ReceiptMissing";
 import ReceiptPosterSheet from "./ReceiptPosterSheet";
@@ -89,7 +89,7 @@ const DOCK_ROOM = 88;
 // Detail mode of the v4.2 ReceiptView (src/components/ReceiptView.tsx), reading the authenticated
 // Stellar movement in place of the prototype store. Every confirmed movement opens here: a transfer,
 // a gift to a cause, a Vault contribution, a room deposit or refund, a payout and a withdrawal.
-export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false, timeZone, onDone }: {
+export default function TransferActivityDetail({ receipt, address, identities, unavailable, fromRow = false, timeZone, tip = null, onDone }: {
   receipt: WalletActivityItem | null;
   address: string | null;
   identities: WalletActivityIdentity[];
@@ -98,6 +98,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   fromRow?: boolean;
   /** The viewer's zone from the server (lib/time-zone.ts), so the day and time drawn there are the phone's. */
   timeZone?: string;
+  /** The tip given with this gift, when it was a transaction of its own (lib/wallet-activity giftTip). */
+  tip?: GiftTip | null;
   /** The web version's Activity (owner, 16 Dec 2026): the receipt sits in a panel beside the list. Done closes the
    *  panel, the list stays where it is, and the pinned bar is the panel's own. */
   onDone?: () => void;
@@ -206,6 +208,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const tipParts = !gift && !incoming && receipt.tip?.vaultUnits && receipt.tip.salapiUnits ? {
     organizer: BigInt(receipt.amountStroops) - BigInt(receipt.tip.vaultUnits) - BigInt(receipt.tip.salapiUnits),
     salapi: BigInt(receipt.tip.vaultUnits) + BigInt(receipt.tip.salapiUnits) } : null;
+  // A Cause v5 gift and its tip are one payment, so the receipt says its two parts, as the phone's list does. The computer's
+  // Activity panel stays as it is.
+  const insideTip = gift && !onDone && context?.tipUnits ? BigInt(context.tipUnits) : 0n;
   // The poster keeps the legacy Circles cover only (a same-origin file it can draw on a canvas).
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
   // The cause's verified cover (source ReceiptView + ActivityCard), the icon of the gift's "To" row.
@@ -319,7 +324,16 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         {infoButton("cause", c("What does the cause receive?"))}
       </div></section>
     </> : null}
+    {insideTip > 0n ? <section className={review.breakdown}>
+      <div className={row} data-receipt-split="gift"><span className={review.rowIcon} aria-hidden><RiHandHeartLine size={20} /></span>
+        <span className={review.rowMain}><strong>{t("titleDonation")}</strong></span><strong className={review.value}>{splitAmount(BigInt(receipt.amountStroops) - insideTip)}</strong></div>
+      <div className={row} data-receipt-split="tip"><span className={review.person} aria-hidden><RiUser3Line size={20} /></span>
+        <span className={review.rowMain}><strong>{t("titleTip")}</strong></span><strong className={review.value}>{splitAmount(insideTip)}</strong></div>
+    </section> : null}
     {ids}
+    {tip ? <section className={`${styles.rows} ${styles.links}`}>
+      <Link href={tip.href} className={styles.row}>{t("tipReceipt")}<span className={styles.linkEnd}>{tip.units ? splitAmount(BigInt(tip.units)) : null}<RiArrowRightSLine size={20} aria-hidden /></span></Link>
+    </section> : null}
     {split ? <p className={styles.note}>{t("feeHeld")}</p> : null}
   </>;
 

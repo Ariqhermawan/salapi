@@ -7,6 +7,7 @@ import { parseRecurringCampaign, parseRecurringCreateInput, parseXlmStroops, rec
   recurringProofFileHash, recurringStageRefundable } from "../lib/recurring-campaign.ts";
 import { appRequire } from "./app-require.ts";
 import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
+import { authenticatedSigner, NOT_THE_REVIEWER, STRANGER, type Session } from "./money-session-fixture.mts";
 
 const contractId = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const tokenId = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -70,6 +71,7 @@ function actionHarness() {
   let contribution: { amount: bigint; stages: bigint[]; refunded: boolean } = { amount: 0n, stages: [0n, 0n], refunded: false };
   let clock = 1000n;
   let savedIntent: Record<string, unknown> | null = null;
+  let session: Session = { ownerId: "00000000-0000-4000-8000-000000000002", publicKey: wallet.publicKey(), secret: wallet.secret(), demo: false };
   const calls: { prepared: { contractId: string; method: string; args: xdr.ScVal[] }[]; submitted: { contractId: string; method: string; args: xdr.ScVal[] }[] } = { prepared: [], submitted: [] };
   const intentId = "00000000-0000-4000-8000-000000000001";
   const api = appRequire({ globals: { process: { env: { RECURRING_CAMPAIGN_CONTRACT: contractId } } }, stubs: {
@@ -89,13 +91,13 @@ function actionHarness() {
         calls.submitted.push(expected); return { ok: true, hash: "a".repeat(64), value: "1" };
       },
     },
-    "@/lib/server/userWallet": { currentWalletPublicKey: async () => wallet.publicKey(),
-      getAuthenticatedSigner: async () => ({ demo: false, publicKey: wallet.publicKey(), secret: wallet.secret() }) },
+    "@/lib/server/userWallet": { currentWalletPublicKey: async () => session.publicKey,
+      getAuthenticatedSigner: authenticatedSigner(() => session) },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/confirmationIntent": {
-      getConfirmationWallet: async () => ({ ownerId: "00000000-0000-4000-8000-000000000002", address: wallet.publicKey() }),
+      getConfirmationWallet: async () => ({ ownerId: session.ownerId, address: session.publicKey }),
       createConfirmationIntent: async (input: Record<string, unknown>) => {
-        savedIntent = { ...input, id: intentId, ownerId: "00000000-0000-4000-8000-000000000002", walletAddress: wallet.publicKey(), expiresAt: "2099-01-01T00:00:00.000Z" };
+        savedIntent = { ...input, id: intentId, ownerId: session.ownerId, walletAddress: session.publicKey, expiresAt: "2099-01-01T00:00:00.000Z" };
         return savedIntent;
       },
       consumeConfirmationIntent: async (_id: string, action: string) => {
@@ -119,6 +121,7 @@ function actionHarness() {
         payload.contribution = { refunded: saved.refunded, stages: saved.stages, amount: saved.amount };
       }
     },
+    signIn(change: Partial<Session>) { session = { ...session, ...change }; },
     setClock(value: bigint) { clock = value; }, getIntent: () => savedIntent, intentId };
 }
 
@@ -186,6 +189,91 @@ test("recurring confirmation survives JSONB object key reordering and still bind
   refund.reorderIntentSnapshot();
   assert.equal((await refund.api.recurringCampaignRefund(refund.intentId) as Record<string, unknown>).ok, true);
   assert.equal(refund.calls.submitted[0].method, "refund");
+});
+
+const createInput = { title: "Relief by stages", beneficiary: beneficiary.publicKey(), creatorCut: "5",
+  fundingDeadline: "2000", reviewDeadline: "5000", approvers: reviewers.map(item => item.publicKey()),
+  stages: [{ amountStroops: "10000000", dueDate: "2000" }, { amountStroops: "20000000", dueDate: "3000" }] };
+type Harness = ReturnType<typeof actionHarness>;
+const as = (key: Keypair) => ({ publicKey: key.publicKey(), secret: key.secret() });
+const funded = (state: string, change: Record<string, unknown> = {}) => {
+  const raw = rawCampaign([state]);
+  raw.stages[0].funded = 10_000_000n;
+  return { ...raw, total: 10_000_000n, escrow: 10_000_000n, ...change } as ReturnType<typeof rawCampaign>;
+};
+const proof = { proof_hash: Buffer.alloc(32, 9), proof_url: "https://salapi.app/proof" };
+/** Every action from a state where the right person can use it: who that is, and the export that confirms it. */
+const ACTIONS: Array<{ request: Record<string, unknown>; confirm: string; at?: (h: Harness) => void }> = [
+  { request: { kind: "create", input: createInput }, confirm: "recurringCampaignCreate" },
+  { request: { kind: "donate", amountStroops: "1000000" }, confirm: "recurringCampaignDonate" },
+  { request: { kind: "submit_proof", hash: "9".repeat(64), url: "https://salapi.app/proof" }, confirm: "recurringCampaignSubmitProof",
+    at: h => { h.setClock(2500n); h.setCampaign(funded("Scheduled")); } },
+  { request: { kind: "approve" }, confirm: "recurringCampaignApprove",
+    at: h => { h.setClock(2500n); h.setCampaign(funded("PendingProof", proof)); h.signIn(as(reviewers[0])); } },
+  { request: { kind: "release" }, confirm: "recurringCampaignRelease",
+    at: h => { h.setClock(2500n); h.setCampaign(funded("PendingProof", { ...proof, approvals: reviewers.slice(0, 2).map(item => item.publicKey()) })); } },
+  { request: { kind: "refund" }, confirm: "recurringCampaignRefund",
+    at: h => { h.setClock(6000n); h.setCampaign(funded("Refundable")); h.setContribution({ amount: 10_000_000n, stages: [10_000_000n, 0n], refunded: false }); } },
+  { request: { kind: "close_empty" }, confirm: "recurringCampaignCloseEmpty", at: h => { h.setClock(6000n); h.setCampaign(rawCampaign(["Refundable"])); } },
+];
+async function reviewed(kind: string) {
+  const { request, confirm, at } = ACTIONS.find(action => action.request.kind === kind)!;
+  const h = actionHarness();
+  at?.(h);
+  const prepare = () => h.api.prepareRecurringCampaignConfirmation({ campaignId: "r1", ...request }) as Promise<{ ok: boolean; error?: string }>;
+  return { ...h, prepare, confirm: () => h.api[confirm](h.intentId) as Promise<{ ok: boolean }> };
+}
+
+test("each recurring review is confirmed by the account and wallet that made it, and by nobody else", async () => {
+  for (const { request: { kind } } of ACTIONS) {
+    for (const [who, change] of NOT_THE_REVIEWER) {
+      const h = await reviewed(String(kind));
+      const prepared = await h.prepare();
+      assert.equal(prepared.ok, true, `${kind}: ${prepared.error}`);
+      const { ownerId, walletAddress, expectedWallet } = h.getIntent()!;
+      assert.deepEqual(expectedWallet, { ownerId, address: walletAddress }, `${kind}: the review is kept for the wallet it was prepared with`);
+      h.signIn(change);
+      assert.equal((await h.confirm()).ok, false, `${kind} by ${who}`);
+      assert.equal(h.calls.submitted.length, 0, `${kind} by ${who}: nothing is sent`);
+    }
+    const h = await reviewed(String(kind));
+    await h.prepare();
+    assert.equal((await h.confirm()).ok, true, String(kind));
+    assert.equal(h.calls.submitted.length, 1, String(kind));
+  }
+});
+
+test("a recurring proof is the creator's, an approval a reviewer's, and a saved role is checked again at confirm", async () => {
+  for (const kind of ["submit_proof", "approve"]) {
+    const h = await reviewed(kind);
+    h.signIn(as(beneficiary));
+    assert.equal((await h.prepare()).ok, false, `${kind}: another wallet cannot prepare it`);
+    assert.equal(h.calls.prepared.length, 0, kind);
+  }
+  // The review and the session agree on the wallet; only the role saved in the review, or the cause's own, does not.
+  for (const [kind, payload] of [["create", {}], ["submit_proof", {}], ["refund", {}], ["approve", {}], ["approve", { approver: STRANGER.publicKey }]] as const) {
+    const h = await reviewed(kind);
+    assert.equal((await h.prepare()).ok, true, kind);
+    // The second reviewer may approve for themselves, never through the first one's review.
+    const signer = kind === "approve" && !Object.keys(payload).length ? { ...STRANGER, ...as(reviewers[1]) } : STRANGER;
+    h.signIn({ publicKey: signer.publicKey, secret: signer.secret });
+    const intent = h.getIntent()!;
+    intent.walletAddress = signer.publicKey;
+    intent.payload = { ...intent.payload as object, ...payload };
+    assert.equal((await h.confirm()).ok, false, `${kind} ${JSON.stringify(payload)}`);
+    assert.equal(h.calls.submitted.length, 0, kind);
+  }
+});
+
+test("a recurring review stops when the cause's creator, beneficiary or creator share is no longer the reviewed one", async () => {
+  for (const change of [{ creator: STRANGER.publicKey }, { beneficiary: STRANGER.publicKey }, { creator_cut_bps: 600 }]) {
+    const h = await reviewed("donate");
+    await h.prepare();
+    const raw = rawCampaign();
+    h.setCampaign({ ...raw, config: { ...raw.config, ...change } });
+    assert.equal((await h.confirm()).ok, false, JSON.stringify(change));
+    assert.equal(h.calls.submitted.length, 0);
+  }
 });
 
 test("recurring routes and confirmation persistence cover all seven actions", () => {

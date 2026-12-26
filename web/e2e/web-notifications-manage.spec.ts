@@ -127,7 +127,7 @@ async function answerHistory(page: Page, rows: (routeId: string) => unknown[] | 
 }
 
 test("Money and history does not move its buttons when the history arrives", async ({ page, baseURL }) => {
-  const history = Array.from({ length: 6 }, (_, index) => ({ id: `out:${index}`, kind: "out", at: Date.UTC(2026, 11, 20 - index, 8), units: "150000000", note: "Tents and rope for 30 families", hash: "a".repeat(64) }));
+  const history = Array.from({ length: 6 }, (_, index) => ({ id: `out:${index}`, kind: "out", at: Date.UTC(2026, 11, 20 - index, 8), units: "150000000", fees: { salapi: "3157894", organizer: "4736842" }, note: "Tents and rope for 30 families", hash: "a".repeat(64) }));
   for (const web of [false, true]) {
     if (web) await webOn(page, baseURL!);
     let answer = () => {};
@@ -148,11 +148,43 @@ test("Money and history does not move its buttons when the history arrives", asy
   }
 });
 
+// Owner, 26 Dec 2026: donors and the organizer see the fees cut from each withdrawal.
+test("the fees of a withdrawal take one line on a small phone in every language, stand under the row's own text where there is room, and a large one never breaks inside a figure", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const row = { kind: "out", at: Date.UTC(2026, 11, 20, 8), note: "Tents and rope", hash: "a".repeat(64) }, usual = { units: "14000000000", fees: { salapi: "297900000", organizer: "595700000" } };
+  await answerHistory(page, () => [{ ...row, id: "out:3", ...usual }, { ...row, id: "out:2", ...usual, returned: true, fees: { ...usual.fees, returned: true } }, { ...row, id: "out:1", units: usual.units },
+    { ...row, id: "out:0", units: "1234567890000", fees: { salapi: "26266340000", organizer: "52532680000" } }]);
+  // `card`: the list's width inside the card of a cause's own page. `inset`: from the row's text to the fees.
+  for (const { width, card, inset, web } of [{ width: 360, inset: -48 }, { width: 360, card: 286, inset: -48 }, { width: 390, inset: 0 }, { width: 1366, inset: 0, web: true }]) {
+    if (web) await webOn(page, baseURL!);
+    await page.setViewportSize({ width, height: 768 });
+    for (const locale of ["en", "tl", "id", "vi"]) {
+      const at = `${width}${card ? `, a ${card}px card` : ""}, ${locale}`;
+      await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+      await page.goto("/qa-your-causes?causes=act");
+      await page.locator('[data-cause="v5-3"]').getByTestId("cause-balances").click();
+      const list = page.getByTestId("cause-history"), lines = list.getByTestId("withdrawal-fees");
+      await expect(lines).toHaveCount(4);
+      await expect(lines.first()).toContainText(/\$29\.79.*\$59\.57/);
+      if (card) await list.evaluate((node, px) => { node.style.width = `${px}px`; }, card);
+      const drawn = await lines.evaluateAll(nodes => nodes.map(node => {
+        const text = document.createRange(), box = node.getBoundingClientRect(); text.selectNodeContents(node);
+        return { lines: Math.round(box.height / parseFloat(getComputedStyle(node).lineHeight)),
+          inset: Math.round(text.getBoundingClientRect().left - node.closest("li")!.querySelector("b")!.getBoundingClientRect().left),
+          whole: [...node.querySelectorAll("span")].every(part => part.getClientRects().length === 1 && part.getBoundingClientRect().right <= box.right + .5) };
+      }));
+      expect(drawn.slice(0, 3), at).toEqual(Array(3).fill({ lines: 1, inset, whole: true }));
+      expect(drawn[3], `${at}, a large withdrawal`).toMatchObject({ inset, whole: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), at).toBe(0);
+    }
+  }
+});
+
 test("an earlier cause has the same History button, with what it raised, its own fee, and its own money", async ({ page, baseURL }) => {
   test.setTimeout(120_000);
   const hash = "a".repeat(64), at = Date.UTC(2026, 11, 20, 8);
-  await answerHistory(page, routeId => routeId === "v4-1" ? [{ id: "fee:0", kind: "moved", fee: true, at, units: "25100000", hash }, { id: "out:0", kind: "out", at, units: "477100000", hash }]
-    : routeId === "v2-61" ? [{ id: "out:0", kind: "out", at, units: "4541500000", hash, stage: 1 }] : []);
+  await answerHistory(page, routeId => routeId === "v4-1" ? [{ id: "fee:0", kind: "moved", fee: true, at, units: "25100000", hash }, { id: "out:0", kind: "out", at, units: "477100000", fees: { salapi: "10260214", organizer: "25100000" }, hash }]
+    : routeId === "v2-61" ? [{ id: "out:0", kind: "out", at, units: "4541500000", fees: { salapi: "95610526", organizer: "143415789" }, hash, stage: 1 }] : []);
   for (const web of [false, true]) {
     if (web) await webOn(page, baseURL!);
     await page.setViewportSize(web ? { width: 1440, height: 900 } : { width: 390, height: 844 });
@@ -169,6 +201,7 @@ test("an earlier cause has the same History button, with what it raised, its own
     await expect(sheet).toContainText("$50.22");
     await expect(rows.first()).toContainText("$2.51 fee paid to you");
     await expect(rows.nth(1)).toContainText("$47.71 withdrawn");
+    await expect(sheet.getByTestId("withdrawal-fees")).toHaveText("Fees: Salapi 2% $1.02 · organizer $2.51");
     await expect(sheet).not.toContainText(/To withdraw|Fee and tips|exchange/);
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(sheet).toHaveCount(0);
@@ -181,6 +214,7 @@ test("an earlier cause has the same History button, with what it raised, its own
     await cards.getByRole("button", { name: /^History of / }).click();
     await expect(sheet).toContainText("936.40 XLM");
     await expect(rows.filter({ hasText: "withdrawn" })).toContainText("454.15 XLM withdrawn");
+    await expect(sheet.getByTestId("withdrawal-fees")).toHaveText("Fees: Salapi 2% 9.56 XLM · organizer 14.34 XLM");
     await expect(sheet).not.toContainText("$");
   }
 });
@@ -188,7 +222,7 @@ test("an earlier cause has the same History button, with what it raised, its own
 test("Your causes on a computer: rows with the balances beside them, their sheet, and a profile card the menu never covers", async ({ page, baseURL }) => {
   await webOn(page, baseURL!);
   const hash = "a".repeat(64), at = Date.UTC(2026, 11, 20, 8);
-  await answerHistory(page, routeId => routeId === "v5-4" ? [{ id: "moved:a", kind: "moved", at, units: "1481000000", hash }] : [{ id: "out:1", kind: "out", at, units: "1900000000", note: "Tents and rope", hash }]);
+  await answerHistory(page, routeId => routeId === "v5-4" ? [{ id: "moved:a", kind: "moved", at, units: "1481000000", hash }] : [{ id: "out:1", kind: "out", at, units: "1900000000", fees: { salapi: "40000000", organizer: "60000000" }, note: "Tents and rope", hash }]);
   await page.setViewportSize({ width: 1440, height: 700 });
   await page.goto("/qa-your-causes?causes=many");
   const rows = page.getByTestId("you-tabs").locator("[data-cause]");

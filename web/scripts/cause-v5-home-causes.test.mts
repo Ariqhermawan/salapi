@@ -133,10 +133,10 @@ test("Saved: a v5 cause in the list is drawn once; only the others are read by t
 });
 
 const home = (id: string, netTotal: string, more: Partial<HomeCause> = {}): HomeCause => ({ id, title: id, category: "Medical", coverSrc: null,
-  createdAt: String(now - DAY), fundingDeadline: String(now + DAY), goal: "1000", netTotal, recentDonorCount: 0, state: "Funding", paused: false, ...more });
+  createdAt: String(now - DAY), fundingDeadline: String(now + DAY), goal: "1000", total: netTotal, netTotal, recentDonorCount: 0, state: "Funding", paused: false, ...more });
 /** The same causes as the Causes page's cards. */
 const cards = (causes: HomeCause[]): PrototypeCause[] => causes.map(cause => ({ ...PROTOTYPE_CAUSES[0], id: cause.id, status: "Funding", donors: cause.donorCount ?? 0,
-  pick: { createdAt: cause.createdAt, now: String(now), goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
+  pick: { createdAt: cause.createdAt, now: String(now), goal: cause.goal, total: cause.total, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
     fundingDeadline: cause.fundingDeadline } }));
 const ids = (causes: readonly { id: string }[]) => causes.map(cause => cause.id);
 

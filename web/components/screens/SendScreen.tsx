@@ -17,7 +17,7 @@ import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { formatLocalText, formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isUsdcBalanceUnavailable, isUsdcRecipientReason, isUsdcShortfall, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
-import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
+import { earlierSend, isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
@@ -376,6 +376,13 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     return true;
   }
 
+  /** Holds this screen on an unresolved send, also where the browser cannot store its marker (an existing one stays). */
+  function holdOn(value: UnresolvedSend) {
+    if (retainUnresolved(value)) return;
+    unresolvedRef.current = value;
+    setUnresolved(value);
+  }
+
   /** D4: a send left unresolved in another tab, before a sign-out or on another device is restored from its server receipt,
    *  so it is checked before anything new is sent. */
   function restoreUnresolved() {
@@ -532,12 +539,15 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             return;
           }
           if (prepared && !prepared.ok) {
+            const earlier = earlierSend(prepared);
             // A balance answer belongs under the amount, with its limit, not under the username.
             if (isInsufficientBalance(prepared)) keepShortfall(prepared, amount);
             else if (isBalanceUnavailable(prepared) || isUsdcBalanceUnavailable(prepared)) setBalanceUnconfirmed(amount);
             else if (isUsdcShortfall(prepared)) keepUsdcShortfall(prepared, amount, clean);
             // The rollout changed under this page: say so, and redraw the form in the asset Send uses now.
             else if (isSendAssetChanged(prepared)) { setErr(prepared.error); router.refresh(); }
+            // An earlier send has no known result: its own check comes first.
+            else if (earlier) { holdOn(earlier); setErr(moneyMessage(locale, prepared.error)); }
             else setLookupError(balanceMessage(locale, moneyMessage(locale, prepared.error)));
             return;
           }
@@ -601,6 +611,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
         if (renewed?.ok) { setErr("Review refreshed. Check the amount and send again."); return; }
         discardRecipient();
         if (renewed && isUsdcShortfall(renewed)) { keepUsdcShortfall(renewed, recipient.fieldText, recipient.username); return; }
+        const earlier = renewed && earlierSend(renewed);
+        if (earlier) holdOn(earlier);
         setErr(renewed?.error ?? "This confirmation expired or was already used. Review the action again.");
         if (renewed && isSendAssetChanged(renewed)) router.refresh();
       });
@@ -662,11 +674,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
-          const pendingSend = { hash: r.hash, receiptId: r.receiptId ?? (r.hash ? null : recipient.intentId) };
-          if (!retainUnresolved(pendingSend)) {
-            unresolvedRef.current = pendingSend;
-            setUnresolved(pendingSend);
-          }
+          holdOn({ hash: r.hash, receiptId: r.receiptId ?? (r.hash ? null : recipient.intentId) });
           setErr(r.error);
         } else if (isInsufficientBalance(r)) {
           // Rejected for the balance: back to the form, with the reason and the limit under the amount.

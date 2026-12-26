@@ -22,6 +22,7 @@ import type { CauseHistoryItem } from "@/lib/cause-history";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeStatusCopy } from "@/lib/i18n/cause-status";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
@@ -67,7 +68,7 @@ const Photo = ({ cause, sizes, width }: { cause: OwnedCause; sizes: string; widt
 const Standing = ({ cause, locale, c, children }: Pick<Card, "cause" | "locale" | "c"> & { children?: ReactNode }) => <div className={styles.meta}>
   <span className={styles.chip} data-tone={cause.tone}>{causeStatusCopy(locale, cause.status)}</span>
   <span>{cause.donorCount === 0 ? c("No donors yet") : cause.donorCount === 1 ? c("1 donor") : c("{count} donors", { count: cause.donorCount })}</span>
-  {cause.onProfile ? null : <span>{c("Not on profile")}</span>}
+  {cause.onProfile === false ? <span>{c("Not on profile")}</span> : null}
   {children}
 </div>;
 
@@ -81,12 +82,12 @@ function bold(text: string, figure: string): ReactNode {
   const at = text.indexOf(figure);
   return at < 0 ? text : <>{text.slice(0, at)}<b>{figure}</b>{text.slice(at + figure.length)}</>;
 }
-function Figures({ cause, c, solo = false }: { cause: OwnedCause; c: Copy; solo?: boolean }) {
+function Figures({ cause, locale, c, solo = false }: Pick<Card, "cause" | "locale" | "c"> & { solo?: boolean }) {
   const money = moneyOf(cause), left = BigInt(cause.goalUnits) - BigInt(cause.raisedUnits), goal = money(cause.goalUnits);
   const going = left > 0n && !cause.step.done;
   return <div className={styles.figures}>
     <span>{solo ? c("raised of {goal}", { goal }) : bold(c("{amount} raised", { amount: money(cause.raisedUnits) }), money(cause.raisedUnits))}</span>
-    {going ? <span>{bold(c("{amount} to go", { amount: money(left.toString()) }), money(left.toString()))}</span> : solo ? null : <span>{c("of {goal}", { goal })}</span>}
+    {going ? <span>{bold(c("{amount} to go", { amount: money(left.toString()) }), money(left.toString()))}</span> : cause.goalMet ? <span>{causesCopy(locale, "Goal met, still open")}</span> : solo ? null : <span>{c("of {goal}", { goal })}</span>}
   </div>;
 }
 
@@ -124,7 +125,7 @@ function PhoneCard(card: Card) {
     {strip ? <div className={styles.strip} data-need={step.need || undefined}><p>{say(step.why)}</p><StepButton {...card} look={step.need ? "need" : "tint"} /></div> : null}
     <div className={styles.inner}>
       <div className={styles.head}><Photo cause={cause} sizes="92px" width={256} /><div><Standing cause={cause} locale={locale} c={c} /><h3>{titleOf(cause, locale)}</h3></div></div>
-      <Bar cause={cause} c={c} /><Figures cause={cause} c={c} />
+      <Bar cause={cause} c={c} /><Figures cause={cause} locale={locale} c={c} />
       {money ? <Balances {...card} money={money} /> : null}
       <footer>
         {past ? <History {...card} />
@@ -148,7 +149,7 @@ function ComputerRow({ solo, ...card }: Card & { solo: boolean }) {
       <Standing cause={cause} locale={locale} c={c}>{past && !solo ? <History {...card} /> : null}</Standing>
       <h3>{titleOf(cause, locale)}</h3>
       {solo ? <p className={styles.big}>{moneyOf(cause)(cause.raisedUnits)}</p> : null}
-      <Bar cause={cause} c={c} /><Figures cause={cause} c={c} solo={solo} />
+      <Bar cause={cause} c={c} /><Figures cause={cause} locale={locale} c={c} solo={solo} />
       {solo && money ? <Balances {...card} money={money} /> : null}
       {solo ? does : null}
     </div>
@@ -200,10 +201,11 @@ function MoneySheet({ cause, locale, c, history, onRetry, onClose }: Pick<Card, 
     <button type="button" className={styles.close} aria-label={c("Close")} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
     <p className={styles.of}><Photo cause={cause} sizes="44px" width={256} />{titleOf(cause, locale)}</p>
     {money ? <Pots cause={cause} money={money} locale={locale} c={c} /> : <section className={styles.pot}>
-      <h3>{c("This cause's donations")}</h3><strong>{units(cause.raisedUnits)}</strong><p>{c("raised of {goal}", { goal: units(cause.goalUnits) })}</p>
+      <h3>{c("This cause's donations")}</h3><strong>{units(cause.raisedUnits)}</strong><p>{c("raised of {goal}", { goal: units(cause.goalUnits) })}{cause.goalMet ? ` · ${causesCopy(locale, "Goal met, still open")}` : ""}</p>
     </section>}
     <h3 className={styles.past}>{c("History")}</h3>
-    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} amount={item => units(item.units ?? "0")} />
+    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} amount={item => units(item.units ?? "0")}
+      feeAmount={cause.asset === "USDC" ? undefined : (_, fee) => units(fee)} />
     {money && cause.onProfile ? <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{c("On your profile, donors see each withdrawal that arrived and your photos, never your exchange address.")}</p> : null}
   </div>;
 }
@@ -252,7 +254,8 @@ export function YourCauses({ owned, rows, half, count, launched, head, none, onO
     (list.current?.children[cap] as HTMLElement | undefined)?.focus();
   };
   const shown = whole === half ? rows : rows.slice(0, cap), shownIn = owned.causes.find(cause => cause.routeId === sheet) ?? null;
-  const listed = owned.causes.filter(cause => cause.onProfile).length;
+  // Null while one of them could not be read: then nothing is counted, and nothing says they are all public.
+  const listed = owned.causes.some(cause => cause.onProfile === null) ? null : owned.causes.filter(cause => cause.onProfile).length;
   return <>
     {owned.problem ? <div className={styles.problem} role="status"><p>{c("Some of your causes couldn't be loaded right now.")}</p>{again("Try again")}</div> : null}
     {head}
@@ -262,7 +265,7 @@ export function YourCauses({ owned, rows, half, count, launched, head, none, onO
     </div> : none}
     {rows.length > shown.length ? <div className={styles.more}><button type="button" className={styles.button} data-look="line" onClick={showAll}>{c("Show {count} more", { count: rows.length - shown.length })}</button></div>
       : older && !owned.problem ? <div className={styles.more}>{again("Load older causes")}</div> : null}
-    <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{listed === total ? c("Your causes are public. Next steps show only to you.")
+    <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{listed === null ? c("Next steps show only to you.") : listed === total ? c("Your causes are public. Next steps show only to you.")
       : `${c("{count} of {total} on profile", { count: listed, total })}. ${c("Next steps show only to you.")}`}</p>
     <BottomSheet open={sheet !== null} onClose={() => setSheet(null)} title={c("Money and history")} closeLabel={c("Close")}>
       {shownIn ? <MoneySheet cause={shownIn} locale={locale} c={c} history={history[shownIn.routeId]} onRetry={() => read(shownIn.routeId)} onClose={() => setSheet(null)} /> : null}

@@ -45,8 +45,7 @@ export async function readCauseV2Trending(contractId: string)
       const receipt = record(row.receipt) ? row.receipt : {};
       return { ownerId: String(row.owner_id), wallet: String(row.wallet_address), campaignId: String(row.campaign_id),
         gross: typeof receipt.grossStroops === "string" ? receipt.grossStroops
-          : typeof row.amount_stroops === "string" ? row.amount_stroops : null,
-        net: typeof receipt.netStroops === "string" ? receipt.netStroops : null, confirmedAt: String(row.confirmed_at) };
+          : typeof row.amount_stroops === "string" ? row.amount_stroops : null, confirmedAt: String(row.confirmed_at) };
     });
     return { asOf: String(asOf), donations: storedTrendDonations(gifts, births, asOf) };
   } catch {

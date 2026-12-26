@@ -11,8 +11,3 @@ export function arisanRoomPage(count: number, cursor?: unknown, pageSize = 50): 
   const ids = Array.from({ length }, (_, index) => start - index);
   return { ids, nextCursor: start > length ? start - length : null };
 }
-
-/** Backwards-compatible first-page helper; malformed inputs remain inert. */
-export function newestRoomIds(count: number, pageSize = 50): number[] {
-  try { return arisanRoomPage(count, undefined, pageSize).ids; } catch { return []; }
-}

@@ -17,6 +17,7 @@ import OrganizerTipsSection from "@/components/organizer/OrganizerTipsSection";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CardPeek, type OpenPeek } from "@/components/CausePeek";
+import { causeGoalMetStillOpen, causeRaisedUnits } from "@/lib/cause-deployment";
 import { cardPeek } from "@/lib/home-campaigns";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
@@ -123,7 +124,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
   const text = localizeSeedCause({ routeId: id }, { title: cause.title, location: cause.location, coverSrc: cause.coverSrc }, locale);
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
-  const raised = BigInt(cause.netTotal);
+  const raised = BigInt(causeRaisedUnits(cause));
   // A viewer whose money is USDC reads an XLM cause's card in dollars, never XLM (cause-amounts.ts causeCardDollars).
   const amounts = causeCardAmounts({ ...cause, asset }, prices, dollarsOnly);
   // Refunds open is over in every version: each contract takes gifts only while Funding, which never comes back, so one chip
@@ -138,10 +139,11 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
       image: text.coverSrc, status, raised: amounts.raisedCents, target: amounts.targetCents,
       raisedDisplay: amounts.raisedDisplay, targetDisplay: amounts.targetDisplay, raisedEstimate: amounts.raisedEstimate,
       ...("raisedUnavailable" in amounts && amounts.raisedUnavailable ? { raisedUnavailable: true } : {}),
-      progressPercentOverride: goal > 0n ? causeUnitsPercent(cause.netTotal, cause.goal) : undefined,
+      progressPercentOverride: goal > 0n ? causeUnitsPercent(causeRaisedUnits(cause), cause.goal) : undefined,
+      ...(status === "Funding" && causeGoalMetStillOpen({ ...cause, id }) ? { goalMet: true } : {}),
       donors: cause.donorCount, organizerFeeBps: 0,
       peek: cardPeek({ id, title: text.title, category: cause.category, coverSrc: text.coverSrc, createdAt: cause.createdAt, fundingDeadline: cause.fundingDeadline,
-        goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: null, state: cause.state, paused: cause.paused,
+        goal: cause.goal, total: cause.total, netTotal: cause.netTotal, recentDonorCount: null, state: cause.state, paused: cause.paused,
         ...(wallet ? { organizer: { wallet, handle, place: text.location } } : {}) }, now),
     },
   };
@@ -153,7 +155,7 @@ export function legacyCard(cause: LegacyCampaign, handle: string, now: string, p
   const status = d4CardStatus(cause, BigInt(now), { donationsClosed }) as PrototypeCause["status"];
   const href = `/campaigns?id=${encodeURIComponent(cause.id)}`;
   const raised = BigInt(cause.total);
-  const amounts = causeCardAmounts({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices, dollarsOnly);
+  const amounts = causeCardAmounts({ total: cause.total, goal: "0", goalUsdCents: null }, prices, dollarsOnly);
   const finished = cause.state === "Closed" || cause.state === "Released" || status === "Refunds open";
   return {
     version: "legacy", asset: "XLM", href, raised, finished,

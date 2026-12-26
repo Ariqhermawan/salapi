@@ -33,6 +33,7 @@ import { CAUSE_HELD } from "@/lib/cause-controls";
 import type { CauseV5PublicView, CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeStoryStart, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
 import { causeV5ReturnsCopy } from "@/lib/i18n/cause-v5-returns";
@@ -115,12 +116,13 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
           : v("Donations are closed, and nothing is left to withdraw.") } : null;
 
   const path = `/cause/${routeId}`;
+  const goalMet = taking && goal > 0n && donated >= goal;
   const drawPoster = useCallback(() => drawCausePoster({
     eyebrow: t("Organized by {name}", { name: organizer }), cover: cover ?? undefined, title, lines: [story.slice(0, 160)].filter(Boolean),
     progress: goal > 0n ? { part: progress / 100, text: t("{raised} raised of {goal}", { raised: formatUsdcList(view.donatedUnits), goal: formatUsdcList(view.goalUnits) }),
-      note: [donors, open && days > 0 ? daysLeft : ""].filter(Boolean).join(" · ") } : undefined,
+      note: [goalMet ? causesCopy(locale, "Goal met, still open") : "", donors, open && days > 0 ? daysLeft : ""].filter(Boolean).join(" · ") } : undefined,
     footer: t("Give on Salapi · Powered by Stellar"),
-  }), [t, organizer, cover, title, story, goal, progress, view.donatedUnits, view.goalUnits, donors, open, days, daysLeft]);
+  }), [t, organizer, cover, title, story, goal, progress, view.donatedUnits, view.goalUnits, goalMet, locale, donors, open, days, daysLeft]);
 
   async function toggleSaved() {
     const result = await savedCauses.toggle(routeId);
@@ -247,7 +249,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
               : state !== "Frozen" && <span>{view.deadlineAt > now ? daysLeft : <>{t("Closed")} <LocalDate seconds={deadline} locale={locale} withYear={false} /></>}</span>}
             {state !== "Frozen" && <span aria-hidden="true">·</span>}<span>{donors}</span>
           </p>
-          {taking && goal > 0n && donated >= goal && <p className={styles.reach}>{v("The goal is reached, and you can still give.")}</p>}
+          {goalMet && <p className={styles.reach}>{t("The goal is reached, and you can still give.")}</p>}
           {standing && <div className={styles.standing} role="status">
             <span className={`${styles.badge} ${styles.chip}`} data-tone={standing.tone}>{standing.chip}</span>
             <p className={`${styles.paraXs} ${styles.sub}`}>{standing.line}</p>

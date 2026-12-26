@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { StrKey, xdr } from "@stellar/stellar-sdk";
+import { causeRaisedUnits } from "@/lib/cause-deployment";
 import { causeV1Struct, parseCauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "@/lib/cause-campaign-v2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
@@ -962,7 +963,7 @@ export async function causeV1PrepareGoalEdit(campaignIdValue: unknown, goalValue
     if (campaign.config.recurring) throw new Error("A recurring cause goal is fixed by its payout stages.");
     if (quote.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again.");
     const goal = amountStroops(cents, quote.assets.xlm.prices.usd);
-    if (goal < BigInt(campaign.netTotal))
+    if (goal < BigInt(causeRaisedUnits(campaign)))
       throw new Error("Donors already gave more than this goal at the current XLM/USD quote. Set a higher goal.");
     if (await readPendingCauseV1Operation(wallet.ownerId, campaign.id, "edit_metadata")
       || await readPendingCauseV1Operation(wallet.ownerId, campaign.id, "update_goal"))

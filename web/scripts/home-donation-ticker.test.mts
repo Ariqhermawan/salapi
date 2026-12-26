@@ -37,7 +37,7 @@ function render(causes: HomeCause[], donations: Map<string, HomePublicDonation[]
 const NOW = 1_796_352_267;
 function cause(id: string, title: string, coverSrc: string | null = null): HomeCause {
   return { id, title, category: "Education", coverSrc, createdAt: String(NOW - 86_400), fundingDeadline: String(NOW + 86_400),
-    goal: "100000000000", netTotal: "1000000000", recentDonorCount: 1 };
+    goal: "100000000000", total: "1000000000", netTotal: "1000000000", recentDonorCount: 1 };
 }
 const anonymous = (id: string, stroops = "250000000"): HomePublicDonation => ({ id, amountStroops: stroops, createdAt: String(NOW - 60), display: { kind: "anonymous" } });
 const named = (id: string, handle: string, stroops = "250000000"): HomePublicDonation =>
@@ -343,7 +343,7 @@ test("Home's public copy on the device: under ten minutes, well formed and same-
   try {
     const at = 1_800_000_000_000;
     const cause = { id: "v3-4", title: "Clean water", category: "Community", coverSrc: null, createdAt: "1700000000", fundingDeadline: "1900000000",
-      goal: "1000000000", netTotal: "50000000", recentDonorCount: 1 };
+      goal: "1000000000", total: "50000000", netTotal: "50000000", recentDonorCount: 1 };
     const catalog = { status: "ready" as const, causes: [cause], now: "1800000000", listed: true };
     const gift = { id: "g1", amountStroops: "10000000", createdAt: "1799999000", display: { kind: "public_handle" as const, handle: "ana", photoUrl: "/api/public/account-photo/ana" } };
     keepPublicCopy("catalog", catalog, at);
@@ -357,7 +357,7 @@ test("Home's public copy on the device: under ten minutes, well formed and same-
     assert.deepEqual(readPublicCopy(at + 10 * 60_000 + 1000), none);
     assert.deepEqual(readPublicCopy(at - 1), none);
     // A malformed part (a figure that is not whole units, a photo from another origin) is dropped alone.
-    keepPublicCopy("catalog", { ...catalog, causes: [{ ...cause, netTotal: "5.5" }] }, at);
+    keepPublicCopy("catalog", { ...catalog, causes: [{ ...cause, total: "5.5", netTotal: "5.5" }] }, at);
     keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [{ ...gift, display: { ...gift.display, photoUrl: "https://evil.example/a.png" } }]]] }, at);
     const partial = readPublicCopy(at + 1000);
     assert.equal(partial.catalog, undefined);
@@ -445,7 +445,7 @@ test("Home marks whether the next page load draws the strip, with the kept donat
   try {
     const at = 1_800_000_000_000;
     const open = (id: string, recentDonors?: HomePublicDonation[]) => ({ id, title: id, category: "Community", coverSrc: null, createdAt: "1700000000",
-      fundingDeadline: "1900000000", goal: "1000000000", netTotal: "50000000", recentDonorCount: 1, ...recentDonors ? { recentDonors } : {} });
+      fundingDeadline: "1900000000", goal: "1000000000", total: "50000000", netTotal: "50000000", recentDonorCount: 1, ...recentDonors ? { recentDonors } : {} });
     const gift = anonymous("g1", "10000000");
     keepPublicCopy("catalog", { status: "ready", causes: [open("v3-4")], now: "1800000000", listed: true }, at);
     keepLiveMark(false, at + 1000);

@@ -11,8 +11,8 @@ const DRAG_FROM = 6;
  * trackpad scroll it themselves; a mouse drags it, and a drag never opens the card it ends on.
  */
 export default function SwipeStrip({ list, size, className, children, ...rest }: ComponentPropsWithoutRef<"ul"> & {
-  /** Home's row fills the room it has; Donate's picks, its category rows and Activity's gifts have their own card width. */
-  size: "home" | "pick" | "row" | "gift";
+  /** Home's row fills the room it has; Donate's picks and its category rows have their own card width. */
+  size: "home" | "pick" | "row";
   /** The list element, for a caller that keeps its place. */
   list?: RefObject<HTMLUListElement | null>;
 }) {

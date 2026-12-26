@@ -170,7 +170,7 @@ function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
     "@/lib/server/causeCampaignV2": {
       async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
       async readCauseV2Campaign(deployment: { key: string }, id: string) { started.push(`campaign:${id}`);
-        return { campaign: options.donated?.[`${deployment.key}-${id}`] ?? { state: "Funding", stages: [], currentStage: 0, id } }; },
+        return { campaign: await options.donated?.[`${deployment.key}-${id}`] ?? { state: "Funding", stages: [], currentStage: 0, id } }; },
     },
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C-${key}`, wasm: 2, asset: key === "v2" ? "XLM" : "USDC" }),
       currentCauseDeployment: () => options.current ?? { key: "v4", wasm: 2, asset: "USDC" }, pinnedCauseDeployments: () => [{ key: "v1", wasm: 1, asset: "XLM" },
@@ -255,8 +255,7 @@ test("the result of an identity check is a notice of its own, and one that could
 
 test("a Cause v5 refund that is open is a notice, and one that could not be read is never no refund", async () => {
   const refund = { campaignId: "1", title: "Books", payoutUnits: "392000000", openedAt: 1_795_184_000n };
-  // A broken record in another list drops nothing here.
-  const result = await inbox({ v5: async () => ({ refunds: [refund], complete: true }), owned: { "C-v4": [null] } }).mod.readInboxCauseNotices();
+  const result = await inbox({ v5: async () => ({ refunds: [refund], complete: true }) }).mod.readInboxCauseNotices();
   const [notice, ...more] = JSON.parse(JSON.stringify(result.notices)) as CauseNotice[];
   assert.deepEqual([notice, more, result.complete], [{ kind: "refund", deployment: "v5", campaignId: "1", title: "Books", at: "2026-11-20T14:13:20.000Z", amountUnits: "392000000" }, [], true]);
   // It opens the page with the refund card, not Cause v2's form; the words and the row id are the inbox's own.
@@ -264,6 +263,13 @@ test("a Cause v5 refund that is open is a notice, and one that could not be read
   assert.match(causeNoticeRow(notice, "en").title, /^Refund open: you can take back \$39\.20$/);
   assert.equal(new Set(["en", "id", "tl", "vi"].map(locale => causeNoticeRow(notice, locale).title)).size, 4);
   assert.equal((await inbox({ v5: async () => ({ refunds: [refund], complete: false }) }).mod.readInboxCauseNotices()).complete, false);
+  // The same for each read of the earlier causes: the page of gifts, a cause given to, the own causes, a broken record. The
+  // notices that were read stay.
+  for (const [label, options, ids] of [["gifts", { page: Promise.resolve({ ok: false }) }, undefined], ["given", { donated: { "v3-7": Promise.reject(new Error("RPC down")) } }, ["v3-7"]],
+    ["own", { owned: { "C-v4": Promise.reject(new Error("RPC down")) as never } }, []], ["record", { owned: { "C-v4": [null] } }, []]] as [string, Parameters<typeof inbox>[0], string[] | undefined][]) {
+    const part = await inbox({ v5: async () => ({ refunds: [refund], complete: true }), ...options }).mod.readInboxCauseNotices(ids);
+    assert.deepEqual([part.ok, part.complete, part.notices?.length], [true, false, 1], label);
+  }
   // No session or no wallet is an answer; a wallet that could not be read is not.
   const refused = (code: string) => inbox({ wallet: async () => { throw Object.assign(new Error(code), { code }); } }).mod.readInboxCauseNotices();
   assert.deepEqual(JSON.parse(JSON.stringify([await refused("guest"), await refused("no_wallet"), await refused("unavailable")])),

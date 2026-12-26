@@ -15,20 +15,19 @@ const candidate = (item: WalletActivityItem) => (item.kind === "payment" || (ite
   && item.asset.code === "USDC" && (!item.context || (item.direction === "sent" && item.context.type === "wallet-withdrawal"))
   && !item.tip && !item.grant && publicAddress(item.counterparty) && transactionHash(item.hash);
 
-/** Read only when the page has a candidate row, and only its hashes; an unreadable or missing table answers none, and the
- *  rows then read as any other movement. A withdrawal counts once its payment is on the network, whatever the partner says. */
-export async function readRampOrders(ownerId: string, walletAddress: string, items: readonly WalletActivityItem[]): Promise<RampOrders> {
-  const none: RampOrders = new Map();
+/** Read only when the page has a candidate row, and only its hashes; null when the table cannot be read, and the rows
+ *  then read as any other movement. A withdrawal counts once its payment is on the network, whatever the partner says. */
+export async function readRampOrders(ownerId: string, walletAddress: string, items: readonly WalletActivityItem[]): Promise<RampOrders | null> {
   const hashes = [...new Set(items.filter(candidate).map(item => item.hash))];
-  if (!UUID.test(ownerId) || !publicAddress(walletAddress) || !hashes.length) return none;
+  if (!UUID.test(ownerId) || !publicAddress(walletAddress) || !hashes.length) return new Map();
   try {
     const { data, error } = await createSupabaseAdmin().from("ramp_orders").select("kind,status,transaction_hash,partner_account")
       .eq("owner_id", ownerId).eq("wallet_address", walletAddress).in("transaction_hash", hashes);
-    if (error || !Array.isArray(data)) return none;
+    if (error || !Array.isArray(data)) return null;
     return new Map((data as Array<Record<string, unknown>>).flatMap(({ kind, status, transaction_hash: hash, partner_account: partner }) =>
       transactionHash(hash) && publicAddress(partner) && (kind === "withdraw" || (kind === "deposit" && status === "done"))
         ? [[`${kind === "withdraw" ? "sent" : "received"} ${hash}`, partner] as const] : []));
-  } catch { return none; }
+  } catch { return null; }
 }
 
 /** Marks the same transaction with the same account. Anything else to or from that account stays a plain movement. */

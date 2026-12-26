@@ -1,48 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { previewPledgeAllocation } from "../lib/circles/pledge-allocation.ts";
 import type { Circle, CircleCategory } from "../lib/circles/types.ts";
 import type { CircleOrganizer } from "../lib/circles/organizers.ts";
 import { CAUSES_CATALOG_PATH } from "../lib/campaign-discovery.ts";
 import { parseCauseViewState } from "../lib/home-circles.ts";
 
-// Evaluate only known pure fixture/helper modules. Normal Next imports are
-// extensionless, so transpiling avoids changing production import conventions
-// merely to satisfy Node's strip-types resolver. No server/browser is started.
-const cache = new Map<string, Record<string, unknown>>();
-function module(path: string): Record<string, unknown> {
-  const cached = cache.get(path);
-  if (cached) return cached;
-  const output = {} as Record<string, unknown>;
-  cache.set(path, output);
-  const code = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  runInNewContext(code, {
-    exports: output,
-    require(name: string) {
-      if (name === "./organizers") return module("../lib/circles/organizers.ts");
-      if (name === "./types") return module("../lib/circles/types.ts");
-      if (name === "@/lib/ui/currency") return module("../lib/ui/currency.ts");
-      throw new Error(`Unexpected fixture dependency: ${name}`);
-    },
-  });
-  return output;
-}
-const catalog = module("../lib/circles/seed.ts") as {
+const load = appRequire();
+const catalog = load("../lib/circles/seed.ts") as {
   SEED_CIRCLES: Circle[];
   COMPLETED_CIRCLES: Circle[];
   getCircle(id: string): Circle | undefined;
 };
-const profiles = module("../lib/circles/organizers.ts") as {
+const profiles = load("../lib/circles/organizers.ts") as {
   ORGANIZERS: CircleOrganizer[];
   getOrganizer(id: string): CircleOrganizer | undefined;
   getOrganizerForCircle(circle: Pick<Circle, "organizerId" | "organizer" | "organizerLocation">): CircleOrganizer | undefined;
 };
-const allowance = module("../lib/circles/allowance.ts") as {
+const allowance = load("../lib/circles/allowance.ts") as {
   KYC_TIER_CEILING: Record<number, number>;
 };
 const { SEED_CIRCLES, COMPLETED_CIRCLES, getCircle } = catalog;
@@ -294,38 +271,22 @@ type PageElement = { type: unknown; props: Record<string, unknown> };
 class PageRedirect extends Error { path: string; constructor(path: string) { super(`redirect ${path}`); this.path = path; } }
 class PageNotFound extends Error {}
 type ArchiveMapping = { circleId: string; campaignId: string };
-function circlesPage(path: string, preview: boolean, lookups: string[], mappings: ArchiveMapping[] | Error = []) {
-  const transpile = (file: string, jsx: boolean) => ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) },
-  }).outputText;
-  const navigation = {
-    redirect(target: string): never { throw new PageRedirect(target); },
-    notFound(): never { throw new PageNotFound("not found"); },
-  };
-  const closed = {} as Record<string, unknown>;
-  runInNewContext(transpile("../app/circles/closed.ts", false), { exports: closed, require(name: string) {
-    if (name === "next/navigation") return navigation;
-    if (name === "@/lib/campaign-discovery") return { CAUSES_CATALOG_PATH };
-    if (name === "@/lib/local-preview") return { isLocalPreview: preview };
-    if (name === "@/lib/circles/testnet") return { canonicalCircleTestnetSlug: (slug: unknown) =>
-      typeof slug === "string" && SEED_CIRCLES.some(circle => circle.id === slug) ? slug : null };
-    if (name === "@/lib/server/circlesTestnet") return { async readCircleDiscoveryMappings() {
+function circlesPage(path: string, preview: boolean, lookups: string[], mappings: ArchiveMapping[] | Error | null = []) {
+  const screens = CIRCLES_PAGES.map(({ screen }) => [`@/components/screens/${screen}`, { default: screen }]);
+  const element = (type: unknown, props: Record<string, unknown>) => ({ type, props });
+  return appRequire({ stubs: {
+    ...Object.fromEntries(screens), "react/jsx-runtime": { jsx: element, jsxs: element }, "@/components/CauseMissing": { CauseUnread: "CauseUnread" },
+    "next/navigation": {
+      redirect(target: string): never { throw new PageRedirect(target); },
+      notFound(): never { throw new PageNotFound("not found"); },
+    },
+    "@/lib/local-preview": { isLocalPreview: preview },
+    "@/lib/server/circlesTestnet": { async readCircleDiscoveryMappings() {
       if (mappings instanceof Error) throw mappings;
       return mappings;
-    } };
-    throw new Error(`Unexpected closure dependency: ${name}`);
-  } });
-  const exports = {} as { default(props: unknown): PageElement | Promise<PageElement> };
-  runInNewContext(transpile(path, true), { exports, require(name: string) {
-    if (name === "react/jsx-runtime") return { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }) };
-    if (name === "next/navigation") return navigation;
-    if (name === "@/app/circles/closed") return closed;
-    if (name === "@/lib/circles/seed") return { SEED_CIRCLES, getCircle(id: string) { lookups.push(id); return getCircle(id); } };
-    if (name === "@/lib/circles/organizers") return { getOrganizerForCircle };
-    if (name.startsWith("@/components/screens/")) return { default: name.slice("@/components/screens/".length) };
-    throw new Error(`Unexpected Circles page dependency: ${name}`);
-  } });
-  return exports.default;
+    } },
+    "@/lib/circles/seed": { getCircle(id: string) { lookups.push(id); return getCircle(id); } },
+  } })<{ default(props: unknown): PageElement | Promise<PageElement> }>(path).default;
 }
 const CIRCLES_PAGES = [
   { path: "../app/circles/page.tsx", screen: "CirclesDiscoverScreen" },
@@ -360,10 +321,14 @@ test("outside local preview a slug linked to a D4 campaign opens that campaign, 
         (error: unknown) => error instanceof PageRedirect && error.path === target, `${page.path} ${id}`);
       assert.deepEqual(lookups, [], `${page.path} must not read a fictional cause before redirecting`);
     }
-    // A failed or malformed mapping read falls back to the live catalog.
-    for (const broken of [new Error("mapping read failed"), [{ circleId: "tino-relief", campaignId: "07&next=evil" }]]) {
-      await assert.rejects(async () => circlesPage(page.path, false, [], broken)(pageProps("tino-relief")),
-        (error: unknown) => error instanceof PageRedirect && error.path === "/causes", page.path);
+    // A malformed campaign id falls back to the live catalog.
+    await assert.rejects(async () => circlesPage(page.path, false, [], [{ circleId: "tino-relief", campaignId: "07&next=evil" }])(pageProps("tino-relief")),
+      (error: unknown) => error instanceof PageRedirect && error.path === "/causes", page.path);
+    // One that could not be read says so, with Try again: that donor's money may be in the campaign nobody looked up.
+    for (const unread of [new Error("mapping read failed"), null]) {
+      const lookups: string[] = [];
+      assert.equal((await circlesPage(page.path, false, lookups, unread)(pageProps("tino-relief"))).type, "CauseUnread", page.path);
+      assert.deepEqual(lookups, []);
     }
   }
   // The catalog-level routes never resolve a slug.

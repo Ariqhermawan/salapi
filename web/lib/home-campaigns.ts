@@ -1,7 +1,7 @@
 import { causeMorePhotos } from "./cause-collage.ts";
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
-import { causeApiNamespace, causeHasRoom, type CauseV2RouteKey } from "./cause-deployment.ts";
+import { causeApiNamespace, causeHasRoom, causeRaisedUnits, type CauseV2RouteKey } from "./cause-deployment.ts";
 import { catalogPageBody } from "./catalog-fresh.ts";
 import { causeCatalogListing, type CauseCatalogListing, type UsdcCatalogSet } from "./cause-v2-catalog.ts";
 import { causeUnitsPercent, trendingEligible, trendingScore } from "./cause-trending.ts";
@@ -25,10 +25,13 @@ export type HomeCause = {
   createdAt: string;
   fundingDeadline: string;
   goal: string;
+  /** Every donation in full: the raised figure (lib/cause-deployment.ts causeRaisedUnits). */
+  total: string;
+  /** After the fees: only what an earlier contract closes on (causeHasRoom), never shown. */
   netTotal: string;
   /** Eligible distinct donors in the last 7 days (lib/cause-trending.ts; null: donations not read). */
   recentDonorCount: number | null;
-  /** Trending inputs (lib/cause-trending.ts): eligible donors in 72 h, their net units in 7 days and their heat. */
+  /** Trending inputs (lib/cause-trending.ts): eligible donors in 72 h, what they gave in 7 days and their heat. */
   recentDonors72h?: number | null;
   recentNetTotal?: string | null;
   recentDonorHeat?: number | null;
@@ -98,7 +101,7 @@ function homeCause(value: unknown): value is HomeCause {
     && typeof value.title === "string" && value.title.trim().length > 0
     && typeof value.category === "string" && value.category.trim().length > 0
     && cover(value.coverSrc) && unsigned(value.createdAt) && unsigned(value.fundingDeadline)
-    && amount(value.goal) && value.goal !== "0" && amount(value.netTotal)
+    && amount(value.goal) && value.goal !== "0" && amount(value.total) && amount(value.netTotal)
     && (value.recentDonorCount === null || typeof value.recentDonorCount === "number"
       && Number.isSafeInteger(value.recentDonorCount) && value.recentDonorCount >= 0);
 }
@@ -141,7 +144,7 @@ function homeCauseView(cause: HomeCause & Record<string, unknown>, now: string):
   const organizer = homeOrganizer(cause);
   const morePhotos = causeMorePhotos(cause.coverSrc, cause.media);
   return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, ...(morePhotos.length ? { morePhotos } : {}), createdAt: cause.createdAt,
-    fundingDeadline: cause.fundingDeadline, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
+    fundingDeadline: cause.fundingDeadline, goal: cause.goal, total: cause.total, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
     ...homeTrendFields(cause), ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}) };
 }
 
@@ -463,18 +466,18 @@ function descending(a: bigint, b: bigint): number {
   return a > b ? -1 : a < b ? 1 : 0;
 }
 
-type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "netTotal" | "recentDonorCount"
+type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "total" | "recentDonorCount"
   | "recentDonors72h" | "recentNetTotal" | "recentDonorHeat" | "donorCount"> & { fundingDeadline?: string };
 
 /** The closest to its goal first, each cause as [raised, goal] in one unit, compared exactly (cross-multiplied, no float).
- *  One that has reached its goal and still takes gifts (a Cause v5) comes after every cause still short of its own. */
+ *  One that has reached its goal and still takes gifts (causeGoalMetStillOpen) comes after every cause still short of its own. */
 export function byShareOfGoal(a: readonly [bigint, bigint], b: readonly [bigint, bigint]): number {
   return Number(a[0] >= a[1]) - Number(b[0] >= b[1]) || descending(a[0] * b[1], b[0] * a[1]);
 }
 
 /** Almost there's order: `byShareOfGoal` in on-chain units, ties to the one with fewer days left. */
 function closestToGoalFirst<T extends PickFields>(a: T, b: T): number {
-  const share = (cause: T) => [BigInt(cause.netTotal), BigInt(cause.goal)] as const;
+  const share = (cause: T) => [BigInt(causeRaisedUnits(cause)), BigInt(cause.goal)] as const;
   const deadline = (cause: T) => cause.fundingDeadline === undefined ? 0n : BigInt(cause.fundingDeadline);
   return byShareOfGoal(share(a), share(b)) || -descending(deadline(a), deadline(b));
 }
@@ -496,7 +499,7 @@ function rankHomeCauses<T extends PickFields>(causes: T[], now: string) {
         || descending(BigInt(a.createdAt), BigInt(b.createdAt))),
     new: causes.filter(cause => (time - BigInt(cause.createdAt)) / DAY <= 14n)
       .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
-    almost: causes.filter(cause => BigInt(cause.netTotal) * 2n >= BigInt(cause.goal) && BigInt(cause.netTotal) < BigInt(cause.goal))
+    almost: causes.filter(cause => { const raised = BigInt(causeRaisedUnits(cause)), goal = BigInt(cause.goal); return raised * 2n >= goal && raised < goal; })
       .sort(closestToGoalFirst),
   };
 }
@@ -544,7 +547,7 @@ export function homeCausesClosestFirst<T extends PickFields>(causes: readonly T[
 /** The pick's progress in on-chain units, the Causes page's own figure (`causeUnitsPercent`): two decimals toward zero,
  *  never past 100, so an open cause at 99.996% reads 99.99% here too, never 100%. */
 export function homeCauseProgress(cause: HomeCause): number {
-  return causeUnitsPercent(cause.netTotal, cause.goal);
+  return causeUnitsPercent(causeRaisedUnits(cause), cause.goal);
 }
 
 /** Every cause one tag holds, by the same rule as its card, in the category picked on Home, in the rule's order. */

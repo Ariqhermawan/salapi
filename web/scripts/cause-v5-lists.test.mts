@@ -256,3 +256,38 @@ test("until the switch is `default` a v5 gift moves no landing figure and v5 is 
   w.chain.down = true;
   assert.deepEqual((await w.after()).map(({ causes, raised }) => [causes, raised]), [[whole.causes, whole.raised]], "a list read in part is no figure");
 });
+
+/** An organizer's own list over what the contract answers, the published pages and the admin's holds. */
+function ownList(causes: unknown[], { pages = async (ids: string[]) => ids.map(campaignId => ({ campaignId })), controls = noControls }: { pages?: (ids: string[]) => Promise<unknown[]>; controls?: ReturnType<typeof controlsStub> } = {}) {
+  const registry = loadRegistry({ pin: { v5: IDS.v5, usdcVault: IDS.usdcVault }, env: { SALAPI_CAUSE_V5: "default" } });
+  const empty = { select: () => empty, in: () => empty, order: () => empty, limit: () => empty, abortSignal: async () => ({ data: [], error: null }) };
+  const metadata = JSON.stringify({ organizer: {}, beneficiary: {} });
+  return appRequire({ globals: { process: { env: registry.env } }, stubs: {
+    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/causeV5Rollout": registry.causeV5Rollout, "@/lib/server/causeControls": controls,
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => empty }) }, "@/lib/server/causeV5Launch": strict("launch", { hasLaunchedCauseV5: async () => true }),
+    "@/lib/server/causeV5Request": { record: (value: unknown) => !!value && typeof value === "object" && !Array.isArray(value) },
+    "@/lib/server/causeV5Withdrawals": strict("withdrawals", { readOrganizerWithdrawals: async () => [] }), "@/lib/server/causeV2Trending": strict("trending", {}),
+    "@/lib/server/causeCampaignV5": strict("causeCampaignV5", { verifiedCauseV5: async () => ({ contractId: IDS.v5 }) }),
+    "@/lib/server/causeV1Drafts": strict("causeV1Drafts", { readPublishedCausesByCampaign: async (_contract: string, ids: string[]) => (await pages(ids) as { campaignId: string; media?: unknown[] }[])
+      .map(row => ({ metadataHash: "09".repeat(32), metadataJson: metadata, media: [{ type: "image", url: "https://media.example.test/a.jpg", cover: true }], ...row })) }),
+    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, sc: { u64: (value: bigint) => value, u32: (value: number) => value },
+      readContract: async (_contract: string, method: string, args: [bigint, number]) => method === "clock" ? NOW : causes.filter(cause => args[0] === 0n || (cause as { id: bigint }).id < args[0]).slice(0, args[1]) }),
+  } })<typeof import("../lib/server/causeV5Lists.ts")>("@/lib/server/causeV5Lists");
+}
+const OWNER = "11111111-1111-4111-8111-111111111111";
+
+test("an organizer's own cause that does not read is never missing from their list without a word; a stranger's says nothing", async () => {
+  const mine = onChain(1n), broken = (config: Record<string, unknown>) => onChain(2n, { title: 5 }, config);
+  assert.deepEqual((await ownList([broken({ creator: account(3) }), mine]).ownedCampaignsV5(OWNER, ORGANIZER)).map(({ campaign }) => campaign.id), [1n]);
+  for (const config of [{}, { creator: null }]) await assert.rejects(ownList([broken(config), mine]).ownedCampaignsV5(OWNER, ORGANIZER), /unavailable/);
+});
+
+test("whether the profile lists a cause is not said while its page or an admin's hold on it could not be read", async () => {
+  const shown = async (...world: Parameters<typeof ownList>) => (await ownList(...world).ownedCausesV5(OWNER, ORGANIZER)).map(row => row.onProfile);
+  const down = async () => { throw new Error("database down"); };
+  assert.deepEqual(await shown([onChain(1n)]), [true]);
+  assert.deepEqual([await shown([onChain(1n)], { pages: down }), await shown([onChain(1n)], { controls: controlsStub(null) })], [[null], [null]]);
+  // What is known either way stays an answer: hidden by its organizer or an admin, and no page at all.
+  assert.deepEqual([await shown([onChain(1n, { unlisted: true })], { pages: down }), await shown([onChain(1n)], { pages: down, controls: controlsStub([[`${IDS.v5}:1`, "hide"]]) }),
+    await shown([onChain(1n)], { pages: async () => [] })], [[false], [false], [false]]);
+});

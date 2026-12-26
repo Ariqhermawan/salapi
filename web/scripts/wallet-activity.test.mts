@@ -143,7 +143,7 @@ type Options = { preview?: boolean; configured?: boolean; adminConfigured?: bool
   phase?: "off" | "preview" | "default"; valuationThrow?: unknown;
   /** This owner's usdc_grants transactions (hash → treasury), as readSalapiGrantTransactions answers them; a read that
    *  fails. The real reader has its own suite (wallet-activity-grant.test.mts). */
-  grants?: Map<string, string>; grantsThrow?: unknown;
+  grants?: Map<string, string>; grantsThrow?: unknown; /** The payment partner's orders can't be read. */ rampUnread?: boolean;
   /** SALAPI_USDC_ROLLOUT_OWNERS for `phase` (the vault this viewer's `/vault` shows), the dev/CI harness phase cookie, or a
    *  phase read that fails. */
   owners?: string; harnessPhase?: "default" | null; phaseThrow?: unknown;
@@ -206,7 +206,7 @@ function setup(options: Options = {}) {
     "./walletActivityGrant": { markSalapiGrants: grantMarking.markSalapiGrants, async readSalapiGrantTransactions(owner: string, wallet: string) {
       calls.grantReads.push([owner, wallet]); if ("grantsThrow" in options) throw options.grantsThrow; return options.grants ?? new Map(); } },
     // Its own suite is ramp-orders.test.mts.
-    "./walletActivityTopup": { markRampOrders: (items: WalletActivityItem[]) => items, readRampOrders: async () => new Map() },
+    "./walletActivityTopup": { markRampOrders: (items: WalletActivityItem[]) => items, readRampOrders: async () => options.rampUnread ? null : new Map() },
     "./walletActivityReturn": { markCauseReturns: returnMarking.markCauseReturns, readCauseReturns: async () => options.returns ?? new Map() },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: WalletActivityItem[]) => { calls.tipped.push(items.map(item => item.id));
       return { items: options.fold ? options.fold(items) : items, withheld: new Set<string>() }; } },
@@ -325,6 +325,12 @@ test("the sign-up grant is named by this owner's usdc_grants hash and treasury; 
     const screen = setup({ phase: "default", records, ...options }); const page = await screen.invoke();
     assert.equal(page.ok, true); if (page.ok) assert.ok(page.items.every(item => item.grant === undefined), JSON.stringify(Object.keys(options)));
   }
+});
+
+test("payment partner orders that can't be read leave the page whole, and the page says its labels were not read", async () => {
+  const [read, unread] = [await setup({ records: [record()] }).invoke(), await setup({ records: [record()], rampUnread: true }).invoke()];
+  assert.ok(read.ok && unread.ok);
+  assert.deepEqual([read.items.length, unread.items.length, read.labelsUnread, unread.labelsUnread], [1, 1, undefined, true]);
 });
 
 test("a refund paid from a stopped cause's own wallet carries its cause and the cause's title", async () => {

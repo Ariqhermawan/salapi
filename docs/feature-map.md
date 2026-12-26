@@ -68,9 +68,9 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 10. Aktivitas dan resi
 - **Sebutan:** riwayat, History, bukti transaksi, resi. **Rute:** `/activity`, `/activity/[id]`.
-- **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/ActivityDiary.tsx` (baris dan kartu buku harian di HP), `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
+- **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/ActivityDiary.tsx` (satu daftar rapi di HP: kartu per hari, baris seragam), `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
 - **Komputer:** `components/web/WebActivity.tsx` (ringkasan bulan, tabel, dan History orang yang dipilih), `components/web/WebActivityCause.tsx` (kartu, donasi, dan bukti cause v3 sampai v5 dari donasi yang dipilih).
-- **Cek:** hari dan jam menurut zona waktu pembaca (`lib/time-zone.ts`), total bulan sama dengan jumlah barisnya. `e2e/wallet-activity.spec.ts`.
+- **Cek:** hari dan jam menurut zona waktu pembaca (`lib/time-zone.ts`), total bulan sama dengan jumlah barisnya, tip cause v3/v4 menyatu dengan donasinya hanya kalau pasti (`foldGiftTipRows` di `lib/wallet-activity.ts`). `scripts/activity-diary.test.mts`, `e2e/wallet-activity.spec.ts`, `e2e/wallet-activity-live.spec.ts`.
 
 ## 11. Kirim dan terima
 - **Sebutan:** Send, transfer lewat @username, QR. **Rute:** `/send`, `/send/success/[id]`, `/receive`.
@@ -92,7 +92,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Berkas:** `components/YouProfile.tsx`, `components/YouTabs.tsx`, `components/screens/SettingsScreen.tsx` (isi `/you`), `components/screens/OrganizerProfileScreen.tsx`.
 - **Your causes:** satu-satunya daftar kelola galang dana, `/you?tab=causes` (`YOUR_CAUSES_PATH` di `lib/ui/app-tabs.ts`). Kartu dan lembar uangnya `components/YourCauses.tsx`; daftar semua versi kontrak `lib/owned-causes.ts`; langkah berikutnya per keadaan hanya di `lib/owned-cause-step.ts`. Di preview lokal: `/you?causes=none|one|old|many`.
 - **Followers, Following, Causes supported:** di `/you` ketiganya tombol; dua yang pertama membuka lembar `components/FollowListSheet.tsx`, yang ketiga membuka tab Supported. Namanya hanya untuk pemilik daftar (`readOwnFollowList` di `lib/server/organizerFollows.ts`); di profil publik tetap angka. Halaman uji: `/qa-your-causes?card=3,0`.
-- **Riwayat uang per cause:** satu daftar `components/cause/CauseHistory.tsx` untuk tiga tempat: lembar Money and history, bagian Money by cause di tab Trust profil publik (`components/organizer/OrganizerMoney.tsx`), dan halaman cause v5. Isinya dari `lib/cause-history.ts` dan `lib/server/causeHistory.ts`; versi publiknya `/api/public/cause-history/[id]`, hanya uang yang sudah sampai dan fotonya. Gagal baca ditulis gagal dengan Try again, bukan "belum ada".
+- **Riwayat uang per cause:** satu daftar `components/cause/CauseHistory.tsx` untuk tiga tempat: lembar Money and history, bagian Money by cause di tab Trust profil publik (`components/organizer/OrganizerMoney.tsx`), dan halaman cause v5. Isinya dari `lib/cause-history.ts` dan `lib/server/causeHistory.ts`; versi publiknya `/api/public/cause-history/[id]`, hanya uang yang sudah sampai dan fotonya. Tiap penarikan menyebut fee yang ikut keluar (`components/cause/WithdrawalFees.tsx`, juga di bawah Funds released halaman v2 sampai v4): angka yang tercatat di kontrak atau baris tersimpan, bukan hitungan persen. Gagal baca ditulis gagal dengan Try again, bukan "belum ada".
 - **Cek:** yang terlihat orang lain sama dengan pilihan "Hanya kamu", foto profil, pengikut, yang butuh tindakan paling atas. `e2e/cause-organizer-profile.spec.ts`, `e2e/web-notifications-manage.spec.ts`, `e2e/you-people.spec.ts`.
 
 ## 14. Masuk, sambutan, dan username

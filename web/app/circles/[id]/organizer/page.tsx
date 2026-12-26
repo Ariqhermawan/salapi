@@ -4,6 +4,7 @@ import { getCircle, SEED_CIRCLES } from "@/lib/circles/seed";
 import { getOrganizerForCircle } from "@/lib/circles/organizers";
 import type { Circle } from "@/lib/circles/types";
 import { closeCircleSlugOutsidePreview } from "@/app/circles/closed";
+import { CauseUnread } from "@/components/CauseMissing";
 
 export const metadata = {
   title: "Example organizer profile · Salapi Circles preview",
@@ -14,7 +15,7 @@ export default async function CircleOrganizerPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await closeCircleSlugOutsidePreview(params);
+  if (await closeCircleSlugOutsidePreview(params)) return <CauseUnread />;
   const { id } = await params;
   const circle = getCircle(id);
   if (!circle) notFound();

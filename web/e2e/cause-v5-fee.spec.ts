@@ -308,7 +308,7 @@ test.describe("on a computer", () => {
     await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)}; ${popup}
       const root = require('react-dom/client').createRoot(document.getElementById('root'));
       window.show = () => root.render(require('react').createElement(require('@/components/web/WebQuickDonate').default, { onClose(){ root.render(null); },
-        cause: { id: 'v5-1', title: 'School books', category: 'Education', coverSrc: null, createdAt: '0', fundingDeadline: '0', goal: '10000000000', netTotal: '0', recentDonorCount: 0 } }));
+        cause: { id: 'v5-1', title: 'School books', category: 'Education', coverSrc: null, createdAt: '0', fundingDeadline: '0', goal: '10000000000', total: '0', netTotal: '0', recentDonorCount: 0 } }));
       window.show();` });
     return page.frameLocator("iframe[data-web-popup=donate]");
   }

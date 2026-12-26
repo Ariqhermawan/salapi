@@ -52,6 +52,9 @@ export const REVAMP_MONEY_COPY = {
   "Activity source": ["Source ng activity", "Sumber aktivitas", "Nguồn hoạt động"],
   "Checking the original transaction…": ["Chine-check ang orihinal na transaksyon…", "Mengecek transaksi awal…", "Đang kiểm tra giao dịch ban đầu…"],
   "This is a read-only check. No new transfer is being submitted.": ["Check lang ito, read-only. Walang bagong transfer na sine-send.", "Ini cuma pengecekan (read-only). Tidak ada transfer baru yang dikirim.", "Đây chỉ là kiểm tra (chỉ đọc). Không có giao dịch mới nào được gửi."],
+  // Send's Review while an earlier Send has no known result, or while that could not be read (app/actions.ts).
+  "An earlier transfer is still being checked. Nothing new was sent.": ["Chine-check pa ang naunang transfer. Walang bagong na-send.", "Transfer sebelumnya masih dicek. Belum ada yang baru dikirim.", "Giao dịch trước vẫn đang được kiểm tra. Chưa có gì mới được gửi."],
+  "Your earlier transfers could not be checked. Nothing was sent. Try again.": ["Hindi ma-check ang mga nauna mong transfer. Walang na-send. Subukan ulit.", "Transfer kamu sebelumnya belum bisa dicek. Belum ada yang dikirim. Coba lagi.", "Chưa kiểm tra được các giao dịch trước của bạn. Chưa có gì được gửi. Vui lòng thử lại."],
   "Your account could not be checked. Try again.": ["Hindi ma-check ang account mo. Subukan ulit.", "Akun kamu belum bisa dicek. Coba lagi.", "Chưa kiểm tra được tài khoản. Vui lòng thử lại."],
   "Refresh activity": ["I-refresh ang activity", "Muat ulang aktivitas", "Tải lại hoạt động"],
   "Your Testnet history could not be loaded. Try again.": ["Hindi ma-load ang Testnet history mo. Subukan ulit.", "Riwayat Testnet kamu belum bisa dimuat. Coba lagi.", "Chưa tải được lịch sử Testnet. Vui lòng thử lại."],

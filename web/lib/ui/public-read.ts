@@ -3,7 +3,8 @@ import type { CampaignDonorFeedResult } from "@/lib/campaign-donor";
 import type { Campaign } from "@/lib/campaign";
 import type { CauseHistoryItem } from "@/lib/cause-history";
 
-export type PublicCampaignState = { ok: true; contractId: string; now: string; campaigns: Omit<Campaign, "contribution">[]; circleLinks?: Record<string, string> }
+export type PublicCampaignState = { ok: true; contractId: string; now: string; campaigns: Omit<Campaign, "contribution">[]; circleLinks?: Record<string, string>;
+  /** The links could not be read: a campaign without one may still be a catalog cause. */ linksUnread?: true }
   | { ok: false; error: string };
 
 /** Display-only GETs can run beside private reads without the Server Action queue.

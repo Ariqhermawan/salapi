@@ -198,7 +198,7 @@ export async function publicCauseV1Catalog(beforeValue: unknown = "0", browse = 
       const trend = causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, Number(trending.asOf));
       cause.recentDonorCount = trend.donors7d;
       cause.recentDonors72h = trend.donors72h;
-      cause.recentNetTotal = trend.net7d;
+      cause.recentNetTotal = trend.raised7d;
       cause.recentDonorHeat = trend.heat;
     }
     return { ok: true, page: { contractId, now, nextBefore, trendingAsOf: trending?.asOf ?? null, causes: withCreatorNames } };

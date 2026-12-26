@@ -1,3 +1,4 @@
+import { causeRaisedUnits } from "@/lib/cause-deployment";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { estimateUsdc, type MarketPriceResult } from "@/lib/market-prices";
 import { formatUsdcList, usdcUnitsToCents } from "@/lib/usdc-money";
@@ -11,7 +12,8 @@ export function formatUsdCents(cents: number): string {
 export type CauseAsset = "XLM" | "USDC";
 
 export type CauseAmounts = {
-  netTotal: string;
+  /** Every donation in full: what the raised figure is (`causeRaisedUnits`). */
+  total: string;
   goal: string;
   goalUsdCents: number | null;
   /** The deployment's token. A USDC cause's figures are exact dollars and never read the market quote. */
@@ -32,9 +34,9 @@ const usdcCents = (value: string): number => Number(usdcUnitsToCents(usdcUnits(v
 function usdcCauseDisplay(cause: CauseAmounts) {
   const goal = usdcUnits(cause.goal);
   return {
-    raisedCents: usdcCents(cause.netTotal),
+    raisedCents: usdcCents(causeRaisedUnits(cause)),
     targetCents: goal > 0n ? usdcCents(cause.goal) : 0,
-    raisedDisplay: formatUsdcList(usdcUnits(cause.netTotal)),
+    raisedDisplay: formatUsdcList(usdcUnits(causeRaisedUnits(cause))),
     targetDisplay: goal > 0n ? formatUsdcList(goal) : undefined,
   };
 }
@@ -51,7 +53,7 @@ function usdcCauseDisplay(cause: CauseAmounts) {
  */
 export function causeAmountDisplay(cause: CauseAmounts, prices: MarketPriceResult | null) {
   if (cause.asset === "USDC") return usdcCauseDisplay(cause);
-  const estimate = prices ? estimateUsdc(cause.netTotal, prices) : null;
+  const estimate = prices ? estimateUsdc(causeRaisedUnits(cause), prices) : null;
   const raisedCents = estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : 0;
   // A missing or malformed goal reads as "no recorded USD goal", never as $0.00
   // or NaN: a reader may be on a build older or newer than the API they reach.
@@ -64,7 +66,7 @@ export function causeAmountDisplay(cause: CauseAmounts, prices: MarketPriceResul
   return {
     raisedCents,
     targetCents: inXlm ? 0 : goalCents,
-    raisedDisplay: inXlm ? `${formatXlmDisplay(cause.netTotal)} XLM` : `≈ ${formatUsdCents(raisedCents)} USDC`,
+    raisedDisplay: inXlm ? `${formatXlmDisplay(causeRaisedUnits(cause))} XLM` : `≈ ${formatUsdCents(raisedCents)} USDC`,
     targetDisplay: inXlm
       ? BigInt(cause.goal) > 0n ? `${formatXlmDisplay(cause.goal)} XLM` : undefined
       : formatUsdCents(goalCents),
@@ -103,7 +105,7 @@ export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult 
     // The prototype's own cards are USDC causes, so a USDC cause reads exactly as they do ("862.07 USDC", "1,540.00"),
     // now exact: to the cent, toward zero (never more than raised), "< 0.01 USDC" below a cent, and no estimate to announce.
     const amounts = usdcCauseDisplay(cause);
-    const raised = usdcUnits(cause.netTotal);
+    const raised = usdcUnits(causeRaisedUnits(cause));
     return {
       raisedCents: amounts.raisedCents,
       targetCents: amounts.targetCents,
@@ -114,13 +116,13 @@ export function causeCardAmounts(cause: CauseAmounts, prices: MarketPriceResult 
   }
   const amounts = causeAmountDisplay(cause, prices);
   const inUsdc = amounts.targetCents > 0;
-  const raisedNothing = BigInt(cause.netTotal) === 0n;
+  const raisedNothing = BigInt(causeRaisedUnits(cause)) === 0n;
   return {
     raisedCents: amounts.raisedCents,
     targetCents: amounts.targetCents,
     raisedDisplay: inUsdc
       ? raisedNothing || amounts.raisedCents === 0 ? "0 USDC" : `${cardFigure(amounts.raisedCents)} USDC`
-      : raisedNothing ? "0 XLM" : `${formatXlmDisplay(cause.netTotal)} XLM`,
+      : raisedNothing ? "0 XLM" : `${formatXlmDisplay(causeRaisedUnits(cause))} XLM`,
     targetDisplay: inUsdc ? cardFigure(amounts.targetCents)
       : BigInt(cause.goal) > 0n ? formatXlmDisplay(cause.goal) : undefined,
     raisedEstimate: inUsdc && !raisedNothing,
@@ -139,8 +141,8 @@ function causeCardDollars(cause: CauseAmounts, prices: MarketPriceResult | null)
     const estimate = prices && UNITS.test(stroops) ? estimateUsdc(stroops, prices) : null;
     return estimate !== null && Number.isFinite(estimate * 100) ? Math.round(estimate * 100) : null;
   };
-  const raisedNothing = !UNITS.test(cause.netTotal) || BigInt(cause.netTotal) === 0n;
-  const raised = cents(cause.netTotal);
+  const raisedNothing = BigInt(causeRaisedUnits(cause)) === 0n;
+  const raised = cents(causeRaisedUnits(cause));
   const recordedGoal = typeof cause.goalUsdCents === "number" && Number.isSafeInteger(cause.goalUsdCents)
     && cause.goalUsdCents > 0 ? cause.goalUsdCents : null;
   const estimatedGoal = UNITS.test(cause.goal) && BigInt(cause.goal) > 0n ? cents(cause.goal) : null;
@@ -178,8 +180,8 @@ export const centsToGo = (raisedCents: number, targetCents: number): string | nu
   targetCents > raisedCents ? formatUsdCents(targetCents - raisedCents) : null;
 
 /** The same for a Home cause: exact on a USDC cause; null on an earlier XLM one, whose dollars are only an estimate. */
-export const causeToGo = (cause: { id: string; netTotal: string; goal: string }): string | null =>
-  /^v[345]-/.test(cause.id) ? centsToGo(usdcCents(cause.netTotal), usdcCents(cause.goal)) : null;
+export const causeToGo = (cause: { id: string; total: string; goal: string }): string | null =>
+  /^v[345]-/.test(cause.id) ? centsToGo(usdcCents(causeRaisedUnits(cause)), usdcCents(cause.goal)) : null;
 
 /**
  * The Home cause peek's raised and goal figures. A v3 cause is USDC, exactly ("$12.50"). An earlier XLM cause reads as
@@ -187,15 +189,15 @@ export const causeToGo = (cause: { id: string; netTotal: string; goal: string })
  * 2026): then it is the "≈ $" market estimate, and null without a usable quote (the peek says "Value unavailable" and
  * leaves the goal out). Display only: the stroops are untouched.
  */
-export function causePeekAmounts(cause: { id: string; netTotal: string; goal: string }, prices: MarketPriceResult | null,
+export function causePeekAmounts(cause: { id: string; total: string; goal: string }, prices: MarketPriceResult | null,
   dollarsOnly = false): { unit: "XLM"; raised: string; goal: string } | { unit: "USD"; raised: string | null; goal: string | null } {
-  if (/^v[345]-/.test(cause.id)) return { unit: "USD", raised: formatUsdcList(usdcUnits(cause.netTotal)), goal: formatUsdcList(usdcUnits(cause.goal)) };
-  if (!dollarsOnly) return { unit: "XLM", raised: formatXlmDisplay(cause.netTotal, 2), goal: formatXlmDisplay(cause.goal, 2) };
+  if (/^v[345]-/.test(cause.id)) return { unit: "USD", raised: formatUsdcList(usdcUnits(causeRaisedUnits(cause))), goal: formatUsdcList(usdcUnits(cause.goal)) };
+  if (!dollarsOnly) return { unit: "XLM", raised: formatXlmDisplay(causeRaisedUnits(cause), 2), goal: formatXlmDisplay(cause.goal, 2) };
   const estimate = (stroops: string) => {
     if (!UNITS.test(stroops)) return null;
     if (BigInt(stroops) === 0n) return formatUsdCents(0);
     const value = prices ? estimateUsdc(stroops, prices) : null;
     return value !== null && Number.isFinite(value * 100) ? `≈ ${formatUsdCents(Math.round(value * 100))}` : null;
   };
-  return { unit: "USD", raised: estimate(cause.netTotal), goal: estimate(cause.goal) };
+  return { unit: "USD", raised: estimate(causeRaisedUnits(cause)), goal: estimate(cause.goal) };
 }

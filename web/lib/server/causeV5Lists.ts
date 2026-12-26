@@ -31,19 +31,29 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 const PAGE = CAUSE_V2_CATALOG_PAGE_SIZE;
 
-/** `campaigns(before, limit)`: newest first, their ids one after another. `newest` is the first one's id. */
-async function readPage(contractId: string, before: bigint, limit = PAGE): Promise<{ newest: bigint; campaigns: CauseV5Campaign[] }> {
+/** `campaigns(before, limit)`: newest first, their ids one after another. `newest` is the first one's id. `refused`: the
+ *  rows that do not read as a cause of this contract. A public list leaves them out; their organizer's must not. */
+async function readPage(contractId: string, before: bigint, limit = PAGE): Promise<{ newest: bigint; campaigns: CauseV5Campaign[]; refused: unknown[] }> {
   const rows = await readContract(contractId, "campaigns", [sc.u64(before), sc.u32(limit)]);
   if (!Array.isArray(rows)) throw new Error("The Cause v5 list is unavailable.");
   const [first] = rows as unknown[], newest = first === undefined ? 0n : record(first) && typeof first.id === "bigint" ? first.id : null;
   if (newest === null) throw new Error("The Cause v5 list is unavailable.");
   const token = causeDeployment("v5")?.tokenSac;
-  return { newest, campaigns: (rows as unknown[]).flatMap(row => {
-    try { const campaign = parseCauseV5Campaign(row); return campaign.token === token ? [campaign] : []; } catch { return []; }
-  }) };
+  const campaigns: CauseV5Campaign[] = [], refused: unknown[] = [];
+  for (const row of rows as unknown[]) {
+    let campaign: CauseV5Campaign | null = null;
+    try { campaign = parseCauseV5Campaign(row); } catch { /* Counted below. */ }
+    if (campaign && campaign.token === token) campaigns.push(campaign);
+    else refused.push(row);
+  }
+  return { newest, campaigns, refused };
 }
 
-/** Every cause this account launched, newest first, hidden and ended ones too: any of them may still hold money. */
+/** Whether a refused row is this wallet's cause, or may be: its creator cannot be told. */
+const mayBeOwn = (row: unknown, wallet: string) => !record(row) || !record(row.config) || typeof row.config.creator !== "string" || row.config.creator === wallet;
+
+/** Every cause this account launched, newest first, hidden and ended ones too: any of them may still hold money. Throws
+ *  when one of them cannot be read, so that it is never missing without a word. */
 export async function ownedCampaignsV5(ownerId: string, wallet: string): Promise<Array<{ contractId: string; campaign: CauseV5Campaign }>> {
   // Asked first, from the database: someone who never launched one costs no read on Stellar.
   if (!await hasLaunchedCauseV5(ownerId)) return [];
@@ -52,7 +62,9 @@ export async function ownedCampaignsV5(ownerId: string, wallet: string): Promise
   // ponytail: one read per 20 causes ever launched, side by side; give the drafts table an index by organizer past a few hundred.
   const older: Array<ReturnType<typeof readPage>> = [];
   for (let before = first.newest - BigInt(PAGE) + 1n; before > 1n; before -= BigInt(PAGE)) older.push(readPage(contractId, before));
-  return [first, ...await Promise.all(older)].flatMap(page => page.campaigns).flatMap(campaign => campaign.creator === wallet ? [{ contractId, campaign }] : []);
+  const pages = [first, ...await Promise.all(older)];
+  if (pages.some(page => page.refused.some(row => mayBeOwn(row, wallet)))) throw new Error("A Cause v5 cause of this organizer is unavailable.");
+  return pages.flatMap(page => page.campaigns).flatMap(campaign => campaign.creator === wallet ? [{ contractId, campaign }] : []);
 }
 
 /** `rows` is newest first. A cause has one open withdrawal at a time, and the next one waits for "Yes, I see it". One that
@@ -98,11 +110,17 @@ export async function ownedCausesV5(ownerId: string, wallet: string): Promise<Ca
   const campaigns = mine.map(({ campaign }) => campaign), controls = readCauseControls();
   const [pages, rows, held, controlled] = await Promise.all([causeV5Pages(contractId, campaigns), readOrganizerWithdrawals(ownerId, contractId).catch(() => null),
     heldBack(contractId, campaigns, controls), controls.catch(() => null)]);
+  // Null while the cause's page or an admin's hold on it could not be read: then nobody says whether the profile lists it.
+  const onProfile = (campaign: CauseV5Campaign): boolean | null => {
+    const page = pages.get(campaign.id);
+    if (!everyone || !listed(campaign, true) || controlled?.get(controlKey(contractId, campaign.id))?.hidden || page === undefined || page?.photos.length === 0) return false;
+    return page && controlled ? true : null;
+  };
   return mine.map(({ campaign }) => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
     state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, category: campaign.category, createdAt: ledgerMs(campaign.createdAt),
     donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
     withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
-    poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !controlled?.get(controlKey(contractId, campaign.id))?.hidden && !!pages.get(campaign.id)?.photos.length,
+    poolUnits: campaign.pool.toString(), onProfile: onProfile(campaign),
     unsettled: unsettled(rows, campaign), money: homeMoney(campaign), held: held.get(campaign.id) }));
 }
 
@@ -154,7 +172,7 @@ export async function publicCauseV5Catalog(offset: number, browse: boolean): Pro
         const name = names.get(cause.creatorWallet), trend = trending && cause.state === "Funding" && !cause.paused
           ? causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, +trending.asOf) : null;
         return { ...cause, creatorUsername: typeof name === "string" && /^[a-z0-9_]{3,32}$/.test(name) ? name : null,
-          ...(trend ? { recentDonorCount: trend.donors7d, recentDonors72h: trend.donors72h, recentNetTotal: trend.net7d, recentDonorHeat: trend.heat } : {}) };
+          ...(trend ? { recentDonorCount: trend.donors7d, recentDonors72h: trend.donors72h, recentNetTotal: trend.raised7d, recentDonorHeat: trend.heat } : {}) };
       }) } };
   } catch { return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }; }
 }

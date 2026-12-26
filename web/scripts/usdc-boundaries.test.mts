@@ -269,7 +269,7 @@ test("[C1] the archive role is checked at prepare too: once v3 is current a bare
   }
 });
 
-function vaultActions(registry: Registry, signer = guardians[0], configs: Record<string, string[]> = {}) {
+function vaultActions(registry: Registry, signer = guardians[0], configs: Record<string, string[]> = {}, demo = false) {
   const calls = { reads: [] as Array<[string, string]>, invokes: [] as Array<[string, string]> };
   const sc = { u64: (value: bigint) => sdk.nativeToScVal(value, { type: "u64" }), u32: (value: number) => sdk.nativeToScVal(value, { type: "u32" }),
     i128: (value: bigint) => sdk.nativeToScVal(value, { type: "i128" }), addr: (value: string) => new sdk.Address(value).toScVal(),
@@ -292,7 +292,7 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": stellar,
     // The Vault's own rules, as they are once it is shown again; scripts/vault-hidden.test.mts covers it hidden.
     "@/lib/vault-key": { VAULT_HIDDEN: false }, "@/lib/server/vaultDeployments": registry.vaults,
-    "@/lib/server/userWallet": { currentWalletPublicKey: async () => signer, getAuthenticatedSigner: async () => ({ demo: false, publicKey: signer, secret: "fixture" }) },
+    "@/lib/server/userWallet": { currentWalletPublicKey: async () => signer, getAuthenticatedSigner: async () => ({ demo, publicKey: signer, secret: "fixture" }) },
     "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}),
     "@/lib/server/marketPrices": strict("prices", {}), "@/lib/server/accountSpending": strict("spending", {}),
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}), "@/lib/server/causeDeployments": registry.causes,
@@ -343,6 +343,10 @@ test("[C3] a vault action without a vault key is refused; the key resolves to a 
   assert.match(String((await split.api.disasterV4Approve("1", "usdc-v4")).error), /Only a configured signer can perform this action/);
   assert.equal((await split.api.disasterV4Approve("1", "legacy-v4")).ok, true);
   assert.deepEqual(split.calls.invokes, [[IDS.legacyVault, "approve"]]);
+  // A configured signer whose session is the shared demo wallet is no guardian.
+  const demo = vaultActions(registry, guardians[0], {}, true);
+  assert.equal((await demo.api.disasterV4Approve("1", "legacy-v4")).ok, false);
+  assert.deepEqual(demo.calls.invokes, []);
 
   // With no USDC id pinned (before PR-06) the USDC key resolves to nothing.
   const today = vaultActions(loadRegistry());

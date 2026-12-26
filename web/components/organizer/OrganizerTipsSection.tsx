@@ -60,6 +60,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
   const totalText = (totals: Loaded["totals"]) => !xlm.dollarsOnly || totals.xlmStroops === "0" ? tipTotalText(totals)
     : [totals.usdcUnits !== "0" ? tipTotalText({ ...totals, xlmStroops: "0" }) : null, xlm.now(totals.xlmStroops)].filter(Boolean).join(" + ");
   const amountText = (tip: OrganizerTipRow) => xlm.dollarsOnly && tip.asset === "XLM" ? dollarsOrUnavailable(atTime.figure(tip.id), locale) : tipAmountText(tip);
+  const from = (tip: OrganizerTipRow) => tip.tipper ? `@${tip.tipper.username}` : c(tip.nameUnread ? "Name couldn't be loaded" : "Anonymous");
   const causeTitle = (cause: NonNullable<OrganizerTipRow["cause"]>) => seedCauseTitle({ routeId: cause.routeId }, cause.title, locale);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
     { hour: "2-digit", minute: "2-digit" });
@@ -126,11 +127,11 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
         {days.map(({ day, rows }) => <section key={day}>
           <h4 className={styles.caDay}>{day}</h4>
           <div className={styles.caRail}>
-            {rows.map(tip => <article key={tip.id} className={styles.caItem} data-tip-anonymous={tip.tipper ? undefined : ""}>
+            {rows.map(tip => <article key={tip.id} className={styles.caItem} data-tip-anonymous={tip.tipper || tip.nameUnread ? undefined : ""}>
               <span className={styles.caFace} aria-hidden="true">{tip.tipper
                 ? <AccountAvatar name={tip.tipper.username} photoUrl={photos.get(tip.tipper.wallet) ?? null} size={40} alt="" /> : <RiUser3Line size={18} />}</span>
               <div className={styles.caMain}>
-                <p className={styles.labelSm}>{tip.tipper ? `@${tip.tipper.username}` : c("Anonymous")}
+                <p className={styles.labelSm}>{from(tip)}
                   <span className={`${styles.paraXs} ${styles.sub}`}>{" · "}<time dateTime={tip.confirmedAt}>{time(tip.confirmedAt)}</time></span></p>
                 <p className={`${styles.paraSm} ${styles.tabular}`}>{c("Tipped")} <b className={styles.caAmount}>{amountText(tip)}</b></p>
                 {tip.cause ? <p className={`${styles.caBubble} ${styles.paraSm}`}>{causeTitle(tip.cause)}</p> : null}
@@ -152,7 +153,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
 
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={c("Tip")} closeLabel={c("Close")}>
       {detail && <dl className={styles.caRows}>
-        <div><dt>{c("From")}</dt><dd>{detail.tipper ? `@${detail.tipper.username}` : c("Anonymous")}</dd></div>
+        <div><dt>{c("From")}</dt><dd>{from(detail)}</dd></div>
         <div><dt>{c("Amount")}</dt><dd>{amountText(detail)}</dd></div>
         {detail.cause && <div><dt>{c("Cause")}</dt><dd><Link href={`/cause/${detail.cause.routeId}`}>{causeTitle(detail.cause)}</Link></dd></div>}
         {/* A tip-router tip: the 98% that reached the organizer (2% is Salapi's fee). Older tips went whole. */}

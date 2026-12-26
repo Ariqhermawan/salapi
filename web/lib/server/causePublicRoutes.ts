@@ -114,9 +114,9 @@ function featuredSnapshot(deployment: NonNullable<ReturnType<typeof causeDeploym
   const name = `${deployment.key}:${deployment.contractId}`;
   let read = featuredSnapshots.get(name);
   if (!read) {
-    // "featured-disasters": the answer now lists every active disaster, so no snapshot of the one-disaster shape is
-    // kept across the deploy (the data cache outlives deployments).
-    read = publicCatalogSnapshot(["featured-disasters", deployment.key, String(deployment.contractId)],
+    // "raised-in-full": `raised` is every donation in full since 26 Dec 2026, so no snapshot with the figure after the fees
+    // is kept across the deploy (the data cache outlives deployments).
+    read = publicCatalogSnapshot(["featured-disasters", "raised-in-full", deployment.key, String(deployment.contractId)],
       () => publicCauseV2FeaturedDisaster(deployment));
     featuredSnapshots.set(name, read);
   }

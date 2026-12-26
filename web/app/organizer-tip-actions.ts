@@ -1,6 +1,6 @@
 "use server";
 
-import { checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
+import { checkSendReceipt, checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
 import { readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { isSavedTransaction, organizerTipsReady, recordOrganizerTip } from "@/lib/server/organizerTips";
 import { noteActionFailure } from "@/lib/server/actionErrors";
@@ -49,6 +49,8 @@ export async function confirmOrganizerTip(intentId: string, asset: unknown, orga
 export async function checkSubmittedOrganizerTip(intentId: string, hash: string) {
   if (!tipHash(hash)) return { ok: false as const, error: "Invalid transaction hash" };
   const status = await checkSubmittedTransaction(hash);
+  // Its receipt learns the answer too, or the next tip to this organizer would still wait for it (heldByEarlierSend).
+  if (!("pending" in status)) await checkSendReceipt(intentId);
   if (!status.ok) return status;
   let tipId: string | null = null;
   try {

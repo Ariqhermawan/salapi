@@ -157,7 +157,7 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
     // A name is looked up only for a tipper who chose to be shown; the registry is asked for nobody else.
     const named = [...new Set(rows.filter(row => row.show_username === true && row.tipper_owner_id !== null && tipWallet(row.tipper_wallet))
       .map(row => row.tipper_wallet as string))];
-    const handles = named.length ? await readRegistryHandles(named, Date.now() + HANDLE_DEADLINE_MS).catch(() => new Map<string, string>())
+    const handles = named.length ? await readRegistryHandles(named, Date.now() + HANDLE_DEADLINE_MS).catch(() => null)
       : new Map<string, string>();
     const tips = rows.flatMap(row => publicTipRow(row, handles) ?? []);
     const last = rows.at(-1);
@@ -199,11 +199,11 @@ function savedTip(row: unknown): SavedTip | null {
  * `withheld`: wallets whose name and photo must be left out of this page, because the saved reviews could not be read and
  * an incoming plain transfer from them might be an Anonymous tip.
  */
-export async function attachOrganizerTips(walletAddress: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string> }> {
+export async function attachOrganizerTips(walletAddress: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string>; unread: boolean }> {
   const withheld = new Set<string>();
-  if (isLocalPreview || !supabaseAdminConfigured() || !tipWallet(walletAddress) || !items.length) return { items, withheld };
+  if (isLocalPreview || !supabaseAdminConfigured() || !tipWallet(walletAddress) || !items.length) return { items, withheld, unread: false };
   const candidates = items.filter(item => !item.context && tipWallet(item.counterparty) && tipHash(item.hash)).slice(0, 30);
-  if (!candidates.length) return { items, withheld };
+  if (!candidates.length) return { items, withheld, unread: false };
   const hashes = [...new Set(candidates.map(item => item.hash))];
   const sentTo = [...new Set(candidates.filter(item => item.direction === "sent").map(item => item.counterparty as string))];
   const receivedFrom = [...new Set(candidates.filter(item => item.direction === "received").map(item => item.counterparty as string))];
@@ -212,7 +212,7 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   let tipsRead = false;
   let admin: ReturnType<typeof createSupabaseAdmin>;
   try { admin = createSupabaseAdmin(); }
-  catch { for (const wallet of receivedFrom) withheld.add(wallet); return { items, withheld }; }
+  catch { for (const wallet of receivedFrom) withheld.add(wallet); return { items, withheld, unread: true }; }
   const consumedTips = () => admin.from(INTENTS).select("id, owner_id, wallet_address, payload, transaction_xdr")
     .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip");
   const [rowsRead, sentRead, receivedRead, innerByOuter] = await Promise.all([
@@ -294,7 +294,7 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
     }
     return { ...item, tip: { anonymous: fact.anonymous } };
   });
-  return { items: folded.size ? marked.filter(item => !folded.has(item.id)) : marked, withheld };
+  return { items: folded.size ? marked.filter(item => !folded.has(item.id)) : marked, withheld, unread: !tipsRead || !intentsRead };
 }
 
 /** The two fee transfers a tip router made beside the organizer's part, by that router's immutable config (Salapi's two fee

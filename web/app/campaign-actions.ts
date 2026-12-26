@@ -101,7 +101,7 @@ export async function campaignState(id = "", before = "0") {
   try {
     const contractId = await deployment();
     const selector = id ? campaignId(id) : campaignId(before, true);
-    const mappingsRead = readCircleDiscoveryMappings().catch(() => []);
+    const mappingsRead = readCircleDiscoveryMappings().catch(() => null);
     const [raw, viewer, now] = await Promise.all([
       id ? readContract(contractId, "campaign", [sc.u64(selector)]).then(c => [c])
         : readContract(contractId, "campaigns", [sc.u64(selector), sc.u32(10)]),
@@ -113,13 +113,18 @@ export async function campaignState(id = "", before = "0") {
     }));
     // Titles and full immutable config establish a display association only.
     // Campaign payloads remain the exact ledger and contribution projection.
-    let circleLinks: Record<string, string> = {};
+    // Which catalog cause each one is, and so its category and title. Links that could not be read are said to be unread
+    // (`linksUnread`), never "no category", and they cannot hide a live campaign.
+    let circleLinks: Record<string, string> = {}, linksUnread = false;
     // The JSON helper uses a null-prototype map. Server Actions require a
     // plain object, so project its own validated keys at this boundary.
-    try { circleLinks = { ...circleDiscoveryLinks(campaigns, await mappingsRead) }; }
-    catch { /* Optional catalog metadata cannot hide a live campaign. */ }
+    try {
+      const mappings = await mappingsRead;
+      if (mappings) circleLinks = { ...circleDiscoveryLinks(campaigns, mappings) };
+      else linksUnread = true;
+    } catch { linksUnread = true; }
     return { ok: true as const, contractId, viewer, now: String(now), campaigns,
-      ...(Object.keys(circleLinks).length ? { circleLinks } : {}) };
+      ...(Object.keys(circleLinks).length ? { circleLinks } : {}), ...(linksUnread ? { linksUnread: true as const } : {}) };
   } catch (error) { return { ok: false as const, error: campaignError(error) }; }
 }
 

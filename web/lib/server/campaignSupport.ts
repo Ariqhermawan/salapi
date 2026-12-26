@@ -8,8 +8,8 @@ import { readCircleDiscoveryMappings } from "./circlesTestnet";
 export async function readCircleCampaignSupport(input: unknown) {
   const slugs = typeof input === "string" && input.length <= 2186 ? circleTestnetSlugs(input.split(",")) : null;
   if (!slugs) return { ok: false as const, code: "invalid_input" };
-  const mappings = (await readCircleDiscoveryMappings()).filter(mapping => slugs.includes(mapping.circleId));
-  if (!mappings.length) return { ok: false as const, code: "unavailable" };
+  const mappings = (await readCircleDiscoveryMappings())?.filter(mapping => slugs.includes(mapping.circleId));
+  if (!mappings?.length) return { ok: false as const, code: "unavailable" };
   const result = await readCampaignSupport(mappings.map(mapping => mapping.campaignId).join(","));
   return result.ok ? { ...result, circleCampaigns: Object.fromEntries(mappings.map(mapping => [mapping.circleId, mapping.campaignId])) } : result;
 }

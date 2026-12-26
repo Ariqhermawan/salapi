@@ -18,7 +18,7 @@ export const causeListClass = styles.list;
  * What a cause card shows, the same on Home and on Donate: the photo with nothing written on it, the organizer's face
  * on its lower edge, the whole title, then the money read from both ends: what came in, and what is still to go.
  */
-export default function CauseSwipeCard({ photo, organizer, photoUrl, place, tag, note, title, percent, raised, toGo, goal, children }: {
+export default function CauseSwipeCard({ photo, organizer, photoUrl, place, tag, note, title, percent, raised, toGo, goal, goalMet = false, children }: {
   /** The photo, filling its frame. */
   photo: ReactNode;
   /** "@name", or a short wallet when they have none. Left out when the catalog does not carry who runs the cause. */
@@ -35,6 +35,8 @@ export default function CauseSwipeCard({ photo, organizer, photoUrl, place, tag,
   /** What it still needs in dollars, exactly; null when it is an estimate or nothing is missing: the goal is shown. */
   toGo: string | null;
   goal: string | null;
+  /** The whole goal was given and it still takes gifts: said where the goal stands, so a full bar never reads as closed. */
+  goalMet?: boolean;
   children?: ReactNode;
 }) {
   const { locale } = useT();
@@ -57,7 +59,7 @@ export default function CauseSwipeCard({ photo, organizer, photoUrl, place, tag,
     <span className={styles.money}>
       <span>{raised === null ? VALUE_UNAVAILABLE[locale] : <><b>{raised}</b> {causesCopy(locale, "raised")}</>}</span>
       {toGo !== null ? <span className={styles.toGo}><MoneyLine line={webCausesCopy(locale, "{amount} to go", { amount: MONEY_SLOT })} value={toGo} /></span>
-        : goalText && <span>{causesCopy(locale, raised === null ? "Goal {goal}" : "of {goal}").replace("{goal}", () => goalText)}</span>}
+        : goalMet ? <span>{causesCopy(locale, "Goal met, still open")}</span> : goalText && <span>{causesCopy(locale, raised === null ? "Goal {goal}" : "of {goal}").replace("{goal}", () => goalText)}</span>}
     </span>
     {children}
   </>;
