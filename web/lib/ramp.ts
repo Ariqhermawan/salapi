@@ -27,7 +27,7 @@ export const RAMP_FEE_PERCENT = 10n;
  * withdraw: review (the partner's exact figures, waiting for approval) > sending (approved, its hash saved, not yet
  *           seen on Stellar) > sent (landed, the partner is paying out) > done.
  * Ends without money moving: cancelled, expired. `failed`: the partner refused, or a payment that never landed. A withdrawal
- * can also fail after its USDC landed at the partner; it then shows its transaction, and `returned` once the USDC came back.
+ * can also fail after its USDC landed at the partner; it then shows its transaction, and `returned` says whether the USDC came back.
  */
 export type RampStage = "started" | "processing" | "review" | "sending" | "sent" | "done" | "cancelled" | "expired" | "failed";
 export const RAMP_OPEN_STAGES: readonly RampStage[] = ["started", "processing", "review", "sending", "sent"];
@@ -51,9 +51,10 @@ export type RampOrder = {
   completedAt: string | null;
   /** withdraw in review: the approval must come before this time. */
   payBy: string | null;
-  /** withdraw failed after its USDC left: what Stellar shows came back. Absent or null when that is not known, which never
-   *  means that nothing came back. Only GET /api/ramp/orders/<id> asks. */
-  returned?: { units: string; transactionHash: string } | null;
+  /** Only for a withdrawal that failed after its USDC left: what Stellar shows came back, which can be less than was sent.
+   *  Null: the partner was asked and speaks of no return. `unknown`: nobody asked or could say, so ask again. Only
+   *  GET /api/ramp/orders/<id> asks. */
+  returned?: { units: string; transactionHash: string } | "unknown" | null;
 };
 
 /** Reasons a screen puts in words (lib/i18n/ramp.ts). */

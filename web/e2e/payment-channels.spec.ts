@@ -96,7 +96,7 @@ const order = (kind: RampOrder["kind"], stage: RampOrder["stage"], more: Partial
   method: kind === "deposit" ? "qris" : "bank", payUnits: "28100000", feeUnits: "2800000", getUnits: "25300000", partnerOrderId: "9f3c21ab-7d04-4aaa-8bbb-0123456789ab",
   transactionHash: null, createdAt: new Date().toISOString(), completedAt: null, payBy: kind === "withdraw" ? new Date(Date.now() + 25 * 60_000).toISOString() : null, ...more });
 
-const returned = { units: "27100000", transactionHash: "d".repeat(64) };
+const returned = { units: "28100000", transactionHash: "d".repeat(64) };
 
 const uuid = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const middle = async (button: Locator) => { const box = (await button.boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2] as const; };
@@ -106,7 +106,7 @@ async function openRamp(page: Page, baseURL: string, answer: (name: string, inpu
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL).hostname), "The flow harness runs only on a local dev or CI server");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.context().addCookies([["salapi_e2e_ramp", "1"], ["salapi_e2e_balance", "500000000"], ["salapi_e2e_usdc", "84000000"]].map(([name, value]) => ({ name, value, url: baseURL })));
-  const server = { order: null as RampOrder | null, calls: [] as string[], looks: 0, down: false };
+  const server = { order: null as RampOrder | null, recent: [] as RampOrder[], calls: [] as string[], looks: 0, down: false };
   await page.route("**/api/market-prices*", route => {
     const now = Math.floor(Date.now() / 1000);
     return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: now, assets: {
@@ -114,7 +114,7 @@ async function openRamp(page: Page, baseURL: string, answer: (name: string, inpu
       usdc: { prices: { usd: 1, php: 61, idr: 17_820, vnd: 26_300, eur: 0.86, sgd: 1.29 }, updatedAt: now } } } });
   });
   const open = () => server.order && !["done", "cancelled", "expired", "failed"].includes(server.order.stage) ? [server.order] : [];
-  await page.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: open(), recent: [] } }));
+  await page.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: open(), recent: server.recent } }));
   await page.route("**/api/ramp/orders/*", route => {
     server.looks++;
     if (server.down) return route.fulfill({ status: 503, json: { ok: false, code: "unavailable" } });
@@ -504,6 +504,19 @@ test("local money on: with an open order or after a refusal, a phone still shows
 
 test.describe("local money on, on a computer", () => {
   test.use({ isMobile: false, hasTouch: false });
+  test("Withdraw leads back to one that lost its USDC, on one page", async ({ page, baseURL }) => {
+    const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+    server.order = order("withdraw", "failed", { transactionHash: hash, returned: "unknown" }); server.recent = [server.order];
+    for (const [width, height] of [[1280, 720], [1366, 768], [1440, 830]]) for (const locale of ["en", "tl", "id", "vi"]) {
+      await page.context().addCookies([["salapi_view", "web"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL! })));
+      await page.setViewportSize({ width, height });
+      await page.goto("/withdraw");
+      await expect(page.locator("[data-ramp-open]")).toHaveCount(1);
+      await expect.poll(() => wholePage(page), `${width}x${height} ${locale}`).toEqual({ over: 0, cut: [] });
+    }
+    await page.locator("[data-ramp-open] button").click();
+    await expect(page.locator("[data-ramp-order=failed]")).toBeVisible();
+  });
   for (const [width, height] of [[1280, 800], [1366, 768], [1440, 830]]) test(`Add money stays on one page in a ${width} x ${height} window, also when short of an amount or refused`, async ({ page, baseURL }) => {
     test.setTimeout(120_000);
     await openRamp(page, baseURL!, () => ({ ok: false, problem: "trustline" }));
@@ -530,9 +543,10 @@ test("local money on: while an order runs and after it ended, a short phone show
   const number = page.locator("[data-ramp-order] section button");
   for (const locale of ["en", "tl", "id", "vi"]) {
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    for (const [width, height] of SHORT_PHONES) for (const [kind, stage, transactionHash] of [["withdraw", "failed", hash], ["withdraw", "sending", hash], ["withdraw", "expired", null], ["deposit", "failed", null], ["withdraw", "returned", hash]] as const) {
+    for (const [width, height] of SHORT_PHONES) for (const [kind, stage, transactionHash] of [["withdraw", "failed", hash], ["withdraw", "sending", hash], ["withdraw", "expired", null], ["deposit", "failed", null], ["withdraw", "returned", hash], ["withdraw", "part", hash], ["withdraw", "unknown", hash]] as const) {
       await page.setViewportSize({ width, height });
-      server.order = stage === "returned" ? order(kind, "failed", { transactionHash, returned }) : order(kind, stage, { transactionHash });
+      const back = { returned, part: { ...returned, units: "27100000" }, unknown: "unknown" } as const;
+      server.order = stage in back ? order(kind, "failed", { transactionHash, returned: back[stage as keyof typeof back] }) : order(kind, stage as RampOrder["stage"], { transactionHash });
       await page.goto(`/${kind === "deposit" ? "topup" : "withdraw"}/order/${id}`);
       await expect(number).toBeVisible();
       await expect.poll(async () => ({ ...await wholePage(page), above: (await number.boundingBox())!.y + (await number.boundingBox())!.height <= (await page.locator("[data-wallet-cta]").boundingBox())!.y }),
@@ -562,11 +576,38 @@ test("local money on: USDC that came back shows its own amount and transaction, 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(`/withdraw/order/${id}`);
   await expect(page.getByRole("heading", { name: "Your USDC came back" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "2.71 USDC" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${returned.transactionHash}`);
+  await expect(page.getByRole("link", { name: "2.81 USDC" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${returned.transactionHash}`);
   await expect(page.getByRole("link", { name: "Contact support" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0);
   await page.getByRole("button", { name: "See balance" }).click();
   await expect(page).toHaveURL(/\/app$/);
+});
+
+test("local money on: only part of the USDC came back, so both amounts are said and Salapi can still be written to", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  server.order = order("withdraw", "failed", { transactionHash: hash, returned: { ...returned, units: "1000000" } });
+  await page.goto(`/withdraw/order/${id}`);
+  await expect(page.getByRole("heading", { name: "Only part of your USDC is back" })).toBeVisible();
+  await expect(page.getByText("The partner sent back 0.10 of 2.81 USDC.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Contact support" })).toBeVisible();
+});
+
+test("local money on: a withdrawal that lost its USDC is found again from Withdraw, and its page asks until it can tell", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  server.order = order("withdraw", "failed", { transactionHash: hash, returned: "unknown" });
+  const card = page.locator("[data-ramp-open]"), old = new Date(Date.now() - 15 * 24 * 60 * 60_000).toISOString();
+  // One that lost nothing, or that is long over, does not come back up.
+  server.recent = [order("withdraw", "expired"), order("deposit", "failed"), { ...server.order, createdAt: old }];
+  await Promise.all([page.waitForResponse("**/api/ramp/orders"), page.goto("/withdraw")]);
+  await expect(page.getByRole("radio").first()).toBeVisible(); await expect(card).toHaveCount(0);
+  server.recent = [order("withdraw", "expired"), server.order];
+  await page.goto("/withdraw");
+  await expect(card).toContainText("Your last withdrawal did not finish");
+  await card.getByRole("button", { name: "View status" }).click();
+  await expect(page.getByText("Did the USDC come back?")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Contact support" })).toBeVisible();
+  server.order = { ...server.order, returned };
+  await expect(page.getByRole("heading", { name: "Your USDC came back" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("local money off: an order's address leads back to the screens of before", async ({ page, baseURL }) => {

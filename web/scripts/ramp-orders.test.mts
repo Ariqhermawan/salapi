@@ -190,7 +190,9 @@ function world(setup: { phase?: string; owners?: string; missing?: boolean } = {
         return found ? json({ hash, successful: found.status === "SUCCESS", created_at: new Date(found.at * 1000).toISOString(), ...(found.bump ? { fee_bump_transaction: { hash: hashOf(found.bump) } } : {}) }) : json({}, 404);
       }
       const records = chain.operations.get(hash);
-      return records ? json({ _embedded: { records } }) : json({}, 404);
+      // Like Horizon: the transaction, and so its memo, comes only when it is asked for.
+      const shown = url.searchParams.get("join") === "transactions" ? records : records?.map(record => ({ ...record, transaction: undefined }));
+      return shown ? json({ _embedded: { records: shown } }) : json({}, 404);
     }
     const step = `${post ? "POST" : "GET"} ${url.pathname}`;
     const answer = (value: unknown, status = 200) => { if (partner.lose.has(step)) throw new Error("the line dropped"); return json(value, status); };
@@ -530,7 +532,8 @@ async function paidOut() {
   assert.equal((await w.watch(order.id)).body.order.stage, "sent");
   const back = "d".repeat(64), payment: Row = { id: back, id_type: "stellar", amount: "2.4000000", fee: "0.1000000" }, move: Row = { type: "transfer", asset_type: "credit_alphanum4", asset_code: "USDC",
     asset_issuer: USDC_TESTNET_ISSUER, contract_id: USDC_TESTNET_SAC, from: PARTNER_OUT, to: PERSON.publicKey(), amount: "2.4000000" };
-  const operation: Row = { id: "27000000000000001", type: "invoke_host_function", transaction_hash: back, transaction_successful: true, created_at: new Date(Date.now() + MINUTE).toISOString(), asset_balance_changes: [move] };
+  const operation: Row = { id: "27000000000000001", type: "invoke_host_function", transaction_hash: back, transaction_successful: true, created_at: new Date(Date.now() + MINUTE).toISOString(), asset_balance_changes: [move],
+    transaction: { memo_type: "id", memo: String(w.rows[0].memo) } };
   const says = (status: string, refunds?: Row) => { w.partner.tweak = answer => { Object.assign(answer, { status }, refunds && { refunds }); }; };
   return { ...w, id: order.id, back, payment, move, operation, says, refunds: { amount_refunded: "2.4000000", amount_fee: "0.1000000", payments: [payment] } as Row,
     shows: () => { w.chain.operations.set(back, [operation]); }, look: async () => (await w.watch(order.id)).body.order };
@@ -538,16 +541,20 @@ async function paidOut() {
 
 test("withdraw: USDC the partner sends back counts once Stellar shows it, with Stellar's own amount", async () => {
   const w = await paidOut(); w.says("refunded", w.refunds);
-  for (let looks = 0; looks < 2; looks++) { const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["sent", undefined], "the partner's word is not enough"); }
+  for (let looks = 0; looks < 2; looks++) { const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"], "it is over at once, and the partner's word is not enough"); }
+  w.partner.tweak = () => {}; assert.equal(problem(await w.prepare()), "ok review", "a new withdrawal does not wait for it"); w.says("refunded", w.refunds);
   w.move.amount = "2.4000001"; w.shows();
   const over = await w.look();
   assert.deepEqual([over.stage, over.returned], ["failed", { units: "24000001", transactionHash: w.back }]);
   assert.deepEqual((await w.look()).returned, over.returned, "opened again later it still says so");
   assert.equal(over.transactionHash, w.rows[0].transaction_hash, "what was sent stays the order's own transaction");
   assert.deepEqual([w.chain.submits, w.chain.payments.length], [1, 1], "looking never pays");
-  // Nobody can ask: the order reads as before, at once, and nothing says that no USDC came back.
-  w.partner.down = true; assert.equal("returned" in await w.look(), false); w.partner.down = false;
-  w.partner.hangs = true; const waiting = await w.look(); assert.deepEqual([waiting.stage, "returned" in waiting], ["failed", false]); w.partner.hangs = false;
+  // Nobody can ask: the order still answers, at once, and says that it does not know.
+  w.partner.down = true; assert.equal((await w.look()).returned, "unknown"); w.partner.down = false;
+  w.partner.hangs = true; const waiting = await w.look(); assert.deepEqual([waiting.stage, waiting.returned], ["failed", "unknown"]); w.partner.hangs = false;
+  w.viewer.passkey = true; w.partner.tokens.clear(); assert.equal((await w.look()).returned, "unknown", "a wallet that moved to a passkey cannot ask the partner"); w.viewer.passkey = false;
+  const listed = await (await w.list.GET(new Request("https://salapi.app/api/ramp/orders"))).json() as { recent: RampOrder[] };
+  assert.equal(listed.recent.find(order => order.id === w.id)?.returned, "unknown", "the list asks nobody");
   assert.deepEqual((await w.look()).returned, over.returned);
 });
 
@@ -558,23 +565,31 @@ test("withdraw: another payment is never shown as USDC that came back", async ()
     ["more than was sent", w => { w.move.amount = w.payment.amount = "2.5000001"; }], ["another amount than the partner says", w => { w.move.amount = "2.0000000"; }],
     ["from before the USDC left", w => { w.operation.created_at = new Date(Date.now() - 2 * MINUTE).toISOString(); }], ["a failed transaction", w => { w.operation.transaction_successful = false; }],
     ["the person's own transfer", w => { w.move.from = PERSON.publicKey(); }], ["Stellar out of reach", w => { w.chain.operations.delete(w.back); }],
-    ["the payout of this person's own deposit", w => { w.rows.push({ ...w.rows[0], id: randomUUID(), kind: "deposit", status: "done", transaction_hash: w.back }); }],
+    ["a friend's transfer", w => { w.move.from = OTHER.publicKey(); w.operation.transaction = { memo_type: "none" }; }], ["the return of another order", w => { w.operation.transaction = { memo_type: "id", memo: "907711454547681330" }; }],
+    ["the partner's payout of a deposit, which has no memo", w => { delete w.operation.transaction; }],
   ];
   for (const [name, change] of cases) {
     const w = await paidOut(); w.shows(); change(w); w.says("refunded", w.refunds);
-    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["sent", undefined], name);
-    w.wait(DAY + MINUTE); const late = await w.look(); assert.deepEqual([late.stage, late.returned], ["failed", undefined], `${name}, a day later`);
+    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"], name);
   }
-  // A return with no single payment to look up can never be shown: it ends like any other failure, for the team to look into.
+  // A return with no single payment to look up can never be shown: nobody can tell, and the person is sent to the team.
   for (const [name, refunds] of [["none", undefined], ["no hash", { payments: [{ id: "REF-1", id_type: "external", amount: "2.4" }] }], ["two", { payments: [{ id: "d".repeat(64), amount: "1.2" }, { id: "e".repeat(64), amount: "1.2" }] }],
     ["a float", { payments: [{ id: "d".repeat(64), amount: 2.4 }] }]] as Array<[string, Row | undefined]>) {
     const w = await paidOut(); w.shows(); w.says("refunded", refunds);
-    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", undefined], name);
+    const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"], name);
   }
 });
 
+test("withdraw: a part that came back is that part, and a payout with a part sent back is told to the team", async () => {
+  const w = await paidOut(); w.move.amount = w.payment.amount = "0.1000000"; w.shows(); w.says("refunded", w.refunds);
+  assert.deepEqual((await w.look()).returned, { units: "1000000", transactionHash: w.back });
+  const split = await paidOut(); split.says("completed", split.refunds);
+  assert.equal((await split.look()).stage, "done"); assert.equal(split.failures.length, 1); assert.match(split.failures[0], /sent the rest back/);
+  const whole = await paidOut(); whole.says("completed"); assert.equal((await whole.look()).stage, "done"); assert.deepEqual(whole.failures, []);
+});
+
 test("withdraw: once the USDC left, only a clear end from the partner ends the order", async () => {
-  for (const status of ["error", "expired"]) { const w = await paidOut(); w.says(status); const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", undefined], status); }
+  for (const status of ["error", "expired"]) { const w = await paidOut(); w.says(status); const now = await w.look(); assert.deepEqual([now.stage, now.returned], ["failed", null], `${status}: the partner speaks of no return`); }
   const w = await paidOut();
   w.partner.tweak = answer => { answer.withdraw_memo_type = "text"; };
   assert.equal((await w.look()).stage, "sent", "it still asks for the payment, in a way nobody can read");

@@ -15,6 +15,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const row = await readRampOrder(id, ownerId);
     if (!row) return null;
     const now = await settleRampOrder(row).catch(() => row), returned = await readReturn(now);
-    return { order: { ...rampOrderOf(now), ...(returned ? { returned } : {}) } };
+    return { order: { ...rampOrderOf(now), ...(returned === undefined ? {} : { returned }) } };
   }));
 }

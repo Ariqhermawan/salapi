@@ -91,8 +91,18 @@ export type RampView = {
 const STEPS: Record<RampKind, readonly RampText[]> = { deposit: ["Created", "Processed", "Arrived"], withdraw: ["Approve", "Sent", "Paid out"] };
 const ENDED: Partial<Record<RampStage, RampText>> = { cancelled: "This order was cancelled", expired: "This order has expired" };
 
-/** Everything the status screen says, from the order alone: no timer moves a stage. */
-export function rampView(order: Pick<RampOrder, "kind" | "stage" | "transactionHash" | "returned">): RampView {
+/** The USDC of a failed withdrawal that Stellar shows came back, and whether that is all of it. The partner's own figure can
+ *  miss by a few units; a fee it keeps makes it a part, because nobody agreed to one for a return. */
+export function rampReturned(order: Pick<RampOrder, "payUnits" | "returned">): { units: string; transactionHash: string; whole: boolean } | null {
+  const { payUnits, returned } = order;
+  return returned && returned !== "unknown" ? { ...returned, whole: BigInt(payUnits) - BigInt(returned.units) <= 10n } : null;
+}
+
+/** Whether an order can still say something new: it runs, or nobody could say yet whether its USDC came back. */
+export const isRampUnsettled = (order: Pick<RampOrder, "stage" | "returned">) => isRampOpen(order.stage) || order.returned === "unknown";
+
+/** Everything the status screen says, from the order alone: no timer moves a stage. `line` may name {back} and {sent}. */
+export function rampView(order: Pick<RampOrder, "kind" | "stage" | "transactionHash" | "payUnits" | "returned">): RampView {
   const { kind, stage } = order, steps = STEPS[kind], deposit = kind === "deposit";
   const wait = (at: number, title: RampText, line: RampText, now: RampText, body: RampText): RampView => ({ look: "wait", steps, at, title, line, call: { title: now, body } });
   const stays: RampText = "You can close this page. The order keeps going.";
@@ -108,15 +118,20 @@ export function rampView(order: Pick<RampOrder, "kind" | "stage" | "transactionH
   if (stage === "sent") return wait(2, "Your money is on its way", stays, "The partner has your USDC", "It is finishing the simulated payout.");
   // A withdrawal shows its transaction only once that landed: the money is out, whatever the partner did next.
   const paid = !deposit && order.transactionHash !== null;
-  if (paid && order.returned) return { look: "fail", steps, at: 2, title: "Your USDC came back", line: "The partner could not pay it out and sent it back.", call: null };
+  const back = paid ? rampReturned(order) : null;
+  if (back?.whole) return { look: "fail", steps, at: 2, title: "Your USDC came back", line: "The partner could not pay it out and sent it back.", call: null };
+  if (back) return { look: "fail", steps, at: 2, title: "Only part of your USDC is back", line: "The partner sent back {back} of {sent} USDC.",
+    call: { title: "What now?", body: "Salapi gets a daily report of orders like this. Keep the order number and write to us." } };
   return { look: "fail", steps, at: paid ? 2 : deposit ? 1 : 0, title: ENDED[stage] ?? "This order did not finish",
     line: paid ? "The USDC left your balance, but the partner did not finish the payout." : "Your balance has not changed.",
-    call: { title: "What now?", body: paid ? "Salapi gets a daily report of orders like this. Keep the order number and write to us."
+    call: paid && order.returned === "unknown" ? { title: "Did the USDC come back?", body: "We cannot tell yet. This page keeps checking, or you can write to us." }
+      : { title: "What now?", body: paid ? "Salapi gets a daily report of orders like this. Keep the order number and write to us."
       : deposit && stage === "failed" ? "You can start a new one. If USDC still arrives later, you will see it in Activity." : "You can start a new one any time." } };
 }
 
-/** How long to wait before the next look: about a second at first, slower once an order takes its time. */
-export const rampPollMs = (watchedMs: number): number => watchedMs < 20_000 ? 1_200 : 4_000;
+/** How long to wait before the next look: about a second at first, slower once an order takes its time, and slowest for one
+ *  that ended and may only still learn that its USDC came back. */
+export const rampPollMs = (watchedMs: number, ended = false): number => ended ? 10_000 : watchedMs < 20_000 ? 1_200 : 4_000;
 
 const UNITS = /^\d{1,19}$/, HASH = /^[a-f0-9]{64}$/, STAGES: readonly string[] = [...RAMP_OPEN_STAGES, "done", "cancelled", "expired", "failed"];
 /** An order as the server sent it, or null when it does not read as one. */
@@ -124,13 +139,13 @@ export function rampOrderFrom(value: unknown): RampOrder | null {
   if (!value || typeof value !== "object") return null;
   const order = value as Record<string, unknown>;
   const text = (key: string) => typeof order[key] === "string";
-  const back = order.returned as Record<string, unknown> | null | undefined;
+  const back = order.returned as Record<string, unknown> | "unknown" | null | undefined;
   const maybe = (key: string, pattern?: RegExp) => order[key] === null || typeof order[key] === "string" && (!pattern || pattern.test(order[key]));
   return text("id") && (order.kind === "deposit" || order.kind === "withdraw") && STAGES.includes(order.stage as string)
     && RAMP_CURRENCIES.includes(order.currency as RampCurrency) && text("method") && typeof order.payUnits === "string" && UNITS.test(order.payUnits)
     && maybe("feeUnits", UNITS) && maybe("getUnits", UNITS) && maybe("partnerOrderId") && maybe("transactionHash", HASH)
     && text("createdAt") && maybe("completedAt") && maybe("payBy")
-    && (back === undefined || back === null || typeof back.units === "string" && UNITS.test(back.units) && typeof back.transactionHash === "string" && HASH.test(back.transactionHash)) ? value as RampOrder : null;
+    && (back === undefined || back === null || back === "unknown" || typeof back.units === "string" && UNITS.test(back.units) && typeof back.transactionHash === "string" && HASH.test(back.transactionHash)) ? value as RampOrder : null;
 }
 
 export const rampOrderPath = (order: Pick<RampOrder, "id" | "kind">, next?: string | null): string =>

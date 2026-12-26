@@ -5,6 +5,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { RAMP_CURRENCIES, RAMP_OPEN_STAGES, type RampCurrency, type RampKind, type RampOrder, type RampProblem, type RampStage } from "@/lib/ramp";
 import { NO_TABLE } from "@/lib/server/accountDeletion";
 import { readAccountWallet } from "@/lib/server/accountWallet";
+import { noteActionFailure } from "@/lib/server/actionErrors";
 import { parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { networkFeeRefused } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
@@ -106,7 +107,11 @@ function rowOf(value: unknown): RampRow {
   };
 }
 
-/** An order as its owner's screens see it. A payment that never landed shows no transaction. */
+/** A withdrawal that failed after its USDC reached the partner. */
+const lostAtPartner = (row: RampRow) => row.kind === "withdraw" && row.status === "failed" && row.sentAt !== null;
+
+/** An order as its owner's screens see it. A payment that never landed shows no transaction. Whether lost USDC came back is
+ *  `unknown` here: only readReturn() asks. */
 export function rampOrderOf(row: RampRow): RampOrder {
   const landed = row.kind === "deposit" || row.sentAt !== null || row.status === "sending";
   return {
@@ -114,6 +119,7 @@ export function rampOrderOf(row: RampRow): RampOrder {
     currency: row.currency, method: row.method, payUnits: row.payUnits.toString(), feeUnits: row.feeUnits?.toString() ?? null,
     getUnits: row.getUnits?.toString() ?? null, partnerOrderId: row.partnerOrderId, transactionHash: landed ? row.hash : null,
     createdAt: row.createdAt, completedAt: row.completedAt, payBy: row.payBy === null ? null : new Date(row.payBy).toISOString(),
+    ...(lostAtPartner(row) ? { returned: "unknown" as const } : {}),
   };
 }
 
@@ -201,9 +207,9 @@ const signerOf = (row: RampRow): RampSigner => ({ address: row.walletAddress, se
 /** The USDC this transaction put in the order's wallet, read from Stellar. Null until Stellar shows exactly one such payment
  *  of what the partner said it is, and never more than the order was for. The partner names the transaction, so one from
  *  before `since` does not count. */
-async function arrived(row: RampRow, hash: string, said: bigint, since: number): Promise<{ units: bigint; from: string } | null> {
+async function arrived(row: RampRow, hash: string, said: bigint, since: number): Promise<{ units: bigint; from: string; memo: string | null } | null> {
   try {
-    const response = await fetch(`${HORIZON}/transactions/${hash}/operations?limit=20`, { cache: "no-store", redirect: "error", signal: timeout() });
+    const response = await fetch(`${HORIZON}/transactions/${hash}/operations?join=transactions&limit=20`, { cache: "no-store", redirect: "error", signal: timeout() });
     if (!response.ok) return null;
     const body = await response.json() as { _embedded?: { records?: unknown } };
     const read = publicTransaction(body._embedded?.records, hash);
@@ -211,7 +217,7 @@ async function arrived(row: RampRow, hash: string, said: bigint, since: number):
     const paid = read.moves.filter(move => move.asset.code === "USDC" && move.to === row.walletAddress && move.from !== row.walletAddress);
     if (paid.length !== 1) return null;
     const units = BigInt(paid[0].amountStroops), off = units - said;
-    return units <= row.payUnits && off <= CREDIT_SLACK && off >= -CREDIT_SLACK ? { units, from: paid[0].from } : null;
+    return units <= row.payUnits && off <= CREDIT_SLACK && off >= -CREDIT_SLACK ? { units, from: paid[0].from, memo: read.memo } : null;
   } catch { return null; }
 }
 
@@ -219,32 +225,31 @@ async function arrived(row: RampRow, hash: string, said: bigint, since: number):
 const credited = async (row: RampRow, hash: string) =>
   row.getUnits === null ? null : arrived(row, hash, row.getUnits, Date.parse(row.createdAt) - MINUTE);
 
-/** The USDC of a withdrawal that came back, as Stellar shows it, or null while it does not. A payment that belongs to an
- *  order already, this one or another, is no return. Throws when that cannot be read. */
-async function cameBack(row: RampRow, payment: PartnerReturn): Promise<RampOrder["returned"]> {
-  const back = row.sentAt === null ? null : await arrived(row, payment.hash, payment.units, Date.parse(row.sentAt));
-  if (!back) return null;
-  const { data, error } = await table().select("id").eq("transaction_hash", payment.hash).limit(1).abortSignal(timeout());
-  check(error);
-  if (!Array.isArray(data)) throw new Error("Orders are unavailable.");
-  return data.length ? null : { units: back.units.toString(), transactionHash: payment.hash };
+/** The USDC of a withdrawal that came back, as Stellar shows it, or null while it does not. Only a payment with this order's
+ *  own memo counts: a partner sends USDC back with the memo it came with (SEP-24, no `refund_memo` is asked for), and nothing
+ *  else ties a payment to this order, so a friend's transfer or another order's return never passes for it. */
+async function cameBack(row: RampRow, sentAt: string, payment: PartnerReturn) {
+  const back = await arrived(row, payment.hash, payment.units, Date.parse(sentAt));
+  return back && row.memo !== null && back.memo === row.memo ? { units: back.units.toString(), transactionHash: payment.hash } : null;
 }
 
 /**
- * What came back of a withdrawal that failed after its USDC left. Null: nothing Stellar shows, or nobody could say in time,
- * so it never means that nothing came back.
+ * What came back of a withdrawal that failed after its USDC left (RampOrder["returned"]): `unknown` when nobody could say in
+ * time, or when the partner says it sent the USDC back and Stellar does not show it. Undefined for every other order.
  * ponytail: asked again on every look, because ramp_orders has no column for a return. The admin panel and the daily digest
  * therefore still count the order as unfinished; store it once the table can hold it.
  */
 export async function readReturn(row: RampRow): Promise<RampOrder["returned"]> {
-  const { partnerOrderId } = row;
-  if (row.kind !== "withdraw" || row.status !== "failed" || row.sentAt === null || partnerOrderId === null) return null;
+  const { partnerOrderId, sentAt } = row;
+  if (!lostAtPartner(row) || sentAt === null) return undefined;
+  if (partnerOrderId === null) return "unknown";
   const look = async () => {
     const answer = await readOrder(signerOf(row), row.kind, partnerOrderId);
-    return answer?.state === "returned" && answer.payment ? cameBack(row, answer.payment) : null;
+    if (answer === null) return "unknown";
+    return answer.state !== "returned" ? null : answer.payment && await cameBack(row, sentAt, answer.payment) || "unknown";
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([look().catch(() => null), new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), RETURN_MS); })])
+  return Promise.race([look().catch(() => "unknown" as const), new Promise<"unknown">(resolve => { timer = setTimeout(() => resolve("unknown"), RETURN_MS); })])
     .finally(() => clearTimeout(timer));
 }
 
@@ -284,10 +289,14 @@ async function settleDeposit(row: RampRow, answer: PartnerAnswer | null, age: nu
 
 async function settleWithdrawal(row: RampRow, answer: PartnerAnswer | null, age: number): Promise<RampRow> {
   if (row.status === "sent") {
-    if (answer?.state === "completed") return moveRampOrder(row, { ...done, completed_at: new Date().toISOString() });
-    // The USDC is with the partner, so only a clear end counts: that it failed, or that it sent the USDC back. A return it
-    // names is waited for until Stellar shows it; one it does not name can never be shown. An `unusable` answer is no end.
-    const over = answer?.state === "refused" || answer?.state === "returned" && (!answer.payment || await cameBack(row, answer.payment));
+    if (answer?.state === "completed") {
+      // SEP-24 allows it: paid out, but part of the USDC sent back. The order has no place for that, so the team is told.
+      if (answer.partlyReturned) noteActionFailure("settleWithdrawal", new Error("The partner paid out only a part and sent the rest back."));
+      return moveRampOrder(row, { ...done, completed_at: new Date().toISOString() });
+    }
+    // The USDC is with the partner, so only a clear end counts: that it failed, or that it sent the USDC back. Nothing is
+    // paid out after either; readReturn() then says what Stellar shows of a return. An `unusable` answer is no end.
+    const over = answer?.state === "refused" || answer?.state === "returned";
     return over || Date.now() - Date.parse(row.sentAt ?? row.createdAt) > GIVE_UP_MS ? moveRampOrder(row, failed) : row;
   }
   if (answer?.state === "refused" || answer?.state === "unusable" || answer?.state === "returned") return moveRampOrder(row, failed);
