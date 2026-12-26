@@ -201,14 +201,14 @@ jobs:
         run: npm run test:rest
 
   web-e2e-local:
-    name: web E2E (local) ${{ matrix.shard }}/3
+    name: web E2E (local) ${{ matrix.shard }}/6
     runs-on: ubuntu-24.04
-    # One job ran all 878 tests in 15 to 19 min (22 Dec 2026). Each of the three parts builds the app itself and runs a
-    # third of the tests; together they run every test. Add a part if the longest one nears 15 min.
+    # Three parts took 10 to 19 min each (26 Dec 2026): about 3 min to set up, the rest tests. Each of the six builds the app
+    # itself and runs a sixth of the tests; together they run every test. More parts gain little: the type check takes 6 to 9 min.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     timeout-minutes: 25
     # Playwright's own image already holds the browsers and their OS libraries. `playwright install --with-deps`
     # apt-installed 181 packages (138 MB) on every run, and when the Ubuntu mirror stalled (8-9 Dec 2026) the job hit
@@ -274,7 +274,7 @@ jobs:
           # The ephemeral signer has no Horizon account. Assert its honest
           # unavailable/retry UI, rather than requiring a funded live wallet.
           E2E_EXPECT_UNFUNDED_WALLET: "1"
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/6
 
       - name: Upload E2E traces
         if: ${{ always() }}
@@ -283,6 +283,15 @@ jobs:
           name: e2e-local-traces-${{ matrix.shard }}
           path: web/test-results
           if-no-files-found: ignore
+
+  # The one name the lock on main asks for, whatever the number of parts. A part that failed, was cancelled or never ran is red.
+  web-e2e-local-all:
+    name: web E2E (local)
+    if: ${{ always() }}
+    needs: web-e2e-local
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.web-e2e-local.result }}" = success
 
   money-path-integrity:
     name: money-path-integrity

@@ -103,7 +103,29 @@ const dateTimeZone = problem({
   };
 });
 
+const bare = node => node?.type === "TSAsExpression" ? bare(node.expression) : node;
+/** [], 0, 0n, "0", new Map() and new Set(): an answer that says there is nothing. */
+const saysNothing = node => node?.type === "ArrayExpression" && !node.elements.length
+  || node?.type === "Literal" && [0, 0n, "0"].includes(node.value)
+  || node?.type === "NewExpression" && ["Map", "Set"].includes(node.callee.name) && !node.arguments.length;
+const FUNCTION = /Function/;
+/** A read that failed came back as an empty list or a zero, and a screen said "no activity yet" or $0.00 (10 fixes, 23 to 26 Dec 2026). */
+const unreadAsEmpty = problem({
+  unread: "A read that failed is not an empty one: the screen would say there is nothing, or $0.00. Return null and let the screen say it could not be read, as components/screens/ActivityScreen.tsx does. Where nothing is the true answer (a browser store, one row that is no cause), say why on an eslint-disable-next-line.",
+}, context => {
+  const check = node => { if (saysNothing(bare(node))) context.report({ node, messageId: "unread" }); };
+  const handler = node => node.parent.type === "CallExpression" && node.parent.callee.property?.name === "catch" && node.parent.arguments[0] === node;
+  return {
+    ArrowFunctionExpression(node) { if (node.body.type !== "BlockStatement" && handler(node)) check(node.body); },
+    ReturnStatement(node) {
+      let up = node.parent;
+      while (up && up.type !== "CatchClause" && !FUNCTION.test(up.type)) up = up.parent;
+      if (up && (up.type === "CatchClause" || handler(up))) check(node.argument);
+    },
+  };
+});
+
 const salapi = {
-  rules: { "setting-owner": settingOwner, "raw-error-text": rawErrorText, "untranslated-text": untranslatedText, "date-time-zone": dateTimeZone },
+  rules: { "setting-owner": settingOwner, "raw-error-text": rawErrorText, "untranslated-text": untranslatedText, "date-time-zone": dateTimeZone, "unread-as-empty": unreadAsEmpty },
 };
 export default salapi;

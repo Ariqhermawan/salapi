@@ -15,6 +15,11 @@ async function broken(filePath: string, code: string): Promise<string[]> {
 }
 
 const CASES: { rule: string; file: string; what: string; old: string; now: string }[] = [
+  { rule: "unread-as-empty", file: "app/owned-causes-actions.ts", what: "a cover that could not be read looked like a cause without photos (1afe3f5f)",
+    old: `const photos = await Promise.all([covers("v1", v1), covers("v2", v2)].map(read => read.catch(() => [])));`,
+    now: `const photos = await Promise.all([covers("v1", v1), covers("v2", v2)].map(read => read.catch(() => null)));` },
+  { rule: "unread-as-empty", file: "lib/server/causeV5News.ts", what: "News said nothing about a supported cause it could not read (6a199b6a)",
+    old: `async function read() { try { return await causes(); } catch { return []; } }`, now: `async function read() { try { return await causes(); } catch { return null; } }` },
   { rule: "setting-owner", file: "components/screens/PrototypeHomeScreen.tsx", what: "the balance pill kept its own currency (Dec 2026)",
     old: `function save(currency: string) { try { window.localStorage.setItem("salapi_home_balance_currency.v1", currency); } catch { /* memory only */ } }`,
     now: `function save(currency: string) { setDisplayCurrency(currency); }` },
@@ -62,6 +67,10 @@ test("the same mistakes in their other shapes", async () => {
     ["date-time-zone", 2, 'export const d = [at.toLocaleString(tag, { month: "short", day: "numeric" }), Intl.DateTimeFormat(tag).format(at)];'],
   ];
   for (const [rule, count, code] of shapes) assert.deepEqual(await broken("components/Shape.tsx", code), Array(count).fill(`salapi/${rule}`), code);
+  // A handler written out, a zero in units and an empty map say the same; a function inside a catch, and a list that holds something, do not.
+  const nothing = ["read().catch(() => { return []; });", "read().catch(() => 0n);", "read().catch(() => [] as string[]);", "read().catch(() => new Map<string, string>());", 'function f() { try { return g(); } catch (error) { log(error); return "0"; } }'];
+  for (const code of nothing) assert.deepEqual(await broken("lib/server/shape.ts", code), ["salapi/unread-as-empty"], code);
+  for (const code of ["read().catch(() => undefined);", "read().catch(() => [last]);", "function f() { try { g(); } catch { later(() => { return []; }); } }", "const none = () => [];"]) assert.deepEqual(await broken("lib/server/shape.ts", code), [], code);
   // An answer's own message, a number and the reader's zone are none of them.
   assert.deepEqual(await broken("components/Shape.tsx", 'setError(answer.message); export const n = [total.toLocaleString(tag, { maximumFractionDigits: 2 }), Intl.DateTimeFormat().resolvedOptions().timeZone];'), []);
 });

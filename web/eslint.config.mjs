@@ -36,7 +36,7 @@ const eslintConfig = defineConfig([
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"], ignores: [...teamOnly, "components/I18nProvider.tsx"], plugins: { salapi },
     rules: { "salapi/setting-owner": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.ts"], ignores: teamOnly, plugins: { salapi },
-    rules: { "salapi/raw-error-text": "error", "salapi/date-time-zone": "error" } },
+    rules: { "salapi/raw-error-text": "error", "salapi/date-time-zone": "error", "salapi/unread-as-empty": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"], ignores: teamOnly, rules: {
     "no-restricted-globals": ["error", ...windowScroll.map(name => ({ name, message: scrollMessage }))],
     "no-restricted-properties": ["error", ...windowScroll.map(property => ({ object: "window", property, message: scrollMessage }))],

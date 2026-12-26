@@ -103,6 +103,7 @@ Daftar suite yang dijalankan CI ada di `.github/workflows/ci.yml`.
 | Teks galat mentah tidak sampai ke layar | lint `salapi/raw-error-text` |
 | Teks layar ada di `lib/i18n` dalam 4 bahasa | lint `salapi/untranslated-text` |
 | Tanggal selalu menyebut zona waktu | lint `salapi/date-time-zone` |
+| Data yang gagal dibaca bukan daftar kosong atau nol | lint `salapi/unread-as-empty` |
 | Tabel baru mengaktifkan RLS dan memberi grant ke `service_role` | `npm run test:rules` |
 | Rute dan berkas di peta fitur masih ada | `npm run test:rules` |
 | Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` |
@@ -136,7 +137,7 @@ CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan ba
 |---|---|
 | `cargo test + WASM build` | Tes semua kontrak (D3, D4, D5 recurring, disaster v4, arisan) dan build WASM |
 | `web type-check` | `tsc`, lint, dan semua suite unit |
-| `web E2E (local) 1/3`, `2/3`, `3/3` | Playwright terhadap build Production lokal, dibagi tiga; ketiganya wajib hijau |
+| `web E2E (local)` | Playwright terhadap build Production lokal, dibagi enam (`1/6` sampai `6/6`); hijau hanya kalau keenamnya hijau |
 | `money-path-integrity` | Pemindai jalur uang dan tes konversi |
 | `secret-scan` | Aturan `pre-commit` untuk setiap commit di PR |
 | `Vercel` | Preview deployment |
