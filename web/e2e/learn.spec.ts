@@ -53,7 +53,7 @@ test("Learn follows the prototype accordion and teaches Cause v2 in all supporte
 // The USDC FAQ (draft of 20 Dec 2026, cleared for the Help center): nine questions in every locale, opened from What is USDC?
 const usdcFaq = [
   { locale: "en", title: "USDC questions", fee: "Salapi's $0.25 fee comes out of that amount", risk: "Circle, the issuer of USDC, can freeze the USDC at a given address." },
-  { locale: "tl", title: "Mga tanong tungkol sa USDC", fee: "Kinukuha sa halagang iyon ang $0.25 na fee ng Salapi", risk: "Puwedeng i-freeze ng Circle, ang issuer ng USDC, ang USDC sa isang partikular na address." },
+  { locale: "tl", title: "Mga tanong sa USDC", fee: "Kinukuha sa halagang iyon ang $0.25 na fee ng Salapi", risk: "Puwedeng i-freeze ng Circle, ang issuer ng USDC, ang USDC sa isang partikular na address." },
   { locale: "id", title: "Tanya jawab USDC", fee: "Biaya Salapi $0.25 dipotong dari jumlah itu", risk: "Circle, penerbit USDC, bisa membekukan USDC di alamat tertentu." },
   { locale: "vi", title: "Câu hỏi về USDC", fee: "Phí $0,25 của Salapi trừ vào số tiền đó", risk: "Circle, đơn vị phát hành USDC, có thể đóng băng USDC tại một địa chỉ nhất định." },
 ];

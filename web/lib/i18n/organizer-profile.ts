@@ -109,7 +109,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "Got it": ["Sige", "Oke, paham", "Đã hiểu"],
   "Sign-in status could not be verified. Try opening the report again.": ["Hindi ma-verify kung naka-sign in ka. Subukang buksan ulit ang report.", "Status login belum bisa dipastikan. Coba buka laporan lagi.", "Không xác minh được trạng thái đăng nhập. Hãy thử mở lại báo cáo."],
   "The report form could not be opened.": ["Hindi mabuksan ang report form.", "Formulir laporan gagal dibuka.", "Không mở được biểu mẫu báo cáo."],
-  "Saved. It is in Profile, Saved causes": ["Na-save! Makikita ito sa Profile › Mga naka-save na fundraiser", "Tersimpan! Cek di Profil › Galang dana tersimpan", "Đã lưu! Xem trong Hồ sơ › Mục đích đã lưu"],
+  "Saved. It is in Profile, Saved causes": ["Na-save! Makikita ito sa Profile › Naka-save na fundraiser", "Tersimpan! Cek di Profil › Galang dana tersimpan", "Đã lưu! Xem trong Hồ sơ › Mục đích đã lưu"],
   "Removed from saved": ["Inalis na sa naka-save", "Dihapus dari daftar simpanan", "Đã bỏ lưu"],
   "Saved causes could not be updated. Try again.": ["Hindi ma-update ang mga naka-save na fundraiser. Subukan ulit.", "Galang dana tersimpan gagal diperbarui. Coba lagi, ya.", "Chưa cập nhật được mục đích đã lưu. Vui lòng thử lại."],
   "Verify your account email to save causes.": ["I-verify ang email ng account mo para makapag-save ng fundraiser.", "Verifikasi email akunmu dulu untuk menyimpan galang dana.", "Hãy xác minh email tài khoản để lưu mục đích."],
