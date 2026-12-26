@@ -11,6 +11,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 256,
+    date: "2026-12-27",
+    items: {
+      en: ["Each withdrawal on a cause now shows how much went to Salapi and how much is the organizer's fee.", "On a computer, the cause photo is bigger."],
+      tl: ["Makikita na sa bawat withdrawal ng cause kung magkano ang sa Salapi at magkano ang fee ng organizer.", "Mas malaki na ang photo ng cause sa computer."],
+      id: ["Tiap penarikan di galang dana kini menunjukkan berapa untuk Salapi dan berapa biaya penggalang dana.", "Di komputer, foto galang dana lebih besar."],
+      vi: ["Mỗi lần rút tiền của một mục đích nay cho biết bao nhiêu là của Salapi và bao nhiêu là phí người tổ chức.", "Trên máy tính, ảnh của mục đích lớn hơn."],
+    },
+  },
+  {
+    id: 255,
+    date: "2026-12-27",
+    items: {
+      en: ["The raised amount now counts every donation in full, on older causes too. When a goal is met and the cause still takes donations, the app says so."],
+      tl: ["Buong donasyon na ang bilang sa nalikom, pati sa mga lumang fundraiser. Kung abot na ang goal pero bukas pa sa donasyon, sasabihin ito ng app."],
+      id: ["Angka terkumpul kini menghitung donasi penuh, juga di galang dana lama. Kalau target sudah tercapai tapi donasi masih dibuka, aplikasi memberi tahu."],
+      vi: ["Số tiền đã quyên góp nay tính đủ mọi khoản, kể cả ở các mục đích cũ. Nếu đã đủ mục tiêu mà vẫn nhận quyên góp, ứng dụng sẽ ghi rõ."],
+    },
+  },
+  {
     id: 254,
     date: "2026-12-26",
     items: {
