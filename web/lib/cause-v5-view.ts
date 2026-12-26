@@ -352,8 +352,9 @@ export type CauseV5HomeRow = {
   donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
   /** Still in the cause, whoever it belongs to by now: once refunds open, what donors can take back. */
   poolUnits: string;
-  /** Whether the organizer's public profile lists it: not while it is hidden or stopped, nor while v5 is a preview. */
-  onProfile: boolean;
+  /** Whether the organizer's public profile lists it: not while it is hidden or stopped, nor while v5 is a preview.
+   *  Null: could not be read, so nothing says either. */
+  onProfile: boolean | null;
   /** The newest withdrawal while its money has not settled at the exchange, and what should arrive; null when all of it
    *  did. `unread`: the saved withdrawals could not be read, so nothing may say that the money arrived. */
   unsettled: { state: Exclude<CauseV5WithdrawalState, "arrived" | "failed"> | "unread"; units: string } | null;

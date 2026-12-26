@@ -7,7 +7,6 @@ import { causeUnitsPercent } from "../lib/cause-trending.ts";
 import { causeV1ProgressPercent } from "../lib/cause-v1-detail.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
-import { causeProgressPercent } from "../lib/cause-v2-disaster-feed.ts";
 import { causeV2DonateAmount, causeV2DonatePath, causeV2DonateTyped, donateAmountCents } from "../lib/cause-v2-route.ts";
 import { causeDaysLeft, causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
   causeV2StatusWord, preparedDonationMatches } from "../lib/cause-v2-view.ts";
@@ -395,8 +394,7 @@ rule("a cause's bar is full only when the goal is reached, and every screen's ba
   const goal = draw.amount(16), raised = draw.chance(50) ? goal - BigInt(draw.int(-2, 2)) : draw.amount(16), net = (raised < 0n ? 0n : raised).toString();
   const percent = causeUnitsPercent(net, goal.toString());
   assert.equal(percent === 100, BigInt(net) >= goal, `${net} of ${goal} reads ${percent}%`);
-  assert.deepEqual([causeV2ProgressPercent({ netTotal: net, goal: goal.toString() }), causeV1ProgressPercent(net, goal.toString()),
-    causeProgressPercent(net, goal.toString())], [percent, percent, percent]);
+  assert.deepEqual([causeV2ProgressPercent({ netTotal: net, goal: goal.toString() }), causeV1ProgressPercent(net, goal.toString())], [percent, percent]);
   assert.ok(causeUnitsPercent((BigInt(net) + draw.amount(12)).toString(), goal.toString()) >= percent);
 });
 

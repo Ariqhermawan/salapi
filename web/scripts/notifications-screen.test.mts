@@ -362,6 +362,10 @@ test("an Anonymous tip notifies the organizer as Anonymous, while the same sende
     reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
   assert.match(named, /@alice tipped you 5 XLM/);
   assert.match(named, /@alice received your 5 XLM tip/);
+  // The same tips while the names could not be read: nobody is called Anonymous for it, on neither line.
+  const nameless = text(setup({ activityValue: { ...value, identities: [], items: [row("30:sac-0", { tip: { anonymous: false } }), row("40:sac-0", { direction: "sent", tip: { anonymous: false } })] },
+    reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
+  assert.match(nameless, /You received a 5 XLM tip/); assert.match(nameless, /You tipped 5 XLM/); assert.doesNotMatch(nameless, /Anonymous/);
 });
 
 test("the Home bell lights for an identity result this device has not seen, and asks for it once in a while", async () => {

@@ -67,7 +67,7 @@ const Photo = ({ cause, sizes, width }: { cause: OwnedCause; sizes: string; widt
 const Standing = ({ cause, locale, c, children }: Pick<Card, "cause" | "locale" | "c"> & { children?: ReactNode }) => <div className={styles.meta}>
   <span className={styles.chip} data-tone={cause.tone}>{causeStatusCopy(locale, cause.status)}</span>
   <span>{cause.donorCount === 0 ? c("No donors yet") : cause.donorCount === 1 ? c("1 donor") : c("{count} donors", { count: cause.donorCount })}</span>
-  {cause.onProfile ? null : <span>{c("Not on profile")}</span>}
+  {cause.onProfile === false ? <span>{c("Not on profile")}</span> : null}
   {children}
 </div>;
 
@@ -252,7 +252,8 @@ export function YourCauses({ owned, rows, half, count, launched, head, none, onO
     (list.current?.children[cap] as HTMLElement | undefined)?.focus();
   };
   const shown = whole === half ? rows : rows.slice(0, cap), shownIn = owned.causes.find(cause => cause.routeId === sheet) ?? null;
-  const listed = owned.causes.filter(cause => cause.onProfile).length;
+  // Null while one of them could not be read: then nothing is counted, and nothing says they are all public.
+  const listed = owned.causes.some(cause => cause.onProfile === null) ? null : owned.causes.filter(cause => cause.onProfile).length;
   return <>
     {owned.problem ? <div className={styles.problem} role="status"><p>{c("Some of your causes couldn't be loaded right now.")}</p>{again("Try again")}</div> : null}
     {head}
@@ -262,7 +263,7 @@ export function YourCauses({ owned, rows, half, count, launched, head, none, onO
     </div> : none}
     {rows.length > shown.length ? <div className={styles.more}><button type="button" className={styles.button} data-look="line" onClick={showAll}>{c("Show {count} more", { count: rows.length - shown.length })}</button></div>
       : older && !owned.problem ? <div className={styles.more}>{again("Load older causes")}</div> : null}
-    <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{listed === total ? c("Your causes are public. Next steps show only to you.")
+    <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{listed === null ? c("Next steps show only to you.") : listed === total ? c("Your causes are public. Next steps show only to you.")
       : `${c("{count} of {total} on profile", { count: listed, total })}. ${c("Next steps show only to you.")}`}</p>
     <BottomSheet open={sheet !== null} onClose={() => setSheet(null)} title={c("Money and history")} closeLabel={c("Close")}>
       {shownIn ? <MoneySheet cause={shownIn} locale={locale} c={c} history={history[shownIn.routeId]} onRetry={() => read(shownIn.routeId)} onClose={() => setSheet(null)} /> : null}

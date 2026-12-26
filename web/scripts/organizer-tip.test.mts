@@ -285,7 +285,7 @@ const TIP_SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const CAUSE_V5 = `C${"B".repeat(55)}`;
 const TIP_ROUTER = "CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2";
 type ServerOptions = { rows?: Row[]; totals?: Row[]; /** A tip recorded once the first page of totals is read. */ arriving?: Row; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
-  intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
+  intents?: Row[]; existing?: Row | null; /** null: the usernames can't be read. */ handles?: Map<string, string> | null; configured?: boolean;
   /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
   sponsored?: boolean; sponsorships?: Row[]; sponsorshipsError?: boolean;
   /** Cause v5: the causes the profile lists, their saved gifts and the donors who chose to be named; a table that can't be read. */
@@ -354,7 +354,7 @@ function tipServer(options: ServerOptions = {}) {
   };
   const api = appRequire({ stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => admin }, "@/lib/supabase/env": { supabaseAdminConfigured: () => options.configured ?? true },
-    "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); return options.handles ?? new Map([[tipper, "reader"]]); } },
+    "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); if (options.handles === null) throw Error("RPC down"); return options.handles ?? new Map([[tipper, "reader"]]); } },
     "@/lib/server/stellar": { networkFeeSponsored: () => options.sponsored ?? false },
     "@/lib/server/causeOrganizer": { async publicCauseOrganizer(wallet: string) { calls.profiles.push(wallet); return { profile: options.v5?.profile ?? null }; } },
     "@/lib/server/causeDeployments": { causeDeployment: () => ({ contractId: CAUSE_V5 }) },
@@ -515,6 +515,12 @@ test("the public history names a tipper only by choice, and an Anonymous tip car
   // A tipper who chose to be shown but has no verified @username (or a deleted account) is Anonymous too.
   const unnamed = await tipServer({ rows: storedRows, handles: new Map() }).api.readOrganizerTipsPage(organizer);
   assert.ok(unnamed.ok && unnamed.tips.every(row => row.tipper === null && row.transactionHash === null));
+  // While the usernames can't be read, that tipper is not called Anonymous, and their wallet is not in the answer either.
+  const unread = await tipServer({ rows: storedRows, handles: null }).api.readOrganizerTipsPage(organizer);
+  assert.ok(unread.ok);
+  assert.deepEqual(unread.tips.map(row => [row.tipper, row.transactionHash, row.nameUnread]), [[null, null, true], [null, null, undefined]]);
+  assert.ok(!JSON.stringify(unread).includes(tipper) && !JSON.stringify(unread).includes(hash));
+  assert.deepEqual(tip.parseOrganizerTipsPage(plain(unread)), plain(unread));
   const deleted = await tipServer({ rows: [{ ...storedRows[0], tipper_owner_id: null }] }).api.readOrganizerTipsPage(organizer);
   assert.ok(deleted.ok && deleted.tips[0].tipper === null);
   // The client-side parser refuses an answer that carries a hash for an Anonymous tip.

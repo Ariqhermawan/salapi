@@ -34,7 +34,6 @@ scripts/cause-v5-world.mts
 scripts/circles-content.test.mts
 scripts/circles-discovery-localization.test.mts
 scripts/circles-donate-preview.test.mts
-scripts/circles-fixtures.test.mts
 scripts/circles-identity-read.test.mts
 scripts/circles-local-support.test.mts
 scripts/circles-media-ui.test.mts
@@ -72,7 +71,6 @@ scripts/usdc-spend-check.test.mts
 scripts/usdc-wallet.test.mts
 scripts/username-onboarding-client.test.mts
 scripts/vault-campaign-media.test.mts
-scripts/wallet-activity-context.test.mts
 scripts/wallet-activity-grant.test.mts
 scripts/wallet-activity-identity.test.mts
 scripts/wallet-activity.test.mts

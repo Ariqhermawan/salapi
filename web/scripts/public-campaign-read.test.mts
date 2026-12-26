@@ -171,6 +171,7 @@ test("native campaign metadata overlaps ledger and contribution reads and failur
     assert.equal(settled, false); release();
     const result = await pending; assert.equal(result.ok, true); if (!result.ok) return;
     assert.equal(result.campaigns[0].title, "Actual QA campaign 7"); assert.deepEqual(structuredClone(result.circleLinks ?? {}), {});
+    assert.equal(result.linksUnread, mappingError || undefined, "and only a failed read says the links are unread");
     assert.equal(h.calls.rpc.length, 5); assert.equal(h.calls.financial, 0); assert.doesNotMatch(JSON.stringify(result), /Private catalog/);
   }
 });

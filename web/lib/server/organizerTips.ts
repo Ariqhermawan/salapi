@@ -157,7 +157,7 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
     // A name is looked up only for a tipper who chose to be shown; the registry is asked for nobody else.
     const named = [...new Set(rows.filter(row => row.show_username === true && row.tipper_owner_id !== null && tipWallet(row.tipper_wallet))
       .map(row => row.tipper_wallet as string))];
-    const handles = named.length ? await readRegistryHandles(named, Date.now() + HANDLE_DEADLINE_MS).catch(() => new Map<string, string>())
+    const handles = named.length ? await readRegistryHandles(named, Date.now() + HANDLE_DEADLINE_MS).catch(() => null)
       : new Map<string, string>();
     const tips = rows.flatMap(row => publicTipRow(row, handles) ?? []);
     const last = rows.at(-1);

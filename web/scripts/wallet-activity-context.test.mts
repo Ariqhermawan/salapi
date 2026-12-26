@@ -1,11 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import { activityContextHref, causeDonationSplit, filterWalletActivity, normalizeWalletActivity, type WalletActivityItem, type WalletActivityContext } from "../lib/wallet-activity.ts";
-import * as causeV5Money from "../lib/cause-v5-money.ts";
+import { purposeName } from "../lib/activity-receipt.ts";
+import { appRequire } from "./app-require.ts";
 
 const wallet = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
@@ -15,15 +13,9 @@ const configured = { campaign: contract(9), recurringCampaign: contract(16), ari
 const seed = [{ id: "ate-mei-dialysis", title: "Ate Mei needs dialysis - 12 sessions to stabilize" }];
 const mapping = { circleId: seed[0].id, campaignId: "7", campaignTitle: `QA Circles: ${seed[0].id}`, creatorWallet: wallet, beneficiaryWallet: other,
   approverWallets: [20, 21, 22].map(n => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n))), creatorCutBps: 500, fundingDeadline: "1800000000", reviewDeadline: "1800000100" };
-const validators = {} as { validatedCircleTestnetCampaign(raw: unknown, mappingArg: typeof mapping, token: string): unknown };
-runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/circles/testnet.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: validators, Uint8Array, URL, TextEncoder, require: (name: string) => name === "@stellar/stellar-sdk" ? sdk : { SEED_CIRCLES: seed } });
-const compiled = ts.transpileModule(readFileSync(new URL("../lib/server/walletActivityContext.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 type CoverRow = { campaignId: string; title: string; coverSrc: string };
 type CoverOptions = { rows?: CoverRow[]; fail?: boolean; verify?(raw: unknown, stored: CoverRow): boolean };
-function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; wrongConfig?: boolean; cause?: boolean; covers?: CoverOptions; v5?: "preview" } = {}) {
+function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; /** The links between D4 causes and the catalog can't be read. */ linksUnread?: boolean; wrongConfig?: boolean; cause?: boolean; covers?: CoverOptions; v5?: "preview" } = {}) {
   const calls: { method: string; id: unknown }[] = [];
   const coverReads: { contractId: string; ids: string[] }[] = [];
   let active = 0, maxActive = 0;
@@ -46,21 +38,19 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
       return { result: { retval: sdk.nativeToScVal(value) } };
     }
   }
-  const exports = {} as {
+  type Api = {
     activityContextFromRecord(item: WalletActivityItem, record: unknown, viewer: string, deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityContext | undefined;
     attachActivityContexts(items: WalletActivityItem[], records: unknown[], viewer: string): WalletActivityItem[];
     readActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<WalletActivityItem[]>;
     resolveActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]>;
     markArchivedVaultRows(items: WalletActivityItem[], currentVault: "legacy-v4" | "usdc-v4", deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityItem[];
   };
-  runInNewContext(compiled, { exports, Buffer, setTimeout, clearTimeout, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "./circlesTestnet") return { readCircleDiscoveryMappings: async () => options.linked ? [mapping] : [] };
-    if (name === "../circles/testnet") return validators;
-    if (name === "../circles/seed") return { SEED_CIRCLES: seed };
+  const exports = appRequire({ stubs: {
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => options.linksUnread ? null : options.linked ? [mapping] : [] },
+    "@/lib/circles/seed": { SEED_CIRCLES: seed },
     // The published rows and the catalog's own check are lib/server/activityDonationCovers.ts; here the row read is a
     // fixture and the check is `covers.verify` (default: the campaign read on-chain has the row's id).
-    if (name === "./activityDonationCovers") return {
+    "@/lib/server/activityDonationCovers": {
       async readDonationCoverPublications(contractId: string, ids: string[]) {
         coverReads.push({ contractId, ids: [...ids] });
         if (options.covers?.fail) throw Error("Published Cause data is unavailable.");
@@ -71,19 +61,17 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
         const verify = options.covers?.verify ?? ((value: { id?: unknown } | undefined, row: CoverRow) => String(value?.id) === row.campaignId);
         return verify(raw, stored) ? stored.coverSrc : null;
       },
-    };
-    if (name === "@stellar/stellar-sdk") return { ...sdk, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (r: { result?: unknown }) => !!r.result } } };
-    if (name === "./stellar") return { CONTRACTS: { tokenXlmSac: contract(14) }, RPC_URL: "https://soroban-testnet.stellar.org", donationCampaignId: () => configured.campaign,
+    },
+    "@stellar/stellar-sdk": { ...sdk, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (r: { result?: unknown }) => !!r.result } } },
+    "@/lib/server/stellar": { CONTRACTS: { tokenXlmSac: contract(14) }, RPC_URL: "https://soroban-testnet.stellar.org", donationCampaignId: () => configured.campaign,
       recurringCampaignId: () => configured.recurringCampaign, arisanRoomsId: () => configured.arisan,
       disasterId: () => configured.disaster, disasterV4Id: () => configured.disasterV4, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings,
-      causeCampaignV1Id: () => causeV1, causeCampaignV2Id: () => causeV2 };
+      causeCampaignV1Id: () => causeV1, causeCampaignV2Id: () => causeV2 },
     // The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts).
-    if (name === "./causeDeployments") return { causeDeployment: (key: string) => key === "v1" ? { key, contractId: causeV1 } : key === "v2" ? { key, contractId: causeV2 } : key === "v3" ? { key, contractId: causeV3 } : key === "v5" ? { key, contractId: causeV5 } : null };
-    if (name === "./causeV5Rollout") return { causeV5Phase: () => options.v5 ?? "off" };
-    if (name === "../cause-v5-money") return causeV5Money;
-    if (name === "./vaultDeployments") return { vaultDeployment: (key: string) => key === "legacy-v4" ? { key, contractId: configured.disasterV4 } : null };
-    throw Error(`Unexpected context dependency: ${name}`);
-  } });
+    "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v1" ? { key, contractId: causeV1 } : key === "v2" ? { key, contractId: causeV2 } : key === "v3" ? { key, contractId: causeV3 } : key === "v5" ? { key, contractId: causeV5 } : null },
+    "@/lib/server/causeV5Rollout": { causeV5Phase: () => options.v5 ?? "off" },
+    "@/lib/server/vaultDeployments": { vaultDeployment: (key: string) => key === "legacy-v4" ? { key, contractId: configured.disasterV4 } : null },
+  } })<Api>("@/lib/server/walletActivityContext");
   return { ...exports, calls, coverReads, get maxActive() { return maxActive; } };
 }
 const sc = (value: unknown, type: "u32" | "u64" | "i128" | "symbol") => sdk.nativeToScVal(value, { type });
@@ -295,13 +283,22 @@ test("internal purpose links cannot inject URLs or query parameters", () => {
   assert.equal(activityContextHref({ type: "campaign-donation", referenceId: "r7", contractId: configured.recurringCampaign, title: null }), "/campaigns?id=r7");
 });
 
+test("a D4 cause whose link could not be read is named by its number, never by its internal on-chain label", async () => {
+  const { item, record } = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
+  const read = async (options: Parameters<typeof harness>[0]) => { const h = harness(options); return (await h.readActivityContextTitles(h.attachActivityContexts([item], [record], wallet), wallet))[0]; };
+  const row = await read({ linked: true, linksUnread: true });
+  assert.equal(row.context?.title ?? null, null); assert.equal(purposeName(row, "en"), "Cause #7");
+  assert.equal((await read({ linksUnread: true })).context?.title, "Dialysis - 12 sessions", "a cause's own title stays");
+});
+
 test("friendly fictional cause title and story link require the full reviewed mapping, not title inference", async () => {
   for (const wrongConfig of [false, true]) {
     const h = harness({ linked: true, wrongConfig });
     const { item, record } = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
     const result = (await h.readActivityContextTitles(h.attachActivityContexts([item], [record], wallet), wallet))[0];
     if (wrongConfig) {
-      assert.equal(result.context?.circleId, undefined); assert.equal(result.context?.title, mapping.campaignTitle);
+      // Unlinked, it is "Cause #7": its on-chain title is an internal label, which no row shows.
+      assert.equal(result.context?.circleId, undefined); assert.equal(result.context?.title ?? null, null);
       assert.equal(activityContextHref(result.context), "/campaigns?id=7");
     } else {
       // The reviewed mapping names the title and cover; the link opens the D4 campaign, because the

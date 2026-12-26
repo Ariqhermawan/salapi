@@ -29,6 +29,8 @@ export const INBOX_COPY = {
   "You tipped {amount}": ["Nag-tip ka ng {amount}", "Kamu kasih tip {amount}", "Bạn đã tặng {amount} tiền tip"],
   "@{name} tipped you {amount}": ["Nag-tip sa'yo si @{name} ng {amount}", "@{name} kasih kamu tip {amount}", "@{name} đã tặng bạn {amount} tiền tip"],
   "Anonymous tipped you {amount}": ["Nag-tip sa iyo si Anonimo ng {amount}", "Anonim kasih kamu tip {amount}", "Ẩn danh đã tặng bạn {amount} tiền tip"],
+  // The tipper is not Anonymous, only their name is not known here.
+  "You received a {amount} tip": ["Nakatanggap ka ng {amount} na tip", "Kamu menerima tip {amount}", "Bạn đã nhận {amount} tiền tip"],
   "Tip · Anonymous": ["Tip · Anonimo", "Tip · Anonim", "Tiền tip · Ẩn danh"],
   "Tip · @{name}": ["Tip · @{name}", "Tip · @{name}", "Tiền tip · @{name}"],
   "Sent · @{name}": ["Ipinadala · @{name}", "Dikirim · @{name}", "Đã gửi · @{name}"],

@@ -57,7 +57,7 @@ const SETS: Record<string, [V5[], CauseV2Campaign[], CauseV2Campaign[]?]> = { mo
 export function previewOwnedCauses(name: string | null): OwnedCauses {
   const [mine, earlier, xlm = []] = SETS[name ?? "act"] ?? SETS.act;
   return addOwnedCauses(null, { v1: { ok: true, causes: [], nextBefore: null }, v2: { ok: true, causes: xlm, nextBefore: null }, v3: { ok: true, causes: [], nextBefore: null },
-    v4: { ok: true, causes: earlier, nextBefore: null }, v5: { ok: true, rows: mine.map(v5) }, photos: PHOTOS, reported: [] });
+    v4: { ok: true, causes: earlier, nextBefore: null }, v5: { ok: true, rows: mine.map(v5) }, photos: PHOTOS, reported: [], controls: { held: [], hidden: [] } });
 }
 
 export function previewHistory(routeId: string): CauseHistoryItem[] {

@@ -55,6 +55,9 @@ import { useBackCloses } from "@/lib/ui/useBackCloses";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
+/** The earlier send whose result is not known, when that is why the server prepared nothing (app/actions.ts). */
+const earlierSend = (answer: object): UnresolvedSend | null => "pending" in answer && "hash" in answer && "receiptId" in answer
+  && typeof answer.hash === "string" && typeof answer.receiptId === "string" ? { hash: answer.hash, receiptId: answer.receiptId } : null;
 const UNRESOLVED_SEND_KEY = "salapi:testnet:unresolved-send:v1";
 /** An unresolved send: its hash once known, and its review, whose server receipt (D4) survives this tab, a sign-out and
  *  another device. Stored as "unknown:<review id>", "<hash>" or "<hash>:<review id>", and as "unknown" by earlier versions. */
@@ -376,6 +379,13 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     return true;
   }
 
+  /** Holds this screen on an unresolved send, also where the browser cannot store its marker (an existing one stays). */
+  function holdOn(value: UnresolvedSend) {
+    if (retainUnresolved(value)) return;
+    unresolvedRef.current = value;
+    setUnresolved(value);
+  }
+
   /** D4: a send left unresolved in another tab, before a sign-out or on another device is restored from its server receipt,
    *  so it is checked before anything new is sent. */
   function restoreUnresolved() {
@@ -532,12 +542,15 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             return;
           }
           if (prepared && !prepared.ok) {
+            const earlier = earlierSend(prepared);
             // A balance answer belongs under the amount, with its limit, not under the username.
             if (isInsufficientBalance(prepared)) keepShortfall(prepared, amount);
             else if (isBalanceUnavailable(prepared) || isUsdcBalanceUnavailable(prepared)) setBalanceUnconfirmed(amount);
             else if (isUsdcShortfall(prepared)) keepUsdcShortfall(prepared, amount, clean);
             // The rollout changed under this page: say so, and redraw the form in the asset Send uses now.
             else if (isSendAssetChanged(prepared)) { setErr(prepared.error); router.refresh(); }
+            // An earlier send has no known result: its own check comes first.
+            else if (earlier) { holdOn(earlier); setErr(moneyMessage(locale, prepared.error)); }
             else setLookupError(balanceMessage(locale, moneyMessage(locale, prepared.error)));
             return;
           }
@@ -601,6 +614,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
         if (renewed?.ok) { setErr("Review refreshed. Check the amount and send again."); return; }
         discardRecipient();
         if (renewed && isUsdcShortfall(renewed)) { keepUsdcShortfall(renewed, recipient.fieldText, recipient.username); return; }
+        const earlier = renewed && earlierSend(renewed);
+        if (earlier) holdOn(earlier);
         setErr(renewed?.error ?? "This confirmation expired or was already used. Review the action again.");
         if (renewed && isSendAssetChanged(renewed)) router.refresh();
       });
@@ -662,11 +677,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
-          const pendingSend = { hash: r.hash, receiptId: r.receiptId ?? (r.hash ? null : recipient.intentId) };
-          if (!retainUnresolved(pendingSend)) {
-            unresolvedRef.current = pendingSend;
-            setUnresolved(pendingSend);
-          }
+          holdOn({ hash: r.hash, receiptId: r.receiptId ?? (r.hash ? null : recipient.intentId) });
           setErr(r.error);
         } else if (isInsufficientBalance(r)) {
           // Rejected for the balance: back to the form, with the reason and the limit under the amount.

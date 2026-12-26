@@ -157,7 +157,8 @@ export type WalletActivityPageResult =
 
 /** Every session result identifies the verified owner, never the caller's hint. */
 export type WalletActivityResult =
-  | { ok: true; ownerId: string; address: string | null; items: WalletActivityItem[]; nextCursor: string | null; identities?: WalletActivityIdentity[] }
+  | { ok: true; ownerId: string; address: string | null; items: WalletActivityItem[]; nextCursor: string | null; identities?: WalletActivityIdentity[];
+    /** The payment partner's orders could not be read: a top up or withdrawal here may read as a plain movement. */ labelsUnread?: true }
   | { ok: false; ownerId: string | null; address: string | null; error: string; code: WalletActivityErrorCode };
 
 export const WALLET_ACTIVITY_PAGE_SIZE = 30;

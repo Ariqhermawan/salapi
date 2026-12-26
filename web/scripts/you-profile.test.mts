@@ -571,6 +571,10 @@ test("Your causes says which causes are not on the public profile", async () => 
   assert.equal(drawn.panel.match(/Not on profile/g)?.length, 1);
   assert.match(drawn.panel, /2 of 3 on profile\. Next steps show only to you\./);
   assert.doesNotMatch(drawn.panel, /Your causes are public/);
+  // One that could not be read is neither: no mark, no count, and nothing says they are all public.
+  const unread = await drawnTabs({ owned: { ...list, causes: list.causes.map((cause, index) => index ? cause : { ...cause, onProfile: null }) }, launched: 3 });
+  assert.doesNotMatch(unread.panel, /Not on profile|on profile\.|Your causes are public/);
+  assert.match(unread.panel, /\|Next steps show only to you\.\|/);
 });
 
 

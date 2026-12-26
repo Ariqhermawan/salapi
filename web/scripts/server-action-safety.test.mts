@@ -437,7 +437,7 @@ function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Re
   /** Whether closing the review finds it still open, and the used review with its expiry; "unavailable" is a store that cannot answer. */
   reviewOpen?: boolean | "unavailable"; usedReview?: { expiresAt: string; transactionXdr: string; landed?: boolean | null } | null | "unavailable";
   /** For a marker that names no review: whether one of this wallet's can still go out, and its newest unresolved receipt. */
-  liveReview?: boolean | "unavailable"; latestReceipt?: { intent_id: string } | "unavailable" } = {}) {
+  liveReview?: boolean | "unavailable"; latestReceipt?: { intent_id: string; transaction_hash?: string } | "unavailable" } = {}) {
   const calls = { signers: 0, sends: 0, status: 0, transferArgs: null as unknown[] | null, receipts: [] as unknown[][],
     intentCreates: 0, intentConsumes: 0, prepared: 0, preparedSubmissions: 0,
     preparedXdr: null as string | null, preparedArgs: null as unknown[] | null, submittedArgs: null as unknown[] | null,
@@ -1132,7 +1132,7 @@ function text(value: unknown): string {
   if (Array.isArray(value)) return value.map(text).join("");
   return value && typeof value === "object" && "props" in value ? text((value as Element).props.children) : "";
 }
-function sendSetup(options: { offline?: boolean; owner?: string; storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean; serverReceipt?: { receiptId: string; hash: string } | null; receiptStatus?: Result } = {}) {
+function sendSetup(options: { /** What Review's server call answers instead of a review. */ prepare?: Result; offline?: boolean; owner?: string; storage?: Map<string, string>; unavailable?: boolean; transfer?: Result | "throw" | Promise<Result>; status?: Result | "throw" | Promise<Result>; preview?: boolean; serverReceipt?: { receiptId: string; hash: string } | null; receiptStatus?: Result } = {}) {
   const storage = options.storage ?? new Map<string, string>(); const preview = options.preview ?? false;
   const quoteAt = Math.floor(Date.now() / 1000);
   const freshQuote = { status: "fresh", source: "CoinGecko", fetchedAt: quoteAt, assets: {
@@ -1172,7 +1172,7 @@ function sendSetup(options: { offline?: boolean; owner?: string; storage?: Map<s
     ...walletUiModules(),
     "@/app/actions": { myHandle: async () => "sender", registerUsername: async () => { throw Error("Unexpected registration"); },
       lookupRecipient: async (username: string) => ({ ok: true, username, address: "recipient-public" }),
-      prepareUsernameSend: async (username: string, amountStroops: string, address: string) => ({ ok: true, intentId: "11111111-1111-4111-8111-111111111111", username, recipient: address, amountStroops, feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" }),
+      prepareUsernameSend: async (username: string, amountStroops: string, address: string) => options.prepare ?? ({ ok: true, intentId: "11111111-1111-4111-8111-111111111111", username, recipient: address, amountStroops, feeStroops: "100", expiresAt: "2099-01-01T00:00:00.000Z" }),
       confirmUsernameSend: async () => { calls.transfers++; if (options.transfer === "throw") throw Error("Isolated lost action response"); return options.transfer ?? { ok: false, pending: true, hash, error: "Isolated unknown" }; },
       cancelUsernameSend: async () => ({ ok: true }),
       checkSubmittedTransfer: async (value: string) => { calls.statuses++; assert.equal(value, hash); if (options.status === "throw") throw Error("Isolated read error"); return options.status ?? { ok: false, pending: true, hash, error: "Still unknown" }; },
@@ -1243,6 +1243,34 @@ test("D4: when the Send receipt cannot be recorded, nothing is submitted", async
   assert.equal(calls.receipts.length, 1);
 });
 const receiptId = "22222222-2222-4222-8222-222222222222";
+test("a new Send is not reviewed while an earlier one has no known result, or while that cannot be read; a tip never waits", async () => {
+  const recipient = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 40)).publicKey(), usdc = { asset: "USDC", usd: "5" };
+  for (const [amount, setup] of [["100", { recipient }], [usdc, { recipient, rollout: usdcPreview() }]] as const) {
+    const unread = actionsSetup({ ...setup, latestReceipt: "unavailable" });
+    const refused = await unread.api.prepareUsernameSend("jamamam", amount, recipient) as Record<string, unknown>;
+    assert.deepEqual([refused.ok, refused.error, refused.pending], [false, "Your earlier transfers could not be checked. Nothing was sent. Try again.", undefined]);
+    const found = actionsSetup({ ...setup, latestReceipt: { intent_id: receiptId, transaction_hash: hash } });
+    const held = await found.api.prepareUsernameSend("jamamam", amount, recipient) as Record<string, unknown>;
+    assert.deepEqual([held.ok, held.pending, held.hash, held.receiptId], [false, true, hash, receiptId]);
+    for (const { calls } of [unread, found]) assert.deepEqual([calls.prepared, calls.intentCreates], [0, 0]);
+    for (const latestReceipt of ["unavailable", { intent_id: receiptId, transaction_hash: hash }] as const)
+      assert.equal((await actionsSetup({ ...setup, latestReceipt }).api.prepareUsernameSend("jamamam", amount, recipient, { kind: "tip", organizerWallet: recipient, showUsername: true })).ok, true);
+  }
+  for (const locale of ["tl", "id", "vi"] as const) for (const error of ["Your earlier transfers could not be checked. Nothing was sent. Try again.", "An earlier transfer is still being checked. Nothing new was sent."])
+    assert.notEqual(revampMoney.moneyMessage(locale, error), error);
+});
+test("Review that finds an earlier Send with no known result offers its check, and sends nothing", async () => {
+  const screen = sendSetup({ prepare: { ok: false, pending: true, hash, receiptId, error: "An earlier transfer is still being checked. Nothing new was sent." } as Result });
+  screen.amount("100"); await screen.click("Review transfer");
+  assert.equal(screen.storage.get(unresolvedKey), `${hash}:${receiptId}`);
+  assert.ok(screen.button("Check submitted transaction")); assert.equal(screen.button("Send"), undefined); assert.equal(screen.calls.transfers, 0);
+  await screen.click("Check submitted transaction");
+  assert.deepEqual(screen.calls.receiptChecks, [receiptId]);
+  // Receipts nobody could read: said on the form, with Review still there to try again.
+  const unread = sendSetup({ prepare: { ok: false, error: "Your earlier transfers could not be checked. Nothing was sent. Try again." } as Result });
+  unread.amount("100"); await unread.click("Review transfer");
+  assert.match(text(unread.tree), /Your earlier transfers could not be checked/); assert.ok(unread.button("Review transfer")); assert.equal(unread.storage.has(unresolvedKey), false);
+});
 test("D4: a pending Send keeps its server receipt id with the hash, and the check reads that receipt, never by hash", async () => {
   const screen = sendSetup({ transfer: { ok: false, pending: true, hash, error: "Isolated unknown", receiptId } as Result });
   screen.amount("100"); await screen.click("Review transfer"); await screen.click("Send");
