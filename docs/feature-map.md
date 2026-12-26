@@ -68,9 +68,9 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 10. Aktivitas dan resi
 - **Sebutan:** riwayat, History, bukti transaksi, resi. **Rute:** `/activity`, `/activity/[id]`.
-- **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/ActivityDiary.tsx` (baris dan kartu buku harian di HP), `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
+- **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/ActivityDiary.tsx` (satu daftar rapi di HP: kartu per hari, baris seragam), `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
 - **Komputer:** `components/web/WebActivity.tsx` (ringkasan bulan, tabel, dan History orang yang dipilih), `components/web/WebActivityCause.tsx` (kartu, donasi, dan bukti cause v3 sampai v5 dari donasi yang dipilih).
-- **Cek:** hari dan jam menurut zona waktu pembaca (`lib/time-zone.ts`), total bulan sama dengan jumlah barisnya. `e2e/wallet-activity.spec.ts`.
+- **Cek:** hari dan jam menurut zona waktu pembaca (`lib/time-zone.ts`), total bulan sama dengan jumlah barisnya, tip cause v3/v4 menyatu dengan donasinya hanya kalau pasti (`foldGiftTipRows` di `lib/wallet-activity.ts`). `scripts/activity-diary.test.mts`, `e2e/wallet-activity.spec.ts`, `e2e/wallet-activity-live.spec.ts`.
 
 ## 11. Kirim dan terima
 - **Sebutan:** Send, transfer lewat @username, QR. **Rute:** `/send`, `/send/success/[id]`, `/receive`.

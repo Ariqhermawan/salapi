@@ -418,10 +418,12 @@ test("the browser's Back after a popup goes to the page before, however far the 
   await openActivity(page);
   const { dialog, inside } = moneyPopup(page);
   await (await pageLink(page, "/topup?cur=usdc")).click();
-  // A click before the frame's own code runs does nothing.
+  // A click before the frame's own code runs does nothing, so it is repeated, but not once the faucet is open: on a slow
+  // machine it opens after the wait, and then the button is gone.
+  const faucet = inside.locator("[data-faucet-screen]");
   await expect(async () => {
-    await inside.getByRole("button", { name: /Testnet faucet/ }).click({ timeout: 500 });
-    await expect(inside.locator("[data-faucet-screen]")).toBeVisible({ timeout: 1000 });
+    if (!await faucet.isVisible()) await inside.getByRole("button", { name: /Testnet faucet/ }).click({ timeout: 500 });
+    await expect(faucet).toBeVisible({ timeout: 3000 });
   }).toPass();
   await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(dialog).toHaveCount(0);
