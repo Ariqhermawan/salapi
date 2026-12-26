@@ -33,7 +33,12 @@
 /* How the cause stands, when donors cannot give or find it: its own row under the title. */
 .status { display: flex; flex: 0 0 100%; flex-wrap: wrap; align-items: center; gap: 8px; }
 .settingLine { min-height: 20px; }
-.ending { margin-top: 20px; }
+.clock { margin-bottom: 8px; }
+.ending { margin-top: 12px; }
+/* A settings row that opens a page of its own, between the switches. */
+.rowButton { width: 100%; padding-inline: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rowButton:disabled { cursor: default; }
+.rowButton > svg { flex: none; color: var(--sl-soft); }
 .top h1 { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 500 20px/26px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.015em; }
 .thumb { flex: none; border-radius: 12px; object-fit: cover; outline: 1px solid var(--sl-img-outline); outline-offset: -1px; background: var(--sl-well); }
 .rail { display: grid; }

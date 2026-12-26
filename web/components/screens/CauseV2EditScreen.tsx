@@ -18,6 +18,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { amountChange } from "@/lib/ui/amount-input";
+import { causeEditStatus, useCauseEditLeft } from "@/lib/ui/useCauseEditLeft";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { textBytes } from "@/lib/text-bytes";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
@@ -39,23 +40,10 @@ const flashKey = (id: string) => `salapi:cause-v2-edit-flash:${id}`;
 export function useCauseV2EditLeft(campaign: Pick<CauseV2Campaign, "state" | "createdAt" | "fundingClosedAt">) {
   const open = campaign.state === "Funding" && campaign.fundingClosedAt === null;
   const closesAt = Number((BigInt(campaign.createdAt) + CAUSE_V2_EDIT_WINDOW_SECONDS) * 1000n);
-  const [now, setNow] = useState<number | null>(null);
-  const left = open && now !== null ? Math.max(0, Math.ceil((closesAt - now) / 1000)) : 0;
-  const ticking = open && (now === null || closesAt > now);
-  useEffect(() => {
-    if (!ticking) return;
-    const tick = () => setNow(Date.now());
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [ticking]);
-  return { left, known: now !== null || !open };
+  return useCauseEditLeft(open ? closesAt : null);
 }
 
-export function causeV2EditStatus(left: number, c: CauseOrganizerCopy) {
-  return left > 0 ? c("Time left to edit: {time}", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` })
-    : c("Closed 15 minutes after launch");
-}
+export const causeV2EditStatus = causeEditStatus;
 
 /** Source EditTabs: Details and Settings are two tabs of one Edit cause screen. */
 export function CauseV2EditTabs({ hubPath, active, c }: { hubPath: string; active: "details" | "settings"; c: CauseOrganizerCopy }) {
@@ -236,7 +224,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const problem = field === "title" ? value.length === 0 ? c("Add a title.") : value.length < 3 ? c("Use at least 3 characters.")
     : textBytes(value) > CAUSE_V2_TITLE_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null
     : field === "story" ? value.length < CAUSE_V2_STORY_MIN ? c("Write at least {min} characters.", { min: CAUSE_V2_STORY_MIN })
-      : textBytes(value) > CAUSE_V2_STORY_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null : null;
+      : value.length > CAUSE_V2_STORY_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null : null;
   const pendingLine = pendingHash && <p className={styles.reason} role="status">{known(pendingNote) || c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>;
 
   if (section === "goal") return <>

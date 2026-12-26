@@ -228,6 +228,8 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
       if (said) said.focus(); else if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [mounted, returnTo]);
+  // Another step took the button that was pressed with it: a keyboard and a screen reader go on from its title.
+  useEffect(() => { if (dialog.current?.open && !dialog.current.contains(document.activeElement)) heading.current?.focus({ preventScroll: true }); }, [page]);
   if (!mounted) return null;
   return createPortal(<dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId} data-closing={open ? undefined : ""} {...guard}
     onCancel={event => { event.preventDefault(); if (open && !closeDisabled) onClose(); }}

@@ -1,7 +1,7 @@
 import type { Locale } from "./config";
 
-// Copy for the settings of a Cause v5 (components/cause-v5/CauseSettings.tsx). The switches and End say what the older
-// causes' settings say (cause-organizer.ts). English is the key; each row is [Tagalog, Indonesian, Vietnamese].
+// Copy for the settings of a Cause v5 (components/cause-v5/CauseSettings.tsx, CauseEdit.tsx). The switches, End and
+// Edit say what the older causes' say (cause-organizer.ts); Edit takes those words from there. English is the key; each row is [Tagalog, Indonesian, Vietnamese].
 export const CAUSE_V5_SETTINGS_COPY = {
   "Settings": ["Settings", "Pengaturan", "Cài đặt"],
   "Accept donations": ["Tumanggap ng donations", "Terima donasi", "Nhận quyên góp"],
@@ -19,7 +19,12 @@ export const CAUSE_V5_SETTINGS_COPY = {
   "Saving. This takes a few seconds.": ["Sine-save. Ilang segundo lang ito.", "Menyimpan. Butuh beberapa detik.", "Đang lưu. Mất vài giây."],
   "Still checking with Stellar. This can take up to 3 minutes. You don't need to do it again.": ["Chine-check pa sa Stellar. Maaaring umabot ito ng 3 minuto. Hindi mo na kailangang ulitin.", "Masih dicek di Stellar. Bisa sampai 3 menit. Kamu tidak perlu mengulanginya.", "Vẫn đang kiểm tra với Stellar. Có thể mất đến 3 phút. Bạn không cần làm lại."],
   "That change didn't go through, so nothing changed. You can try again.": ["Hindi natuloy ang pagbabago, kaya walang nabago. Puwede mong subukan ulit.", "Perubahan itu tidak berhasil, jadi tidak ada yang berubah. Kamu bisa coba lagi.", "Thay đổi đó không thành công nên không có gì thay đổi. Bạn có thể thử lại."],
-  "Your cause changed in the meantime, so nothing was sent. Check the settings and try again.": ["May nabago sa fundraiser mo habang ginagawa ito, kaya walang naipadala. I-check ang settings at subukan ulit.", "Galang danamu sudah berubah sementara itu, jadi tidak ada yang dikirim. Cek pengaturannya lalu coba lagi.", "Mục đích của bạn vừa thay đổi nên chưa gửi gì cả. Hãy kiểm tra cài đặt rồi thử lại."],
+  "An earlier change is still being checked, so this one wasn't sent. Try again in a few minutes.": ["Chine-check pa ang naunang pagbabago, kaya hindi ito naipadala. Subukan ulit mamaya.", "Perubahan sebelumnya masih dicek, jadi yang ini belum dikirim. Coba lagi dalam beberapa menit.", "Thay đổi trước vẫn đang được kiểm tra nên thay đổi này chưa được gửi. Hãy thử lại sau vài phút."],
+  "Your cause changed in the meantime, so nothing was sent. Check the settings and try again.": ["May nabago sa fundraiser mo, kaya walang naipadala. I-check ang settings at subukan ulit.", "Galang danamu sudah berubah sementara itu, jadi tidak ada yang dikirim. Cek pengaturannya lalu coba lagi.", "Mục đích của bạn vừa thay đổi nên chưa gửi gì cả. Hãy kiểm tra cài đặt rồi thử lại."],
+
+  // Editing what donors read.
+  "Donors see the new goal right away.": ["Makikita agad ng mga donor ang bagong goal.", "Donatur langsung melihat target baru.", "Người quyên góp sẽ thấy mục tiêu mới ngay."],
+  "The story can't be read right now, so only the goal can be changed. Open this page again in a moment.": ["Hindi mabasa ang kuwento ngayon, kaya goal lang ang mababago. Buksan ulit ang page na ito mamaya.", "Ceritanya belum bisa dibaca, jadi hanya target yang bisa diubah. Buka lagi halaman ini sebentar lagi.", "Hiện chưa đọc được câu chuyện nên chỉ sửa được mục tiêu. Hãy mở lại trang này sau giây lát."],
 
   // Ending it.
   "End this cause": ["Tapusin ang fundraiser na ito", "Akhiri galang dana ini", "Kết thúc mục đích này"],

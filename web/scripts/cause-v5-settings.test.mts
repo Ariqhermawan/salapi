@@ -238,7 +238,7 @@ test("the newest list of reviews in the database takes every action the code ask
 
 test("the settings are said in four languages, and End says when refunds start by the contract's own days", () => {
   const slots = (text: string) => [...new Set([...text.matchAll(/\{\w+\}/g)].map(match => match[0]))].sort().join();
-  const screen = readFileSync(new URL("../components/cause-v5/CauseSettings.tsx", import.meta.url), "utf8");
+  const screen = ["CauseSettings", "CauseEdit"].map(name => readFileSync(new URL(`../components/cause-v5/${name}.tsx`, import.meta.url), "utf8")).join();
   for (const [english, words] of Object.entries(CAUSE_V5_SETTINGS_COPY)) {
     assert.equal(words.length, 3, english);
     assert.ok(screen.includes(JSON.stringify(english)), `unused: ${english}`);

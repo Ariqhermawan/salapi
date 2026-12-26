@@ -16,11 +16,11 @@ export type CauseV5Exchange = "binance" | "other";
 /** Why an action is off. `under_review`: the team is reviewing a report, so no money goes out. `open_report`: any report
  *  is open, which holds the photos for at most 23 days. `ended`: donations are over, so they cannot be paused or ended.
  *  `held`: an admin holds the cause (lib/server/causeControls.ts), so neither the withdrawal nor the fee and tips go out.
- *  `hold_unread`: nobody could say whether one does. */
+ *  `hold_unread`: nobody could say whether one does. `edit_closed`: the first 15 minutes, in which the organizer may edit, are over. */
 export type CauseV5BlockReason =
   | "not_owner" | "nothing_to_withdraw" | "withdrawal_in_flight" | "arrival_not_confirmed" | "withdrawals_closed"
   | "under_review" | "held" | "hold_unread" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
-  | "proof_needed" | "nothing_to_claim" | "address_not_confirmed" | "ended" | "unavailable";
+  | "proof_needed" | "nothing_to_claim" | "address_not_confirmed" | "ended" | "edit_closed" | "unavailable";
 export type CauseV5Capability = { allowed: true } | { allowed: false; reason: CauseV5BlockReason };
 
 /** One withdrawal as Stellar recorded it, for donors. The exchange, its address and its memo are never in here. */
@@ -232,7 +232,7 @@ export type CauseV5OrganizerView = {
   /** `send`: whether money already in the cause wallet (a `not_sent` withdrawal) may go on to the exchange. */
   can: { withdraw: CauseV5Capability; send: CauseV5Capability; proof: CauseV5Capability; claim: CauseV5Capability };
   /** `donations`: pause, resume and end. `listing`: hide and show. */
-  settings: { unlisted: boolean; donations: CauseV5Capability; listing: CauseV5Capability };
+  settings: { unlisted: boolean; donations: CauseV5Capability; listing: CauseV5Capability; edit: CauseV5Edits };
   /** For `destination`. A changed address or memo is always `kind: "first"` again; prepareWithdraw answers the figures. */
   rule: CauseV5WithdrawRule;
   /** The rule for a new address, for the sheet behind "Change". */
@@ -249,6 +249,17 @@ export type CauseV5OrganizerView = {
   /** False when the saved withdrawals could not be read: the contract's figures still show, every button is off. */
   recordsAvailable: boolean;
 };
+
+/** What the organizer may still change of what donors read. */
+export type CauseV5Edits = {
+  can: CauseV5Capability;
+  closesAt: number;
+  /** Null when it could not be read, or is not the text on Stellar yet: say so, never show an empty story. */
+  story: string | null;
+  photoCount: number;
+};
+/** One change of it, as typed. The cover travels apart (`prepareCover`). */
+export type CauseV5EditInput = { title: string } | { story: string } | { goalUsd: string };
 
 /** What the donor typed, in dollars: `"25"`, `"12.50"`. An empty or zero `tipUsd` is no tip. */
 export type CauseV5GiftInput = { routeId: string; amountUsd: string; tipUsd: string };
@@ -379,6 +390,8 @@ export type CauseV5ActionCode =
   | "saved_address"
   | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent" | "not_in_personal"
   | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos"
+  /** A title, story or goal outside its limits, or a goal under what donors already gave. */
+  | "invalid_edit"
   /** A passkey wallet's review its owner has not approved yet: it stays open. */
   | "passkey_signature_needed";
 export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };
@@ -422,8 +435,13 @@ export type CauseV5OrganizerActions = {
   confirmShare(intentId: string): Promise<CauseV5ViewResult>;
   /** Reviews one change of the settings. Nothing changes yet. */
   prepareSetting(routeId: string, change: CauseV5SettingChange): Promise<{ ok: true; intentId: string; expiresAt: number } | CauseV5Failure>;
+  /** Reviews one new title, story or goal, or a new cover (`routeId` and `photo`, a JPEG already shrunk on the device). */
+  prepareEdit(routeId: string, edit: CauseV5EditInput): Promise<{ ok: true; intentId: string; expiresAt: number } | CauseV5Failure>;
+  prepareCover(form: FormData): Promise<{ ok: true; intentId: string; expiresAt: number } | CauseV5Failure>;
+  /** Confirms a change or an edit. An edit is `checking` until donors read it: on Stellar, and its text saved. */
   confirmSetting(intentId: string): Promise<CauseV5ViewResult>;
-  /** What became of a setting nobody saw land: `checking` while that is still unknown. Never sends. */
+  /** What became of a setting or an edit nobody saw land: `checking` while that is still unknown, or its text is not saved
+   *  yet (then this saves it). Never sends. */
   checkSetting(routeId: string): Promise<CauseV5ViewResult>;
   /** Reviews sending the open fee and tips to the exchange of the last withdrawal. Nothing moves yet. */
   prepareIncomeSend(routeId: string): Promise<CauseV5IncomeReview | CauseV5Failure>;

@@ -4,7 +4,9 @@ import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { CauseV5Refusal, EXPIRY_MARGIN_SECONDS } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
-import { causeV5Failure, networkFeeRefused } from "@/lib/server/causeV5Request";
+import { discardCauseV1CoverEditAsset } from "@/lib/server/causeV1Drafts";
+import { coverOf, serveLandedWords, type CauseV5SavedWords } from "@/lib/server/causeV5Edit";
+import { causeV5Failure, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
@@ -12,18 +14,21 @@ import { submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
- * The organizer's one-payment steps on a Cause v5 cause (a proof, a claim, a setting), saved with their hash in the shared
+ * The organizer's one-payment steps on a Cause v5 cause (a proof, a claim, a setting, an edit), saved with their hash in the shared
  * operations table before they are submitted. An outcome nobody saw is looked up here and never sent again.
  */
 
-const INCOME = ["submit_proof", "claim_fee"] as const, SETTINGS = ["set_paused", "set_unlisted", "end"] as const;
+const INCOME = ["submit_proof", "claim_fee"] as const, SETTINGS = ["set_paused", "set_unlisted", "end", "edit_metadata", "update_goal"] as const;
 export type OrganizerStepAction = typeof INCOME[number] | typeof SETTINGS[number];
 const isSetting = (action: OrganizerStepAction) => (SETTINGS as readonly string[]).includes(action);
-export type OrganizerStepStatus = "submitting" | "confirmed" | "failed";
-export type OrganizerStep = { id: string; action: OrganizerStepAction; campaignId: bigint; hash: string; maxTime: bigint; mark: bigint };
+/** `landed`: an edit is on Stellar and the app does not serve its text yet. It stays open until it does. */
+export type OrganizerStepStatus = "submitting" | "landed" | "confirmed" | "failed";
+export type OrganizerStep = { id: string; ownerId: string; contractId: string; action: OrganizerStepAction; campaignId: bigint; hash: string; maxTime: bigint; mark: bigint;
+  /** Only on `edit_metadata`: what the text becomes once it lands. */
+  words: CauseV5SavedWords | null };
 
 const TABLE = "cause_campaign_v2_operations";
-const COLUMNS = "operation_id,campaign_id,action,transaction_hash,transaction_xdr,payload";
+const COLUMNS = "operation_id,owner_id,contract_id,campaign_id,action,transaction_hash,transaction_xdr,payload";
 const timeout = () => AbortSignal.timeout(4_000);
 
 /** The contract's own figure that only this step raises: higher now than before the step means the step landed. A setting
@@ -34,28 +39,35 @@ export function stepMark(action: OrganizerStepAction, campaign: CauseV5Campaign)
 
 function stepOf(value: unknown): OrganizerStep {
   const row = value as Record<string, unknown>, payload = row.payload as Record<string, unknown> | null;
-  if (typeof row.operation_id !== "string" || ![...INCOME, ...SETTINGS].some(action => action === row.action) || typeof row.campaign_id !== "string"
+  const words = record(payload?.words) ? payload.words as CauseV5SavedWords : null;
+  if (typeof row.operation_id !== "string" || typeof row.owner_id !== "string" || typeof row.contract_id !== "string"
+    || (row.action === "edit_metadata") !== (words !== null) || ![...INCOME, ...SETTINGS].some(action => action === row.action) || typeof row.campaign_id !== "string"
     || typeof row.transaction_hash !== "string" || typeof row.transaction_xdr !== "string" || typeof payload?.mark !== "string")
     throw new Error("A saved cause step is unreadable.");
   const transaction = TransactionBuilder.fromXDR(row.transaction_xdr, Networks.TESTNET);
   const maxTime = "timeBounds" in transaction ? transaction.timeBounds?.maxTime : undefined;
   if (!maxTime) throw new Error("A saved cause step is unreadable.");
-  return { id: row.operation_id, action: row.action as OrganizerStepAction, campaignId: BigInt(row.campaign_id), hash: row.transaction_hash,
-    maxTime: BigInt(maxTime), mark: BigInt(payload.mark) };
+  return { id: row.operation_id, ownerId: row.owner_id, contractId: row.contract_id, action: row.action as OrganizerStepAction, campaignId: BigInt(row.campaign_id),
+    hash: row.transaction_hash, maxTime: BigInt(maxTime), mark: BigInt(payload.mark), words };
 }
 
 /** Saves a signed step BEFORE it is submitted. Throws when it cannot be saved: then nothing may be submitted. */
 export async function saveOrganizerStep(input: { ownerId: string; walletAddress: string; contractId: string; campaign: CauseV5Campaign;
-  action: OrganizerStepAction; hash: string; transactionXdr: string; feeStroops: string; amount?: bigint; proofHash?: string }): Promise<OrganizerStep> {
+  action: OrganizerStepAction; hash: string; transactionXdr: string; feeStroops: string; amount?: bigint; proofHash?: string; words?: CauseV5SavedWords }): Promise<OrganizerStep> {
   const { data, error } = await createSupabaseAdmin().from(TABLE).insert({
     owner_id: input.ownerId, wallet_address: input.walletAddress, contract_id: input.contractId, campaign_id: input.campaign.id.toString(),
     action: input.action, status: "submitting", transaction_hash: input.hash, transaction_xdr: input.transactionXdr, fee_stroops: input.feeStroops,
     amount_stroops: input.amount?.toString() ?? null,
-    payload: { kind: `cause_v5_${input.action}`, mark: stepMark(input.action, input.campaign).toString(), ...(input.proofHash ? { proofHash: input.proofHash } : {}) },
+    payload: { kind: `cause_v5_${input.action}`, mark: stepMark(input.action, input.campaign).toString(), ...(input.proofHash ? { proofHash: input.proofHash } : {}),
+      ...(input.words ? { words: input.words } : {}) },
   }).select(COLUMNS).single();
   if (error) throw new Error("The cause step could not be saved. Nothing was sent.");
   return stepOf(data);
 }
+
+/** Whether nothing of a step that landed is left to do. An edit is over once donors read it, so its text comes before its record. */
+const wordsServed = async ({ ownerId, contractId, campaignId, words }: OrganizerStep): Promise<boolean> =>
+  words === null || serveLandedWords(ownerId, contractId, campaignId, words);
 
 /** Asks Stellar what became of a saved step and records the answer. It never sends anything. */
 export async function settleOrganizerStep(step: OrganizerStep): Promise<OrganizerStepStatus> {
@@ -67,6 +79,7 @@ export async function settleOrganizerStep(step: OrganizerStep): Promise<Organize
     return stepMark(step.action, read.campaign) > step.mark;
   });
   if (!outcome) return "submitting";
+  if (outcome.landed && !await wordsServed(step)) return "landed";
   const status = outcome.landed ? "confirmed" : "failed";
   await closeOrganizerStep(step, status);
   return status;
@@ -81,6 +94,9 @@ export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed
     ...(step.action === "claim_fee" && typeof paid === "bigint" ? { amount_stroops: paid.toString() } : {}) })
     .eq("operation_id", step.id).in("status", ["submitting", "pending"]);
   if (error) throw new Error("The cause step could not be saved.");
+  // The photo of an edit that never landed is on no page. While that is unknown it stays: it may be on one.
+  const cover = status === "failed" && coverOf(step.words?.edit);
+  if (cover) await discardCauseV1CoverEditAsset(step.ownerId, step.campaignId.toString(), cover.path, step.contractId);
   // Pausing, hiding or ending a cause changes which causes (and organizers) the landing counts.
   if (status === "confirmed" && isSetting(step.action)) refreshLandingStatsAfter();
 }
@@ -92,7 +108,8 @@ export async function sendOrganizerStep(step: OrganizerStep, ...call: Parameters
   try {
     const sent = await submitPreparedContractCallAs(...call);
     feeRefused = !sent.ok && networkFeeRefused(sent.error);
-    if (sent.ok) await closeOrganizerStep(step, status = "confirmed", sent.value);
+    if (sent.ok && !await wordsServed(step)) status = "landed";
+    else if (sent.ok) await closeOrganizerStep(step, status = "confirmed", sent.value);
     // Without a hash it never left (the sponsor refused the fee, say), so it can be reviewed again at once.
     else if (!sent.hash) await closeOrganizerStep(step, status = "failed");
     else status = await settleOrganizerStep(step);
@@ -114,11 +131,14 @@ export async function organizerStepOpen(ownerId: string, contractId: string, cam
   return (await Promise.all((await openSteps(ownerId, contractId, campaignId)).map(settleOrganizerStep))).includes("submitting");
 }
 
-/** The same for the settings. One past its expiry holds nothing back: it can never land any more, and the contract says how
- *  the cause stands. */
+/** The same for the settings and edits. One past its expiry holds nothing back: it can never land any more, and the contract
+ *  says how the cause stands. An edit that did land holds the others back until its text is served, however long that takes. */
 export async function settingOpen(ownerId: string, contractId: string, campaignId: bigint, nowSeconds: bigint): Promise<boolean> {
   const steps = await openSteps(ownerId, contractId, campaignId, SETTINGS);
-  return (await Promise.all(steps.map(async step => await settleOrganizerStep(step) === "submitting" && nowSeconds <= step.maxTime + EXPIRY_MARGIN_SECONDS))).includes(true);
+  return (await Promise.all(steps.map(async step => {
+    const status = await settleOrganizerStep(step);
+    return status === "landed" || status === "submitting" && nowSeconds <= step.maxTime + EXPIRY_MARGIN_SECONDS;
+  }))).includes(true);
 }
 
 /** Whether the step with this hash is on record as one that never landed and never will. */

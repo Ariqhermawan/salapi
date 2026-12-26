@@ -36,7 +36,7 @@ const PUBLIC_METADATA_COLUMNS = "draft_id,contract_id,campaign_id,status,metadat
 
 type FileDescriptor = { type: string; size: number };
 type UploadPlan = { path: string; type: string; size: number; token?: string; kind: "image" | "video" | "proof" };
-type StoredPublicMedia = { path: string; url: string; type: "image" | "video"; mimeType: string; sizeBytes: number; sha256: string; cover?: boolean; width?: number; height?: number };
+export type StoredPublicMedia = { path: string; url: string; type: "image" | "video"; mimeType: string; sizeBytes: number; sha256: string; cover?: boolean; width?: number; height?: number };
 type StoredProof = { path: string; privatePath: string; url: string; mimeType: string; sizeBytes: number; sha256: string };
 type CauseV1DraftForm = {
   title: string; story: string; category: string; beneficiaryKind: string; beneficiaryName: string;
@@ -810,6 +810,16 @@ export async function finalizeCauseV1CoverEdit(expectedOwnerId: unknown, campaig
     } catch { /* best-effort cleanup of an unlinked upload */ }
     return { ok: false as const, error: error instanceof Error ? error.message : "Cause cover could not be verified." };
   }
+}
+
+/** The same for a cover that came with a Server Action (Cause v5): staged by the server itself, then checked and published. */
+export async function publishCauseV1CoverEdit(ownerId: string, campaignId: string, draftId: string, file: File, contractId: string) {
+  const extension = file.type === "image/jpeg" || file.type === "image/png" ? EXTENSION[file.type] : null;
+  if (!extension) return { ok: false as const, error: "Choose a JPG or PNG photo up to 10 MB." };
+  const path = `edits/${ownerId}/${draftId}/${randomUUID()}.${extension}`;
+  const { error } = await adminOrThrow().admin.storage.from(PUBLIC_BUCKET).upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false });
+  if (error) return { ok: false as const, error: "The cause cover could not be uploaded. Try again." };
+  return finalizeCauseV1CoverEdit(ownerId, campaignId, path, file.type, file.size, contractId);
 }
 
 export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, campaignIdValue: unknown, pathValue: unknown, contractIdValue?: unknown) {
