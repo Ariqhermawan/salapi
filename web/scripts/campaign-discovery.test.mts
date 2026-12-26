@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { d4CampaignDisplayTitle } from "../lib/d4-campaign-title.ts";
 import { campaignDiscoveryView, d4CampaignStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation, filterD4Campaigns, isInternalD4Campaign } from "../lib/campaign-discovery.ts";
 import * as discoveryCopy from "../lib/i18n/revamp-campaign-discovery.ts";
@@ -613,7 +614,39 @@ test("internal D4 test causes are pinned by id and immutable config, hidden from
   assert.equal(d4CampaignDisplayTitle(statusFixture({ title: "PAWSPH" }), undefined, "en"), "PAWSPH");
   assert.equal(d4CampaignDisplayTitle(statusFixture({ title: "QA Circles: nek-ijah-monthly" }), "nek-ijah-monthly", "id"),
     contentCopy.circleDisplayTitle("nek-ijah-monthly", "id"));
+  // A catalog cause whose link is not known, or could not be read, never shows its on-chain label either.
+  for (const locale of LOCALES) assert.equal(d4CampaignDisplayTitle(statusFixture({ id: "36", title: "QA Circles: nek-ijah-monthly" }), undefined, locale),
+    `${discoveryCopy.campaignDiscoveryCopy(locale)("Testnet cause")} #36`, locale);
   // Both public D4 lists (the Testnet causes list and an organizer's profile) leave internal causes out.
   for (const path of ["../components/screens/CampaignCausesScreen.tsx", "../lib/server/d4CreatorCampaigns.ts"])
     assert.match(readFileSync(new URL(path, import.meta.url), "utf8"), /!isInternalD4Campaign\(campaign\)/, path);
+});
+
+test("under a category, causes whose category could not be read never read as \"No causes match\"", async () => {
+  const cells: unknown[] = [], effects: (() => unknown)[] = [];
+  let at = 0, linksUnread = true;
+  const cell = (first: () => unknown) => { const index = at++; if (!(index in cells)) cells[index] = first(); return index; };
+  const element = (type: unknown, props: Record<string, unknown>) => ({ type, props });
+  const { default: Screen } = appRequire({ stubs: {
+    "react/jsx-runtime": { jsx: element, jsxs: element },
+    react: {
+      useState: (first: unknown) => { const index = cell(() => typeof first === "function" ? first() : first); return [cells[index], (next: unknown) => { cells[index] = typeof next === "function" ? next(cells[index]) : next; }]; },
+      useRef: (first: unknown) => cells[cell(() => ({ current: first }))], useEffect: (run: () => unknown) => { cell(() => effects.push(run)); },
+      useContext: () => ({ locale: "en", currency: "en", t: (key: string) => key }),
+    },
+    "next/navigation": { useSearchParams: () => new URLSearchParams("c=medical"), usePathname: () => "/campaigns", useRouter: () => ({ replace() {} }) },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/lib/ui/useNavigationViewState": { useNavigationViewState: () => "" },
+    "@/lib/ui/app-navigation": { getNavigationViewStateSnapshot: () => "", writeNavigationViewState() {} },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en", currency: "en", t: (key: string) => key }) },
+    "@/lib/ui/useCirclesSignupIdentity": { useCirclesSignupIdentity: () => ({ identity: { status: "loading" }, captureOwnerRevision: () => 0, isCurrentOwner: () => true }) },
+    "@/app/campaign-actions": { campaignState: async () => ({ ok: true, contractId: "C", viewer: null, now: "1790000000", campaigns: [statusFixture({ id: "36" })], ...(linksUnread ? { linksUnread: true } : {}) }) },
+  }, globals: { setTimeout: (run: () => void) => { run(); return 0; }, clearTimeout() {} } })<{ default(props: object): unknown }>("@/components/screens/CampaignCausesScreen");
+  type Node = { type: unknown; props: Record<string, unknown> };
+  const draw = () => { at = 0; let tree = Screen({ donationsClosed: false }) as Node; while (typeof tree.type === "function") tree = (tree.type as (props: object) => Node)(tree.props); return tree; };
+  const settle = async () => { draw(); for (const run of effects.splice(0)) run(); await new Promise(resolve => setImmediate(resolve)); return draw(); };
+  const shown = (tree: unknown) => JSON.stringify(tree, (_, value) => typeof value === "bigint" ? String(value) : value);
+  const unread = shown(await settle());
+  assert.match(unread, /Causes could not load/); assert.match(unread, /Try again/); assert.doesNotMatch(unread, /No causes match/);
+  cells.length = 0; linksUnread = false;
+  assert.match(shown(await settle()), /No causes match/, "a list whose links were read says so");
 });

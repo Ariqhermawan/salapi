@@ -51,6 +51,7 @@ function database(failInsert: string[] = [], missing: string[] = []) {
       },
       update(value: Row) { patch = value; return builder; },
       select() { returning = true; return builder; },
+      match(values: Row) { for (const [column, value] of Object.entries(values)) builder.eq(column, value); return builder; },
       eq(column: string, value: unknown) { filters.push(row => row[column] === value); return builder; },
       in(column: string, values: unknown[]) { filters.push(row => values.includes(row[column])); return builder; },
       not(column: string) { filters.push(row => row[column] !== null && row[column] !== undefined); return builder; },
@@ -305,6 +306,54 @@ test("A4: a receipt is checked only by its owner and wallet", async () => {
   const other = server(); seed(other.db, { status: "submitting" });
   assert.equal(await other.api.latestUnresolvedSendReceipt("00000000-0000-4000-8000-000000000002", golden.plain.source), null);
   assert.equal((await other.api.latestUnresolvedSendReceipt(owner, golden.plain.source))?.intent_id, intentId);
+});
+
+test("only a Send whose result nobody knows holds the next one; a tip waits for one to the same organizer", async () => {
+  const wallet = golden.plain.source, started = { intentId, ownerId: owner, wallet, hash: golden.plain.raw.txHash, recorded: true };
+  // Its receipt still waits to be verified, but the person has already read how it went.
+  for (const [result, held] of [[{ ok: true, hash: started.hash }, false], [{ ok: false, hash: started.hash, error: "Transaction failed on Testnet (txFailed)." }, false],
+    [{ ok: false, pending: true, hash: started.hash }, true]] as const) {
+    const { api, db } = server(); seed(db, { status: "submitting" });
+    await api.finishSendReceipt(started, result);
+    assert.equal(db.tables.wallet_send_receipts[0].status, "pending");
+    assert.equal((await api.latestUnresolvedSendReceipt(owner, wallet))?.intent_id ?? null, held ? intentId : null, JSON.stringify(result));
+  }
+  // An answered one does not hide an older one nobody knows about, and the review being confirmed never finds itself.
+  const older = "22222222-2222-4222-8222-222222222222", { api, db } = server();
+  seed(db, { status: "submitting" }); await api.finishSendReceipt(started, { ok: true });
+  seed(db, { intent_id: older, method: "tip" });
+  assert.equal((await api.latestUnresolvedSendReceipt(owner, wallet))?.intent_id, older);
+  assert.equal(await api.latestUnresolvedSendReceipt(owner, wallet, { except: older }), null);
+  assert.equal((await api.latestUnresolvedSendReceipt(owner, wallet, { tipTo: golden.plain.to }))?.intent_id, older);
+  assert.equal(await api.latestUnresolvedSendReceipt(owner, wallet, { tipTo: golden.feeBump.source }), null, "another organizer");
+  // A plain Send to that organizer is not a tip; a trail that cannot be read is not "answered".
+  const plainSend = server(); seed(plainSend.db);
+  assert.equal(await plainSend.api.latestUnresolvedSendReceipt(owner, wallet, { tipTo: golden.plain.to }), null);
+  const noTrail = server({ missing: ["transaction_receipt_events"] }); seed(noTrail.db);
+  await assert.rejects(noTrail.api.latestUnresolvedSendReceipt(owner, wallet), /could not be read/);
+});
+
+// 26 Dec 2026: the hash read alone answers "pending" for ever about a tip Testnet never got, and its receipt held the next one.
+test("Check submitted tip on a tip that never landed says it was not sent, and frees the next tip to that organizer", async () => {
+  const wallet = golden.plain.source, hash = golden.plain.raw.txHash;
+  for (const [closed, answer, held] of [[maxTime - 10, { ok: false, pending: true, hash, error: "Unknown" }, intentId],
+    [maxTime + 60, { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." }, null]] as const) {
+    const db = database();
+    seed(db, { method: "tip", max_time: new Date(maxTime * 1000).toISOString() });
+    const load = appRequire({ stubs: {
+      "next/server": { after() {} },
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => db.client },
+      "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ok: true, ownerId: owner, address: wallet }), cancelConfirmationIntent: async () => false },
+      "@/lib/server/stellar": { txLink: (value: string) => value, readTransactionForReceipt: async () => notFound(closed),
+        // As the real one answers a hash it does not find, when it is not told the envelope's last valid second.
+        submittedTransactionStatus: async () => ({ ok: false, pending: true, hash, error: "Unknown" }) },
+    } });
+    load("@/app/actions"); // The real one: a 'use server' file is a stand-in unless a test loads it itself.
+    const { checkSubmittedOrganizerTip } = load<typeof import("../app/organizer-tip-actions.ts")>("@/app/organizer-tip-actions");
+    assert.deepEqual({ ...(await checkSubmittedOrganizerTip(intentId, hash)) }, answer);
+    const { latestUnresolvedSendReceipt } = load<typeof import("../lib/server/transactionReceipts.ts")>("@/lib/server/transactionReceipts");
+    assert.equal((await latestUnresolvedSendReceipt(owner, wallet, { tipTo: golden.plain.to }))?.intent_id ?? null, held);
+  }
 });
 
 test("the scheduled reconcile settles every unresolved receipt and reports what changed", async () => {

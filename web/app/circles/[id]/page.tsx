@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import CircleDetailScreen from "@/components/screens/CircleDetailScreen";
 import { getCircle } from "@/lib/circles/seed";
 import { closeCircleSlugOutsidePreview } from "@/app/circles/closed";
+import { CauseUnread } from "@/components/CauseMissing";
 
 export const metadata = {
   title: "Circle · Salapi Circles preview",
@@ -15,7 +16,7 @@ export default async function CircleDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
-  await closeCircleSlugOutsidePreview(params);
+  if (await closeCircleSlugOutsidePreview(params)) return <CauseUnread />;
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const circle = getCircle(id);
   if (!circle) notFound();

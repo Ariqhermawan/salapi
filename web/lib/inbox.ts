@@ -103,10 +103,12 @@ export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind"
   const type = item.context?.type;
   // Salapi's USDC sign-up grant names Salapi, never a wallet.
   if (item.grant && !item.context && item.direction === "received") return line("Salapi added {amount} to your wallet", "received");
-  // An organizer tip. An Anonymous tip received names nobody, whatever `handle` the caller found for its sender.
+  // An organizer tip. An Anonymous tip received names nobody, whatever `handle` the caller found for its sender; no
+  // handle does not make a tip Anonymous (the names may not have been read).
   if (item.tip && !item.context) {
     if (item.direction === "sent") return handle ? line("@{name} received your {amount} tip", "sent", { name: handle }) : line("You tipped {amount}", "sent");
-    return item.tip.anonymous || !handle ? line("Anonymous tipped you {amount}", "received") : line("@{name} tipped you {amount}", "received", { name: handle });
+    if (item.tip.anonymous) return line("Anonymous tipped you {amount}", "received");
+    return handle ? line("@{name} tipped you {amount}", "received", { name: handle }) : line("You received a {amount} tip", "received");
   }
   if (item.direction === "sent") {
     if (type === "campaign-donation") return line("Your {amount} donation was confirmed", "donated");

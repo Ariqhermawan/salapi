@@ -332,10 +332,14 @@ test("what waits for the organizer comes first, then what goes on, then what is 
 
 test("a cause says whether the organizer's public profile lists it, and wears its photo when there is one", () => {
   const { addOwnedCauses } = ownedList();
-  const { causes } = addOwnedCauses(null, reads({ v4: { ...NONE, causes: [earlier(9), earlier(8, { unlisted: true }), earlier(7, { state: "Closed", total: "0" }), earlier(6, { state: "Closed" })] },
-    v5: { ok: true, rows: [v5Row(1, { onProfile: false })] }, photos: { "v4-9": "/a.png" } }));
+  const page = { v4: { ...NONE, causes: [earlier(9), earlier(8, { unlisted: true }), earlier(7, { state: "Closed", total: "0" }), earlier(6, { state: "Closed" })] },
+    v5: { ok: true as const, rows: [v5Row(1, { onProfile: false })] }, photos: { "v4-9": "/a.png" } };
+  const { causes } = addOwnedCauses(null, reads({ ...page, controls: { held: [], hidden: [] } }));
   assert.deepEqual(Object.fromEntries(causes.map(cause => [cause.routeId, [cause.onProfile, cause.photoUrl]])),
     { "v4-9": [true, "/a.png"], "v4-8": [false, null], "v4-7": [false, null], "v4-6": [true, null], "v5-1": [false, null] });
+  // Whether an admin hid it could not be read: only what is known either way is said.
+  assert.deepEqual(addOwnedCauses(null, reads(page)).causes.map(cause => [cause.routeId, cause.onProfile]),
+    [["v5-1", false], ["v4-9", null], ["v4-8", false], ["v4-7", false], ["v4-6", null]]);
 });
 
 test("older pages are added once, Cause v5 is not read again, and a failed page keeps its place", async () => {

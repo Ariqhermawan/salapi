@@ -36,7 +36,7 @@ import { validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-p
 import { marketUsdToStroops } from "@/lib/money";
 import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
 import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
-import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
+import { earlierSend, isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
 import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { formatLocalAmount } from "@/lib/ui/currency";
@@ -244,7 +244,10 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (request !== version.current) { if (prepared.ok) void cancelUsernameSend(prepared.intentId); return; }
         if (!prepared.ok) setReview(null);
         if (!prepared.ok) {
-          if (isInsufficientBalance(prepared)) {
+          const earlier = earlierSend(prepared);
+          // An earlier tip to this organizer has no known result: its own notice and check take the form's place.
+          if (earlier) keepUnresolved({ intentId: earlier.receiptId, hash: earlier.hash });
+          else if (isInsufficientBalance(prepared)) {
             setServerGap({ amount: typed.text, xlm: prepared });
             if (prepared.feeStroops) setKnownFee(BigInt(prepared.feeStroops));
           } else if (isUsdcShortfall(prepared)) setServerGap({ amount: typed.text, usdc: prepared });
@@ -325,6 +328,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (renewed?.ok) { setError(moneyMessage(locale, "Review refreshed. Check the amount and send again.")); return; }
         closeReview();
         if (renewed && isUsdcShortfall(renewed)) { setServerGap({ amount: typed.text, usdc: renewed }); return; }
+        const earlier = renewed && earlierSend(renewed);
+        if (earlier) { keepUnresolved({ intentId: earlier.receiptId, hash: earlier.hash }); return; }
         setError(balanceMessage(locale, moneyMessage(locale, renewed?.error ?? "This confirmation expired or was already used. Review the action again.")));
         if (renewed && isSendAssetChanged(renewed)) router.refresh();
       });
@@ -382,7 +387,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           setError("");
           setDone({ hash: saved.hash, link: result.link, asset: sendAsset, units: "0", input: null, showUsername: false, tipId: result.tipId, at: Date.now(), routed: false });
         } else if ("pending" in result && result.pending) setError(result.error);
-        else { clearUnresolved(); setError(result.error); }
+        else { clearUnresolved(); setError(balanceMessage(locale, moneyMessage(locale, result.error))); }
       } catch { setError(moneyMessage(locale, "The status check is unavailable. The original transaction remains unresolved; do not submit again.")); }
       finally { busy.current = false; setPhase(null); }
     });
@@ -480,7 +485,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   }
 
   const webForm = web && !phase && !unresolved && !self && !tipsUnavailable && !walletEmpty;
-  return <div className={`${kit.screen} ${styles.screen} ${styles.webTip}`} data-tip-screen="form" {...webAttrs(webForm)}>
+  return <div className={`${kit.screen} ${styles.screen} ${styles.webTip}`} data-tip-screen="form" data-unresolved={unresolved ? "" : undefined} {...webAttrs(webForm)}>
     {webForm ? webPanel(1, previewAmount(amount)) : null}
     <WalletHeader title={phase === "check" ? c("Checking the original transaction…") : c("Tip")} backLabel={c("Back")}
       onBack={phase ? undefined : goBack} />

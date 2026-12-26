@@ -212,7 +212,7 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
     // Salapi's USDC sign-up grant names itself ("Welcome USDC" from Salapi) by this owner's own usdc_grants rows, read
     // beside the rest; an unreadable table leaves the row as a plain "Received".
     const lookups = Promise.all([
-      readActivityIdentities(page.address, page.items).catch(() => []),
+      readActivityIdentities(page.address, page.items),
       // A refund a stopped cause's own wallet paid gets its cause first, so its title is read with the others.
       readCauseReturns(page.address, page.items).then(async returns => {
         const titles = await resolveActivityContextTitles(markCauseReturns(page.items, returns), page.address);
@@ -221,7 +221,7 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
       phaseRead.then(phase => activityValuesAtTime(userId, page.address, page.items, usdcForUser(userId, phase))).catch(() => null),
       readSalapiGrantTransactions(userId, page.address, page.items).catch(() => new Map<string, string>()),
       // Money added or withdrawn through the payment partner, by this owner's own orders.
-      readRampOrders(userId, page.address, page.items).catch(() => new Map<string, string>()),
+      readRampOrders(userId, page.address, page.items).catch(() => null),
     ]);
     // Keep a rejected lookup from being reported unhandled while the labels below are read (each one already falls back).
     lookups.catch(() => {});
@@ -233,12 +233,13 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
     // A receipt shows only the movement it opened, picked after the tip fold has seen the whole operation.
     const annotated = detail ? tipped.filter(item => item.id === detail.itemId) : tipped;
     const [[identities, applyTitles, values, grants, ramp], phase] = await Promise.all([lookups, phaseRead]);
-    const titled = applyTitles(markRampOrders(annotated, ramp));
+    const titled = applyTitles(markRampOrders(annotated, ramp ?? new Map()));
     // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
     // verified user: CB76 for everyone while the rollout is off, so no row changes. Once it is the USDC vault, CB76's
     // rows open its archive.
     const vault = currentVaultKey(userId, phase);
     const items = markArchivedVaultRows(titled, vault);
-    return { ...page, items: markSalapiGrants(withValuesAtTime(items, values), grants), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)) };
+    return { ...page, items: markSalapiGrants(withValuesAtTime(items, values), grants), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)),
+      ...(ramp ? {} : { labelsUnread: true as const }) };
   } catch { return sessionUnavailable(userId); }
 }

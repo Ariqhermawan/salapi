@@ -102,6 +102,8 @@ type PersonalHistory = {
   items: WalletActivityItem[];
   identities: WalletActivityIdentity[];
   nextCursor: string | null;
+  /** Some rows' top up and withdrawal labels could not be read. */
+  labelsUnread?: boolean;
   status: "loading" | "ready" | "error";
   error: string;
 };
@@ -123,8 +125,9 @@ function mergeHistory(current: PersonalHistory, result: Extract<WalletActivityRe
   const sameWallet = current.owner === requestedOwner && current.address === result.address;
   // Retain loaded older pages only when the new head overlaps them. If
   // an entire page arrived meanwhile, reset pagination rather than leave
-  // an invisible gap in the confirmed history.
-  const retainOlder = background && sameWallet && result.items.some(item => current.items.some(previous => previous.id === item.id));
+  // an invisible gap in the confirmed history. Rows whose labels were not read
+  // go too once an answer has them: only a new read of their page can tell.
+  const retainOlder = background && sameWallet && (!current.labelsUnread || result.labelsUnread) && result.items.some(item => current.items.some(previous => previous.id === item.id));
   const previous = (cursor || retainOlder) && sameWallet ? current.items : [];
   const items: WalletActivityItem[] = [];
   const seen = new Set<string>();
@@ -144,7 +147,8 @@ function mergeHistory(current: PersonalHistory, result: Extract<WalletActivityRe
       photoUrl: typeof identity.photoUrl === "string" && identity.photoUrl.length <= 4096 ? identity.photoUrl : null,
     });
   }
-  return { owner: requestedOwner, address: validAddress(result.address), items, identities: [...identities.values()], nextCursor: retainOlder ? current.nextCursor : result.nextCursor, status: "ready", error: "" };
+  return { owner: requestedOwner, address: validAddress(result.address), items, identities: [...identities.values()], nextCursor: retainOlder ? current.nextCursor : result.nextCursor, status: "ready", error: "",
+    labelsUnread: Boolean(result.labelsUnread || (previous.length && current.labelsUnread)) };
 }
 
 /** The account this tab already knows (a soft navigation) and the first page it kept for it: the first render shows the
@@ -350,6 +354,10 @@ export default function ActivityScreen() {
   const askedItem = parseWalletActivityDetailId(askedId)?.itemId ?? null;
   const [webPick, setWebPick] = useState<string | null>(askedItem);
   const [webOpen, setWebOpen] = useState<string | null>(askedItem);
+  // "No top ups yet" is not said of rows whose labels could not be read. The web rail lists only the filters it has rows
+  // for, so there it is said beside every list.
+  const activeFilter = web ? webFilter : filter;
+  const filterUnread = Boolean(personal.labelsUnread) && personal.items.length > 0 && (web || activeFilter === "topup" || activeFilter === "withdraw");
   // The phone writes a tip given with a gift inside that gift. Joined here, before the filters, and never kept.
   const phoneRows = web ? [] : foldGiftTipRows(personal.items, Boolean(personal.nextCursor));
   const filteredItems: GiftTipRow[] = web ? personal.items.filter(WEB_ACTIVITY_FILTERS[webFilter]) : filterWalletActivity(phoneRows, filter);
@@ -700,7 +708,13 @@ export default function ActivityScreen() {
                       {!personal.nextCursor && <Link href="/topup" className={styles.sendButton}>{h("addMoney")}</Link>}
                     </div>
                   ) : null}
-                  {personal.items.length && !filteredItems.length ? (
+                  {filterUnread && !personal.error ? (
+                    <div className={styles.error} role="alert">
+                      {h("someUnread")}
+                      <button type="button" disabled={loadingMore || refreshing} onClick={() => void refresh(null, true)}>{m("Try again")}</button>
+                    </div>
+                  ) : null}
+                  {personal.items.length && !filteredItems.length && !filterUnread ? (
                     <div className={styles.emptyState} role="status">
                       <Image className={styles.emptyArt} src="/illustrations/empty-search.png" alt="" width={240} height={240} />
                       <h2>{h(filter === "all" ? "noFilteredActivity" : emptyFilterCopy[filter])}</h2>

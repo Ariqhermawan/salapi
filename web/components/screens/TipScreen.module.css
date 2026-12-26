@@ -9,9 +9,14 @@
 .formNote { margin: 0 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-align: center; }
 .quote { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .error { margin: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--sl-danger) 30%, transparent); border-radius: 13px; background: color-mix(in srgb, var(--sl-danger) 7%, var(--sl-surface)); color: var(--sl-danger); font-size: 13px; line-height: 1.55; }
+/* On a short phone an error takes the note's place, so the form still does not scroll. */
+@media (max-height: 700px) { .formNote:has(~ .error) { display: none; } }
 .note { margin: 0; color: var(--sl-ink); font-size: 14px; line-height: 20px; }
 .hash { margin: 10px 0 0; color: var(--sl-sub); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; line-height: 1.6; word-break: break-all; }
 .stack { display: grid; gap: 8px; margin-top: 14px; }
+/* A long label wraps inside its button (WalletKit's .sheetFoot), and the notice keeps no room for a pinned bar it has not. */
+.stack > button { height: auto; min-height: 52px; padding-block: 6px; line-height: 20px; white-space: normal; }
+.screen[data-unresolved] { padding-bottom: 24px; }
 .sendingTop { display: flex; justify-content: center; padding-top: 16px; }
 .sending { display: grid; flex: 1; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; }
 

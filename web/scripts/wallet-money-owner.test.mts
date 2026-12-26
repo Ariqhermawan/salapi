@@ -52,7 +52,7 @@ function setup() {
     "@/lib/server/usdcSend": { sendAssetForUser: () => asset, readUsdcRecipientLine: async () => ({ trustline: true, authorized: true, headroomUnits: null }) },
     "@/lib/server/usdcWallet": { assertStellarTestnet: async () => {}, readTestnetAccount: async () => ({ memoRequired: false }), readTestnetFeeParameters: async () => ({}), hasNetworkFeeBalance: () => true,
       testnetUsdcBalance: () => ({ trustline: world.enabled, authorized: true, balanceUnits: "10000000000" }) },
-    "@/lib/server/transactionReceipts": { beginSendReceipt: async () => ({ recorded: true }), finishSendReceipt: async () => {} },
+    "@/lib/server/transactionReceipts": { beginSendReceipt: async () => ({ recorded: true }), finishSendReceipt: async () => {}, latestUnresolvedSendReceipt: async () => null },
     "@/lib/server/walletActivityWithdrawal": { recordWalletWithdrawalLabel: async () => true },
     "@/lib/server/organizerTips": { organizerTipsReady: async () => true, isSavedTransaction: async () => true, recordOrganizerTip: async () => { calls.tips++; return { id: "review" }; } },
     "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/actionErrors": { noteActionFailure() {} },

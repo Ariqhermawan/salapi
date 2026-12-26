@@ -301,6 +301,24 @@ function sendAssetSac(asset: SendAsset): string {
 }
 
 /**
+ * Why this wallet cannot review or confirm (`own`: the review being confirmed) a new Send yet, or null: an earlier one
+ * whose result is not known is checked first (the screen then offers that check), and receipts that cannot be read are
+ * never taken for "none". A tip waits only for an earlier tip to the same organizer, never for one to another
+ * (unresolvedTipKey in lib/organizer-tip.ts).
+ * ponytail: an XLM tip is saved as a plain transfer, so it is not found here; Production tips are USDC only.
+ */
+async function heldByEarlierSend(wallet: { ownerId: string; address: string }, tip: TipContext | undefined, own?: string) {
+  try {
+    const row = await latestUnresolvedSendReceipt(wallet.ownerId, wallet.address, { tipTo: tip?.organizerWallet, except: own });
+    return row && { ok: false as const, pending: true as const, hash: row.transaction_hash, receiptId: row.intent_id,
+      error: "An earlier transfer is still being checked. Nothing new was sent." };
+  } catch (error) {
+    noteActionFailure(`${tip ? "tip" : "send"}.${own ? "confirm" : "prepare"}`, error);
+    return { ok: false as const, error: "Your earlier transfers could not be checked. Nothing was sent. Try again." };
+  }
+}
+
+/**
  * Review stage. Stores a prepared, unsigned Testnet transaction for Confirm. `amount` is tagged ([C9]):
  * `{ asset: "USDC", usd }` is typed dollars, converted here to exact USDC units; `{ asset: "XLM", stroops }`, or a bare
  * digit string (the XLM screen's form), is the exact XLM amount. A tag other than the user's current Send asset is
@@ -332,7 +350,8 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     // While the rollout is off this is XLM for everyone; a preview owner's XLM amount is refused, never sent as USDC.
     const current = sendAssetForUser(wallet.ownerId);
     if (current !== "XLM") return sendAssetChangedResult(current);
-    const resolved = await resolveUsernameWallet(username);
+    const [resolved, held] = await Promise.all([resolveUsernameWallet(username), heldByEarlierSend(wallet, sendContext)]);
+    if (held) return held;
     if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved))
       return { ok: false as const, error: `@${username} is not registered.` };
     const reviewError = recipientReviewError(resolved, expectedAddress);
@@ -389,7 +408,8 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
     // [C9] A page rendered before a rollback sends USD to a user who is back on XLM: refused, never read as stroops.
     const current = sendAssetForUser(wallet.ownerId);
     if (current !== "USDC") return sendAssetChangedResult(current);
-    const resolved = await resolveUsernameWallet(username);
+    const [resolved, held] = await Promise.all([resolveUsernameWallet(username), heldByEarlierSend(wallet, contextField.context)]);
+    if (held) return held;
     if (typeof resolved !== "string" || !StrKey.isValidEd25519PublicKey(resolved))
       return { ok: false as const, error: `@${username} is not registered.` };
     const reviewError = recipientReviewError(resolved, expectedAddress);
@@ -540,6 +560,13 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     const receipt = await beginSendReceipt(signing, intent.transactionXdr, expectedCall, {
       intentId: intent.id, ownerId: intent.ownerId, asset: saved.asset, recipient: payload.recipient,
       amountUnits: saved.amount.toString() });
+    // This one is saved first, so of two confirmed at the same moment each sees the other and neither is sent. The answer is
+    // about this review, which sent nothing: the next Review offers the earlier one's check.
+    const held = receipt.recorded ? await heldByEarlierSend({ ownerId: intent.ownerId, address: payload.sender }, payload.context, intent.id) : null;
+    if (held) {
+      await finishSendReceipt(receipt, { ok: false });
+      return { ok: false as const, error: held.error };
+    }
     const result = await submitPreparedContractCallAs(signing, intent.transactionXdr, expectedCall);
     await finishSendReceipt(receipt, result);
     if (result.ok) {
@@ -643,7 +670,8 @@ export async function checkSendReceipt(asked: unknown) {
   }
 }
 
-/** D4: this wallet's newest unresolved Send, so Send restores it after a refresh, sign-out, restart or another device. */
+/** D4: this wallet's newest unresolved Send, so Send restores it after a refresh, sign-out, restart or another device.
+ *  Null also when it could not be read: that only leaves the form open, and Review asks again (heldByEarlierSend). */
 export async function unresolvedSendReceipt(): Promise<{ receiptId: string; hash: string } | null> {
   if (isLocalPreview) return null;
   try {

@@ -92,6 +92,8 @@ export const ORGANIZER_PROFILE_COPY = {
   "Reviews · {count}": ["Mga review · {count}", "Ulasan · {count}", "Đánh giá · {count}"],
   "Written reviews are temporarily unavailable.": ["Pansamantalang hindi available ang mga written review.", "Ulasan tertulis sedang tidak tersedia.", "Nhận xét tạm thời chưa tải được."],
   "Anonymous": ["Anonimo", "Anonim", "Ẩn danh"],
+  // A tipper who chose to be named, while the usernames could not be read.
+  "Name couldn't be loaded": ["Hindi ma-load ang pangalan", "Nama belum bisa dimuat", "Chưa tải được tên"],
   // A rating row's stars, said to assistive technology.
   "{stars} of 5 stars": ["{stars} sa 5 bituin", "{stars} dari 5 bintang", "{stars} trên 5 sao"],
   "{count} confirmed donor rating": ["{count} confirmed na rating ng donor", "{count} rating donatur terkonfirmasi", "{count} đánh giá đã xác nhận từ người quyên góp"],

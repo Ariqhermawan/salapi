@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  causeProgressPercent,
   causeV2DraftIdFromMetadataUri,
   isActiveDisasterCause,
 } from "../lib/cause-v2-disaster-feed.ts";
@@ -97,14 +96,6 @@ test("metadata URI must be the canonical HTTPS v2/v3/v4 metadata route on this s
   assert.equal(causeV2DraftIdFromMetadataUri(`https://outside.example/api/public/cause-campaign-v2/metadata/${id}`, "https://salapi.app"), null);
   assert.equal(causeV2DraftIdFromMetadataUri(`https://salapi.app/api/public/cause-campaign-v2/metadata/${id}?next=x`, "https://salapi.app"), null);
   assert.equal(causeV2DraftIdFromMetadataUri(`ipfs://cause/${id}`, "https://salapi.app"), null);
-});
-
-test("funding progress uses integer arithmetic and stays within the progress-bar bounds", () => {
-  assert.equal(causeProgressPercent("1", "4"), 25);
-  assert.equal(causeProgressPercent("8", "4"), 100);
-  assert.equal(causeProgressPercent("0", "4"), 0);
-  assert.equal(causeProgressPercent("-1", "4"), 0);
-  assert.equal(causeProgressPercent("bad", "4"), 0);
 });
 
 test("a Vault feed that did not answer says one plain sentence, in the reader's language", () => {

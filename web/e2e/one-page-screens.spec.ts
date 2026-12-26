@@ -401,17 +401,20 @@ for (const { locale, size } of GIFT_CASES) {
 // Thank you with a tip on a short phone (25 Dec 2026): the reason a tip was refused scrolled it by up to 68 px with its end
 // under the bar, and a 32-character name ran off both sides. Given anonymously there is one line more: up to 86 px.
 const REFUSED = { ok: false, error: "Network fees were running low when this was submitted. Nothing was moved. Contact Salapi support." };
+const EARLIER = { ok: false, pending: true, hash: "e".repeat(64), receiptId: "33333333-3333-4333-8333-333333333333", error: "An earlier transfer is still being checked. Nothing new was sent." };
 const SENT = { ok: true, intentId: "tip-one-page", asset: "USDC", amountUnits: "10000000", recipient: "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", showUsername: true, sender: "GDONOR" };
 for (const [what, handle, tip, anonymous = false] of [
   ["a refused tip's whole reason", "rina_prasetya", REFUSED],
   ["a 32-character name and a sent tip", "maria_clara_delacruz_santos_2026", SENT],
   ["an anonymous gift and a sent tip", "rina_prasetya", SENT, true],
   ["an anonymous gift, a 32-character name and a refused tip", "maria_clara_delacruz_santos_2026", REFUSED, true],
-] as [string, string, typeof REFUSED | typeof SENT, boolean?][]) test(`Thank you fits a short phone with ${what}`, async ({ page, baseURL }) => {
+  ["an anonymous gift, a 32-character name and an earlier tip to check", "maria_clara_delacruz_santos_2026", EARLIER, true],
+] as [string, string, typeof REFUSED | typeof SENT | typeof EARLIER, boolean?][]) test(`Thank you fits a short phone with ${what}`, async ({ page, baseURL }) => {
   test.setTimeout(120_000);
   for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await answerGift(page, baseURL!, locale, { ...GIFT_ANSWERS, myHandle: handle, prepareOrganizerTip: tip,
+      checkSubmittedOrganizerTip: { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." },
       confirmOrganizerTip: { ok: true, hash: "e".repeat(64), tipId: "tip-one-page", routed: true } });
     await page.context().addCookies([{ name: "salapi_e2e_usdc", value: "800000000", url: baseURL! }]);
     await page.setViewportSize(SHORT);
@@ -425,17 +428,23 @@ for (const [what, handle, tip, anonymous = false] of [
     if (anonymous) await page.getByTestId("cause-v2-show-username").getByRole("checkbox").check();
     await readyDonate(page).click();
     const line = page.getByTestId("cause-v2-tip-status");
-    await expect(line).toHaveAttribute("data-state", tip.ok ? "sent" : "failed", { timeout: 30_000 });
+    const states = tip.ok ? ["sent"] : "receiptId" in tip ? ["earlier", "failed"] : ["failed"];
+    await expect(line).toHaveAttribute("data-state", states[0], { timeout: 30_000 });
     if (anonymous) await expect(page.getByTestId("cause-v2-anon-badge")).toBeVisible();
     // A cause with a photo is the taller case (the harness cause has none).
     await page.locator("#app-content [data-bare]").evaluate(photo => photo.removeAttribute("data-bare"));
-    for (const size of [SHORT, { width: 375, height: 667 }, { width: 360, height: 740 }, { width: 390, height: 844 }]) {
+    for (const state of states) for (const size of [SHORT, { width: 375, height: 667 }, { width: 360, height: 740 }, { width: 390, height: 844 }]) {
+      // Once it is checked, the earlier tip says how it went, in the longest words.
+      if (state !== await line.getAttribute("data-state")) await page.locator("[data-ready] > [data-testid=cause-v2-tip-check]").click();
+      await expect(line).toHaveAttribute("data-state", state);
       await page.setViewportSize(size);
-      await expect.poll(() => onePage(page), { message: `${locale} ${size.width}x${size.height}`, timeout: 10_000 }).toBe("ok");
+      await expect.poll(() => onePage(page), { message: `${locale} ${state} ${size.width}x${size.height}`, timeout: 10_000 }).toBe("ok");
       // Whole and unclipped: the reason ends inside its card, the name inside the screen.
       expect(await line.evaluate(card => Math.max(...[...card.querySelectorAll("strong, small, button")].map(part => part.getBoundingClientRect().bottom)) <= card.getBoundingClientRect().bottom)).toBe(true);
       expect(await page.locator("#app-content h2").evaluate(title => { const text = document.createRange(); text.selectNodeContents(title); const box = text.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; }), `${locale} name at ${size.width}`).toBe(true);
     }
+    // An earlier tip still to be checked is remembered in this tab: the next language starts afresh.
+    await page.evaluate(() => sessionStorage.clear());
   }
 });
 

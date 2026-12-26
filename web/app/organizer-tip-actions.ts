@@ -1,6 +1,6 @@
 "use server";
 
-import { checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
+import { checkSendReceipt, checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
 import { readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { isSavedTransaction, organizerTipsReady, recordOrganizerTip } from "@/lib/server/organizerTips";
 import { noteActionFailure } from "@/lib/server/actionErrors";
@@ -42,13 +42,18 @@ export async function confirmOrganizerTip(intentId: string, asset: unknown, orga
 }
 
 /**
- * The read-only status check of a tip whose Confirm answered "pending". Only when Stellar reports this hash succeeded,
+ * The read-only status check of a tip whose Confirm answered "pending". Only when Stellar reports it succeeded,
  * and that transaction is exactly the saved (consumed) tip review's own (or, while fees are sponsored, the fee-bump
  * around it), is the tip recorded, under the hash the network knows it by, as Confirm does. Never resubmits.
  */
 export async function checkSubmittedOrganizerTip(intentId: string, hash: string) {
   if (!tipHash(hash)) return { ok: false as const, error: "Invalid transaction hash" };
-  const status = await checkSubmittedTransaction(hash);
+  const read = await checkSubmittedTransaction(hash), receipt = await checkSendReceipt(intentId);
+  // Its receipt learns the answer too, or the next tip to this organizer would still wait for it (heldByEarlierSend). Only the
+  // receipt knows the tip's last valid second, so what it settled (expired, confirmed, failed) ends a hash read that finds
+  // nothing. A receipt that is not here (another account signed in, none saved) says nothing about this tip.
+  const settled = !("pending" in receipt || "foreign" in receipt || "unsent" in receipt);
+  const status = "pending" in read && settled ? receipt : read;
   if (!status.ok) return status;
   let tipId: string | null = null;
   try {

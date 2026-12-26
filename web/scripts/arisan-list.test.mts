@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { arisanRoomPage, newestRoomIds } from "../lib/arisan-list.ts";
+import { arisanRoomPage } from "../lib/arisan-list.ts";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
@@ -9,18 +9,16 @@ import * as spendCheck from "../lib/spend-check.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 test("Arisan discovery includes newest IDs beyond the 50 room cap", () => {
-  const ids = newestRoomIds(73);
+  const { ids } = arisanRoomPage(73);
   assert.equal(ids.length, 50);
   assert.equal(ids[0], 73);
   assert.equal(ids.at(-1), 24);
   assert.ok(ids.includes(51));
 });
 test("Arisan discovery handles empty, small and invalid counts", () => {
-  assert.deepEqual(newestRoomIds(0), []);
-  assert.deepEqual(newestRoomIds(3), [3,2,1]);
-  assert.deepEqual(newestRoomIds(Number.MAX_SAFE_INTEGER + 1), []);
-  assert.deepEqual(newestRoomIds(4, 2), [4,3]);
-  assert.deepEqual(newestRoomIds(4, 0), []);
+  assert.deepEqual(arisanRoomPage(3).ids, [3,2,1]);
+  assert.deepEqual(arisanRoomPage(4, undefined, 2).ids, [4,3]);
+  assert.throws(() => arisanRoomPage(4, undefined, 0));
 });
 
 test("inclusive room cursors reach all older IDs with bounded disjoint pages and no zero IDs", () => {
@@ -42,7 +40,6 @@ test("cursor and count validation reject malformed, unsafe, future and zero IDs"
 });
 test("even explicit oversized page requests are capped to 50", () => {
   assert.equal(arisanRoomPage(1000, undefined, 1000).ids.length, 50);
-  assert.equal(newestRoomIds(1000, 1000).length, 50);
   assert.deepEqual(arisanRoomPage(5, 3, 2), { ids: [3, 2], nextCursor: 1 });
 });
 

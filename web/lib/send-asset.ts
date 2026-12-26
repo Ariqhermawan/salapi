@@ -84,3 +84,7 @@ export function isSendAssetChanged(value: unknown): value is SendAssetChangedRes
 // What a Send review is for besides the transfer (an organizer tip, lib/organizer-tip.ts). Read here, beside the
 // amount tag, because the Send server path binds it into the saved intent payload and checks it on Confirm.
 export { parseSendContext, sendContextMatches, tipRouterSplit, type TipContext } from "./organizer-tip.ts";
+
+/** The earlier send whose result is not known, when that is why the server prepared nothing (app/actions.ts). */
+export const earlierSend = (answer: object): { hash: string; receiptId: string } | null => "pending" in answer && "hash" in answer && "receiptId" in answer
+  && typeof answer.hash === "string" && typeof answer.receiptId === "string" ? { hash: answer.hash, receiptId: answer.receiptId } : null;

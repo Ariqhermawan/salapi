@@ -272,19 +272,20 @@ test("Home discovery validates all mappings in one bounded read without ledger f
   const rows = allSlugs.map((slug, index) => row(slug, String(index + 1)));
   const h = harness({ rows });
   const mappings = await h.readCircleDiscoveryMappings();
-  assert.equal(mappings.length, 29); assert.equal(h.calls.table, 1);
+  assert.equal(mappings?.length, 29); assert.equal(h.calls.table, 1);
   assert.deepEqual(h.calls.rpc, []); assert.equal(h.calls.clients, 1);
   assert.deepEqual(h.calls.filters, [["eq", "network", "testnet"], ["eq", "contract_id", contract], ["is", "archived_at", null]]);
 });
 
-test("discovery metadata fails open for visibility, never hides campaigns on invalid mappings", async () => {
-  for (const options of [{ preview: true }, { configured: false }, { rows: null }, { rows: [row(), row()] },
-    { rows: [row(), row("cats-recovery")] }, { tableError: { code: "internal" } },
-    { rows: [{ ...row(), beneficiary_wallet: creator }] }]) {
-    const h = harness(options);
-    assert.deepEqual(structuredClone(await h.readCircleDiscoveryMappings()), []);
+test("discovery mappings that could not be read, or are invalid, are null, never the empty answer of a place without any", async () => {
+  const read = async (options: Parameters<typeof harness>[0]) => {
+    const h = harness(options), mappings = await h.readCircleDiscoveryMappings();
     assert.deepEqual(h.calls.rpc, []);
-  }
+    return structuredClone(mappings);
+  };
+  for (const options of [{ preview: true }, { configured: false }]) assert.deepEqual(await read(options), []);
+  for (const options of [{ rows: null }, { rows: [row(), row()] }, { rows: [row(), row("cats-recovery")] }, { tableError: { code: "internal" } },
+    { rows: [{ ...row(), beneficiary_wallet: creator }] }]) assert.equal(await read(options), null, JSON.stringify(options));
 });
 
 test("carousel dedup requires full validated immutable D4 mapping, not matching title or ID", () => {

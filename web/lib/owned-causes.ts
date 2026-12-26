@@ -48,8 +48,8 @@ export type OwnedCause = {
   /** Whether money left it or photos were added, so that its history holds something. Null for a Cause v1: its own page
    *  tells its history. */
   past: boolean | null;
-  /** Whether the organizer's public profile lists it. People with its link open it either way. */
-  onProfile: boolean;
+  /** Whether the organizer's public profile lists it; null when that could not be read. People with its link open it either way. */
+  onProfile: boolean | null;
   step: OwnedCauseStep;
 };
 
@@ -111,7 +111,7 @@ function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campai
     raisedUnits: causeRaisedUnits(campaign), goalUnits: campaign.goal, goalMet, money: null,
     past: key === "v1" ? null : (campaign as CauseV2Campaign).stages.some(stage => stage.released || stage.proofHash !== null),
     // As the profile leaves them out (lib/server/causeOrganizer.ts): hidden, or closed before anyone gave.
-    onProfile: !campaign.unlisted && !controls?.hidden.includes(routeId) && !(campaign.state === "Closed" && campaign.total === "0"), step };
+    onProfile: campaign.unlisted || (campaign.state === "Closed" && campaign.total === "0") ? false : controls ? !controls.hidden.includes(routeId) : null, step };
 }
 
 function v5Cause(row: CauseV5HomeRow, first: boolean): OwnedCause {
