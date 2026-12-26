@@ -69,7 +69,7 @@ export const WEB_COPY = {
   "Previous cause": ["Naunang fundraiser", "Galang dana sebelumnya", "Mục đích trước"],
   "Next cause": ["Susunod na fundraiser", "Galang dana berikutnya", "Mục đích tiếp theo"],
   // Two of the three tabs of the web Activity's 300 px panel: longer words are cut there (e2e/web-activity-title-fit.spec.ts).
-  "Your gifts": ["Regalo mo", "Donasimu", "Của bạn"],
+  "Your gifts": ["Regalo mo", "Donasimu", "Quà tặng"],
   "Proof & news": ["Patunay at balita", "Bukti & kabar", "Bằng chứng & tin"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
