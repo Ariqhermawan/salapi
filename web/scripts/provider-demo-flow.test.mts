@@ -204,17 +204,20 @@ test("USDC that came back is said only when it is shown, and never as a finished
 test("the way back to a withdrawal that lost its USDC comes after an open order, and never calls it the last one", async () => {
   // The server names it whatever came after it, so newer withdrawals may have finished.
   const lost = { id: "lost", kind: "withdraw", stage: "failed", currency: "IDR", method: "bank", payUnits: "25000000", feeUnits: null, getUnits: null, partnerOrderId: "p", transactionHash: "a".repeat(64),
-    createdAt: "2026-12-14T10:00:00.000Z", completedAt: null, payBy: null, returned: "unknown" } as const satisfies RampOrder, open = { ...lost, id: "open", stage: "sent", returned: undefined };
-  const leads = (body: object, kind: "deposit" | "withdraw") => appRequire({ globals: { window: globalThis, fetch: async () => Response.json({ ok: true, ...body }) } })<typeof import("../lib/ui/useRampOrder.ts")>("@/lib/ui/useRampOrder")
-    .readOpenRampOrder(kind, new AbortController().signal).then(order => order?.id ?? null);
-  assert.deepEqual([await leads({ open: [open], lost }, "withdraw"), await leads({ open: [], lost }, "withdraw"), await leads({ open: [], lost }, "deposit"), await leads({ open: [], lost: null }, "withdraw")], ["open", "lost", null, null]);
+    createdAt: "2026-12-14T10:00:00.000Z", completedAt: null, payBy: null, returned: "unknown" } as const satisfies RampOrder, open = { ...lost, id: "open", stage: "sent", returned: undefined } as const satisfies RampOrder;
+  const asking = (answer: (path: string) => Response) => appRequire({ globals: { window: globalThis, fetch: async (path: string) => answer(path) } })<typeof import("../lib/ui/useRampOrder.ts")>("@/lib/ui/useRampOrder");
+  const leads = (body: object, kind: "deposit" | "withdraw") => asking(() => Response.json({ ok: true, ...body })).readStandingRampOrders(kind, new AbortController().signal).then(orders => orders.map(order => order.id));
+  const older = { ...lost, id: "older" };
+  assert.deepEqual([await leads({ open: [open], lost: [lost] }, "withdraw"), await leads({ open: [], lost: [lost, older] }, "withdraw"), await leads({ open: [], lost: [lost] }, "deposit"), await leads({ open: [], lost: [] }, "withdraw")],
+    [["open"], ["lost", "older"], [], []]);
   // Its own page knows more than the list: one that was paid out after all, or came back whole, needs no way back. A page that
-  // does not answer changes nothing.
-  const after = (page: () => Response) => appRequire({ globals: { window: globalThis, fetch: async (path: string) => path.endsWith("/lost") ? page() : Response.json({ ok: true, open: [], lost }) } })<typeof import("../lib/ui/useRampOrder.ts")>("@/lib/ui/useRampOrder")
-    .readOpenRampOrder("withdraw", new AbortController().signal).then(order => order?.id ?? null);
+  // does not answer, or answers something else, changes nothing.
+  const settled = (page: () => Response, order: RampOrder = lost) => asking(path => { assert.equal(path, `/api/ramp/orders/${order.id}`); return page(); }).isRampOrderSettled(order, new AbortController().signal);
   const says = (order: object) => () => Response.json({ ok: true, order: { ...lost, ...order } }), back = (units: string) => says({ returned: { units, transactionHash: "b".repeat(64) } });
-  assert.deepEqual([await after(says({ stage: "done", returned: undefined })), await after(back("25000000"))], [null, null]);
-  for (const page of [says({}), says({ returned: null }), back("10000000"), () => new Response("", { status: 503 }), () => { throw new Error("offline"); }]) assert.equal(await after(page), "lost");
+  assert.deepEqual([await settled(says({ stage: "done", returned: undefined })), await settled(back("25000000"))], [true, true]);
+  for (const page of [says({}), says({ returned: null }), back("10000000"), says({ id: "older", stage: "done" }), () => new Response("", { status: 503 }), () => { throw new Error("offline"); }]) assert.equal(await settled(page), false);
+  assert.equal(await asking(() => { throw new Error("an open order is not asked about"); }).isRampOrderSettled(open, new AbortController().signal), false);
+  await assert.rejects(asking(says({ stage: "done" })).isRampOrderSettled(lost, AbortSignal.abort()), "a screen that is gone gets no answer");
   for (const locale of LOCALES) {
     const { OpenOrder } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) }, "next/navigation": { useRouter: () => ({}) } } })<typeof import("../components/ramp/RampParts.tsx")>("@/components/ramp/RampParts");
     const said = renderToStaticMarkup(React.createElement(OpenOrder, { order: lost })).replace(/<[^>]+>/g, " ");
