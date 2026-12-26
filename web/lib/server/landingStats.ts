@@ -3,7 +3,7 @@ import "server-only";
 import { after } from "next/server";
 import { isLocalPreview } from "@/lib/local-preview";
 import { rpc } from "@stellar/stellar-sdk";
-import { addVolumeUnits, countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
+import { addVolumeUnits, countLandingDonors, countSignups, sumDonationTips, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, type LandingDonation, type LandingStats, type LandingStatsCause } from "@/lib/landing-stats";
 import { teamIds } from "@/lib/server/accountSegments";
 import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
@@ -85,11 +85,11 @@ async function readConfirmedDonations(): Promise<LandingDonation[] | null> {
   try {
     const admin = createSupabaseAdmin();
     const tables = await Promise.all(OPERATION_TABLES.map(table => everyRow((from, to) => admin.from(table)
-      .select("wallet_address, contract_id, campaign_id").eq("action", "donate").eq("status", "confirmed").order("operation_id").range(from, to))));
+      .select("wallet_address, contract_id, campaign_id, tip:receipt->>tipStroops").eq("action", "donate").eq("status", "confirmed").order("operation_id").range(from, to))));
     const donations: LandingDonation[] = [];
     for (const row of tables.flat() as Array<Record<string, unknown>>) {
       if (typeof row.wallet_address !== "string" || typeof row.contract_id !== "string" || typeof row.campaign_id !== "string") return null;
-      donations.push({ wallet: row.wallet_address, contractId: row.contract_id, campaignId: row.campaign_id });
+      donations.push({ wallet: row.wallet_address, contractId: row.contract_id, campaignId: row.campaign_id, ...(typeof row.tip === "string" ? { tip: row.tip } : {}) });
     }
     return donations;
   } catch { return null; }
@@ -150,7 +150,7 @@ async function readConfirmedUsdcSends(salapi: ReadonlySet<string>): Promise<stri
     // ponytail: a few senders today; past ~200 senders, keep a Send record at Confirm instead of reading every history.
     for (let start = 0; start < senders.length; start += SENDER_READS_AT_ONCE) {
       const sums = await Promise.all(senders.slice(start, start + SENDER_READS_AT_ONCE)
-        .map(async sender => sumSalapiUsdcSends(await readPayments(sender), sender, salapi, CONTRACTS.tipRouterUsdc)));
+        .map(async sender => sumSalapiUsdcSends(await readPayments(sender), sender, salapi, [CONTRACTS.tipRouterUsdc, CONTRACTS.tipRouterUsdcV1])));
       for (const sum of sums) total += sum;
     }
     return total.toString();
@@ -190,8 +190,10 @@ async function computeLandingStats(): Promise<LandingStats> {
   const donors = donations ? countLandingDonors(causes, donations, summary.causeDonorFloor) : null;
   // Owner decision (7 Dec 2026): once the phase is `default` no figure is in XLM. The raised figure is then the USDC the
   // listed USDC causes raised, exact; the earlier XLM gifts are not converted into it. Phase only [C8].
+  // A tip given with a v5 donation is held for the organizer, so it stands with the Sends and tips, never with donations.
+  const tips = donations && sumDonationTips(causes, donations);
   if (usdc)
-    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors, signups };
+    return { organizers: summary.organizers, causes: summary.causes, raisedStroops: null, raisedUsdcUnits: summary.raisedUsdcUnits ?? "0", sentUsdcUnits: sent === null || tips === null ? null : (BigInt(sent) + tips).toString(), vaultUsdcUnits: vault, donors, signups };
   return {
     organizers: summary.organizers,
     causes: summary.causes,
@@ -249,7 +251,9 @@ async function horizonHas(hash: string) {
 
 /** A confirmed amount that moves the landing's volume at once: a gift to a cause, a Vault contribution or a USDC Send. */
 export type LandingVolumeAdd =
-  | { kind: "gift"; contractId: string; campaignId: string; unlisted: boolean; units: bigint }
+  | { kind: "gift"; contractId: string; campaignId: string; unlisted: boolean; units: bigint;
+      /** The organizer's part of a tip in the same payment (Cause v5). */
+      tip?: bigint }
   | { kind: "vault"; contractId: string; units: bigint }
   | { kind: "send"; from: string; to: string; units: bigint };
 
@@ -285,9 +289,10 @@ async function addToVolume(add: LandingVolumeAdd) {
   const stats: Record<string, unknown> = !error && data?.stats && typeof data.stats === "object" ? data.stats : {};
   const next = addVolumeUnits(stats[field], add.units);
   if (next === null) return;
+  const tip = add.kind === "gift" && add.tip ? addVolumeUnits(stats.sentUsdcUnits, add.tip) : null;
   // ponytail: read, then write. Two amounts in the same instant can drop one, and a count that already holds this one
   // and lands first can show it twice; the full count just after corrects both. An atomic add in SQL if writes get busy.
-  await admin.rpc("publish_landing_stats", { p_stats: { [field]: next }, p_as_of: new Date().toISOString() }).abortSignal(AbortSignal.timeout(3_000));
+  await admin.rpc("publish_landing_stats", { p_stats: { [field]: next, ...(tip === null ? {} : { sentUsdcUnits: tip }) }, p_as_of: new Date().toISOString() }).abortSignal(AbortSignal.timeout(3_000));
 }
 
 /** What a confirmed write tells the landing: an amount to add at once, and a Send's hash to wait for on Horizon. */

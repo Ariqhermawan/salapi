@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 250,
+    date: "2026-12-26",
+    items: {
+      en: ["The total on the front page now counts every tip: the ones sent before 25 December, and the ones given together with a donation.", "On a computer, the story beside the donation form no longer slides out of place when you open a comment."],
+      tl: ["Binibilang na ng kabuuan sa front page ang lahat ng tip: ang mga ipinadala bago ang Disyembre 25, at ang mga ibinigay kasabay ng donasyon.", "Sa computer, hindi na nawawala sa puwesto ang kuwento sa tabi ng donation form kapag nagbukas ka ng komento."],
+      id: ["Total di halaman depan kini menghitung semua tip: yang dikirim sebelum 25 Desember, dan yang diberikan bersama donasi.", "Di komputer, cerita di samping formulir donasi tidak lagi bergeser saat kamu membuka komentar."],
+      vi: ["Tổng số trên trang đầu nay tính mọi khoản tip: những khoản gửi trước ngày 25 tháng 12, và những khoản tặng kèm khi quyên góp.", "Trên máy tính, câu chuyện bên cạnh biểu mẫu quyên góp không còn bị lệch chỗ khi bạn mở một bình luận."],
+    },
+  },
+  {
     id: 249,
     date: "2026-12-26",
     items: {

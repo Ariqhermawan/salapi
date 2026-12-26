@@ -88,11 +88,11 @@ test("an amount is dollars and whole cents, at least $1, and the wallet must hol
 });
 
 test("a gift is told to the landing and the live screens once: its amount when Confirm saw it land, a new count when it was found later", async () => {
-  const w = giver(), told = { add: { kind: "gift", contractId: IDS.v5, campaignId: "7", unlisted: false, units: 25n * USD } };
+  const w = giver(), told = { add: { kind: "gift", contractId: IDS.v5, campaignId: "7", unlisted: false, units: 25n * USD, tip: 24_500_000n } };
   const ready = await review(w);
   assert.deepEqual(w.landing, [], "a review gave nothing");
   const { hash } = await receiptOf(w.gifts.causeV5ConfirmGift(ready.intentId, false));
-  assert.deepEqual(w.landing, [told], "what the cause got, without the tip");
+  assert.deepEqual(w.landing, [told], "what the cause got, and the organizer's 98% of the tip apart");
   // Thank you, a reload of it, the same Confirm again, and Donate opened once more.
   await w.gifts.causeV5CheckGift(hash); await w.gifts.causeV5CheckGift(hash); await w.gifts.causeV5ConfirmGift(ready.intentId, false); await w.gifts.causeV5PendingGift("v5-7");
   assert.deepEqual(w.landing, [told]);

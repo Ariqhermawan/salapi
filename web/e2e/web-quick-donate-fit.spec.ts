@@ -469,6 +469,8 @@ test("a comment opens the story at its gift, Comments at the comments, and See a
   expect(new Set(asked)).toEqual(new Set(["ids=90001&rows=4"]));
   await expect(box.locator("li:visible")).toHaveCount(4);
   await expect(box.getByTestId("web-quick-comments")).toHaveText("Comments (3)");
+  // The story waits 40 px below the side: focus could scroll the side to it, and it stayed there (CI, 26 Dec 2026).
+  expect(await side.evaluate(node => { node.scrollTop = 40; return node.scrollTop; })).toBe(0);
 
   // Its gift, whole: the comment that had one line over the photos.
   const line = box.getByRole("button", { name: COMMENT });

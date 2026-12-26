@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { appRequire } from "./app-require.ts";
 import { IDS, loadRegistry, strict } from "./usdc-registry-fixture.mts";
-import { addVolumeUnits, countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
+import { addVolumeUnits, countLandingDonors, countSignups, sumDonationTips, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
 
 const V1 = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const V2 = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
@@ -85,7 +85,7 @@ test("once the phase is `default` the landing's raised figure is USDC, never XLM
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
   const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
   assert.match(server, /const usdc = usdcListedPublicly\(\);/);
-  assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors, signups \};/);
+  assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent === null \|\| tips === null \? null : \(BigInt\(sent\) \+ tips\)\.toString\(\), vaultUsdcUnits: vault, donors, signups \};/);
   assert.doesNotMatch(server, /usdcForUser/);
   // A USDC catalog joins only when listed (phase), so `off` and `preview` count exactly what they did. Cause v5's own switch is
   // run in scripts/cause-v5-lists.test.mts.
@@ -160,17 +160,17 @@ test("only a confirmed USDC Send from this wallet to another Salapi wallet count
     { type: "payment", transaction_successful: true, ...USDC, from: treasury, to: me, amount: "100.0000000" }, // the grant
     { type: "create_account", transaction_successful: true, funder: treasury, account: me, starting_balance: "0.0000000" },
   ];
-  assert.equal(sumSalapiUsdcSends(records, me, salapi, ROUTER), 10_000_001n);
-  assert.equal(sumSalapiUsdcSends([], me, salapi, ROUTER), 0n);
+  assert.equal(sumSalapiUsdcSends(records, me, salapi, [ROUTER]), 10_000_001n);
+  assert.equal(sumSalapiUsdcSends([], me, salapi, [ROUTER]), 0n);
 });
 
 test("an unreadable USDC transfer stops the Send count instead of becoming a figure", () => {
   const [me, friend] = ["A", "B"].map(wallet);
   const salapi = new Set([me, friend]);
-  assert.throws(() => sumSalapiUsdcSends([invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1.5e3" })], me, salapi, ROUTER));
-  assert.throws(() => sumSalapiUsdcSends([{ ...invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1" }), asset_balance_changes: [] }], me, salapi, ROUTER));
-  assert.throws(() => sumSalapiUsdcSends([{ type: "payment" }], me, salapi, ROUTER));
-  assert.throws(() => sumSalapiUsdcSends([null], me, salapi, ROUTER));
+  assert.throws(() => sumSalapiUsdcSends([invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1.5e3" })], me, salapi, [ROUTER]));
+  assert.throws(() => sumSalapiUsdcSends([{ ...invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1" }), asset_balance_changes: [] }], me, salapi, [ROUTER]));
+  assert.throws(() => sumSalapiUsdcSends([{ type: "payment" }], me, salapi, [ROUTER]));
+  assert.throws(() => sumSalapiUsdcSends([null], me, salapi, [ROUTER]));
 });
 
 // The $2.00 tip of 16 Dec 2026 as Horizon Testnet records it (6c03039527f0…): one call to the tip router, three transfers.
@@ -183,12 +183,12 @@ const TIP = { type: "invoke_host_function", transaction_successful: true, parame
   asset_balance_changes: [paid("CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75", "0.0200000"), paid(SALAPI_FEE, "0.0200000"), paid(TIPPED, "1.9600000")] };
 
 test("a tip through the router counts what reached the organizer, as it is added at once, never its two 1% shares", () => {
-  const count = (record: object, salapi = [TIPPER, TIPPED]) => sumSalapiUsdcSends([record], TIPPER, new Set(salapi), ROUTER);
+  const count = (record: object, salapi = [TIPPER, TIPPED]) => sumSalapiUsdcSends([record], TIPPER, new Set(salapi), [V1, ROUTER]);
   assert.equal(count(TIP), 19_600_000n);
   assert.equal(count(TIP, [TIPPER, TIPPED, SALAPI_FEE]), 19_600_000n, "Salapi's own share is no Send, even to a Salapi wallet");
   assert.equal(count(TIP, [TIPPER]), 0n, "an organizer who is no Salapi wallet");
   assert.equal(count({ ...TIP, asset_balance_changes: [paid(TIPPED, "0.0000040")] }), 40n, "a tip too small for the shares");
-  assert.equal(sumSalapiUsdcSends([TIP], TIPPER, new Set([TIPPER, TIPPED]), V1), 0n, "the same call on another contract");
+  assert.equal(sumSalapiUsdcSends([TIP], TIPPER, new Set([TIPPER, TIPPED]), [V1]), 0n, "the same call on another contract");
   // Without the organizer's transfer in it, or with more than the router ever makes, the record is not a figure.
   for (const changes of [[], TIP.asset_balance_changes.slice(0, 2), [...TIP.asset_balance_changes, paid(TIPPED, "1.0000000")]])
     assert.throws(() => count({ ...TIP, asset_balance_changes: changes }));
@@ -227,7 +227,7 @@ function counting({ rows = {}, payments = {}, unreadable = "" }: { rows?: Record
     "@/lib/server/causeCampaignV1": strict("causeCampaignV1", { publicCauseV1Catalog: async () => ({ ok: true, page: { contractId: IDS.v1, nextBefore: null, causes: [] } }) }),
     "@/lib/server/causeV1Drafts": strict("causeV1Drafts", { readPublishedCauseV2CatalogMetadata: async () => ({ rows: published, hasMore: false }) }),
     "@/lib/server/causeV2Trending": { readCauseV2Trending: async () => null }, "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
-    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, CONTRACTS: { ...registry.stellar.CONTRACTS as object, tipRouterUsdc: ROUTER }, sc: { u64: (value: bigint) => value, addr: (value: string) => value }, async readContract(_contract: string, method: string, [id]: unknown[] = []) {
+    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, CONTRACTS: { ...registry.stellar.CONTRACTS as object, tipRouterUsdc: ROUTER, tipRouterUsdcV1: V1 }, sc: { u64: (value: bigint) => value, addr: (value: string) => value }, async readContract(_contract: string, method: string, [id]: unknown[] = []) {
       if (method !== "campaign") return { clock: 1_800_000_000n, version: 2, token: IDS.usdcSac, payout_attestation_key: new Uint8Array(32).fill(1) }[method] ?? null;
       chain.reads++;
       if (String(id) === chain.unreadable) throw new Error("Soroban RPC 429");
@@ -257,6 +257,12 @@ test("a cause that cannot be read makes no lower total, and the short list is ke
   assert.deepEqual(await short.list(), next, "and that list stays while a cause cannot be read");
 });
 
+test("a tip given with a donation counts what the organizer gets, on a public cause only", () => {
+  const causes = [cause(V2, "1", "A", "0")], gave = (campaignId: string, tip?: string) => ({ contractId: V2, campaignId, wallet: wallet("B"), ...(tip === undefined ? {} : { tip }) });
+  assert.equal(sumDonationTips(causes, [gave("1", "25000000"), gave("1", "0"), gave("1"), gave("2", "50000000")]), 24_500_000n);
+  assert.equal(sumDonationTips(causes, [gave("1", "1.5")]), null, "a tip nobody can read is no figure");
+});
+
 test("past 1,000 rows every donor is still counted, and so is a Send by the newest wallet", async () => {
   const wallets = Array.from({ length: 1001 }, () => Keypair.random().publicKey()), newest = wallets[1000];
   const { donors, sentUsdcUnits } = await counting({ rows: {
@@ -271,6 +277,10 @@ test("the landing reads Sends from the chain only for wallets that confirmed a U
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
   assert.match(server, /\.eq\("action", "username_send"\)\s*\.eq\("payload->>asset", "USDC"\)\.not\("consumed_at", "is", null\)/);
   assert.match(server, /url\.searchParams\.set\("include_failed", "false"\)/);
+  // Every tip router Salapi ever used, so moving to a new one never takes the earlier tips out of the volume (PR 745 did).
+  const routers = [...readFileSync(new URL("../lib/server/stellar.ts", import.meta.url), "utf8").matchAll(/^  (tipRouterUsdc\w*):/gm)].map(([, name]) => name);
+  assert.ok(routers.length >= 2);
+  for (const name of routers) assert.match(server, new RegExp(`CONTRACTS\\.${name}\\b`), name);
   assert.match(server, /const wallets = usdc \? readSalapiWallets\(\) : Promise\.resolve\(null\);/);
   assert.match(server, /wallets\.then\(salapi => salapi && readConfirmedUsdcSends\(salapi\)\)/);
 });
@@ -358,7 +368,7 @@ test("a confirmed write counts the figures again after the response and hands th
   assert.match(server, /if \(!usdcListedPublicly\(\)\) return null;/);
   assert.match(server, /if \(add\.to === add\.from\) return;\n    const recipient = await admin\.from\("wallets"\)\.select\("public_key"\)\.eq\("public_key", add\.to\)\.limit\(1\)\.abortSignal\(AbortSignal\.timeout\(3_000\)\);\n    if \(recipient\.error \|\| !recipient\.data\?\.length\) return;/);
   assert.match(server, /if \(add\.kind === "gift" && \(await readPublishedCausesByCampaign\(add\.contractId, \[add\.campaignId\]\)\)\.length !== 1\) return;/);
-  assert.match(server, /rpc\("publish_landing_stats", \{ p_stats: \{ \[field\]: next \}, p_as_of: new Date\(\)\.toISOString\(\) \}\)/);
+  assert.match(server, /rpc\("publish_landing_stats", \{ p_stats: \{ \[field\]: next, \.\.\.\(tip === null \? \{\} : \{ sentUsdcUnits: tip \}\) \}, p_as_of: new Date\(\)\.toISOString\(\) \}\)/);
   assert.match(read("../app/cause-v2-actions.ts"), /hash, "confirmed", receipt\);\n    \/\/ Pausing, unlisting or ending a cause[^\n]*\n    refreshLandingStatsAfter\(\);/);
   // A count that read nothing never replaces a good one.
   assert.match(server, /if \(Object\.values\(\(await value\)\.stats\)\.every\(figure => figure === null\) && previous\) cached = previous;/);
