@@ -38,6 +38,9 @@ costs themselves. Their own pay waits for proof.
 - **Refunds.** From 60 days after the deadline, donors can take back their part of
   what was never withdrawn, less 2%. Refunds stay open for one year. Money already
   withdrawn and tips are not refunded.
+- **If Salapi holds a cause,** the app takes no gifts for it and pays nothing to its
+  organizer until an admin releases it. This works for older causes too. A hold does not
+  open refunds or block them, and the contract's dates keep running.
 - **If Salapi stops a cause,** refunds open at once, also for one year, with nothing
   more taken off. If no proof had opened them yet, donors also get back their part of the
   organizer's fee and 98% of their tips. The other 2% went to Salapi when they gave.
@@ -69,7 +72,7 @@ Causes made before Cause v5 opened keep the rules of their own contract:
   In earlier ones it is paid together with it.
 - **A wait before money leaves.** Salapi's server waits 24 hours after the third
   rating. An open report about the cause holds the payout longer, until day 23
-  after that rating at most.
+  after that rating at most. A hold by a Salapi admin has no end date.
 - **Refunds.** If a cause misses its deadlines, donors can claim back everything
   given to stages not yet paid out, fees included.
 - **The shared disaster fund** pays out only with two of three Salapi signers and a
@@ -146,12 +149,14 @@ breach of Salapi's servers would not expose wallet keys.
   wallet, and Salapi cannot recover it. More ways to recover are still to be
   designed.
 
-The code covers sending and donating so far ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
-[#583](https://github.com/Ariqhermawan/salapi/pull/583)). It sits behind a list of
-allowed accounts and is not switched on in the live app yet. The full plan is in
+The code covers sending, donating and withdrawing USDC so far
+([#582](https://github.com/Ariqhermawan/salapi/pull/582),
+[#583](https://github.com/Ariqhermawan/salapi/pull/583),
+[#740](https://github.com/Ariqhermawan/salapi/pull/740)). It sits behind a list of
+allowed accounts and is not open to users yet. The full plan is in
 [the wallet design](noncustodial-wallet/DESIGN.md) (in Indonesian). We are
 confirming with lawyers what this means in Indonesia and the Philippines.
 
 See also: [`SECURITY.md`](../SECURITY.md) for what you still have to trust,
 [the deployment record](operations/deployments.md) for every contract, and
-[`instawards`](instawards) for older milestone reports.
+[`instawards`](instawards) for the milestone reports, the newest from December 2026.
