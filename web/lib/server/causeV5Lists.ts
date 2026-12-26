@@ -1,6 +1,7 @@
 import "server-only";
 
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
+import { controlKey } from "@/lib/cause-controls";
 import { causeTrendStats } from "@/lib/cause-trending";
 import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { causeV5CardState } from "@/lib/cause-v5-card";
@@ -9,6 +10,7 @@ import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { proofBlock, withdrawalsOver, withdrawBlock, type CauseV5Reports } from "@/lib/cause-v5-view-model";
 import { withdrawalState, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { ledgerMs } from "@/lib/ledger-time";
+import { readCauseControls } from "@/lib/server/causeControls";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { hasLaunchedCauseV5 } from "@/lib/server/causeV5Launch";
@@ -65,26 +67,27 @@ function unsettled(rows: CauseV5WithdrawalRow[] | null, { id, frozenAt }: Pick<C
 
 const REPORT_ROWS = 500;
 /** What the reports the team has not closed hold back on these causes, by the very rules each step is refused by, and asked
- *  only for the causes with a step a report could stop. One read for all of them, under the rules of readCauseV5Reports
- *  (lib/server/causeV5Views.ts, which reads one cause): a report from before a cause's launch is about another one. */
-async function heldBack(campaigns: CauseV5Campaign[]): Promise<Map<bigint, CauseV5HomeRow["held"]>> {
+ *  only for the causes with a step a report could stop; and the causes an admin holds. One read for all of them, under the
+ *  rules of readCauseV5Reports (lib/server/causeV5Views.ts, which reads one cause): a report from before a cause's launch is
+ *  about another one. */
+async function heldBack(contractId: string, campaigns: CauseV5Campaign[], controls: ReturnType<typeof readCauseControls>): Promise<Map<bigint, CauseV5HomeRow["held"]>> {
   const nowSeconds = BigInt(Date.now()) / 1000n;
-  const blocks = (campaign: CauseV5Campaign, reports: CauseV5Reports) => { const input = { rows: [], passkey: false, reports, nowSeconds };
+  const blocks = (campaign: CauseV5Campaign, reports: CauseV5Reports) => { const input = { rows: [], passkey: false, reports, held: false, nowSeconds };
     return [withdrawBlock(campaign, input, null), proofBlock(campaign, input)]; };
   const asked = campaigns.filter(campaign => blocks(campaign, { underReview: false, oldest: null }).includes(null));
-  if (!asked.length) return new Map();
   try {
-    const { data, error } = await createSupabaseAdmin().from("cause_reports").select("cause_id, status, created_at").in("cause_id", asked.map(({ id }) => `v5-${id}`))
-      .in("status", ["received", "under_review"]).order("created_at", { ascending: true }).limit(REPORT_ROWS).abortSignal(AbortSignal.timeout(3_000));
+    const [{ data, error }, controlled] = await Promise.all([asked.length ? createSupabaseAdmin().from("cause_reports").select("cause_id, status, created_at").in("cause_id", asked.map(({ id }) => `v5-${id}`))
+      .in("status", ["received", "under_review"]).order("created_at", { ascending: true }).limit(REPORT_ROWS).abortSignal(AbortSignal.timeout(3_000)) : { data: [], error: null }, controls]);
     if (error || !Array.isArray(data) || data.length >= REPORT_ROWS) throw new Error("Cause reports are unavailable.");
-    return new Map(asked.map(campaign => {
+    const paused = ({ id }: CauseV5Campaign) => !!controlled.get(controlKey(contractId, id))?.held;
+    return new Map(campaigns.filter(campaign => asked.includes(campaign) || paused(campaign)).map(campaign => {
       // A day nobody can read is kept, and is a RangeError below: never taken for "no report".
       const own = data.filter(row => row.cause_id === `v5-${campaign.id}` && !(Date.parse(String(row.created_at)) < ledgerMs(campaign.createdAt)));
       const [withdraw, proof] = blocks(campaign, { underReview: own.some(row => row.status === "under_review"),
         oldest: own.length ? BigInt(Date.parse(String(own[0].created_at))) / 1000n : null });
-      return [campaign.id, { withdraw: withdraw === "under_review", proof: proof === "open_report" }];
+      return [campaign.id, { withdraw: paused(campaign) || withdraw === "under_review", proof: proof === "open_report", ...(paused(campaign) ? { paused: true as const } : {}) }];
     }));
-  } catch { return new Map(asked.map(({ id }) => [id, "unread"])); }
+  } catch { return new Map(campaigns.filter(campaign => asked.includes(campaign) || campaign.incomeClaimable > 0n).map(({ id }) => [id, "unread"])); }
 }
 
 /** The same, as the rows Home and Your causes draw. */
@@ -92,13 +95,14 @@ export async function ownedCausesV5(ownerId: string, wallet: string): Promise<Ca
   const mine = await ownedCampaignsV5(ownerId, wallet);
   if (!mine.length) return [];
   const { contractId } = mine[0], everyone = causeV5Phase() === "default";
-  const campaigns = mine.map(({ campaign }) => campaign);
-  const [pages, rows, held] = await Promise.all([causeV5Pages(contractId, campaigns), readOrganizerWithdrawals(ownerId, contractId).catch(() => null), heldBack(campaigns)]);
+  const campaigns = mine.map(({ campaign }) => campaign), controls = readCauseControls();
+  const [pages, rows, held, controlled] = await Promise.all([causeV5Pages(contractId, campaigns), readOrganizerWithdrawals(ownerId, contractId).catch(() => null),
+    heldBack(contractId, campaigns, controls), controls.catch(() => null)]);
   return mine.map(({ campaign }) => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
     state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, category: campaign.category, createdAt: ledgerMs(campaign.createdAt),
     donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
     withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
-    poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !!pages.get(campaign.id)?.photos.length,
+    poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !controlled?.get(controlKey(contractId, campaign.id))?.hidden && !!pages.get(campaign.id)?.photos.length,
     unsettled: unsettled(rows, campaign), money: homeMoney(campaign), held: held.get(campaign.id) }));
 }
 

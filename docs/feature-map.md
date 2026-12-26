@@ -57,6 +57,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Berkas:** `components/screens/PrototypeCreateCauseScreen.tsx`, `components/screens/CauseV2ManageScreen.tsx`, `components/screens/CauseV2EditScreen.tsx`, `components/cause-v5/ManageScreen.tsx`, `components/cause-v5/IncomeSend.tsx` (fee dan tip ke exchange).
 - **Komputer:** pratinjau di samping form `components/web/WebCreatePreview.tsx`.
 - **Cek:** draf tidak hilang saat kembali, satu tombol Back, foto diperkecil di perangkat.
+- **Admin:** semua cause, uangnya, tahan atau sembunyikan, dan riwayat tindakan di `admin.salapi.app/?section=causes` (`lib/admin-causes-view.ts`, dibaca `lib/server/adminCauses.ts`, ditulis `lib/server/causeControls.ts`); laporan, ulasan, dan komentar di sebelahnya. `scripts/admin-causes.test.mts`.
 
 ## 9. Disaster Vault
 - **Sebutan:** Vault, celengan babi, dana bencana. **Rute:** `/vault`, `/vault/contribute`, `/vault/success/[id]`, `/vault/aid-groups/[slug]`.

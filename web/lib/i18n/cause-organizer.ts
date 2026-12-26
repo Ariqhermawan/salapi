@@ -1,3 +1,4 @@
+import { CAUSE_HOLD_COPY } from "./cause-hold.ts";
 import { CAUSE_STATUS_COPY } from "./cause-status.ts";
 import type { Locale } from "./config";
 import { balanceMessage } from "./insufficient-balance.ts";
@@ -7,6 +8,7 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // (v4.2 source Create25, Manage32, Manage33). English is the key; each row is [Tagalog, Indonesian,
 // Vietnamese]. Didit runs the identity check; no line names it as a verification it is not.
 export const CAUSE_ORGANIZER_COPY = {
+  ...CAUSE_HOLD_COPY,
   ...SPONSOR_REFUSAL_COPY,
   // Categories (source CATEGORIES).
   "Community": ["Komunidad", "Komunitas", "Cộng đồng"],

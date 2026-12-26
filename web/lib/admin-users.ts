@@ -33,7 +33,13 @@ export type AccountMark = (typeof ACCOUNT_MARKS)[number];
  * month is a WIB calendar month ("2026-11") or "" for every month; from/to are
  * inclusive WIB signup days ("2026-11-01") or ""/absent for an open end.
  */
-export interface AdminQuery { segment: AdminSegmentFilter; q: string; page: number; month: string; sort: AdminSort; from?: string; to?: string; check?: CheckFilter }
+export interface AdminQuery { segment: AdminSegmentFilter; q: string; page: number; month: string; sort: AdminSort; from?: string; to?: string; check?: CheckFilter; baru?: NewTab; aktif?: ActiveTab; cari?: string }
+/** The cards above the directory: whose sign-ups "Pengguna baru" lists, and who "Aktif dalam 48 jam" lists, with its own
+ *  search. Absent = the first of each. */
+export const NEW_TABS = ["hari-ini", "kemarin", "7-hari"] as const;
+export type NewTab = (typeof NEW_TABS)[number];
+export const ACTIVE_TABS = ["asli", "semua", "lain"] as const;
+export type ActiveTab = (typeof ACTIVE_TABS)[number];
 /** An identity check status, or accounts that never started one. */
 export type CheckFilter = CheckStatus | "none";
 export const CHECK_FILTERS: readonly CheckFilter[] = [...CHECK_STATUSES, "none"];
@@ -82,7 +88,9 @@ export interface AdminAccountRow {
 
 export const ADMIN_PAGE_SIZE = 25;
 export const SEGMENT_FILTERS: readonly AdminSegmentFilter[] = ["real", "all", "team", "simulation", "load_test", "qa"];
-export const SEGMENT_LABEL: Record<AdminSegmentFilter, string> = { all: "Semua", real: "Asli", team: "Tim", simulation: "Simulasi", load_test: "Load test", qa: "QA" };
+export const SEGMENT_LABEL: Record<AdminSegmentFilter, string> = { all: "Semua", real: "Asli", team: "Tim", simulation: "Simulasi", load_test: "Uji beban", qa: "Tes" };
+/** The same in a sentence, wherever the panel says who is not counted. */
+export const SEGMENT_WORDS: Record<AdminSegment, string> = { real: "orang asli", team: "akun tim", qa: "akun tes", simulation: "akun simulasi", load_test: "akun uji beban" };
 /** The sort pills; "lama" is offered by the Daftar column header instead. */
 export const SORTS: readonly AdminSort[] = ["daftar", "masuk", "tx"];
 const SORT_KEYS: readonly string[] = [...SORTS, "lama"];
@@ -207,6 +215,8 @@ export function parseAdminQuery(params: URLSearchParams): AdminQuery {
   let from = validDay(params.get("from")), to = validDay(params.get("to"));
   if (from && to && from > to) [from, to] = [to, from];
   const check = CHECK_FILTERS.find(status => status === params.get("check"));
+  const baru = NEW_TABS.slice(1).find(tab => tab === params.get("baru")), aktif = ACTIVE_TABS.slice(1).find(tab => tab === params.get("aktif"));
+  const cari = (params.get("cari") ?? "").trim().slice(0, MAX_QUERY_LENGTH);
   return {
     segment: (SEGMENT_FILTERS as readonly string[]).includes(segment) ? segment as AdminSegmentFilter : DEFAULT_SEGMENT,
     q: (params.get("q") ?? "").trim().slice(0, MAX_QUERY_LENGTH),
@@ -215,7 +225,7 @@ export function parseAdminQuery(params: URLSearchParams): AdminQuery {
     sort: SORT_KEYS.includes(sort) ? sort as AdminSort : "daftar",
     from,
     to,
-    ...(check ? { check } : {}),
+    ...(check && { check }), ...(baru && { baru }), ...(aktif && { aktif }), ...(cari && { cari }),
   };
 }
 
@@ -252,24 +262,29 @@ export function inMonth(users: readonly AdminAuthUser[], month: string): AdminAu
   return month ? users.filter(user => Number.isFinite(Date.parse(user.created_at)) && wibMonth(user.created_at) === month) : [...users];
 }
 
+/** Whether an e-mail, a username (with or without its @) or a user ID holds what was typed. */
+export function matchesUser(user: AdminAuthUser, typed: string): boolean {
+  const needle = typed.toLowerCase(), handle = needle.replace(/^@/, "");
+  return !needle || !!user.email?.toLowerCase().includes(needle) || user.id.toLowerCase().includes(needle) || !!handle && !!user.wallet?.username?.toLowerCase().includes(handle);
+}
+
 const time = (iso: string | null | undefined): number => {
   const value = Date.parse(iso ?? "");
   return Number.isFinite(value) ? value : -Infinity;
 };
 
 /**
- * Filtered by signup month/day range, identity check, segment and an email / user ID substring, in the
+ * Filtered by signup month/day range, identity check, segment and what was searched (matchesUser), in the
  * requested order. "tx" sorts by the snapshot's sent count (no snapshot row = last).
  */
 export function filterUsers(users: readonly AdminAuthUser[], query: AdminQuery, txById?: ReadonlyMap<string, number>): AdminAuthUser[] {
-  const needle = query.q.toLowerCase();
   const key = (user: AdminAuthUser) => query.sort === "tx" ? txById?.get(user.id) ?? -Infinity
     // Oldest first; an undated account still goes last.
     : query.sort === "lama" ? (Number.isFinite(time(user.created_at)) ? -time(user.created_at) : -Infinity)
     : time(query.sort === "masuk" ? user.last_sign_in_at : user.created_at);
   return withCheck(inPeriod(users, query), query.check)
     .filter(user => query.segment === "all" || accountSegment(user) === query.segment)
-    .filter(user => !needle || (user.email ?? "").toLowerCase().includes(needle) || user.id.toLowerCase().includes(needle))
+    .filter(user => matchesUser(user, query.q))
     // Never signed in (or no date) goes last; ties fall back to newest signup.
     .sort((a, b) => (key(b) - key(a)) || (time(b.created_at) - time(a.created_at)) || 0);
 }
@@ -280,6 +295,14 @@ export function filterUsers(users: readonly AdminAuthUser[], query: AdminQuery, 
  */
 export function activity(snapshot: AccountSnapshot): number {
   return Math.max(0, snapshot.txSent - (snapshot.username ? 1 : 0));
+}
+
+/** Whether an account had sent a transaction beyond its username claim by the last snapshot. Null: that snapshot does not say,
+ *  because the account or its wallet is newer, or because it could not be read. */
+export function transactedBy(user: AdminAuthUser, snapshot: SnapshotState | null | undefined): boolean | null {
+  if (user.wallet === null) return false;
+  const saved = snapshot?.latest.get(user.id);
+  return saved && (!user.wallet || saved.wallet === user.wallet.address) ? activity(saved) > 0 : null;
 }
 
 const signedInWithin = (user: AdminAuthUser, now: Date, days: number) => {

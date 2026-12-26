@@ -11,6 +11,7 @@ import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { CAUSE_HELD } from "@/lib/cause-controls";
 import { causeFeeClaimStatus, causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
@@ -87,6 +88,8 @@ export type CauseV2Display = {
   goalUsdCents?: number | null; organizerUsername?: string | null;
   /** The organizer's public photo URL (null: initials), read with the page. */
   organizerPhotoUrl?: string | null;
+  /** An admin holds the cause: no gift and no payout. Absent when it does not, or when that could not be read. */
+  held?: true;
   /** K13: the organizer's budget from Create, [] or absent when they set none. */
   budget?: CauseBudgetLine[];
   /** K7: the partner NGO the organizer named in Create; null or absent when they named none. */
@@ -245,7 +248,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const organizerName = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
   useEffect(() => { keepCauseCard(savedId, { title: campaign.title, cover: media.cover ?? null, organizer: organizerName }); },
     [savedId, campaign.title, media.cover, organizerName]);
-  const canDonate = donationOpen && !campaign.paused;
+  // The organizer turned donations off, or Salapi holds the cause (lib/server/causeControls.ts): nothing is given either way.
+  const held = display?.held === true, paused = donationOpen && (campaign.paused || held), canDonate = donationOpen && !paused;
   useEffect(() => { if (canDonate && connectionAllowsExtras()) loadDonateScreen(savedId); }, [canDonate, savedId]);
   const thumbs = media.cover ? media.photos.slice(1) : media.photos;
   const mediaTotal = media.photos.length + (media.video ? 1 : 0);
@@ -297,7 +301,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const proofDue = causeV2ProofDue(campaign);
   const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(escrow), released: amountWords(released) });
   const categories = [campaign.category];
-  const paused = donationOpen && campaign.paused;
   const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
   // K14: on the split-claims contract donors see whether the organizer has taken their fee yet, and when.
   const feeClaim = causeFeeClaimStatus(campaign);
@@ -678,6 +681,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>
           <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} />
             {proofDue && <>{" "}<StandingLine line={{ key: "If no proof is posted by {date}, refunds open.", date: proofDue }} /></>}</p>
+        </div>}
+        {held && !refunds && (donationOpen || BigInt(escrow) > 0n) && <div className={styles.standing} role="status" data-testid="cause-held">
+          <span className={`${styles.badge} ${styles.chip}`} data-tone="warning">{t("Paused")}</span>
+          <p className={`${styles.paraXs} ${styles.sub}`}>{t(CAUSE_HELD)}</p>
         </div>}
         {closedCopy && <div className={styles.standing} role="status" data-testid="legacy-xlm-closed">
           <span className={`${styles.badge} ${styles.chip}`} data-tone="faded">{closedCopy.chip}</span>

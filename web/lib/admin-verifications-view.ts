@@ -123,7 +123,7 @@ export function renderVerificationsPanel(viewer: AdminViewer, data: Verification
   return renderShell(viewer, "verifications", html`
     <header class="head"><div><span class="eyebrow">DIDIT</span><h1>Verifikasi</h1>
       <p>Cek identitas penggalang, dari catatan Salapi · hanya baca</p></div>
-      <a class="button" href="${verificationsUrl({ ...filter, offset })}">↻ Perbarui data</a></header>
+      <a class="button" href="${verificationsUrl({ ...filter, offset })}">↻ Baca ulang</a></header>
     ${health(data)}
     ${!data.checks ? html`<section class="panel"><p class="empty" role="status">Data verifikasi gagal dimuat. Muat ulang dan coba lagi.</p></section>` : html`
     <section class="panel" aria-labelledby="totals-title">

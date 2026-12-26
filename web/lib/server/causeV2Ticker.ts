@@ -3,9 +3,11 @@ import "server-only";
 import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { parseCauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { readCauseV2TickerPage, type CauseV2TickerCampaign, type CauseV2TickerPage } from "@/lib/cause-v2-recent-donations";
+import { controlKey } from "@/lib/cause-controls";
 import { isLocalPreview } from "@/lib/local-preview";
 import { verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
 import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { readCauseControls } from "@/lib/server/causeControls";
 import { causeDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { readPublicAccountPhotoVersions } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
@@ -28,7 +30,7 @@ function tickerCampaignV5(raw: unknown): CauseV2TickerCampaign & { config: { tok
 /**
  * Home's LIVE strip for the requested open causes (rules: lib/cause-v2-recent-donations.ts). The causes are checked
  * open on Stellar here, the same way the Home catalog checks them, so a request cannot read the donations of an
- * unlisted, paused or closed cause. Never throws. `deployment` is the namespace's deployment (Cause v2 for the
+ * unlisted, paused or closed cause, nor of one an admin hid. Never throws. `deployment` is the namespace's deployment (Cause v2 for the
  * cause-campaign-v2 route, Cause v5 for its own, whose gifts are in the same table); each campaign must carry that
  * deployment's token. `perCause`: more rows than the strip's two, for one cause's popup.
  */
@@ -42,8 +44,8 @@ export async function publicCauseV2TickerPage(ids: readonly string[],
     const admin = createSupabaseAdmin();
     const page = await readCauseV2TickerPage(ids, {
       async campaigns(wanted) {
-        const [now, campaigns] = await Promise.all([
-          readContract(contractId, "clock"),
+        const [now, controls, campaigns] = await Promise.all([
+          readContract(contractId, "clock"), readCauseControls(),
           Promise.all(wanted.map(async id => {
             try {
               const campaign = (v5 ? tickerCampaignV5 : parseCauseV2Campaign)(await readContract(contractId, "campaign", [sc.u64(BigInt(id))]));
@@ -51,7 +53,7 @@ export async function publicCauseV2TickerPage(ids: readonly string[],
             } catch { return null; }
           })),
         ]);
-        return { now: typeof now === "bigint" ? now : 0n, campaigns };
+        return { now: typeof now === "bigint" ? now : 0n, campaigns: campaigns.map(campaign => campaign && controls.get(controlKey(contractId, campaign.id))?.hidden ? null : campaign) };
       },
       async operations(campaignId, limit) {
         const { data, error } = await admin.from(OPERATIONS)

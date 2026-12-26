@@ -10,6 +10,7 @@ import { causeCopy } from "../lib/i18n/cause-v42.ts";
 import { giveView } from "../lib/cause-v5-give-preview.ts";
 import { optimizedMediaUrl } from "../lib/ui/optimized-media.ts";
 import { appRequire } from "./app-require.ts";
+import { controlsStub, noControls } from "./cause-deployments-stub.mts";
 import { IDS, loadRegistry, pinnedRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md PR-05: the `v3-` route prefix and the cause-campaign-v3 API namespace. With the rollout off (Production
@@ -113,7 +114,7 @@ test("[C21] the harness: a v3 twin and a phase cookie, on dev and CI servers onl
 
 type Reads = Array<{ reader: string; key: string | null; id?: unknown }>;
 function publicRoutes(registry: Registry, harnessModule: Record<string, unknown> = { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null },
-  catalog?: () => Promise<unknown>) {
+  catalog?: () => Promise<unknown>, controls = noControls) {
   const reads: Reads = [];
   const reader = (name: string, answer: unknown) => async (...args: unknown[]) => {
     // The deployment is passed on its own, or inside the detail options ({ allowUnlisted, deployment }).
@@ -130,7 +131,7 @@ function publicRoutes(registry: Registry, harnessModule: Record<string, unknown>
       publicCauseV2Proof: reader("proof", { ok: false, error: "x" }), publicCauseV2ProofImage: reader("image", { ok: false, error: "x" }),
     }),
     "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: reader("ticker", { ok: true, page: { now: "1", causes: [] } }) },
-    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/e2eHarness": harnessModule, "@/lib/server/usdcRollout": registry.rollout,
+    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/e2eHarness": harnessModule, "@/lib/server/usdcRollout": registry.rollout, "@/lib/server/causeControls": controls,
     "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], read: () => unknown) => Object.assign(read, { fresh: read }) },
   }, registry.env);
   return { api, reads };
@@ -163,6 +164,22 @@ test("[C8] public API with the rollout off: v3 answers unlisted and empty withou
   registry.env.SALAPI_USDC_ROLLOUT = "preview";
   registry.env.SALAPI_USDC_ROLLOUT_OWNERS = "11111111-1111-4111-8111-111111111111";
   assert.equal((await (await api.causeCatalogGET(get("/x"), "v3")).json() as { listed: boolean }).listed, false);
+});
+
+test("a cause's own answer says an admin holds it, and nothing when that could not be read; every catalog page goes through the controls", async () => {
+  const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), { contractId } = registry.causes.requireCauseDeployment("v3");
+  const held = async (controls: Parameters<typeof controlsStub>[0]) => {
+    const answer = await publicRoutes(registry, undefined, undefined, controlsStub(controls)).api.causeDetailGET(get("/api/public/cause-campaign-v3/7"), "7", "v3");
+    return [answer.status, (await answer.json() as { held?: boolean }).held];
+  };
+  assert.deepEqual([await held([[`${contractId}:7`, "hold"]]), await held([[`${contractId}:7`, "hide"], [`${contractId}:8`, "hold"]]), await held(null)], [[200, true], [200, undefined], [200, undefined]]);
+  const browsed: boolean[] = [], short = { ok: true, page: { contractId: "C", now: "1", nextOffset: null, causes: [] }, partial: true };
+  const { api } = publicRoutes(registry, undefined, undefined, { ...noControls, listedPage: async (_read: Promise<unknown>, browse?: boolean) => { browsed.push(browse!); return short; } });
+  for (const query of ["?offset=0&scope=browse", "?offset=0"]) {
+    const answer = await api.causeCatalogGET(get(`/api/public/cause-campaign-v3/catalog${query}`), "v3");
+    assert.deepEqual([(await answer.json() as typeof short).page, answer.headers.get("Vercel-CDN-Cache-Control")], [short.page, null], "a short page is not kept at the edge");
+  }
+  assert.deepEqual(browsed, [true, false]);
 });
 
 test("/causes draws the USDC list in its HTML: only as the main list, whole, and never waiting on a slow read", async () => {

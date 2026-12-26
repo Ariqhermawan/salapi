@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Networks, scValToNative, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
-import { code, DONOR, DONORS, GIVER, key, ORGANIZER, OWNER, report, sendAgain, sendIncomeAgain, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
+import { code, control, DONOR, DONORS, GIVER, key, ORGANIZER, OWNER, report, sendAgain, sendIncomeAgain, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
 
 type Rng = (below: number) => number;
 /** mulberry32. */
@@ -264,7 +264,7 @@ function organizerRules(w: World, at: string, frozenForwards: number | null): vo
 }
 
 test("an organizer who taps anything, twice, at any time: no withdrawal, fee or exchange payment goes out twice or past what is there", async () => {
-  const seen = { payments: 0, claims: 0, resent: 0, frozen: 0, reviewed: 0, photosHeld: 0, photosFree: 0, moved: 0, movedWhole: 0, sentOn: 0, sentOnAgain: 0, kept: 0 };
+  const seen = { payments: 0, claims: 0, resent: 0, frozen: 0, reviewed: 0, paused: 0, photosHeld: 0, photosFree: 0, moved: 0, movedWhole: 0, sentOn: 0, sentOnAgain: 0, kept: 0 };
   for (let seed = 1; seed <= 240; seed++) {
     const rng = generator(seed * 7919), w = world({ donated: BigInt(20 + rng(200)) * USD + BigInt(rng(10_000_000)) }), { chain, actions } = w;
     const reviews: string[] = [], moves: string[] = [], shares: string[] = [], sends: string[] = [], resends: string[] = [], onAgain: string[] = [];
@@ -280,6 +280,10 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
     for (let step = 0; step < 80; step++) {
       weather(w, rng);
       if (seed % 2 === 0) moderation(w, rng); // Half of the causes are never reported.
+      // An admin holds every third cause for a while.
+      const paused = seed % 3 === 0 && step >= 25 && step < 40;
+      if (seed % 3 === 0 && (step === 25 || step === 40)) control(w, paused ? "hold" : "release");
+      const claims = chain.stepSubmits;
       const at = `seed ${seed}, step ${step}`, reviewing = openReports(w).some(row => row.status === "under_review");
       const out = chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviewed = reviews.length + moves.length + sends.length + resends.length + onAgain.length;
       const onwards = chain.onwards.length;
@@ -340,8 +344,9 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
         Object.assign(chain, { state: "Frozen", frozenAt: chain.now });
         frozenForwards = chain.forwards.length + chain.onwards.length; seen.frozen++;
       }
-      if (reviewing) {
-        assert.deepEqual([chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviews.length + moves.length + sends.length + resends.length + onAgain.length], [out, reviewed], `${at}: money was reviewed or sent while the team reviews a report`);
+      if (paused) { assert.equal(chain.stepSubmits, claims, `${at}: fee and tips claimed while an admin holds the cause`); seen.paused++; }
+      if (reviewing || paused) {
+        assert.deepEqual([chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviews.length + moves.length + sends.length + resends.length + onAgain.length], [out, reviewed], `${at}: money was reviewed or sent while the team reviews a report or holds the cause`);
         if (doing < 13 || doing > 24) seen.reviewed++;
       }
       organizerRules(w, at, frozenForwards);
@@ -378,7 +383,7 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
     seen.moved += moved.length; seen.movedWhole += moved.filter(row => BigInt(String(row.gross_units)) > FIRST).length;
     seen.resent += w.rows().filter(row => Number(row.forward_attempts) > 1).length;
   }
-  assert.ok(seen.payments > 60 && seen.claims > 20 && seen.resent > 15 && seen.frozen > 10 && seen.reviewed > 100 && seen.photosHeld > 10 && seen.photosFree > 10 && seen.moved > 15 && seen.movedWhole > 2
+  assert.ok(seen.payments > 60 && seen.claims > 20 && seen.resent > 15 && seen.frozen > 10 && seen.reviewed > 100 && seen.paused > 100 && seen.photosHeld > 10 && seen.photosFree > 10 && seen.moved > 15 && seen.movedWhole > 2
     && seen.sentOn > 15 && seen.sentOnAgain > 3 && seen.kept > 3, `the walks reach every part: ${JSON.stringify(seen)}`);
 });
 

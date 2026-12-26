@@ -19,7 +19,7 @@ type Query = Record<string, string | string[] | undefined>;
 
 const donateCauseOf = (view: CauseV5PublicView, now: number): DonateCause => ({
   routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page?.organizer ?? null, organizerFeeBps: view.organizerFeeBps,
-  taking: view.state === "Paused" ? "paused" : view.state === "Open" && view.deadlineAt > now ? "open" : "closed",
+  taking: view.state === "Paused" ? "paused" : view.state !== "Open" || view.deadlineAt <= now ? "closed" : view.held ? "held" : "open",
 });
 
 /** The server's clock. */

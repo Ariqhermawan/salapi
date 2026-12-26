@@ -1,7 +1,6 @@
 import "server-only";
 import { StrKey } from "@stellar/stellar-sdk";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { readSnapshotState } from "@/lib/server/adminSnapshot";
 import { everyRow } from "@/lib/server/causeV5Withdrawals";
 import { CONTRACTS, HORIZON, readContract, sc } from "@/lib/server/stellar";
 import { USERNAME_PATTERN } from "@/lib/username-onboarding";
@@ -53,9 +52,9 @@ async function listAuthUsers(): Promise<AdminAuthUser[]> {
 }
 
 /** The rows of Pengguna and its Excel export, from what is stored: nothing is asked of Horizon or the registry. `snapshot`
- *  is the one the page already read; left out, it is read here. */
-export async function loadAccountRows(users: readonly AdminAuthUser[], snapshot?: SnapshotState | null): Promise<AdminAccountRow[]> {
-  return users.length ? storedRows(users, snapshot ?? await readSnapshotState().catch(() => undefined)) : [];
+ *  is the one the page already read: null when there is none yet, undefined when it could not be read. */
+export async function loadAccountRows(users: readonly AdminAuthUser[], snapshot: SnapshotState | null | undefined): Promise<AdminAccountRow[]> {
+  return users.length ? storedRows(users, snapshot) : [];
 }
 
 /** Wallet, on-chain username and sent-transaction count read from the chain, two reads an account: for the daily snapshot

@@ -29,6 +29,7 @@ import styles from "@/components/cause/CauseSource.module.css";
 import kit from "@/components/wallet/WalletKit.module.css";
 import { drawCausePoster } from "@/lib/cause-poster";
 import { causeV5Activity } from "@/lib/cause-v5-card";
+import { CAUSE_HELD } from "@/lib/cause-controls";
 import type { CauseV5PublicView, CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeStoryStart, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
@@ -94,10 +95,11 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const goal = BigInt(view.goalUnits), donated = BigInt(view.donatedUnits);
   const progress = goal > 0n ? Math.min(100, Number(donated * 10_000n / goal) / 100) : 0;
   const goalCents = usdcUnitsToCentsExact(view.goalUnits);
-  const taking = state === "Open" && view.deadlineAt > now;
+  // `open` by the cause's own clock; Salapi may still hold it, and then no donation is taken.
+  const open = state === "Open" && view.deadlineAt > now, taking = open && !view.held;
   useEffect(() => { if (taking && connectionAllowsExtras()) loadDonateScreen(routeId); }, [taking, routeId]);
   const deadline = String(Math.floor(view.deadlineAt / 1000)), clock = String(Math.floor(now / 1000));
-  const days = causeDaysLeft(deadline, clock), lastDay = taking && days === 0 ? Number(BigInt(deadline) - BigInt(clock)) : null;
+  const days = causeDaysLeft(deadline, clock), lastDay = open && days === 0 ? Number(BigInt(deadline) - BigInt(clock)) : null;
   const donors = view.donorCount === 0 ? t("No donors yet") : view.donorCount === 1 ? t("1 donor") : t("{n} donors", { n: view.donorCount.toLocaleString("en-US") });
   const daysLeft = days === 1 ? t("1 day left") : t("{n} days left", { n: days });
   const left = view.poolUnits !== "0", returning = !!view.withdrawals?.some(out => out.stopped);
@@ -108,16 +110,17 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
       : v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
     : state === "Refunding" && left ? { chip: t("Refunds open"), tone: "warning", line: r("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.") }
       : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: v("Donations and withdrawals are closed.") }
-        : state !== "Paused" && !taking ? { chip: t("Closed"), tone: "faded", line: left ? v("Donations are closed. The organizer can still withdraw what was raised.")
+        : view.held ? { chip: t("Paused"), tone: "warning", line: t(CAUSE_HELD) }
+        : state !== "Paused" && !open ? { chip: t("Closed"), tone: "faded", line: left ? v("Donations are closed. The organizer can still withdraw what was raised.")
           : v("Donations are closed, and nothing is left to withdraw.") } : null;
 
   const path = `/cause/${routeId}`;
   const drawPoster = useCallback(() => drawCausePoster({
     eyebrow: t("Organized by {name}", { name: organizer }), cover: cover ?? undefined, title, lines: [story.slice(0, 160)].filter(Boolean),
     progress: goal > 0n ? { part: progress / 100, text: t("{raised} raised of {goal}", { raised: formatUsdcList(view.donatedUnits), goal: formatUsdcList(view.goalUnits) }),
-      note: [donors, taking && days > 0 ? daysLeft : ""].filter(Boolean).join(" · ") } : undefined,
+      note: [donors, open && days > 0 ? daysLeft : ""].filter(Boolean).join(" · ") } : undefined,
     footer: t("Give on Salapi · Powered by Stellar"),
-  }), [t, organizer, cover, title, story, goal, progress, view.donatedUnits, view.goalUnits, donors, taking, days, daysLeft]);
+  }), [t, organizer, cover, title, story, goal, progress, view.donatedUnits, view.goalUnits, donors, open, days, daysLeft]);
 
   async function toggleSaved() {
     const result = await savedCauses.toggle(routeId);
@@ -162,7 +165,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
     <RiArrowRightSLine size={20} aria-hidden="true" />
   </Link>;
   const donate = <>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></>, primary = `${styles.btn} ${styles.btnPrimary}`;
-  const paused = state === "Paused";
+  const paused = state === "Paused" || open && !taking;
   const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!taking && !paused && !takeBack) || undefined}>
     <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`} aria-pressed={saved}
       aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-busy={savedCauses.pending === routeId || undefined} onClick={() => void toggleSaved()}>

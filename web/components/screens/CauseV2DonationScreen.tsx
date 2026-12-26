@@ -12,6 +12,7 @@ import { cancelUsernameSend, myHandle } from "@/app/actions";
 import { checkSubmittedOrganizerTip, confirmOrganizerTip, organizerTipsAvailable, prepareOrganizerTip } from "@/app/organizer-tip-actions";
 import UsernameOnboarding from "@/components/UsernameOnboarding";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { CAUSE_HELD } from "@/lib/cause-controls";
 import { marketUsdToStroops } from "@/lib/money";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
@@ -364,7 +365,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     : usableStroops !== null && !!price
     && (marketUsdToStroops((value / 100).toFixed(2), price) ?? 0n) > usableStroops;
   const tooSmall = cents === null || cents < DONATE_MIN_CENTS;
-  const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
+  const held = display?.held === true, paused = causeV2FundingOpen(campaign, now) && (campaign.paused || held);
+  const fundingOpen = causeV2FundingOpen(campaign, now) && !paused;
   // The fees at entry (K2): the cause's own split of the typed dollars, exactly as the contract will split them. Before an
   // amount is typed each row reads $0.00 with its share (taken from a $100 example). Salapi's two parts of 1% are one fee.
   const organizerFeeBps = campaign.config.organizerFeeBps;
@@ -712,7 +714,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       // on the next tap; one that is pending after all opens its status.
       const pending = await causeV2ReadPendingOperation(id, "donate");
       if (pending.ok && pending.pending) settling(pending.pending.transactionHash);
-      else { setPreview(null); setRecoveryError(balanceMessage(locale, result.error)); }
+      else { setPreview(null); setRecoveryError(t.text(balanceMessage(locale, result.error))); }
     };
     try {
       // A passkey wallet approves on wallet.salapi.app first, in the window Donate's tap opened (lib/passkey-approval.ts).
@@ -769,7 +771,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount: field.text, ...usdcFigures(result) }); spending.refresh(); }
         // The server's check includes the network fee: its answer, with its limit, goes under the amount.
         else if (isInsufficientBalance(result)) { setServerShortfall({ amount: field.text, ...figures(result) }); spending.refresh(); }
-        else setRecoveryError(balanceMessage(locale, result.error));
+        else setRecoveryError(t.text(balanceMessage(locale, result.error)));
         return;
       }
       if (!preparedDonationMatches(result, { cents, organizerFeeBps, usdc: usdcCause })) {
@@ -821,8 +823,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     {causeSide}
     {header(t("Donate"))}
     <section className={source.middle} style={{ padding: "40px 4px" }}>
-      <h2>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("Donations are paused") : t("This cause has ended")}</h2>
-      <p>{campaign.paused && causeV2FundingOpen(campaign, now) ? t("The organizer isn't taking donations right now.") : t("It no longer takes donations.")}</p>
+      <h2>{paused ? t("Donations are paused") : t("This cause has ended")}</h2>
+      <p>{!paused ? t("It no longer takes donations.") : held ? t(CAUSE_HELD) : t("The organizer isn't taking donations right now.")}</p>
       <div className={source.middleAction}><button type="button" onClick={toCause} className={`${source.btn} ${source.btnPrimary}`}>{t("View cause")}</button></div>
     </section>
   </div>;

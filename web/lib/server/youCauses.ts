@@ -2,10 +2,13 @@ import "server-only";
 
 import { newestActivity, ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems, type ActivityCause, type OrganizerActivityItem } from "@/lib/organizer-activity";
 import { seedCauseCover } from "@/lib/i18n/cause-seed-content";
+import { controlKey } from "@/lib/cause-controls";
+import { parseCauseRouteId } from "@/lib/cause-deployment";
 import { isLocalPreview } from "@/lib/local-preview";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { checkedCauseV2Campaign, projectCauseV2CatalogCause } from "@/lib/server/causeCampaignV2";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { readCauseControls } from "@/lib/server/causeControls";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { causeV5Activity } from "@/lib/server/causeV5News";
 import { causeV5Pages } from "@/lib/server/causeV5Pages";
@@ -206,8 +209,15 @@ export async function readYouCauses(supported: string[], saved: string[]): Promi
   }
 }
 
-/** The cards of the causes an account chose to show on its public profile (board Y6v2); null when unreadable. */
+/** The cards of the causes an account chose to show on its public profile (board Y6v2), without those an admin hid; null when
+ *  unreadable. */
 export async function readCauseCards(routes: string[]): Promise<YouCause[] | null> {
   if (isLocalPreview || !routes.length) return isLocalPreview ? null : [];
-  try { return (await causeReads(routes)).causes; } catch { return null; }
+  try {
+    const [{ causes }, controls] = await Promise.all([causeReads(routes), readCauseControls()]);
+    return causes.filter(({ route }) => {
+      const named = parseCauseRouteId(route), [key, id] = !named ? [null, 0n] : "bare" in named ? ["v1", named.bare] : [named.key, named.id];
+      return !controls.get(controlKey(causeDeployment(key)?.contractId ?? "", id))?.hidden;
+    });
+  } catch { return null; }
 }

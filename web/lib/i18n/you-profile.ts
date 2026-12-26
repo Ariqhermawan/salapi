@@ -1,8 +1,10 @@
+import { CAUSE_HOLD_COPY } from "./cause-hold.ts";
 import type { Locale } from "./config";
 
 /** You as a profile (owner decision 14 Dec 2026, boards Y1v2 and Y3; not in source v4.2). English is the key; each row
  *  is [Tagalog, Indonesian, Vietnamese]. `{name}` holes are filled by `youCopy`. */
 export const YOU_COPY = {
+  ...CAUSE_HOLD_COPY,
   "You": ["Ikaw", "Kamu", "Bạn"],
   "Settings": ["Mga Setting", "Pengaturan", "Cài đặt"],
   "Close": ["Isara", "Tutup", "Đóng"],
@@ -150,6 +152,7 @@ export const YOU_COPY = {
   "{amount} is still in this cause.": ["Nasa cause na ito pa ang {amount}.", "{amount} masih ada di galang dana ini.", "{amount} vẫn còn trong mục này."],
   "Salapi is checking a report. Withdrawals wait until this is done.": ["May chine-check na report ang Salapi. Naka-hold muna ang withdrawals.", "Salapi sedang memeriksa laporan. Penarikan menunggu sampai selesai.", "Salapi đang kiểm tra một báo cáo. Việc rút tiền chờ đến khi xong."],
   "Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest.": ["May nag-report sa cause na ito. Makakapag-add ka ng photos kapag na-check na ito ng Salapi, o pagkalipas ng 23 araw kahit hindi pa.", "Ada yang melaporkan galang dana ini. Kamu bisa menambah foto setelah Salapi memeriksanya, atau paling lambat sesudah 23 hari.", "Có người đã báo cáo mục này. Bạn có thể thêm ảnh khi Salapi kiểm tra xong, hoặc muộn nhất là sau 23 ngày."],
+  "Donors can see the photos.": ["Nakikita na ng donors ang photos.", "Donatur sudah bisa melihat fotonya.", "Người ủng hộ đã xem được ảnh."],
   "Donors can see the photos. Your fee and tips are open.": ["Nakikita na ng donors ang photos. Bukas na ang fee at tips mo.", "Donatur sudah bisa melihat fotonya. Fee dan tip kamu terbuka.", "Người ủng hộ đã xem được ảnh. Phí và tip của bạn đã mở."],
   "Salapi stopped this cause and is checking it.": ["Itinigil ng Salapi ang cause na ito at sinusuri ito.", "Salapi menghentikan galang dana ini dan sedang memeriksanya.", "Salapi đã dừng mục này và đang kiểm tra."],
   "Salapi is checking this cause": ["Sinusuri ng Salapi ang cause", "Sedang diperiksa Salapi", "Salapi đang kiểm tra"],
@@ -167,6 +170,7 @@ export const YOU_COPY = {
   "Donors checked your proof. The money is ready to claim.": ["Na-check na ng donors ang proof mo. Puwede nang i-claim ang pera.", "Donatur sudah memeriksa buktimu. Uangnya siap diklaim.", "Người ủng hộ đã xem bằng chứng. Bạn có thể nhận tiền."],
   "Donors checked your proof.": ["Na-check na ng donors ang proof mo.", "Donatur sudah memeriksa buktimu.", "Người ủng hộ đã xem bằng chứng."],
   "Salapi is checking a report about this cause. The payout opens by {date}.": ["Sinusuri ng Salapi ang isang report tungkol sa cause na ito. Magbubukas ang payout nang hindi lalampas sa {date}.", "Salapi sedang memeriksa laporan tentang galang dana ini. Pencairan dibuka paling lambat {date}.", "Salapi đang kiểm tra một báo cáo về mục này. Giải ngân mở chậm nhất vào {date}."],
+  "Salapi paused this cause": ["Pinause muna ng Salapi ang fundraiser na ito", "Salapi menjeda galang dana ini", "Salapi tạm dừng mục đích này"],
   "Salapi is checking a report": ["Sinusuri ng Salapi ang isang report", "Salapi memeriksa laporan", "Salapi đang kiểm tra báo cáo"],
   "Donors checked your proof. The payout opens {date}.": ["Na-check na ng donors ang proof mo. Magbubukas ang payout sa {date}.", "Donatur sudah memeriksa buktimu. Pencairan dibuka {date}.", "Người ủng hộ đã xem bằng chứng. Giải ngân mở vào {date}."],
   "The payout opens {date}": ["Payout sa {date}", "Pencairan dibuka {date}", "Giải ngân mở {date}"],

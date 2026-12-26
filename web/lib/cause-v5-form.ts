@@ -1,4 +1,5 @@
 // What the withdraw sheets decide while someone types, before the server checks it again: pure and client-safe.
+import { CAUSE_HELD, CAUSE_HOLD_UNREAD } from "./cause-controls.ts";
 import { classifyExchangeAddress, grossForArrival, parseExchangeMemo, withdrawSplit } from "./cause-v5-money.ts";
 import type { CauseV5ActionCode, CauseV5AddressCode, CauseV5Capability, CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 import { addressFromQr, otherNetwork } from "./qr-read.ts";
@@ -114,6 +115,8 @@ export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, add
     case "not_owner": return t("Only this cause's organizer can do this.");
     case "passkey_wallet": return t("This isn't available for passkey wallets yet. Nothing was sent or changed.");
     case "frozen": return t("Salapi stopped this cause. Donors can take back what is left. What you already earned can still be moved.");
+    case "held": return t(CAUSE_HELD);
+    case "hold_unread": return t(CAUSE_HOLD_UNREAD);
     case "under_review": return t("Salapi is checking a report. Withdrawals wait until this is done.");
     case "open_report": return t("Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest.");
     default: return t("That didn't work, and nothing was sent. Try again in a moment.");

@@ -142,7 +142,7 @@ export function world(setup: Setup = {}) {
 
   // ── Database ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const tables: Record<string, Row[]> = {
-    cause_v5_withdrawals: [], cause_v5_returns: [], cause_v5_left_gifts: [], cause_v5_income_sends: [], wallet_activity_withdrawals: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
+    cause_v5_withdrawals: [], cause_v5_returns: [], cause_v5_left_gifts: [], cause_v5_income_sends: [], wallet_activity_withdrawals: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_controls: [], cause_v2_donor_display: [],
     cause_wallets: [{ draft_id: DRAFT, owner_id: OWNER, contract_id: IDS.v5, campaign_id: "7", public_key: CAUSE_WALLET.publicKey(), state: "ready",
       secret_cipher: walletCrypto.encryptSecret(CAUSE_WALLET.secret(), `cause-wallet:v5:${CAUSE_WALLET.publicKey()}`) }],
     cause_campaign_v2_drafts: [{ draft_id: DRAFT, owner_id: OWNER, status: "published", contract_id: IDS.v5, campaign_id: "7" }],
@@ -765,6 +765,12 @@ export function report(w: World, status: "received" | "under_review" = "received
   const row: Row = { id: randomUUID(), cause_id: causeId, status, created_at: new Date(Number(at) * 1000).toISOString() };
   w.tables.cause_reports.push(row);
   return row;
+}
+
+/** An admin holds the cause, releases it, hides it or shows it again. */
+export function control(w: World, action: "hold" | "release" | "hide" | "show", campaignId = "7"): void {
+  w.tables.cause_controls.push({ id: w.tables.cause_controls.length + 1, contract_id: IDS.v5, campaign_id: campaignId, action, reason: "a test", actor_id: OWNER,
+    created_at: new Date(Number(w.chain.now) * 1000).toISOString() });
 }
 
 /** The twin of an earlier review, from another tab in the same instant: saved, sent, and dropped on the way to Stellar. */

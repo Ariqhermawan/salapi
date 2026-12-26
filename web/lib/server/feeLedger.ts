@@ -30,7 +30,7 @@ import { isWithdrawalFee, STELLAR_TESTNET_USDC, usdcToUnitsExact } from "@/lib/u
 /** The migration is not applied to this database yet: a page can say that, instead of calling it a failure. */
 export class FeeLedgerMissing extends Error {}
 
-const TABLE = "fee_ledger";
+const TABLE = "fee_ledger", READS = "fee_ledger_reads";
 const COLUMNS = "account,event_id::text,leg,kind,action,units::text,amount_units::text,tip_units::text,payer_wallet,to_wallet,"
   + "contract_id,campaign_id::text,tx_hash,occurred_at";
 const PAGE = 200, TOGETHER = 20;
@@ -329,30 +329,81 @@ async function settle(feed: Feed, stored: FeeRow[], cron: boolean, until: number
   return { ...seen, address: feed.address, rows: [...rows.values()] };
 }
 
+/** One order whichever way they were read, so nothing changes places between a stored page and the fresh one behind it. */
+const newestFirst = (a: FeeRow, b: FeeRow) => b.at.localeCompare(a.at) || Number(BigInt(b.eventId) - BigInt(a.eventId)) || a.leg - b.leg || a.account.localeCompare(b.account);
+
+/** What a page's read proved last (to the end, and every balance to the last unit), kept by this server for PROVEN_MS, and the
+ *  read under way: a filter click after one asks Horizon nothing, and pages opened together ask it once. */
+const PROVEN_MS = 45_000;
+let proven: FeeLedger | null = null, reading: Promise<FeeLedger> | null = null;
+/** Money left a fee wallet: what was read before that is not shown as proven any more. */
+export function forgetFeeLedger(): void { proven = reading = null; }
+/** Read so short a while ago that it need not be read again for every click. */
+export const isRecent = (at: string) => Date.now() - Date.parse(at) < PROVEN_MS;
+
 /**
  * The whole ledger, newest first, after copying what is new. Throws when the table cannot be read (FeeLedgerMissing when there
- * is none). When Horizon cannot be read,
- * or not to the end in time, the stored rows come back with `caughtUp: false`. `cron`: more time, the fee wallets are read from
- * their first transaction, and so is the sponsor when its rows do not add up to its balance.
+ * is none). When Horizon cannot be read, or not to the end in time, the stored rows come back with `caughtUp: false`.
+ * `cron`: more time, the fee wallets are read from their first transaction, and so is the sponsor when its rows do not add up
+ * to its balance. `stored`: for a page that opens at once. It gets what was just proven, else the table alone (`stored: true`),
+ * and is read again behind it; an empty table is read from Horizon all the same.
  */
-export async function loadFeeLedger({ cron = false } = {}): Promise<FeeLedger> {
+export async function loadFeeLedger({ cron = false, stored: quick = false } = {}): Promise<FeeLedger> {
   if (isLocalPreview || !supabaseAdminConfigured()) throw new Error("The fee ledger is not configured.");
-  const until = Date.now() + (cron ? CRON_MS : VIEW_MS);
-  // In key order: rows added while this reads come after those of their account, so a page never skips one.
-  // ponytail: every row is read and added up in memory (741 on 25 Dec 2026, 19 to 43 more a day). Add up in SQL past about 5,000.
-  const stored = ((await everyRow((from, to) => createSupabaseAdmin().from(TABLE).select(COLUMNS).order("account").order("event_id").order("leg")
-    .range(from, to).abortSignal(timeout()).then(answer => {
-      if (answer.error && NO_TABLE.has(answer.error.code)) throw new FeeLedgerMissing("The fee_ledger table does not exist yet.");
-      return answer;
-    }))) as Stored[]).map(feeRow);
+  if (cron) return readLedger(true, await storedRows());
+  if (quick) {
+    if (proven && isRecent(proven.readAt)) return proven;
+    const [rows, reads] = await Promise.all([storedRows(), storedReads()]);
+    if (rows.sort(newestFirst).length) {
+      // Nobody was asked what happened since, so it is whole up to where every wallet is: its last whole read, else its newest row.
+      // This server's own last proof counts for all of them. A wallet with none of these was never read: not known, never zero.
+      const since = proven?.readAt ?? "", feeds = feedsNow().map(({ address }) => ({ address, at: reads.get(address) ?? rows.find(row => row.account === address)?.at ?? since }));
+      const oldest = feeds.flatMap(({ at }) => at || []).sort()[0] ?? rows[0].at;
+      return { rows, caughtUp: sponsorConfig().sponsor !== null, stored: true, readAt: since > oldest ? since : oldest,
+        accounts: feeds.map(({ address, at }) => at ? { address, held: rows.reduce((sum, row) => row.account === address ? sum + row.units : sum, 0n), gap: 0n } : { address, held: null, gap: null }) };
+    }
+  }
+  if (reading) return reading;
+  const mine: Promise<FeeLedger> = reading = storedRows().then(rows => readLedger(false, rows)).then(ledger => {
+    if (reading === mine && ledger.caughtUp && ledger.accounts.every(account => account.gap === 0n)) proven = ledger;
+    return ledger;
+  }).finally(() => { if (reading === mine) reading = null; });
+  return mine;
+}
+
+/** In key order: rows added while this reads come after those of their account, so a page never skips one.
+ *  ponytail: every row is read and added up in memory (741 on 25 Dec 2026, 19 to 43 more a day). Add up in SQL past about 5,000. */
+const storedRows = async () => ((await everyRow((from, to) => createSupabaseAdmin().from(TABLE).select(COLUMNS).order("account").order("event_id").order("leg")
+  .range(from, to).abortSignal(timeout()).then(answer => {
+    if (answer.error && NO_TABLE.has(answer.error.code)) throw new FeeLedgerMissing("The fee_ledger table does not exist yet.");
+    return answer;
+  }))) as Stored[]).map(feeRow);
+
+/** When each wallet was last read to its end (20261226031000_fee_ledger_reads.sql). Empty when that cannot be read. */
+async function storedReads(): Promise<ReadonlyMap<string, string>> {
+  const { data, error } = await createSupabaseAdmin().from(READS).select("account,read_at").abortSignal(timeout());
+  if (error) console.error("[fee-ledger] the last whole reads could not be loaded:", error.code);
+  return new Map((data as { account: string; read_at: string }[] | null)?.map(row => [row.account, new Date(row.read_at).toISOString()]));
+}
+
+function feedsNow(): Feed[] {
   const { sponsor } = sponsorConfig();
-  const feeds = [...FEE_WALLETS.map(wallet => walletFeed(wallet.address)), ...(sponsor ? [sponsorFeed(sponsor)] : [])];
+  return [...FEE_WALLETS.map(wallet => walletFeed(wallet.address)), ...(sponsor ? [sponsorFeed(sponsor)] : [])];
+}
+
+async function readLedger(cron: boolean, stored: FeeRow[]): Promise<FeeLedger> {
+  const started = new Date().toISOString(), until = Date.now() + (cron ? CRON_MS : VIEW_MS), feeds = feedsNow();
   const accounts = await Promise.all(feeds.map(feed => settle(feed, stored.filter(row => row.account === feed.address), cron, until)));
+  // Only what adds up to Stellar's balance: a page that opens from the table calls every empty day before this a zero. When it
+  // cannot be stored, that page only names an older time.
+  const whole = accounts.filter(account => account.whole && account.gap === 0n).map(({ address }) => ({ account: address, read_at: started }));
+  const { error } = whole.length ? await createSupabaseAdmin().from(READS).upsert(whole, { onConflict: "account" }).abortSignal(timeout()) : { error: null };
+  if (error) console.error("[fee-ledger] the last whole reads could not be stored:", error.code);
   // An account that is no longer listed (a former sponsor) keeps its history.
   const former = stored.filter(row => !feeds.some(feed => feed.address === row.account));
   return {
-    rows: [...former, ...accounts.flatMap(account => account.rows)].sort((a, b) => b.at.localeCompare(a.at) || Number(BigInt(b.eventId) - BigInt(a.eventId)) || a.leg - b.leg),
+    rows: [...former, ...accounts.flatMap(account => account.rows)].sort(newestFirst),
     accounts: accounts.map(({ address, held, gap }) => ({ address, held, gap })),
-    caughtUp: sponsor !== null && accounts.every(account => account.whole), readAt: new Date().toISOString(),
+    caughtUp: sponsorConfig().sponsor !== null && accounts.every(account => account.whole), readAt: started,
   };
 }

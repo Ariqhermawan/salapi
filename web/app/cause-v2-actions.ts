@@ -27,6 +27,7 @@ import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
   readCauseV2Campaign, verifiedCauseDeployment, withReleasedFeeClaims } from "@/lib/server/causeCampaignV2";
 import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
   requireCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { causeHeld, refuseHeldCause } from "@/lib/server/causeControls";
 import { usdcForUser } from "@/lib/server/usdcRollout";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
@@ -150,6 +151,13 @@ async function updateOperation(ownerId: string, walletAddress: string, contractI
   }).eq("owner_id", ownerId).eq("wallet_address", walletAddress).eq("contract_id", contractId)
     .eq("transaction_hash", hash).select("operation_id").maybeSingle();
   if (error || !data) throw new Error("The cause operation result could not be saved.");
+}
+
+/** Asked last of all, once the payment is on record and before it is sent: an admin may have held the cause since Confirm asked.
+ *  Then it never leaves: it is on record as failed, and people read why. */
+async function refuseHeldSubmit(ownerId: string, walletAddress: string, contractId: string, campaignId: string, hash: string) {
+  try { await refuseHeldCause(contractId, campaignId); }
+  catch (error) { await updateOperation(ownerId, walletAddress, contractId, hash, "failed"); throw error; }
 }
 
 /**
@@ -455,7 +463,9 @@ export async function causeV2ReadPayout(routeIdValue: unknown) {
     const beneficiaryKyc = await readApprovedKycPassForWallet(campaign.config.beneficiary).catch(() => null);
     const feeStage = causeV2FeeStage(campaign);
     // Only explains the wait on the page: Review and Confirm check it themselves.
-    const holdOf = (stageIndex: number) => deployment ? claimHold(deployment, campaign, stageIndex, now).catch(() => null) : null;
+    const heldRead = causeV2Claimable(campaign) || feeStage >= 0 ? causeHeld(contractId, campaign.id) : null;
+    const holdOf = (stageIndex: number) => Promise.all([claimHold(deployment, campaign, stageIndex, now), heldRead])
+      .then(([hold, held]) => held ? { reason: "held" as const, until: null } : hold).catch(() => null);
     const [marker, waiverMarker, payoutHold, feeHold] = await Promise.all([
       readContract(contractId, "kyc_passed", [sc.addr(campaign.config.beneficiary)]),
       readContract(contractId, "testnet_kyc_waived", [sc.u64(BigInt(campaign.id)), sc.u32(campaign.currentStage),
@@ -549,7 +559,7 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
     refuseArchivedGift(deployment, wallet.ownerId);
     // A USDC cause takes exact USDC: no quote, and the amount and the network fee are checked on their own assets.
     if (deployment.asset === "USDC") return await prepareUsdcDonation(route, wallet, amountUsd, cents);
-    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, route.id);
+    const [{ contractId, campaign, now }] = await Promise.all([readCauseV2Campaign(deployment, route.id), refuseHeldCause(deployment.contractId ?? "", route.id)]);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
       throw new Error("Cause funding is closed. Refresh before donating.");
     const { data: pending, error: pendingError } = await createSupabaseAdmin().from(OP_TABLE).select("transaction_hash")
@@ -622,16 +632,18 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
     .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", contractId)
     .eq("campaign_id", route.id).eq("action", "donate").in("status", ["submitting", "pending"])
     .order("created_at", { ascending: false }).limit(1))();
+  const holdRead = refuseHeldCause(contractId, route.id);
   const balancesRead = (async () => readAccountBalances(wallet.address))();
   const preparing = (async () => prepareContractCallAs(wallet.address, contractId, "donate",
     [sc.u64(BigInt(route.id)), sc.addr(wallet.address), sc.i128(amount)]))();
   // Awaited below unless an earlier check answers first; either way a failure is never left unhandled.
-  for (const read of [campaignRead, pendingRead, balancesRead, preparing]) read.catch(() => {});
+  for (const read of [campaignRead, holdRead, pendingRead, balancesRead, preparing]) read.catch(() => {});
   const { contractId: verified, campaign, now } = await campaignRead;
   if (verified !== contractId || campaign.id !== route.id || campaign.config.token !== deployment.tokenSac)
     throw new Error("Cause v2 is unavailable.");
   if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline))
     throw new Error("Cause funding is closed. Refresh before donating.");
+  await holdRead;
   const { data: pending, error: pendingError } = await pendingRead;
   if (pendingError || !Array.isArray(pending)) throw new Error("Pending donation status is unavailable.");
   if (pending.length) throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
@@ -769,7 +781,8 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     // The network and sponsor reads the submit needs run while the cause is read and the operation saved.
     prewarmSubmission();
     const contractId = await verifiedCauseDeployment(deployment);
-    const { campaign, now } = await readCauseV2Campaign(deployment, p.campaignId);
+    // Asked again here, before anything is saved or sent: an admin may have held the cause since Review.
+    const [{ campaign, now }] = await Promise.all([readCauseV2Campaign(deployment, p.campaignId), refuseHeldCause(contractId, p.campaignId)]);
     if (campaign.state !== "Funding" || campaign.paused || now >= BigInt(campaign.config.fundingDeadline)
       || campaign.config.token !== p.token || campaign.config.organizerFeeBps !== p.organizerFeeBps)
       throw new Error("Cause funding changed. Review the donation again.");
@@ -787,6 +800,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       feeStroops: intent.feeStroops, amountStroops: amount.toString(), payload: p });
     // How the donor appears in Activity, keyed by this transaction. Best effort: a failure leaves them Anonymous.
     await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: campaign.id, transactionHash: hash, showUsername });
+    await refuseHeldSubmit(intent.ownerId, signer.publicKey, contractId, campaign.id, hash);
     sent = hash;
     const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
@@ -832,9 +846,11 @@ async function claimHold(deployment: CauseDeployment, campaign: CauseV2Campaign,
   return causeV2ClaimHold(campaign.stages[stageIndex].approvedAt, now, data.length > 0);
 }
 
-/** Checked at Review and again at Confirm; when it cannot be checked, nothing is prepared or sent. */
+/** Checked at Review and again at Confirm; when it cannot be checked, nothing is prepared or sent. An admin's hold on the
+ *  cause (lib/server/causeControls.ts) stops a claim as well as a report does, and has no day it ends on: the panel and the daily
+ *  digest say when the contract opens refunds of an approved payout nobody claimed (30 days). */
 async function refuseHeldClaim(...stage: Parameters<typeof claimHold>) {
-  const hold = await claimHold(...stage);
+  const [hold] = await Promise.all([claimHold(...stage), refuseHeldCause(stage[0].contractId ?? "", stage[1].id)]);
   if (hold) throw new Error(hold.reason === "report" ? "Salapi is checking a report about this cause. You can claim once it is closed."
     : "A payout opens 24 hours after the third rating.");
 }
@@ -944,6 +960,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "release", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: p.amountStroops, payload: p });
+    await refuseHeldSubmit(intent.ownerId, signer.publicKey, contractId, campaign.id, hash);
     sent = hash;
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
@@ -1035,6 +1052,7 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "claim_fee", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: p.amountStroops, payload: p });
+    await refuseHeldSubmit(intent.ownerId, signer.publicKey, contractId, campaign.id, hash);
     sent = hash;
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {

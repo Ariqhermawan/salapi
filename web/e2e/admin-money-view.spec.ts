@@ -1,7 +1,7 @@
 // The admin's money pages (lib/admin-money-view.ts) as a browser draws them, from the made-up ledger of
 // scripts/admin-money-fixture.ts: no sideways scroll at any width, amounts inside their columns, readable text, one scale for the streams, and the keyboard.
 import { expect, test, type Page } from "@playwright/test";
-import { CAST, data, gas, ledger, MAIN, MOVES, open, real, row, SECOND, seven } from "../scripts/admin-money-fixture.ts";
+import { CAST, data, gas, ledger, LIMITS, MAIN, MOVES, open, real, row, SECOND, seven, SPONSOR } from "../scripts/admin-money-fixture.ts";
 
 // The widest name and cause title people can type: 32 letters, and 90 without a space.
 const LONG = { ...real(4), name: "w".repeat(32) }, TITLE = "Perpustakaan".padEnd(90, "supercalifragilistic"), crowd = [real(0), real(1), real(2), real(3), LONG, real(5), real(6), real(7), real(8)];
@@ -36,8 +36,7 @@ const faint = (page: Page) => page.evaluate(() => {
   const found: string[] = [], walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const text = (walker.currentNode as Text).data.trim(), element = walker.currentNode.parentElement!;
-    // A column before the first record is not information.
-    if (!text || element.closest("title,option,datalist,style,.before") || !element.getClientRects().length) continue;
+    if (!text || element.closest("title,option,datalist,style") || !element.getClientRects().length) continue;
     const chain: Element[] = []; for (let at: Element | null = element; at; at = at.parentElement) chain.unshift(at);
     let under = [10, 18, 36], opacity = 1;
     for (const at of chain) { const style = getComputedStyle(at), [color, alpha] = parse(style.backgroundColor); if (alpha) under = mix(color, under, alpha); opacity *= Number(style.opacity); }
@@ -60,21 +59,77 @@ for (const width of [360, 390, 700, 900, 1024, 1280]) test(`the admin money page
     expect(await over(), "sideways scroll, everything open").toBe(0);
     expect(await page.evaluate(() => [...document.querySelectorAll(".hist .amt,.recon .amt,.rank .amt")].filter(amount => { const own = amount.getBoundingClientRect(), cell = amount.closest("td")!.getBoundingClientRect(); return own.width && (own.left < cell.left - 1 || own.right > cell.right + 1); }).map(amount => amount.textContent)), "amounts outside their column").toEqual([]);
     expect(await faint(page)).toEqual([]);
+    // Every name of the drawing is whole: inside its own box, its column, and off the next name.
+    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".flow .col")].flatMap(col => {
+      const words = [...col.querySelectorAll<HTMLElement>(".nm,.amt,.el b,.el em")].filter(word => word.getClientRects().length), at = (item: HTMLElement) => item.getBoundingClientRect(), own = at(col);
+      return words.filter((word, i) => { const box = at(word); return word.scrollWidth > word.clientWidth + 1 && getComputedStyle(word).display !== "inline" || getComputedStyle(word).textOverflow === "ellipsis" || box.left < own.left - 1 || box.right > own.right + 1
+        || words.slice(i + 1).some(other => { const next = at(other); return Math.min(box.right, next.right) - Math.max(box.left, next.left) > 1 && Math.min(box.bottom, next.bottom) - Math.max(box.top, next.top) > 4; }); }).map(word => word.textContent);
+    })), "names cut off or on top of each other").toEqual([]);
     // The stream and the wallet that catches it share one vertical scale.
     expect(await page.evaluate(() => [...document.querySelectorAll<SVGGraphicsElement>("svg.bowl .arc")].filter(arc => Math.abs(arc.getScreenCTM()!.d - 1) > .001).length), "bowl scale").toBe(0);
   });
+});
+
+// The hourly copy failed, or the day has only just begun: what the stored page cannot say yet keeps its room until the fresh page is in.
+for (const width of [390, 1280, 1440]) test(`nothing in view moves when the days since come in, at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 }); await page.route("**/*", route => route.abort()); await page.emulateMedia({ reducedMotion: "reduce" });
+  const all = [row({ account: SPONSOR, kind: "other", units: 100_000_000_000n, at: days(0) }), ...rows.filter(item => item.payerWallet !== CAST.unknown.wallet), gas(crowd[0].wallet, 3_456_789n, { at: "2026-12-25T02:00:00Z", amountUnits: 250_000_000n, contractId: "CCAUSE", campaignId: "7" })], known = all.filter(item => item.at < "2026-12-23");
+  const left = all.reduce((sum, item) => item.account === SPONSOR ? sum + item.units : sum, 0n), limits = { ...LIMITS, account: { nativeStroops: left, availableStroops: left - 200n * 5_000_000n, sponsoring: 198, baseReserveStroops: 5_000_000n } };
+  const feeBps = new Map([["CCAUSE", 200]]), stored = { ...from(known), feeBps, ledger: ledger(known, { stored: true, readAt: "2026-12-22T06:00:00Z" }), limits: { ...LIMITS, account: null } }, fresh = { ...from(all), feeBps, limits };
+  const places = () => page.evaluate(() => [...document.querySelectorAll("main :is(h1,h2,.whens,.tile,.notice,.whole,.sifts,.bars)")].map(part => [part.id || part.querySelector(".tl")?.textContent || part.className, Math.round(part.getBoundingClientRect().top)] as const).filter(([, top]) => top < innerHeight));
+  for (const query of ["", "periode=hari-ini", "section=gas-fee", "section=fee-wallets"]) await test.step(query || "Ringkasan", async () => {
+    await page.setContent(open(query, stored).document(), { waitUntil: "domcontentloaded" }); await expect(page.locator(".legend")).toContainText("esudah 22 Des belum terbaca, bukan nol."); const before = await places();
+    // What only takes up room is not on screen.
+    for (const spare of await page.locator(".room>:last-child").all()) await expect(spare).toBeHidden();
+    await page.setContent(open(query, fresh).document(), { waitUntil: "domcontentloaded" }); expect(await places()).toEqual(before); expect(before.length).toBeGreaterThan(5);
+  });
+});
+
+// The owner's question: how much XLM is left to pay network fees with, and in which wallet.
+for (const width of [390, 1280]) test(`Gas fee opens with what is left, bigger than every other figure, at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 700 });
+  await show(page, "Gas fee");
+  const [first, ...rest] = await page.locator(".tile").evaluateAll(tiles => tiles.map(tile => ({ text: tile.textContent, bottom: tile.getBoundingClientRect().bottom, size: parseFloat(getComputedStyle(tile.querySelector(".fig")!).fontSize) })));
+  expect(first.text).toMatch(/^\s*Sisa XLM untuk gas fee.+XLM.+Wallet gas/s);
+  expect(first.bottom).toBeLessThan(700);
+  for (const other of rest) expect(first.size).toBeGreaterThan(other.size * 1.2);
+});
+
+// 12.345,67 with its unit on every laptop, and bars as tall as their amounts. The tallest carries its amount on top, the days beside it do not.
+const parts = [35_000_000_000n, 34_000_000_000n, 33_000_000_000n, 20_000_000_000n, 1_456_700_000n], thousands = parts.flatMap((units, i) => [row({ units, payerWallet: crowd[i].wallet, at: days(3 + i) }), gas(crowd[i].wallet, units, { at: days(3 + i), contractId: "CCAUSE", campaignId: "7", amountUnits: units })]);
+for (const width of [390, 1280, 1366, 1440]) test(`no tile cuts its figure, and a larger amount never has a shorter bar, at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 }); await page.route("**/*", route => route.abort()); await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const query of ["", "section=fee-wallets", "section=gas-fee"]) await test.step(query || "Ringkasan", async () => {
+    await page.setContent(open(query, from([row({ account: SPONSOR, kind: "other", units: 999_999_900_000n, at: days(0) }), ...thousands])).document(), { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".tiles").first()).toContainText("12.345,67");
+    expect(await page.locator(".tile").evaluateAll(tiles => tiles.flatMap(tile => { const end = tile.getBoundingClientRect().right - parseFloat(getComputedStyle(tile).paddingRight); return [...tile.querySelectorAll(".fig,.fig *,p")].filter(part => part.getBoundingClientRect().right > end + 1).map(part => part.textContent); })), "cut").toEqual([]);
+    const tall = (await page.locator(".bars .stack").evaluateAll(stacks => stacks.map(stack => ({ share: parseFloat((stack as HTMLElement).style.height), px: stack.getBoundingClientRect().height })))).filter(bar => bar.share).sort((a, b) => a.share - b.share);
+    expect(tall.length).toBe(5); for (let i = 1; i < 5; i++) expect(tall[i].px, JSON.stringify(tall)).toBeGreaterThan(tall[i - 1].px);
+  });
+});
+
+test("a stream says its amount under the pointer, and only the stream takes it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await show(page, "Gas fee");
+  await page.locator(".flow").scrollIntoViewIfNeeded();
+  // Down the start of the streams on the right until one is under the pointer.
+  const spot = await page.evaluate(() => { const { left, top, bottom } = document.querySelector(".g2")!.getBoundingClientRect(); for (let y = top; y < bottom; y += 3) { const link = document.elementFromPoint(left + 4, y)?.closest<HTMLElement>(".rb"); if (link) return { x: left + 4, y, tip: link.dataset.tip! }; } return null; });
+  expect(spot!.tip).toMatch(/: [\d.,]+ XLM, \d+ transaksi$/);
+  await page.mouse.move(spot!.x, spot!.y);
+  await expect.poll(() => page.evaluate(tip => { const link = [...document.querySelectorAll<HTMLElement>(".rb")].find(item => item.dataset.tip === tip)!; return getComputedStyle(link, "::after").opacity; }, spot!.tip)).toBe("1");
 });
 
 test("Tab reaches every node of the flow with a visible ring, and skips the streams", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await show(page, "Gas fee");
   const reached = new Set<string>(), nodes = await page.locator(".flow a.nd").count();
-  expect(nodes).toBeGreaterThan(10);
-  for (let i = 0; i < 80 && reached.size < nodes; i++) {
+  // Five people and three kinds, each with one line for the rest.
+  expect(nodes).toBe(10);
+  for (let i = 0; i < 140 && reached.size < nodes; i++) {
     await page.keyboard.press("Tab");
-    const at = await page.evaluate(() => { const link = document.activeElement!, style = getComputedStyle(link); return { node: link.matches(".flow a.nd") ? link.getAttribute("title")! : "", ring: style.outlineStyle, stream: Boolean(link.closest("svg")) }; });
+    const at = await page.evaluate(() => { const link = document.activeElement!, style = getComputedStyle(link), said = getComputedStyle(link, "::after"); return { node: link.matches(".flow a.nd") ? link.getAttribute("aria-label")! : "", ring: style.outlineStyle, tip: Number(said.opacity) ? said.content : "", stream: Boolean(link.closest("svg")) }; });
     expect(at.stream).toBe(false);
-    if (at.node) { reached.add(at.node); expect(at.ring, at.node).not.toBe("none"); }
+    if (at.node) { reached.add(at.node); expect(at.ring, at.node).not.toBe("none"); expect(at.tip, "the amounts of its streams show").toContain(at.node.slice(0, 20)); }
   }
   expect(reached.size).toBe(nodes);
 });

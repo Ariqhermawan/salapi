@@ -54,7 +54,7 @@ const date = (iso: string | null | undefined, format = DAY) => (Number.isFinite(
 const amount = (decimal: string) => decimal.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 const failed = html`<span class="warn">Gagal dimuat</span>`;
 const CONTEXT_LABEL: Record<string, string> = {
-  "campaign-donation": "Donasi kampanye", "campaign-refund": "Refund kampanye", "campaign-payout": "Pencairan kampanye",
+  "campaign-donation": "Donasi cause", "campaign-refund": "Refund cause", "campaign-payout": "Pencairan cause",
   "arisan-funding": "Setoran arisan", "arisan-win": "Menang arisan", "arisan-refund": "Refund arisan",
   "paluwagan-funding": "Setoran paluwagan", "paluwagan-payout": "Pencairan paluwagan",
   "disaster-contribution": "Donasi Disaster Vault", "disaster-payout": "Pencairan Disaster Vault",
@@ -82,7 +82,7 @@ const MARK_LABEL = { real: "Orang asli", team: "Akun tim", qa: "Akun tes" } as c
  *  server's settings decide shows that instead of a form. */
 export function renderAccountMark(user: AdminAuthUser, name: string, markedBy?: string | null): SafeHtml {
   const rule = ruleSegment(user), mark = accountMark(user), current = mark?.as ?? "real";
-  if (rule) return html`<p class="quiet">${name} adalah akun ${rule === "qa" ? "tes" : SEGMENT_LABEL[rule].toLowerCase()} ${rule === "team" ? "dari setelan server" : "menurut data akunnya"}, jadi tidak dihitung dan tidak bisa diubah di sini.</p>`;
+  if (rule) return html`<p class="quiet">${name} adalah akun ${SEGMENT_LABEL[rule].toLowerCase()} ${rule === "team" ? "dari setelan server" : "menurut data akunnya"}, jadi tidak dihitung dan tidak bisa diubah di sini.</p>`;
   return html`<details class="mark"><summary>Dihitung sebagai <b>${MARK_LABEL[current]}</b>.${mark ? ` Ditandai ${markedBy ? `@${markedBy}` : mark.by.slice(0, 8)} pada ${date(mark.at, MARKED)} WIB.` : ""} <span>Ubah</span></summary>
     <form method="post" action="/?section=users"><input type="hidden" name="userId" value="${user.id}">
       <fieldset><legend>${name} adalah</legend>${(["real", "team", "qa"] as const).map(as => html`<label><input type="radio" name="as" value="${as}"${as === current ? html` checked` : ""}> ${MARK_LABEL[as]}</label>`)}</fieldset>
@@ -118,7 +118,7 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
     <section class="ribbon facts" aria-label="Ringkasan akun">
       ${fact("Username", show(row.username, handle => html`<span class="handle">@${handle}</span>`, "Belum dibuat"))}
       ${fact("Saldo", show(balances, list => list.length ? list.map(item => `${amount(item.amount)} ${item.asset}`).join(" · ") : "0 XLM", "Tanpa wallet"), "Stellar Testnet")}
-      ${fact("Tx terkirim", row.sentTx.status === "later" ? "Belum dihitung" : show(row.sentTx, count => number(count), "Belum aktif"), "Dari sequence number wallet")}
+      ${fact("Transaksi terkirim", row.sentTx.status === "later" ? "Belum dihitung" : show(row.sentTx, count => number(count), "Belum aktif"), "Dari sequence number wallet")}
       ${fact("Donasi", show(donations, total => number(total.count), "Belum ada"), donations.status === "ok" ? given(donations.value) : "")}
     </section>
     <section class="panel" aria-labelledby="wallet-title">
@@ -146,17 +146,17 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
         </tr>`)}</tbody></table></div>` : html`<p class="empty">Belum ada pergerakan aset.</p>`, "Belum ada wallet")}
     </section>
     <div class="detail-grid">
-      <section class="panel" aria-labelledby="campaigns-title"><div class="panel-title"><div><span class="eyebrow">KAMPANYE</span><h2 id="campaigns-title">Dibuat</h2></div></div>
+      <section class="panel" aria-labelledby="campaigns-title"><div class="panel-title"><div><span class="eyebrow">CAUSE</span><h2 id="campaigns-title">Dibuat</h2></div></div>
         ${show(campaigns, list => list.length ? html`<ul class="list">${list.map(item => html`<li><span>${item.title}${item.archived ? html` <small>(diarsipkan)</small>` : ""}</span><small>${date(item.createdAt)}</small></li>`)}</ul>` : html`<p class="muted">Belum membuat kampanye.</p>`, "Belum ada wallet")}</section>
       <section class="panel" aria-labelledby="arisan-title"><div class="panel-title"><div><span class="eyebrow">ARISAN</span><h2 id="arisan-title">Room</h2></div></div>
         ${show(arisanRooms, rooms => rooms.length ? html`<ul class="list">${rooms.map(room => html`<li><span>${room}</span></li>`)}</ul>` : html`<p class="muted">Belum ikut arisan.</p>`, "Belum ada wallet")}</section>
       <section class="panel" aria-labelledby="donations-title"><div class="panel-title"><div><span class="eyebrow">DONASI</span><h2 id="donations-title">Terbaru</h2></div></div>
-        ${show(donations, total => total.recent.length ? html`<ul class="list">${total.recent.map(item => html`<li><span>Kampanye #${item.campaignId}${item.anonymous ? html` <small>(anonim)</small>` : ""}</span><span>${gift(item.asset, item.amountStroops)} <small>${date(item.createdAt)}</small></span></li>`)}</ul>` : html`<p class="muted">Belum berdonasi.</p>`, "Belum ada")}</section>
+        ${show(donations, total => total.recent.length ? html`<ul class="list">${total.recent.map(item => html`<li><span>Cause #${item.campaignId}${item.anonymous ? html` <small>(anonim)</small>` : ""}</span><span>${gift(item.asset, item.amountStroops)} <small>${date(item.createdAt)}</small></span></li>`)}</ul>` : html`<p class="muted">Belum berdonasi.</p>`, "Belum ada")}</section>
     </div>
     <section class="panel" aria-labelledby="history-title">
-      <div class="panel-title"><div><span class="eyebrow">SELISIH ANTAR SNAPSHOT</span><h2 id="history-title">Tx terkirim per hari</h2></div></div>
+      <div class="panel-title"><div><span class="eyebrow">SELISIH ANTAR CATATAN HARIAN</span><h2 id="history-title">Transaksi terkirim per hari</h2></div></div>
       ${show(history, days => days.length > 1 ? html`<ul class="list">${days.slice(1).map((day, i) => html`<li><span>${date(days[i].capturedAt, STAMP)} sampai ${date(day.capturedAt, STAMP)} WIB</span><b>${sentBetween(days[i].txSent, day.txSent)}</b></li>`).reverse()}</ul>`
-        : html`<p class="muted">${days.length ? `Baru ada satu snapshot (${date(days[0].capturedAt, STAMP)} WIB, ${number(days[0].txSent)} tx). Selisihnya muncul setelah snapshot berikutnya.` : "Belum ada snapshot untuk akun ini."}</p>`, "Belum ada")}
+        : html`<p class="muted">${days.length ? `Baru ada satu catatan harian (${date(days[0].capturedAt, STAMP)} WIB, ${number(days[0].txSent)} transaksi). Selisihnya muncul setelah catatan berikutnya.` : "Belum ada catatan harian untuk akun ini."}</p>`, "Belum ada")}
     </section>`);
 }
 

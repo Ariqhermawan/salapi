@@ -1,4 +1,4 @@
-// Admin panel: a standalone, script-free document (outside the phone-frame app
+// Admin panel: a standalone document that works without its one script (outside the phone-frame app
 // shell, like Catatu's admin.html), served at "/" of the admin.* host through
 // the proxy rewrite in proxy.ts. Every request re-checks the host and the admin
 // gate on the server; nothing here is cached or prerendered.
@@ -11,7 +11,13 @@ import { loadAdminUserDetail, loadCauseTitles } from "@/lib/server/adminUserDeta
 import { renderAdminUserDetail, renderAdminUserMissing } from "@/lib/admin-detail-view";
 import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { ADMIN_PAGE_SIZE, asksForUsers, filterUsers, markTeam, parseAdminIds, parseAdminQuery } from "@/lib/admin-users";
-import { renderAdminDocument, renderAdminGate, renderAdminPanel } from "@/lib/admin-view";
+import { renderAdminDocument, renderAdminGate, renderAdminPanel, type AdminViewer } from "@/lib/admin-view";
+import type { SafeHtml } from "@/lib/admin-html";
+import { causesHref, renderCausesPage } from "@/lib/admin-causes-view";
+import { salapiFeeBps } from "@/lib/server/causeDeployments";
+import { loadAdminCauses } from "@/lib/server/adminCauses";
+import { addCauseControl, parseCauseControl } from "@/lib/server/causeControls";
+import { parseFold, setAdminFold } from "@/lib/server/adminFolds";
 import { renderCauseReportsInbox, type AdminCauseReport } from "@/lib/admin-cause-reports-view";
 import { adminCauseReviewsUrl, renderCauseReviewsQueue, type AdminCauseReviewFilter } from "@/lib/admin-cause-reviews-view";
 import { adminReviewCause, listCauseV2ReviewsForModerators, setCauseV2ReviewHidden } from "@/lib/server/causeV2Reviews";
@@ -22,9 +28,9 @@ import { getCauseReportForModerators, listCauseReportsForModerators, reportedCau
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 import { renderMoneyPage, type MoneyData } from "@/lib/admin-money-view";
-import { FeeLedgerMissing, loadFeeLedger } from "@/lib/server/feeLedger";
-import { loadSponsorLimits } from "@/lib/server/adminGasFee";
-import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, type FeeMoveProblem } from "@/lib/admin-fee-wallets";
+import { FeeLedgerMissing, forgetFeeLedger, isRecent, loadFeeLedger } from "@/lib/server/feeLedger";
+import { knownSponsorLimits, lastSponsorLimits, loadSponsorLimits } from "@/lib/server/adminGasFee";
+import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, type FeeMoveProblem, type FeeWalletsData } from "@/lib/admin-fee-wallets";
 import { loadFeeWallets } from "@/lib/server/adminFeeWallets";
 import { confirmFeeWalletMove, prepareFeeWalletMove, readFeeWalletMove } from "@/lib/server/feeWalletMoves";
 import { renderRampPanel } from "@/lib/admin-ramp";
@@ -47,7 +53,15 @@ const HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
   "X-Robots-Tag": "noindex, nofollow",
 };
+/** The sections that take a form. */
+const WRITES = new Set(["causes", "cause-reports", "cause-reviews", "cause-comments", "fee-wallets", "feedback", "folds", "users"]);
 const GATE_STATUS = { signin: 401, denied: 403, unavailable: 503 } as const;
+
+type Doc = (title: string, body: SafeHtml) => string;
+/** The proxy's per-request CSP nonce lets the panel's one script run. */
+const docFor = (request: Request): Doc => (title, body) => renderAdminDocument(title, body, request.headers.get("x-nonce"));
+type Admin = Extract<AdminAccess, { status: "admin" }>;
+const viewerOf = ({ userId, email, folded }: Admin): AdminViewer => ({ viewerId: userId, viewerEmail: email, appUrl: APP_URL, folded });
 
 /** What one part of a page needs. When it cannot be read the part says so itself, and the reason is logged. */
 const orNull = <T,>(what: string, read: Promise<T>): Promise<T | null> => read.catch(error => {
@@ -58,95 +72,113 @@ const orNull = <T,>(what: string, read: Promise<T>): Promise<T | null> => read.c
 /** The daily snapshot: null when there is none yet, undefined when it could not be read. */
 const readSnapshot = () => readSnapshotState().catch(error => { console.error("[admin] snapshot read failed", error instanceof Error ? error.message : "unknown error"); return undefined; });
 
+/** On a page that does not wait for Stellar: what is not read by then is undefined, and comes with the fresh page behind it. */
+const soon = <T,>(read: Promise<T>): Promise<T | undefined> =>
+  Promise.race([read, new Promise<undefined>(done => { setTimeout(done, 300, undefined); })]);
+/** A move under way, or sent less than a minute before the ledger was read: what the wallet holds may still have changed. */
+const movedSince = (moves: FeeWalletsData | undefined, readAt: string) => !moves || Array.isArray(moves.moves)
+  && moves.moves.some(move => move.status === "sending" || Date.parse(move.sentAt ?? "") > Date.parse(readAt) - 60_000);
+
 /** Ringkasan, Fee masuk or Gas fee (lib/admin-money-view.ts): the stored ledger, who is behind each wallet, and what that one
- *  page adds, all read side by side. `asked`: a Prepare that was refused, shown with what was typed. */
-async function moneyPage(access: Extract<AdminAccess, { status: "admin" }>, params: URLSearchParams, asked?: MoneyData["asked"]): Promise<Response> {
-  const section = params.get("section"), now = new Date();
+ *  page adds, all read side by side. It opens from what is stored and waits for nobody but the database; its script asks for the
+ *  same address with fresh=1, which copies what is new from Horizon. `asked`: a Prepare that was refused, shown with what was
+ *  typed and, because it is about money leaving, read fresh at once. */
+async function moneyPage(doc: Doc, access: Admin, params: URLSearchParams, asked?: MoneyData["asked"]): Promise<Response> {
+  const section = params.get("section"), now = new Date(), quick = params.get("fresh") !== "1" && !asked?.form;
   let noTable = false;
-  const stored = orNull("fee ledger", loadFeeLedger().catch(error => { noTable = error instanceof FeeLedgerMissing; throw error; }));
-  const [ledger, accounts, causes, snapshot, moves, limits] = await Promise.all([
-    stored, orNull("accounts", readAccounts()), orNull("cause titles", loadCauseTitles()),
-    section === "fee-wallets" || section === "gas-fee" ? undefined : readSnapshot(),
-    section === "fee-wallets" ? loadFeeWallets(now) : undefined,
-    section === "gas-fee" ? orNull("sponsor", loadSponsorLimits(stored, now)) : undefined,
+  const last = section === "gas-fee" && quick ? lastSponsorLimits() : null;
+  const reading = orNull("fee ledger", loadFeeLedger({ stored: quick }).catch(error => { noTable = error instanceof FeeLedgerMissing; throw error; }));
+  const [read, accounts, causes, moves, limits] = await Promise.all([
+    reading, orNull("accounts", readAccounts()), orNull("cause titles", loadCauseTitles()),
+    section !== "fee-wallets" ? undefined : quick ? soon(loadFeeWallets(now)) : loadFeeWallets(now),
+    section === "fee-wallets" ? undefined : quick || section !== "gas-fee" ? knownSponsorLimits() : orNull("sponsor", loadSponsorLimits(reading, now)),
   ]);
-  const page = renderMoneyPage({ viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL },
-    { ledger, accounts, noTable, causes: causes ?? new Map(), now, snapshot, moves, limits, asked }, params);
-  return new Response(renderAdminDocument(page.title, page.body), { status: asked?.form ? 422 : page.status, headers: HEADERS });
+  // A ledger that was just proven needs no fresh page behind it, unless the rest of this page does.
+  const behind = read && quick && (section === "gas-fee" ? !last || !isRecent(last.at) : section === "fee-wallets" && movedSince(moves, read.readAt));
+  const ledger = behind ? { ...read, stored: true } : read;
+  const page = renderMoneyPage(viewerOf(access),
+    { ledger, accounts, noTable, causes: causes ?? new Map(), feeBps: salapiFeeBps(), now, moves, limits, asked }, params);
+  return new Response(doc(page.title, page.body), { status: asked?.form ? 422 : page.status, headers: HEADERS });
 }
 
 export async function GET(request: Request): Promise<Response> {
+  const doc = docFor(request);
   // Defense in depth: the proxy already 404s /admin off the admin host.
   if (!isAdminHost(hostHeaderName(request.headers.get("host"))))
     return new Response("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   const access = await readAdminAccess();
   if (access.status !== "admin")
-    return new Response(renderAdminDocument("Salapi Admin", renderAdminGate(access, APP_URL)), { status: GATE_STATUS[access.status], headers: HEADERS });
+    return new Response(doc("Salapi Admin", renderAdminGate(access, APP_URL)), { status: GATE_STATUS[access.status], headers: HEADERS });
   const params = new URL(request.url).searchParams;
   const asked = parseAdminQuery(params);
   try {
     if (params.get("section") === "verifications") {
       // Identity checks (Didit) from Salapi's own rows, read-only (lib/server/adminIdentity.ts).
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const viewer = viewerOf(access);
       const data = await loadVerifications(teamIds());
-      return new Response(renderAdminDocument("Verifikasi · Salapi Admin", renderVerificationsPanel(viewer, data, verificationsFilter(params))),
+      return new Response(doc("Verifikasi · Salapi Admin", renderVerificationsPanel(viewer, data, verificationsFilter(params))),
         { status: data.checks ? 200 : 503, headers: HEADERS });
     }
-    if (params.get("section") === "gas-fee") return await moneyPage(access, params);
+    if (params.get("section") === "causes") {
+      // Every cause with what Salapi may do about it: hold it, open it again, keep it out of the lists (lib/server/causeControls.ts).
+      const data = await loadAdminCauses(), page = renderCausesPage(viewerOf(access), data, params);
+      return new Response(doc(page.title, page.body), { status: page.status, headers: HEADERS });
+    }
+    if (params.get("section") === "gas-fee") return await moneyPage(doc, access, params);
     if (params.get("section") === "fee-wallets") {
       // What the fee wallets took in and hold, and one move out of them with ?move=<id> (lib/server/feeWalletMoves.ts).
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const viewer = viewerOf(access);
       const asked = params.get("notice"), problem = isFeeMoveProblem(asked) ? asked : undefined, moveId = params.get("move");
       if (moveId !== null) {
         const move = await readFeeWalletMove(moveId);
-        return new Response(renderAdminDocument("Pemindahan · Salapi Admin", renderFeeMove(viewer, move, new Date(), problem)), { status: move ? 200 : 404, headers: HEADERS });
+        return new Response(doc("Pemindahan · Salapi Admin", renderFeeMove(viewer, move, new Date(), problem)), { status: move ? 200 : 404, headers: HEADERS });
       }
-      return await moneyPage(access, params, { problem });
+      return await moneyPage(doc, access, params, { problem });
     }
     if (params.get("section") === "ramp") {
       // Orders of Add money and Withdraw in a local currency, read-only (lib/server/adminRamp.ts).
       const offset = /^\d{1,6}$/.test(params.get("offset") ?? "") ? Number(params.get("offset")) : 0, data = await loadAdminRamp();
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
-      return new Response(renderAdminDocument("Isi saldo & Tarik dana · Salapi Admin", renderRampPanel(viewer, data, new Date(), offset)), { status: data.error ? 503 : 200, headers: HEADERS });
+      const viewer = viewerOf(access);
+      return new Response(doc("Isi saldo & Tarik dana · Salapi Admin", renderRampPanel(viewer, data, new Date(), offset)), { status: data.error ? 503 : 200, headers: HEADERS });
     }
     if (params.get("section") === "receipts") {
       // D4 Send receipts and their audit trail, read-only (lib/server/adminReceipts.ts). Nothing here writes.
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const viewer = viewerOf(access);
       const receiptId = params.get("receipt");
       if (receiptId !== null) {
         const result = await getReceiptForAdmin(receiptId);
-        return new Response(renderAdminDocument("Receipt · Salapi Admin", renderReceiptDetail(viewer, result.ok
+        return new Response(doc("Receipt · Salapi Admin", renderReceiptDetail(viewer, result.ok
           ? { row: result.row, events: result.events } : { error: result.code === "not_found" || result.code === "missing" ? result.code : "unavailable" })),
         { status: result.ok ? 200 : result.code === "not_found" ? 404 : 503, headers: HEADERS });
       }
       const filter = adminReceiptsFilter(params);
       const result = await listReceiptsForAdmin(filter);
-      return new Response(renderAdminDocument("Receipts · Salapi Admin", renderReceiptsPanel(viewer, result.ok
+      return new Response(doc("Receipts · Salapi Admin", renderReceiptsPanel(viewer, result.ok
         ? { rows: result.rows, counts: result.counts, more: result.more, filter }
         : { filter, error: result.code === "invalid_search" || result.code === "missing" ? result.code : "unavailable" })),
       { status: result.ok ? 200 : result.code === "invalid_search" ? 400 : 503, headers: HEADERS });
     }
     if (params.get("section") === "feedback") {
       // Feedback from the app's forms, with "Tandai selesai" / "Buka lagi" (lib/server/adminFeedback.ts).
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const viewer = viewerOf(access);
       const filter = adminFeedbackFilter(params);
       const notice = params.get("notice");
       const result = await listFeedbackForModerators(filter);
-      return new Response(renderAdminDocument("Feedback · Salapi Admin", renderFeedbackInbox(viewer, {
+      return new Response(doc("Feedback · Salapi Admin", renderFeedbackInbox(viewer, {
         rows: result.ok ? result.rows : [], more: result.ok && result.more, error: !result.ok, filter,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
       })), { status: result.ok ? 200 : 503, headers: HEADERS });
     }
     if (params.get("section") === "cause-reviews") {
       // Written Cause v2 reviews: hide (or show again) one at a time. Hiding only sets a flag the app never renders.
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const viewer = viewerOf(access);
       const notice = params.get("notice");
       const filter = reviewFilter(params);
       const cause = filter.cause ? adminReviewCause(filter.cause) : null;
       const invalidCause = Boolean(filter.cause) && !cause;
       const result = invalidCause ? { ok: true as const, reviews: [], more: false }
         : await listCauseV2ReviewsForModerators({ offset: filter.offset, cause, state: filter.state });
-      return new Response(renderAdminDocument("Cause reviews · Salapi Admin", renderCauseReviewsQueue(viewer, {
+      return new Response(doc("Ulasan cause · Salapi Admin", renderCauseReviewsQueue(viewer, {
         reviews: result.ok ? result.reviews : [], more: result.ok && result.more, error: !result.ok, invalidCause,
         filter: cause ? { ...filter, cause: cause.routeId } : filter,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
@@ -154,21 +186,21 @@ export async function GET(request: Request): Promise<Response> {
     }
     if (params.get("section") === "cause-comments") {
       // Donor comments on causes, moderated like Cause reviews: hiding only sets a flag the app never renders.
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const viewer = viewerOf(access);
       const notice = params.get("notice");
       const filter = reviewFilter(params);
       const cause = filter.cause ? adminReviewCause(filter.cause) : null;
       const invalidCause = Boolean(filter.cause) && !cause;
       const result = invalidCause ? { ok: true as const, comments: [], more: false }
         : await listCauseDonorCommentsForModerators({ offset: filter.offset, cause, state: filter.state });
-      return new Response(renderAdminDocument("Cause comments · Salapi Admin", renderCauseCommentsQueue(viewer, {
+      return new Response(doc("Komentar cause · Salapi Admin", renderCauseCommentsQueue(viewer, {
         comments: result.ok ? result.comments : [], more: result.ok && result.more, error: !result.ok, invalidCause,
         filter: cause ? { ...filter, cause: cause.routeId } : filter,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
       })), { status: result.ok ? 200 : 503, headers: HEADERS });
     }
     if (params.get("section") === "cause-reports") {
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const viewer = viewerOf(access);
       const rawStatus = params.get("status");
       const status = rawStatus && isCauseReportStatus(rawStatus) ? rawStatus : undefined;
       const offsetText = params.get("offset");
@@ -178,24 +210,24 @@ export async function GET(request: Request): Promise<Response> {
         || params.getAll("report").length > 1
         || rawStatus !== null && !isCauseReportStatus(rawStatus)
         || offsetText !== null && (!/^\d{1,5}$/.test(offsetText) || offset > 10000);
-      if (invalidFilter) return new Response(renderAdminDocument("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, { error: "invalid_filter" })), { status: 400, headers: HEADERS });
+      if (invalidFilter) return new Response(doc("Laporan cause · Salapi Admin", renderCauseReportsInbox(viewer, { error: "invalid_filter" })), { status: 400, headers: HEADERS });
 
       const reportId = params.get("report");
       if (reportId !== null) {
         const result = await getCauseReportForModerators(reportId);
-        if (!result.ok) return new Response(renderAdminDocument("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, {
+        if (!result.ok) return new Response(doc("Laporan cause · Salapi Admin", renderCauseReportsInbox(viewer, {
           error: result.code === "not_found" ? "not_found" : "unavailable", status, offset,
         })), { status: result.code === "not_found" ? 404 : 503, headers: HEADERS });
         const report = result.report as AdminCauseReport;
         const [evidence, cause] = await Promise.all([signedCauseReportEvidence(reportId), reportedCauseV5(report.causeId)]);
         const files = evidence.ok ? evidence.files.map(file => file.url) : [];
-        return new Response(renderAdminDocument("Review report · Salapi Admin", renderCauseReportsInbox(viewer, {
+        return new Response(doc("Tinjau laporan · Salapi Admin", renderCauseReportsInbox(viewer, {
           report, cause, files, status, offset, notice: params.get("notice") ?? undefined,
         })), { headers: HEADERS });
       }
 
       const result = await listCauseReportsForModerators({ status, limit: 50, offset });
-      return new Response(renderAdminDocument("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, result.ok ? {
+      return new Response(doc("Laporan cause · Salapi Admin", renderCauseReportsInbox(viewer, result.ok ? {
         reports: result.reports as AdminCauseReport[], status, offset, more: result.reports.length === 50,
         notice: params.get("notice") ?? undefined,
       } : { error: "unavailable", status, offset, notice: params.get("notice") ?? undefined })), {
@@ -203,7 +235,7 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
     // Without a section: Pengguna for the addresses it had before it got one, else Ringkasan.
-    if (!params.has("user") && !asksForUsers(params)) return await moneyPage(access, params);
+    if (!params.has("user") && !asksForUsers(params)) return await moneyPage(doc, access, params);
     // A failed snapshot read only hides the on-chain funnel; the panel still loads.
     // Devices likewise: null (no table yet, or a failed read) only says the device report is unavailable.
     // The account page reads that account's own identity data instead (lib/server/adminUserDetail.ts).
@@ -217,15 +249,15 @@ export async function GET(request: Request): Promise<Response> {
     const users = markIdentity(markTeam(directory.users, teamIds()), identity ?? null);
     // Unread checks can't be filtered on: the page says so instead of showing an empty list.
     const query = identity?.checks ? asked : { ...asked, check: undefined };
-    const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+    const viewer = viewerOf(access);
     if (params.has("user")) {
       const [id] = parseAdminIds(params.get("user") ?? "");
       const target = id ? users.find(user => user.id.toLowerCase() === id) : undefined;
-      if (!target) return new Response(renderAdminDocument("Salapi Admin", renderAdminUserMissing(viewer)), { status: 404, headers: HEADERS });
+      if (!target) return new Response(doc("Salapi Admin", renderAdminUserMissing(viewer)), { status: 404, headers: HEADERS });
       const handles = new Map<string, string>();
       for (const row of snapshot?.latest.values() ?? []) if (row.wallet && row.username) handles.set(row.wallet, row.username);
       const detail = await loadAdminUserDetail(target), notice = params.get("notice");
-      return new Response(renderAdminDocument(`${target.email ?? target.id} · Salapi Admin`, renderAdminUserDetail({
+      return new Response(doc(`${target.email ?? target.id} · Salapi Admin`, renderAdminUserDetail({
         ...viewer, detail, isAdmin: access.adminIds.has(target.id.toLowerCase()), handles,
         devices: devices ? devices.get(target.id.toLowerCase()) ?? [] : null,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
@@ -249,22 +281,22 @@ export async function GET(request: Request): Promise<Response> {
     const rows = await loadAccountRows(matches.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE), snapshot);
     const body = renderAdminPanel({
       users, rows, query, page, pages,
-      matches: matches.length, adminIds: access.adminIds, viewerId: access.userId, viewerEmail: access.email, snapshot, now: new Date(), appUrl: APP_URL,
+      matches: matches.length, adminIds: access.adminIds, ...viewerOf(access), snapshot, now: new Date(),
       devices, identity,
     });
-    // The proxy's per-request CSP nonce lets the panel's one filter script run.
-    return new Response(renderAdminDocument("Pengguna · Salapi Admin", body, request.headers.get("x-nonce")), { headers: HEADERS });
+    return new Response(doc("Pengguna · Salapi Admin", body), { headers: HEADERS });
   } catch (error) {
     console.error("[admin] directory load failed", error instanceof Error ? error.message : "unknown error");
-    return new Response(renderAdminDocument("Salapi Admin", renderAdminGate({ status: "unavailable" }, APP_URL)), { status: 503, headers: HEADERS });
+    return new Response(doc("Salapi Admin", renderAdminGate({ status: "unavailable" }, APP_URL)), { status: 503, headers: HEADERS });
   }
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const doc = docFor(request);
   const requestUrl = new URL(request.url);
   if (!isAdminHost(hostHeaderName(request.headers.get("host")))) return new Response("Not Found", { status: 404 });
   const access = await readAdminAccess();
-  if (access.status !== "admin") return new Response(renderAdminDocument("Salapi Admin", renderAdminGate(access, APP_URL)), {
+  if (access.status !== "admin") return new Response(doc("Salapi Admin", renderAdminGate(access, APP_URL)), {
     status: GATE_STATUS[access.status], headers: HEADERS,
   });
 
@@ -280,7 +312,7 @@ export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const length = Number(request.headers.get("content-length") ?? 0);
   const section = requestUrl.searchParams.get("section");
-  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback" && section !== "cause-comments" && section !== "fee-wallets" && section !== "users")
+  if (origin !== requestUrl.origin || !section || !WRITES.has(section)
     || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
     return new Response("Bad Request", { status: 400, headers: HEADERS });
 
@@ -290,6 +322,17 @@ export async function POST(request: Request): Promise<Response> {
     if (!body) return new Response("Bad Request", { status: 400, headers: HEADERS });
     fields = new URLSearchParams(new TextDecoder("utf-8", { fatal: true }).decode(body));
   } catch { return new Response("Bad Request", { status: 400, headers: HEADERS }); }
+  if (section === "folds") {
+    // A card minimised or opened again: kept on this admin's account, sent by the panel's script.
+    const fold = parseFold(fields);
+    return fold ? new Response(null, { status: await setAdminFold(access.userId, access.folded, fold) ? 204 : 503, headers: HEADERS }) : new Response("Bad Request", { status: 400, headers: HEADERS });
+  }
+  if (section === "causes") {
+    const asked = parseCauseControl(fields);
+    if (!asked) return new Response("Bad Request", { status: 400, headers: HEADERS });
+    const notice = await addCauseControl({ ...asked, actorId: access.userId });
+    return new Response(null, { status: 303, headers: { ...HEADERS, Location: new URL(causesHref(requestUrl.searchParams, asked, notice), requestUrl).href } });
+  }
   if (section === "fee-wallets") {
     // Two steps: Prepare saves a move for review, Confirm sends that one, once (lib/server/feeWalletMoves.ts).
     const go = (move?: string, problem?: FeeMoveProblem) => new Response(null, { status: 303, headers: { ...HEADERS,
@@ -298,12 +341,16 @@ export async function POST(request: Request): Promise<Response> {
     const known = step === "confirm" ? ["step", "move"] : ["step", "wallet", "destination", "memo", "amount", "all"];
     if (step !== "prepare" && step !== "confirm" || [...fields.keys()].some(key => !known.includes(key) || fields.getAll(key).length !== 1))
       return new Response("Bad Request", { status: 400, headers: HEADERS });
-    if (step === "confirm") return go(one("move"), await confirmFeeWalletMove(access.userId, one("move")) ?? undefined);
+    if (step === "confirm") {
+      const problem = await confirmFeeWalletMove(access.userId, one("move"));
+      forgetFeeLedger();
+      return go(one("move"), problem ?? undefined);
+    }
     const form = { wallet: one("wallet"), destination: one("destination"), memo: one("memo"), amount: one("amount"), all: one("all") === "1" };
     const prepared = await prepareFeeWalletMove(access.userId, form);
     if (prepared.ok) return go(prepared.id);
     // Shown at once instead of after a redirect, so nothing typed is lost.
-    return await moneyPage(access, requestUrl.searchParams, { problem: prepared.problem, form });
+    return await moneyPage(doc, access, requestUrl.searchParams, { problem: prepared.problem, form });
   }
   if (section === "users") {
     // An account counted as team or test, or as a real person again (lib/server/accountSegments.ts).

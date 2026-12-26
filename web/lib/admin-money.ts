@@ -18,6 +18,10 @@ export type FeeRow = {
 /** `gap`: what Horizon holds minus what the rows add up to; 0n proves the rows are complete, null that Horizon did not answer. */
 export type FeeLedger = {
   rows: readonly FeeRow[]; accounts: readonly { address: string; held: bigint | null; gap: bigint | null }[];
-  caughtUp: boolean; readAt: string;
+  caughtUp: boolean;
+  /** Everything up to this moment is in `rows`. */
+  readAt: string;
+  /** The rows are the table's alone and nothing was asked of Horizon: what happened after `readAt` is not known. */
+  stored?: boolean;
 };
 export type Accounts = { users: AdminAuthUser[]; person(wallet: string): Person };

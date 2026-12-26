@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Account, Address, Asset, Claimant, Keypair, nativeToScVal, Networks, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import type { FeeMove } from "../lib/admin-fee-wallets.ts";
 import type { FeeLedger } from "../lib/admin-money.ts";
 import { appRequire } from "./app-require.ts";
 
@@ -63,17 +64,17 @@ const sql = read("../supabase/migrations/20261225110000_fee_ledger.sql");
 const KINDS = [.../kind in \(([^)]+)\)/.exec(sql)![1].matchAll(/'(\w+)'/g)].map(([, kind]) => kind);
 type World = ReturnType<typeof world>;
 /** `rows`: what an earlier build left in the table. `contracts`: the contracts this build knows. */
-function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: Json[]; contracts?: Record<string, string> } = {}) {
+function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: Json[]; contracts?: Record<string, string>; stubs?: Record<string, unknown> } = {}) {
   const rows: Json[] = setup.rows ?? [], saved: Record<string, Json[]> = {}, errors: string[] = [], asked: string[] = [];
-  const db = { missing: setup.missing ?? false, inserts: 0, failInsert: (() => false) as () => boolean, unreadable: "" };
+  const db = { missing: setup.missing ?? false, noReads: false, inserts: 0, failInsert: (() => false) as () => boolean, unreadable: "" };
   const clock = { ahead: 0, perRead: 0 };
   class FakeDate extends Date {
     constructor(...args: unknown[]) { if (args.length) super(...args as [string]); else super(Date.now() + clock.ahead); }
     static now() { return Date.now() + clock.ahead; }
   }
   const chain = {
-    down: (() => 0) as (path: string) => number, onBalance: (() => {}) as (account: string) => void,
-    usdc: new Map(Object.entries(FIX.wallets).map(([address, wallet]) => [address, BigInt(String(wallet.balances[0].balance).replace(".", ""))])), xlm: BigInt(FIX.sponsor.balance.replace(".", "")),
+    down: (() => 0) as (path: string) => number, hold: Promise.resolve(), onBalance: (() => {}) as (account: string) => void,
+    sponsoring: 0, usdc: new Map(Object.entries(FIX.wallets).map(([address, wallet]) => [address, BigInt(String(wallet.balances[0].balance).replace(".", ""))])), xlm: BigInt(FIX.sponsor.balance.replace(".", "")),
     lists: new Map<string, Json[]>([...Object.entries(FIX.wallets).map(([address, wallet]): [string, Json[]] => [address, [...wallet.payments]]), [SPONSOR, [...HISTORY]]]),
     effects: new Map<string, Json[]>([[String(TOP_UP.hash), TOP_UP_EFFECTS]]), operations: new Map<string, Json>(),
   };
@@ -89,9 +90,14 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     let columns: string[] = [], window: [number, number] = [0, 999], added: Json[] | null = null;
     const run = async () => {
       await new Promise(resolve => setImmediate(resolve));
-      if (name === "fee_ledger" && db.missing) return { data: null, error: { code: "PGRST205" } };
+      if (name === "fee_ledger" && db.missing || name === "fee_ledger_reads" && db.noReads) return { data: null, error: { code: "PGRST205" } };
       if (db.unreadable === name) return { data: null, error: { code: "57014" } };
       // One statement: all of it or nothing.
+      if (added && name === "fee_ledger_reads") {
+        for (const row of added) assert.ok(/^G[A-Z2-7]{55}$/.test(String(row.account)) && row.read_at === new Date(String(row.read_at)).toISOString(), "a check of the table");
+        saved[name] = [...(saved[name] ?? []).filter(old => !added!.some(row => row.account === old.account)), ...added.map(row => ({ ...row, read_at: String(row.read_at).replace("Z", "+00:00") }))];
+        return { data: null, error: null };
+      }
       if (added) { if ((db.inserts++, db.failInsert())) return { data: null, error: { code: "57014" } }; added.forEach(store); return { data: null, error: null }; }
       const by = (a: Json, b: Json) => orders.reduce((found, column) => found || (NUMBERS.includes(column) ? Number(BigInt(a[column] as string) - BigInt(b[column] as string)) : a[column]! < b[column]! ? -1 : a[column]! > b[column]! ? 1 : 0), 0);
       const found = (name === "fee_ledger" ? rows : saved[name] ?? []).filter(row => filters.every(filter => filter(row))).sort(by).slice(window[0], Math.min(window[1] + 1, window[0] + 1000));
@@ -100,7 +106,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     };
     const query = {
       select: (list: string) => { columns = list.split(",").map(column => column.trim()); return query; },
-      upsert: (list: Json[], options: Json) => { assert.equal(name, "fee_ledger", "only the ledger is written"); assert.deepEqual(options, { onConflict: "account,event_id,leg", ignoreDuplicates: true }); added = list.map(row => ({ ...row })); return query; },
+      upsert: (list: Json[], options: Json) => { assert.deepEqual(options, ({ fee_ledger: { onConflict: "account,event_id,leg", ignoreDuplicates: true }, fee_ledger_reads: { onConflict: "account" } } as Json)[name], "only the ledger is written, and when it was read"); assert.ok(list.length); added = list.map(row => ({ ...row })); return query; },
       eq: (column: string, value: unknown) => { filters.push(row => row[column] === value); return query; },
       in: (column: string, values: unknown[]) => { assert.ok(values.length <= 100, "the address of the request stays short"); filters.push(row => values.includes(row[column])); return query; },
       order: (column: string) => { orders.push(column); return query; }, range: (first: number, last: number) => { window = [first, last]; return query; }, abortSignal: () => query,
@@ -113,10 +119,11 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     const url = new URL(input), path = url.pathname.slice(1), [kind, id, list] = path.split("/"), json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     assert.equal(url.origin, "https://horizon-testnet.stellar.org");
     asked.push(path + url.search);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve)); await chain.hold;
     const status = chain.down(path + url.search);
     if (status) return json({}, status);
     if (list) clock.ahead += clock.perRead;
+    if (kind === "ledgers") return json({ _embedded: { records: [{ base_reserve_in_stroops: 5_000_000 }] } });
     if (kind === "operations") return chain.operations.has(id) ? json(chain.operations.get(id)) : json({ type: "https://stellar.org/horizon-errors/not_found" }, 404);
     if (kind === "transactions") {
       const effects = (chain.effects.get(id) ?? []).map((effect, n): Json => ({ ...effect, paging_token: `${n + 1}` })), after = Number(url.searchParams.get("cursor") ?? 0);
@@ -126,7 +133,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     if (!list) {
       chain.onBalance(id);
       const usdc = chain.usdc.get(id), xlm = id === SPONSOR ? chain.xlm : 100_000_000n, amount = (units: bigint) => move(id, id, units).amount;
-      return json({ account_id: id, sequence: "7", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0, balances: [...(usdc === undefined ? [] : [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: amount(usdc), is_authorized: true }]), { asset_type: "native", balance: amount(xlm) }] });
+      return json({ account_id: id, sequence: "7", subentry_count: 1, num_sponsoring: id === SPONSOR ? chain.sponsoring : 0, num_sponsored: 0, balances: [...(usdc === undefined ? [] : [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: amount(usdc), is_authorized: true }]), { asset_type: "native", balance: amount(xlm), selling_liabilities: "0.0000000" }] });
     }
     assert.equal(list, id === SPONSOR ? "transactions" : "payments");
     assert.equal(url.searchParams.get("include_failed"), id === SPONSOR ? "true" : null, "the sponsor pays for failed transactions too");
@@ -136,8 +143,8 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
   }
 
   const load = appRequire({ globals: { fetch, Date: FakeDate, console: { ...console, error: (...parts: unknown[]) => errors.push(parts.join(" ")) }, process: { ...process, env: { NETWORK_FEE_SPONSOR_PUBLIC: SPONSOR, CRON_SECRET: "s".repeat(40), ...setup.env } } },
-    stubs: { ...(setup.contracts && { "@/lib/server/stellar": { CONTRACTS: setup.contracts } }), "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } });
-  const loadFeeLedger = (options?: { cron?: boolean }) => load<{ loadFeeLedger(options?: { cron?: boolean }): Promise<FeeLedger> }>("@/lib/server/feeLedger").loadFeeLedger(options);
+    stubs: { ...(setup.contracts && { "@/lib/server/stellar": { CONTRACTS: setup.contracts } }), "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) }, ...setup.stubs } });
+  const { loadFeeLedger, forgetFeeLedger } = load<{ loadFeeLedger(options?: { cron?: boolean; stored?: boolean }): Promise<FeeLedger>; forgetFeeLedger(): void }>("@/lib/server/feeLedger");
   const cron = (auth = `Bearer ${"s".repeat(40)}`, query = "") => load<{ GET(request: Request): Promise<Response> }>("@/app/api/cron/fee-ledger/route").GET(new Request(`https://salapi.app/api/cron/fee-ledger${query}`, { headers: { authorization: auth } }));
   /** The next transaction of the sponsor's list, and its fee out of the balance. */
   const sponsor = (n: number, source: string, operations: Op[], extra: Json = {}) => {
@@ -146,7 +153,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     if ((extra.fee_account ?? SPONSOR) === SPONSOR) chain.xlm -= 300n;
     return hashOf(n);
   };
-  return { rows, saved, errors, asked, db, clock, chain, loadFeeLedger, cron, sponsor };
+  return { rows, saved, errors, asked, db, clock, chain, load, loadFeeLedger, forgetFeeLedger, cron, sponsor };
 }
 const gaps = (ledger: FeeLedger) => ledger.accounts.map(account => account.gap);
 const cursors = (w: World, account: string) => w.asked.filter(path => path.startsWith(`accounts/${account}/`)).map(path => new URLSearchParams(path.split("?")[1]).get("cursor"));
@@ -253,6 +260,111 @@ test("a transaction that lands between the two reads is read before a gap is bel
   // The list is answered before the balance is asked, so the first round sees the new balance without its row.
   const ledger = await w.loadFeeLedger();
   assert.ok(landed); assert.deepEqual(gaps(ledger), PROVEN); assert.equal(at(ledger, hashOf(1)).length, 1); assert.deepEqual(w.errors, []);
+});
+
+// ── A page that opens at once ──
+
+test("a page opens from the table and asks Stellar nothing; what the read behind it proved is good for 45 seconds", async () => {
+  const w = world();
+  assert.equal((await w.loadFeeLedger({ stored: true })).stored, undefined, "an empty table is not shown as an empty ledger"); assert.equal(w.rows.length, 753);
+  w.forgetFeeLedger(); w.sponsor(1, DONOR, [call(USDC_SAC, "transfer", addr(DONOR), addr(OTHER), i128("5"))]); w.asked.length = 0;
+  const quick = await w.loadFeeLedger({ stored: true });
+  assert.equal(quick.stored, true); assert.deepEqual(w.asked, []); assert.equal(quick.rows.length, 753); assert.deepEqual(quick.accounts.map(account => account.held), [0n, 4_999_999n, 1_156_099_998n, 99_880_147_816n]);
+  // Two pages at once read Stellar once, and the next ones not at all, until 45 seconds have passed.
+  const [one, two] = await Promise.all([w.loadFeeLedger(), w.loadFeeLedger()]); assert.equal(one, two); assert.equal(at(one, hashOf(1)).length, 1); assert.equal(w.asked.filter(path => path === `accounts/${SPONSOR}`).length, 1);
+  w.asked.length = 0; w.clock.ahead += 40_000; assert.equal(await w.loadFeeLedger({ stored: true }), one);
+  w.clock.ahead += 6_000; const later = await w.loadFeeLedger({ stored: true }); assert.equal(later.stored, true); assert.deepEqual(later.rows, one.rows); assert.deepEqual(w.asked, []);
+  // Who asks for it fresh always gets it fresh.
+  assert.notEqual(await w.loadFeeLedger(), one); assert.ok(w.asked.length);
+});
+
+/** What the money pages make of the stored ledger: is a flow a lower bound, and since which day is nothing known. */
+async function deskOn(w: World) {
+  const { deskOf } = w.load<typeof import("../lib/admin-money-desk.ts")>("@/lib/admin-money-desk"), accounts = { users: [], person: (wallet: string) => ({ wallet, userId: null, username: null, segment: "unknown" as const }) };
+  const ledger = await w.loadFeeLedger({ stored: true }), D = deskOf({ ledger, accounts: null, causes: new Map(), now: new Date(Date.now() + w.clock.ahead) }, ledger, accounts);
+  return { ledger, D, partial: D.partial, seen: D.seen };
+}
+const DAY = 86_400_000, wib = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
+
+test("a stored ledger is as old as the wallet that was read longest ago, whatever moved in another: the days since are not zeros", async () => {
+  const w = world(); w.clock.ahead = Date.parse("2026-12-25T10:00:00Z") - Date.now(); w.clock.perRead = 300;
+  const first = Date.now() + w.clock.ahead, read = await w.loadFeeLedger(); w.forgetFeeLedger();
+  // When the run began: what happened while it read on may not be in it.
+  const reads = w.saved.fee_ledger_reads, began = Date.parse(String(reads[0].read_at));
+  assert.deepEqual(reads.map(row => [row.account, row.read_at]).sort(), [MAIN, SECOND, FORMER, SPONSOR].map(account => [account, reads[0].read_at]).sort()); assert.ok(began >= first && began < first + 300); assert.equal(Date.parse(read.readAt), began, "this server's own proof is as old as the table's");
+  // Nothing moved for hours, and that is known: today's zero is a zero, without a proof of this server.
+  let { ledger, partial, seen } = await deskOn(w); assert.equal(Date.parse(ledger.readAt), began); assert.deepEqual([partial, seen], [{ fees: false, gas: false }, { fees: null, gas: null }]);
+  // Six days on the gas wallet's list does not answer, and the fee wallets are read whole.
+  w.clock.ahead += 6 * DAY; w.chain.down = path => path.startsWith(`accounts/${SPONSOR}/`) ? 503 : 0; assert.equal((await w.loadFeeLedger()).caughtUp, false);
+  ({ ledger, partial, seen } = await deskOn(w)); assert.equal(Date.parse(ledger.readAt), began); assert.deepEqual([partial, seen], [{ fees: true, gas: true }, { fees: "2026-12-25", gas: "2026-12-25" }]);
+  assert.ok(w.saved.fee_ledger_reads.every(row => row.account === SPONSOR ? Date.parse(String(row.read_at)) === began : Date.parse(String(row.read_at)) >= began + 6 * DAY));
+  // The list is read to its end, and does not add up to what Stellar says the wallet holds: that is no proof of the days since.
+  const main = () => w.saved.fee_ledger_reads.find(row => row.account === MAIN)!.read_at, before = main();
+  w.chain.down = () => 0; w.chain.usdc.set(MAIN, 5n); const short = await w.loadFeeLedger(); assert.deepEqual([short.caughtUp, gaps(short)], [true, [5n, 0n, 0n, 0n]]);
+  assert.equal(main(), before); assert.ok(w.saved.fee_ledger_reads.every(row => row.account === MAIN || Date.parse(String(row.read_at)) === Date.parse(short.readAt))); w.chain.usdc.set(MAIN, 0n);
+  // Proven to the end by this server, whatever the table says.
+  w.chain.down = () => 0; const { readAt } = await w.loadFeeLedger(); w.saved.fee_ledger_reads = []; w.clock.ahead += 60_000;
+  ({ ledger, partial, seen } = await deskOn(w)); assert.equal(ledger.readAt, readAt); assert.deepEqual([ledger.accounts[0].held, partial, seen], [0n, { fees: false, gas: false }, { fees: null, gas: null }]);
+});
+
+test("without its table, or when that fails, a wallet counts as read up to its newest row, one without a row as never read, and nothing else changes", async () => {
+  for (const broken of [{ noReads: true }, { unreadable: "fee_ledger_reads" }]) {
+    const w = world(); Object.assign(w.db, broken); w.clock.ahead = Date.parse("2026-12-25T10:00:00Z") - Date.now();
+    const read = await w.loadFeeLedger(); assert.equal(read.caughtUp, true); assert.deepEqual(gaps(read), PROVEN); assert.equal(w.rows.length, 753); assert.match(w.errors.join("\n"), /last whole reads could not be stored: (PGRST205|57014)/);
+    w.forgetFeeLedger(); const { ledger, D, partial, seen } = await deskOn(w); assert.match(w.errors.join("\n"), /last whole reads could not be loaded: (PGRST205|57014)/);
+    const newest = [SECOND, FORMER, SPONSOR].map(account => Math.max(...w.rows.filter(row => row.account === account).map(row => Date.parse(String(row.occurred_at))))), oldest = Math.min(...newest); assert.ok(oldest < Math.max(...newest));
+    assert.equal(Date.parse(ledger.readAt), oldest);
+    // The main wallet has no row: what it holds is not known, and no day of the fees is known to be whole.
+    assert.deepEqual(ledger.accounts.map(({ held, gap }) => [held, gap]), [[null, null], [4_999_999n, 0n], [1_156_099_998n, 0n], [99_880_147_816n, 0n]]);
+    assert.deepEqual([partial, seen.gas], [{ fees: true, gas: true }, wib(oldest)]); assert.ok(seen.fees! < D.rows.fees[0].day); assert.ok(D.rows.fees.every(row => !row.vault), "nor what the other half of a fee did");
+  }
+});
+
+test("only a proven ledger is kept, and not when money left meanwhile", async () => {
+  const w = world(); await w.loadFeeLedger(); w.forgetFeeLedger(); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true);
+  w.chain.usdc.set(MAIN, 5n); assert.deepEqual(gaps(await w.loadFeeLedger()), [5n, 0n, 0n, 0n]); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true, "a gap");
+  w.chain.usdc.set(MAIN, 0n); w.chain.down = () => 503; await w.loadFeeLedger(); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true, "Horizon was down");
+  w.chain.down = () => 0; const reading = w.loadFeeLedger(); w.forgetFeeLedger(); assert.deepEqual(gaps(await reading), PROVEN); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true, "read before the money left");
+});
+
+test("Ringkasan and Gas fee say the same number of days, from the table and read fresh, above the sponsor's floor", async () => {
+  const real = (wallet: string) => ({ wallet, userId: "00000000-0000-4000-8000-000000000002", username: "dewi", segment: "real" as const });
+  // 9,988 XLM held, 104 of it locked for the 101 wallets and 4 USDC lines it opened, and the sponsor stops at 9,800.
+  const w = world({ env: { NETWORK_FEE_SPONSOR_MIN_XLM: "9800" }, stubs: {
+    "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: "admin", userId: "00000000-0000-4000-8000-000000000001", email: null, adminIds: new Set(), folded: new Set() }) },
+    "@/lib/server/accountSegments": { teamIds: () => new Set(), readAccounts: async () => ({ users: [], person: real }) }, "@/lib/server/adminUserDetail": { loadCauseTitles: async () => new Map() },
+  } });
+  w.chain.sponsoring = 206; w.clock.ahead = Date.parse("2026-12-24T17:30:00Z") - Date.now(); await w.loadFeeLedger(); w.forgetFeeLedger();
+  const { GET } = w.load<{ GET(request: Request): Promise<Response> }>("@/app/admin/route");
+  const days = async (path: string) => /Cukup untuk ([^.]+?)(?: dengan pemakaian|\.)/.exec((await (await GET(new Request(`https://admin.salapi.app${path}`, { headers: { host: "admin.salapi.app" } }))).text()).replace(/<style>[^]*?<\/style>|<[^>]+>/g, ""))?.[1];
+  const said = []; for (const path of ["/", "/?section=gas-fee", "/?fresh=1", "/?section=gas-fee&fresh=1", "/"]) said.push(await days(path));
+  assert.match(said[0]!, /^sekitar [1-9]\d* hari$/); assert.deepEqual(said, Array(5).fill(said[0]));
+});
+
+test("Ringkasan, Fee masuk and Gas fee answer while Stellar is silent, and name the address that has them read fresh", async () => {
+  let moves: FeeMove[] = [];
+  const w = world({ stubs: {
+    "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: "admin", userId: "00000000-0000-4000-8000-000000000001", email: null, adminIds: new Set(), folded: new Set() }) },
+    "@/lib/server/accountSegments": { teamIds: () => new Set(), readAccounts: async () => ({ users: [], person: (wallet: string) => ({ wallet, userId: null, username: null, segment: "unknown" }) }) },
+    "@/lib/server/adminUserDetail": { loadCauseTitles: async () => new Map() }, "@/lib/server/adminSnapshot": { readSnapshotState: async () => null },
+    // A move under way asks Stellar how it went.
+    "@/lib/server/adminFeeWallets": { loadFeeWallets: async () => { await w.chain.hold; return { wallets: [], moves, sponsored: true, now: new Date() }; } },
+  } });
+  await w.loadFeeLedger(); w.forgetFeeLedger(); w.asked.length = 0;
+  const { GET } = w.load<{ GET(request: Request): Promise<Response> }>("@/app/admin/route");
+  const get = async (path: string) => { const response = await GET(new Request(`https://admin.salapi.app${path}`, { headers: { host: "admin.salapi.app" } })), page = await response.text(); return { status: response.status, live: /<main[^>]* data-live="([^"]*)"/.exec(page)?.[1] ?? null, page }; };
+  let speak = () => {}; w.chain.hold = new Promise(done => { speak = done; });
+  const paths = ["/", "/?section=fee-wallets&src=tip", "/?section=gas-fee"], lives = ["/?fresh=1", "/?section=fee-wallets&amp;src=tip&amp;fresh=1", "/?section=gas-fee&amp;fresh=1"];
+  for (const [i, path] of paths.entries()) { const page = await get(path); assert.equal(page.status, 200); assert.equal(page.live, lives[i]); }
+  assert.deepEqual(w.asked, [], "Stellar was not even asked");
+  speak(); for (const path of ["/?section=gas-fee&fresh=1", "/?section=fee-wallets&fresh=1"]) assert.equal((await get(path)).live, null);
+  // Read a moment ago: a filter needs nobody but the database, and says nothing about reading again.
+  w.asked.length = 0; for (const path of paths) assert.equal((await get(path)).live, null, path); assert.deepEqual(w.asked, []);
+  // Money on its way out, or gone a moment before: what a wallet holds is read again.
+  const now = Date.now() + w.clock.ahead, sent = (seconds: number) => new Date(now - seconds * 1_000).toISOString(), base = { id: "a", actorId: "a", wallet: MAIN, destination: OTHER, destinationName: null, memo: "", units: 5n, failure: null, expiresAt: now, hash: hashOf(9), createdAt: sent(400) };
+  for (const [status, ago, live] of [["sending", 300, lives[1]], ["done", 20, lives[1]], ["done", 300, null]] as const) { moves = [{ ...base, status, sentAt: sent(ago) }]; assert.equal((await get(paths[1])).live, live, `${status} ${ago}`); }
+  moves = [];
+  w.clock.ahead += 46_000; for (const [i, path] of paths.entries()) assert.equal((await get(path)).live, lives[i]);
 });
 
 // ── When something fails ──
@@ -452,6 +564,8 @@ test("the cron runs only with the exact bearer secret, answers amounts as text, 
 });
 
 test("the table is only ever added to, by the server alone", () => {
+  const reads = read("../supabase/migrations/20261226031000_fee_ledger_reads.sql").replace(/--.*$/gm, "").replace(/\s+/g, " ");
+  assert.match(reads, /account text primary key/); assert.match(reads, /enable row level security; revoke all on table public\.fee_ledger_reads from public, anon, authenticated, service_role; grant select, insert, update on table public\.fee_ledger_reads to service_role;/); assert.doesNotMatch(reads, /create policy|\bdelete\b|\bdrop\b/i);
   const run = sql.replace(/--.*$/gm, "").replace(/\s+/g, " ");
   assert.match(run, /revoke all on public\.fee_ledger from public, anon, authenticated, service_role; grant select, insert on public\.fee_ledger to service_role;/);
   assert.match(run, /primary key \(account, event_id, leg\)/); assert.match(run, /units bigint not null check \(units <> 0\)/);

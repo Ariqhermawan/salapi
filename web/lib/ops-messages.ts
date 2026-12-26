@@ -168,6 +168,8 @@ export type DigestStats = {
   /** Orders of Add money and Withdraw (lib/server/adminRamp.ts): open for more than 30 minutes now, failed in the window, and
    *  how many of those failed after their USDC left. Left out while there is no such table. */
   ramp?: { stuck: number; failed: number; paidOut: number } | null;
+  /** The causes an admin holds whose money the contract opens to refunds within a week, and the days left (null: unread). */
+  holds?: { causeId: string; days: number | null }[] | null;
 };
 
 const NA = "belum tersedia";
@@ -195,6 +197,9 @@ function attention(stats: DigestStats): string[] {
     lines.push("🟠 Saldo sponsor gas di bawah 2.000 XLM. Pendaftaran baru berhenti di 1.000 XLM: isi ulang akunnya.");
   if (stats.grants && stats.grants.failed > 0) lines.push(`🔴 ${num(stats.grants.failed)} grant USDC gagal dan perlu dicek (runbook grant).`);
   if (stats.treasury === "unreadable") lines.push("🔴 Treasury USDC tidak terbaca.");
+  if (stats.holds === null) lines.push(`⚪ Cause yang ditahan: ${NA}.`);
+  else if (stats.holds?.length) lines.push(`🔴 <a href="https://admin.salapi.app/?section=causes&amp;status=ditahan">Cause ditahan</a> yang uangnya segera jadi refund: ${
+    stats.holds.map(({ causeId, days }) => `${escapeTelegram(causeId)} (${days === null ? NA : days === 0 ? "kurang dari 1 hari lagi" : `${num(days)} hari lagi`})`).join(", ")}.`);
   const ramp = stats.ramp;
   if (ramp === null) lines.push(`⚪ Isi saldo &amp; Tarik dana: ${NA}.`);
   else if (ramp && (ramp.stuck || ramp.failed)) lines.push(`${ramp.paidOut ? "🔴" : "🟠"} <a href="https://admin.salapi.app/?section=ramp">Isi saldo &amp; Tarik dana</a>: ${

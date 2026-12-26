@@ -3,12 +3,14 @@ import "server-only";
 import { parseCauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { parseCauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { controlKey } from "@/lib/cause-controls";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { organizerRating } from "@/lib/organizer-rating";
 import type { OrganizerCause, OrganizerReview, PublicCauseOrganizer } from "@/lib/cause-organizer";
 import { projectCauseV1CatalogCause, verifiedCauseV1Deployment } from "@/lib/server/causeCampaignV1";
 import { projectCauseV2CatalogCause, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
 import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { readCauseControls } from "@/lib/server/causeControls";
 import { pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { publicCauseV5Card } from "@/lib/server/causeV5Lists";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -118,10 +120,11 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
  * The organizer's history across every pinned deployment with organizer routes (an unpinned one is skipped, never a
  * failure), each verified with its own token check. [C11] Each deployment is read on its own: a failed read, in the
  * database or on Stellar, drops only that deployment and marks the profile `degraded` (and so `partial`: no overall
- * rating, Retry kept, never cached). Only when every deployment fails is the profile unavailable, as before.
+ * rating, Retry kept, never cached). Only when every deployment fails is the profile unavailable, as before. A cause an admin
+ * hid is left out with what was written about it (its stars still count), and one that is held takes no gift, so it reads as paused; with that unread the profile is degraded too.
  */
 async function readProfile(wallet: string) {
-  const deployments = organizerDeployments();
+  const deployments = organizerDeployments(), controlsRead = readCauseControls().catch(() => null);
   const published = await Promise.allSettled(deployments.map(deployment =>
     readPublishedOrganizerCauses(deployment.contractId!, wallet, MAX_CAUSES + 1)));
   const pages = published.map(result => result.status === "fulfilled" ? result.value : null);
@@ -135,14 +138,24 @@ async function readProfile(wallet: string) {
   const verified = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
   if (deployments.length > 0 && verified.length === 0) return null;
   const unread = deployments.flatMap((deployment, index) => results[index].status === "rejected" ? [deployment.key] : []);
-  const degraded = unread.length > 0;
-  const causes = verified.flatMap(result => result.causes)
+  const controls = await controlsRead, degraded = unread.length > 0 || !controls;
+  const rated = verified.flatMap(result => result.causes), causes = rated.flatMap(cause => {
+    const now = controls?.get(controlKey(deployments.find(({ key }) => key === cause.version)!.contractId!, cause.id));
+    return now?.hidden ? [] : [now?.held ? { ...cause, paused: true } : cause];
+  })
     .sort((a, b) => BigInt(a.createdAt) > BigInt(b.createdAt) ? -1 : BigInt(a.createdAt) < BigInt(b.createdAt) ? 1 : 0);
   const now = verified.reduce((latest, result) => result.now > latest ? result.now : latest, 0n);
   // Written reviews are read only for the profile scope (profileReviews), never for the summary a cause page's
   // organizer row or the Home peek asks for.
-  return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial: overCap || degraded, degraded, unread };
+  const profile = { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial: overCap || degraded, degraded, unread };
+  ratedCauses.set(profile, rated);
+  return profile;
 }
+
+/** What a profile's overall rating is of: its causes and the ones an admin hid, for hiding a cause must not better its organizer's
+ *  rating. Kept beside the profile, never in it: the profile is public, and it must not list what is hidden. */
+const ratedCauses = new WeakMap<object, OrganizerCause[]>();
+const ratedOf = (profile: { causes: OrganizerCause[] }) => ratedCauses.get(profile) ?? profile.causes;
 
 /** The profile's ratings: Cause v1 rows, and every app-confirmed rating of the Cause v2 (XLM) and v3 (USDC) causes with
  *  its comment, for rated causes only. A failed read is null (the profile then keeps the on-chain totals). */
@@ -186,7 +199,7 @@ async function readOrganizer(wallet: string): Promise<PublicCauseOrganizer> {
   // The route takes any wallet: a photo is given only for a person shown by this page, someone the registry names or
   // who has published causes, never for a wallet alone (such as an Anonymous donor's, read off the chain).
   const shown = handle !== null || (profile?.causes.length ?? 0) > 0;
-  return { handle, profile, rating: profile && !profile.partial ? organizerRating(profile.causes.map(cause => cause.ratings)) : null,
+  return { handle, profile, rating: profile && !profile.partial ? organizerRating(ratedOf(profile).map(cause => cause.ratings)) : null,
     photoUrl: shown && photo.status === "fulfilled" ? photo.value.photos.get(wallet) ?? null : null };
 }
 

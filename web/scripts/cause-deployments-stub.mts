@@ -42,3 +42,16 @@ export function causeDeploymentsStub({ v1 = null, v2 = null, v3 = null, v5 = nul
     causeDeploymentListingRole: () => "current",
   };
 }
+
+/** lib/server/causeControls.ts with these steps on record, as ["<contract>:<id>", "hold" or "hide"]; null: the table cannot be
+ *  read. The rules themselves are in cause-controls.test.mts. */
+export const controlsStub = (steps: Array<[key: string, action: "hold" | "hide"]> | null) => ({ listedPage: async (read: Promise<unknown>) => read,
+  readCauseControls: async () => {
+    if (!steps) throw new Error("The controls are unavailable.");
+    return new Map(steps.map(([key, action]) => [key, { held: action === "hold" ? {} : null, hidden: action === "hide" ? {} : null }]));
+  },
+  causeHeld: async (contractId: string, id: string | bigint) => {
+    if (!steps) throw new Error("The controls are unavailable.");
+    return steps.some(([key, action]) => action === "hold" && key === `${contractId}:${id}`);
+  } });
+export const noControls = controlsStub([]);

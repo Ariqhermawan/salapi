@@ -6,7 +6,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CauseV1Campaign } from "../lib/cause-campaign-v1.ts";
 import type { CauseV1DetailQuery } from "../lib/cause-v1-route.ts";
-import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
+import { causeDeploymentsStub, noControls } from "./cause-deployments-stub.mts";
 import { appRequire } from "./app-require.ts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
@@ -246,7 +246,7 @@ test("catalog route accepts only a single bounded cursor and opts out of caching
     "@/lib/server/causeCampaignV1": { publicCauseV1Catalog: async (cursor: string, browse: boolean) => { calls.push(cursor); browseArgs.push(browse); return { ok: true }; } },
     // [C8] The page's section from the phase only: Cause v1 stays in the main list while the USDC catalog is unlisted.
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }),
-    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null }, "@/lib/server/causeControls": noControls,
     // The shared snapshot (tested in cause-v3-routes.test.mts) passes straight through here.
     "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], read: unknown) => read },
   });

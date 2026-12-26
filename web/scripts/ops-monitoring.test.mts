@@ -90,6 +90,13 @@ test("data that could not be read is 'belum tersedia', never 0; problems lead th
   assert.match(formatDigest({ ...FULL, errors: { total: 0, identities: 0, top: null, topCount: 0, money: { total: 0, top: null, topCount: 0 } } }, AT), /🟢 Tidak ada error/);
 });
 
+test("a held cause whose money the contract soon opens to refunds leads the message; unread is said, and none is no line", () => {
+  const first = (holds: DigestStats["holds"]) => formatDigest({ ...FULL, holds }, AT).split("\n").find(line => line.includes("ditahan"));
+  assert.equal(first([{ causeId: "v3-5", days: 4 }, { causeId: "v5-2", days: 0 }, { causeId: "v4-1", days: null }]),
+    '🔴 <a href="https://admin.salapi.app/?section=causes&amp;status=ditahan">Cause ditahan</a> yang uangnya segera jadi refund: v3-5 (4 hari lagi), v5-2 (kurang dari 1 hari lagi), v4-1 (belum tersedia).');
+  assert.deepEqual([first(null), first([])], ["⚪ Cause yang ditahan: belum tersedia.", undefined]);
+});
+
 test("24-hour Cause gifts: USDC only, with XLM kept apart, none, and an unreadable account split", () => {
   const usdc = formatDigest(FULL, AT);
   assert.match(usdc, /Donasi 24 jam: 4 donasi · \$12,50 USDC · 3 donatur\n   Dari akun: 3 asli · 1 tim\n/);
@@ -502,7 +509,7 @@ test("wiring: status is additive, server-only, and only an admin POST from the p
   assert.doesNotMatch(migration, /\b(drop table|delete from|update public|truncate|to (anon|authenticated))\b/i, "additive, no client grant");
   assert.doesNotMatch(source("../app/feedback-actions.ts"), /status/, "the submit path never writes a status");
   const route = source("../app/admin/route.ts");
-  assert.match(route, /section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback"/);
+  assert.match(route, /const WRITES = new Set\(\[[^\]]*"feedback"/);
   assert.match(route, /setFeedbackHandled\(\{ id: ids\[0\], handled: handled\[0\] === "1", actorId: access\.userId \}\)/);
   const post = route.slice(route.indexOf("export async function POST"));
   assert.ok(post.indexOf('if (access.status !== "admin")') < post.indexOf("setFeedbackHandled("), "the admin gate runs first");

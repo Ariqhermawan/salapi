@@ -1,5 +1,4 @@
 import { causeV5CatalogSnapshot, causeV5Listing } from "@/lib/server/causeV5Catalog";
-import { publicCauseV5Catalog } from "@/lib/server/causeV5Lists";
 import { CATALOG_EDGE_CACHE } from "@/lib/server/publicCatalogSnapshot";
 import { CONTRACTS } from "@/lib/server/stellar";
 
@@ -22,7 +21,7 @@ export async function GET(request: Request): Promise<Response> {
   if (!listing.listed) return Response.json({ ok: true, page: { contractId: CONTRACTS.causeCampaignV5Usdc, now: "0", nextOffset: null, causes: [] }, ...listing },
     { headers: { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" } });
   // `fresh` is the tab that just gave: it reads past both warm copies and is kept on neither.
-  const result = await (fresh === null ? causeV5CatalogSnapshot : publicCauseV5Catalog)(parseInt(offset, 10), scope === "browse");
-  return result.ok ? Response.json({ ...result, ...listing }, { headers: fresh === null ? { ...headers, "Vercel-CDN-Cache-Control": CATALOG_EDGE_CACHE } : headers })
+  const result = await (fresh === null ? causeV5CatalogSnapshot : causeV5CatalogSnapshot.fresh)(parseInt(offset, 10), scope === "browse");
+  return result.ok ? Response.json({ ...result, ...listing }, { headers: fresh === null && !result.partial ? { ...headers, "Vercel-CDN-Cache-Control": CATALOG_EDGE_CACHE } : headers })
     : Response.json(result, { status: 503, headers });
 }

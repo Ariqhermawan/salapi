@@ -70,13 +70,13 @@ export function causeV2ReleasedStroops(campaign: Pick<CauseV2Campaign, "stages">
 
 /** The contract's proof and rating windows, and how long an approved stage waits for its identity check or waiver. */
 const PROOF_WINDOW_SECONDS = 7n * 86_400n;
-const KYC_WINDOW_SECONDS = 30n * 86_400n;
+export const KYC_WINDOW_SECONDS = 30n * 86_400n;
 type StageClock = Pick<CauseV2Campaign, "state" | "escrow" | "currentStage" | "fundingClosedAt" | "lastReleaseAt" | "stages" | "config">;
 const later = (a: bigint, b: bigint) => a > b ? a : b;
 
 /** When refunds open if the stage in turn gets no proof: 7 days after funding ended, or after that stage opened (the
  *  contract's `no_proof_deadline`). */
-function proofDeadline(campaign: StageClock): bigint {
+export function proofDeadline(campaign: Pick<StageClock, "currentStage" | "fundingClosedAt" | "lastReleaseAt"> & { stages: { dueDate: string }[]; config: { fundingDeadline: string; recurring: boolean } }): bigint {
   const stageDue = BigInt(campaign.stages[campaign.currentStage]?.dueDate ?? "0");
   const start = campaign.currentStage > 0 ? later(BigInt(campaign.lastReleaseAt ?? campaign.config.fundingDeadline), stageDue)
     : campaign.config.recurring ? later(BigInt(campaign.fundingClosedAt ?? campaign.config.fundingDeadline), stageDue)

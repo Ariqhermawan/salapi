@@ -12,6 +12,7 @@ import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImag
   RiShieldCheckLine } from "@remixicon/react";
 import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { CAUSE_HELD } from "@/lib/cause-controls";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { Guarded } from "@/components/wallet/WalletKit";
 import { useT } from "@/components/I18nProvider";
@@ -511,8 +512,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   // The deadline's clock is the organizer's own, so it is written once the page runs in their browser.
   const ready = useClientReady();
   const hold = view?.claimHold ?? null, feeHold = view?.feeHold ?? null;
-  const until = [hold, feeHold].flatMap(value => value ? [Number(value.until)] : []).sort((a, b) => a - b)[0];
-  const waitText = (value: typeof hold) => value && ready ? c(value.reason === "report"
+  const until = [hold, feeHold].flatMap(value => value?.until ? [Number(value.until)] : []).sort((a, b) => a - b)[0];
+  // An admin's hold on the cause has no day it ends on (lib/server/causeControls.ts).
+  const held = [hold, feeHold].some(value => value?.reason === "held");
+  const waitText = (value: typeof hold) => value?.reason === "held" ? c(CAUSE_HELD) : value && ready ? c(value.reason === "report"
     ? "Salapi is checking a report about this cause. You can claim once it is closed, or from {date} at the latest."
     : "You can claim from {date}. A payout opens 24 hours after the third rating, so donors have time to report a problem.",
   { date: formatCauseDate(value.until, locale, { withYear: false, withTime: true }) }) : "";
@@ -521,12 +524,12 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   // the cause is read again. A timer holds at most 24.8 days, and no hold lasts longer than 23.
   const opensInMs = until && view ? (until - Number(view.now)) * 1000 : 0;
   useEffect(() => {
-    if (!opensInMs) return;
+    if (!opensInMs && !held) return;
     const reread = () => void causeV2ReadPayout(routeId).then(result => { if (result.ok) setView(result); });
-    const timer = window.setTimeout(reread, opensInMs + 6_000); // one ledger later
+    const timer = opensInMs ? window.setTimeout(reread, opensInMs + 6_000) : undefined; // one ledger later
     window.addEventListener("focus", reread);
     return () => { window.clearTimeout(timer); window.removeEventListener("focus", reread); };
-  }, [opensInMs, routeId]);
+  }, [opensInMs, held, routeId]);
   const missingText = missingLine && proofDue && ready
     ? `${missingLine} ${c("If no proof is posted by {date}, refunds open.", { date: formatCauseDate(proofDue, locale, { withYear: false, withTime: true }) })}` : missingLine;
   const ratings = Math.min(currentStage?.ratingsCount ?? 0, CAUSE_V2_RATINGS_NEEDED);

@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { CAUSE_HOLD_COPY } from "./cause-hold.ts";
 import { CAUSE_V5_INCOME_COPY } from "./cause-v5-income.ts";
 import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
@@ -7,6 +8,7 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // {ex} is the exchange as `exchangeName` writes it ("Binance", "your exchange", "the practice exchange"), so a sentence
 // may start with it: `causeV5Copy` capitalizes the first letter. No line promises real money while the network is Testnet.
 export const CAUSE_V5_COPY = {
+  ...CAUSE_HOLD_COPY,
   ...CAUSE_V5_INCOME_COPY,
   // The exchange's name.
   "your exchange": ["exchange mo", "exchange kamu", "sàn của bạn"],

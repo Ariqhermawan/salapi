@@ -1,4 +1,5 @@
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
+import { listedPage } from "@/lib/server/causeControls";
 import { causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
 import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
@@ -10,7 +11,7 @@ const headers = { "Cache-Control": "no-store" };
 // once while it refreshes, and the function answers from a shared snapshot (lib/server/publicCatalogSnapshot.ts), so a
 // visit almost never waits on the Testnet reads. Guest data only; only verified (ok) pages are kept.
 const edge = { ...headers, "Vercel-CDN-Cache-Control": CATALOG_EDGE_CACHE };
-const catalogPage = publicCatalogSnapshot(["cause-catalog", "v1"], (before: string, browse: boolean) => publicCauseV1Catalog(before, browse));
+const catalogPage = publicCatalogSnapshot(["cause-catalog", "v1"], (before: string, browse: boolean) => listedPage(publicCauseV1Catalog(before, browse), browse));
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
   const phase = harness ?? usdcRolloutPhase();
   const listing = { role: causeDeploymentListingRole({ key: "v1" }, phase), listed: causeDeploymentListed({ key: "v1" }, phase) };
   // A harness spec's answer stays out of every cache [C21].
-  const result = harness ? await publicCauseV1Catalog(before, scope === "browse") : await catalogPage(before, scope === "browse");
-  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: harness ? headers : edge })
+  const result = await (harness ? catalogPage.fresh : catalogPage)(before, scope === "browse");
+  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: harness || result.partial ? headers : edge })
     : Response.json(result, { status: 503, headers });
 }

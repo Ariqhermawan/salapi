@@ -32,7 +32,11 @@ const SETTINGS: readonly unknown[] = ["set_paused", "set_unlisted", "end"];
  *  to 60 s, and then for the one visit that makes it ask again. And the public organizer profile's own (30 s in
  *  lib/server/causeOrganizer.ts, then at most 30 s at the edge). Never throws: the change itself is already made. */
 export function dropCatalogSnapshots(action: unknown): void {
-  if (!SETTINGS.includes(action)) return;
+  if (SETTINGS.includes(action)) dropCatalogSnapshotsNow();
+}
+
+/** The same, for a change that is not on Stellar: an admin held, hid or opened a cause (lib/server/causeControls.ts). */
+export function dropCatalogSnapshotsNow(): void {
   short.clear();
   // Not 0: that would also draw the page of whoever made the change once more, from a node that may be a ledger behind.
   try { revalidateTag(TAG, { expire: 1 }); }

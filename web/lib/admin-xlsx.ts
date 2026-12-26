@@ -59,7 +59,7 @@ const fromLookup = <T>(value: Lookup<T>, ok: (value: T) => Cell, none: Cell = nu
 export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: ReadonlySet<string>, now: Date, period: ExportPeriod = {},
   devices?: ReadonlyMap<string, readonly UserDevice[]> | null, identity?: Pick<DirectoryIdentity, "checks" | "passkeys">): Buffer {
   const withDevices = Boolean(devices);
-  const header = ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Tx terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID",
+  const header = ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Transaksi terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID",
     ...(withDevices ? ["Perangkat pertama", "Sistem operasi", "Browser", "Jumlah perangkat"] : []), ...(identity ? ["Verifikasi", "Jenis wallet"] : [])];
   const accounts: Cell[][] = rows.map(({ user, wallet, username, sentTx }) => {
     const created = Number.isFinite(Date.parse(user.created_at)) ? user.created_at : null;
@@ -103,21 +103,21 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     [text("Filter tanggal daftar", LABEL), text(periodLabel(period))],
     [],
     [text("Total akun asli", LABEL), num(rows.length, INTEGER)],
-    [text("Total tx terkirim", LABEL), num(totalTx, INTEGER)],
-    ...(snapshotAt ? [[text("Tx dari snapshot (WIB)", LABEL), num(excelWib(snapshotAt), DATETIME)]] : []),
-    ...(later ? [[text("Akun belum ada di snapshot", LABEL), num(later, INTEGER)]] : []),
-    ...(failedTx ? [[text("Akun dengan tx gagal dimuat", LABEL), num(failedTx, INTEGER)]] : []),
+    [text("Total transaksi terkirim", LABEL), num(totalTx, INTEGER)],
+    ...(snapshotAt ? [[text("Dari catatan harian (WIB)", LABEL), num(excelWib(snapshotAt), DATETIME)]] : []),
+    ...(later ? [[text("Akun belum ada di catatan harian", LABEL), num(later, INTEGER)]] : []),
+    ...(failedTx ? [[text("Akun dengan transaksi gagal dimuat", LABEL), num(failedTx, INTEGER)]] : []),
     ...(identity ? [[text("Akun terverifikasi", LABEL), identity.checks ? num(rows.filter(row => row.user.check === "approved").length, INTEGER) : failed],
       [text("Wallet passkey", LABEL), identity.passkeys ? num(rows.filter(row => row.user.passkey).length, INTEGER) : failed]] : []),
     [],
-    [text("Bulan daftar", HEADER), text("Akun", HEADER), text("Tx terkirim", HEADER)],
+    [text("Bulan daftar", HEADER), text("Akun", HEADER), text("Transaksi terkirim", HEADER)],
     ...[...months].sort(([a], [b]) => b.localeCompare(a)).map(([month, totals]) =>
       [month ? num(excelMonth(month), MONTH) : text("Tidak diketahui"), num(totals.accounts, INTEGER), num(totals.tx, INTEGER)]),
     ...deviceSummary(rows, devices),
   ];
   return xlsx([
-    { name: "Akun asli", widths: [20, 13, 34, 22, 60, 12, 11, 20, 8, 38, ...(withDevices ? [16, 16, 20, 10] : []), ...(identity ? [18, 13] : [])], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
-    { name: "Ringkasan", widths: [28, 20, 14], rows: summary },
+    { name: "Akun asli", widths: [20, 13, 34, 22, 60, 19, 11, 20, 8, 38, ...(withDevices ? [16, 16, 20, 10] : []), ...(identity ? [18, 13] : [])], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
+    { name: "Ringkasan", widths: [30, 20, 19], rows: summary },
   ]);
 }
 

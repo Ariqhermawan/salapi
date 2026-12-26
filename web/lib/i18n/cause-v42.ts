@@ -1,3 +1,4 @@
+import { CAUSE_HOLD_COPY } from "./cause-hold.ts";
 import { CAUSE_STATUS_COPY } from "./cause-status.ts";
 import type { Locale } from "./config";
 
@@ -7,6 +8,7 @@ import type { Locale } from "./config";
  * Terms follow the app's existing dictionaries ("fundraiser" / "galang dana" / "mục đích" for a cause).
  */
 export const CAUSE_V42_COPY = {
+  ...CAUSE_HOLD_COPY,
   "Sign-in status could not be verified. Try opening the report again.": ["Hindi ma-verify kung naka-sign in ka. Buksan ulit ang report.", "Status login-mu belum bisa dicek. Coba buka laporannya lagi.", "Chưa xác minh được trạng thái đăng nhập. Bạn mở lại báo cáo nhé."],
   "The report form could not be opened.": ["Hindi mabuksan ang report form.", "Formulir laporan gagal dibuka.", "Không mở được biểu mẫu báo cáo."],
   "Removed from saved": ["Tinanggal sa saved", "Dihapus dari Tersimpan", "Đã bỏ khỏi mục đã lưu"],

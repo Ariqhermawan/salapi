@@ -1,4 +1,6 @@
+import { controlKey } from "@/lib/cause-controls";
 import { publicCauseV1Page } from "@/lib/server/causeCampaignV1";
+import { readCauseControls } from "@/lib/server/causeControls";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
@@ -11,6 +13,8 @@ export async function GET(request: Request) {
     || !/^(?:0|[1-9]\d{0,19})$/.test(before) || BigInt(before) > 18_446_744_073_709_551_615n) {
     return Response.json({ ok: false, error: "Invalid cause cursor." }, { status: 400, headers });
   }
-  const result = await publicCauseV1Page(before);
-  return Response.json(result, { status: result.ok ? 200 : 503, headers });
+  const [result, controls] = await Promise.all([publicCauseV1Page(before), readCauseControls().catch(() => null)]);
+  if (!result.ok || !controls) return Response.json(result.ok ? { ok: false, error: "Cause data is unavailable. Refresh and try again." } : result, { status: 503, headers });
+  const { page } = result, campaigns = page.campaigns.filter(({ id }) => !controls.get(controlKey(page.contractId, id))?.hidden);
+  return Response.json({ ok: true, page: { ...page, campaigns } }, { headers });
 }

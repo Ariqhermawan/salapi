@@ -1,5 +1,6 @@
 import type { CauseV1Campaign } from "./cause-campaign-v1.ts";
 import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
+import { CAUSE_HELD } from "./cause-controls.ts";
 import { causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "./cause-deployment.ts";
 import { causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, causeV2ProofOpen, type CauseV2ClaimHold } from "./cause-v2-manage.ts";
 import { causeV2ProofDue } from "./cause-v2-view.ts";
@@ -54,10 +55,12 @@ const UNSETTLED = {
 const UNREAD = "Your withdrawals can't be loaded right now.";
 
 const NOT_HELD = { withdraw: false, proof: false };
-/** What a report on the cause holds back, as far as it is known. */
-export const causeV5Held = ({ held }: Pick<CauseV5HomeRow, "held">) => held && held !== "unread" ? held : NOT_HELD;
+/** What a report on the cause, or an admin, holds back, as far as it is known. */
+export const causeV5Held = ({ held }: Pick<CauseV5HomeRow, "held">): Exclude<NonNullable<CauseV5HomeRow["held"]>, "unread"> => held && held !== "unread" ? held : NOT_HELD;
 /** The few words of a step a report holds back. No chip of the card says it, so the card tells its sentence too. */
 export const REPORT_WAIT = "Salapi is checking a report" satisfies YouPhrase;
+/** The same of a cause an admin holds: no gift, no withdrawal, no fee. Photos of what was withdrawn stay the next step. */
+export const HOLD_WAIT = "Salapi paused this cause" satisfies YouPhrase;
 
 /** A Cause v5: a withdrawal that has not settled comes first, as its money has bought nothing yet and the next one waits
  *  for it. Then photos of what was withdrawn, the next withdrawal, and moving the fee and tips the photos opened. A step
@@ -76,12 +79,13 @@ export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "don
   if (photos && !held.proof)
     return act("photos", "Add photos", manage, { amount: money.unprovenUnits, fee: money.lockedUnits,
       why: !unproven ? "Show donors what their money bought. This opens your {fee}." : locked ? "Show donors what their {amount} bought. This opens your {fee}." : "Show donors what their {amount} bought." }, true);
+  if (held.paused && (state === "Open" || state === "Paused" || money.toWithdrawUnits !== "0" || money.openUnits !== "0")) return wait(HOLD_WAIT, { why: CAUSE_HELD });
   // A review never holds what photos have opened, so that is offered while the withdrawals wait.
   if (money.toWithdrawUnits !== "0" && !(held.withdraw && money.openUnits !== "0")) return held.withdraw ? wait(REPORT_WAIT, { why: "Salapi is checking a report. Withdrawals wait until this is done." })
     : act("withdraw", "Withdraw", `${manage}/withdraw`, row.held === "unread" ? { why: "{amount} is still in this cause.", amount: money.toWithdrawUnits }
     : first && BigInt(money.firstUnits) < BigInt(money.toWithdrawUnits) ? { why: "Ready to withdraw. The first {amount} checks your address.", amount: money.firstUnits }
       : { why: "{amount} is ready to withdraw.", amount: money.toWithdrawUnits }, true);
-  if (money.openUnits !== "0") return act("move", "Move {amount}", manage, { why: "Donors can see the photos. Your fee and tips are open.", amount: money.openUnits });
+  if (money.openUnits !== "0") return act("move", "Move {amount}", manage, { why: row.held === "unread" ? "Donors can see the photos." : "Donors can see the photos. Your fee and tips are open.", amount: money.openUnits });
   if (photos) return wait(REPORT_WAIT, { why: "Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest." });
   if (state === "Frozen") return wait("Salapi is checking this cause", { why: "Salapi stopped this cause and is checking it." });
   if (state === "Refunding" && row.poolUnits !== "0") return wait("Refunds are open", { why: "Refunds are open. Donors can take back what is left." });
@@ -97,11 +101,13 @@ const held = ({ reason, until }: CauseV2ClaimHold): OwnedCauseStep => reason ===
   : wait("The payout opens {date}", { why: "Donors checked your proof. The payout opens {date}.", date: until, clock: true });
 
 /** The earlier contracts pay out in stages: proof, three ratings, a day's wait, then the claim. `reported`: a report about
- *  the cause is open, which holds its payouts as the server does (claimHold, app/cause-v2-actions.ts); null when unread. */
-export function earlierCauseStep(key: Exclude<CauseRouteKey, "v5">, campaign: CauseV1Campaign | CauseV2Campaign, nowSeconds: bigint, reported: boolean | null): OwnedCauseStep {
+ *  the cause is open, which holds its payouts as the server does (claimHold, app/cause-v2-actions.ts); null when unread.
+ *  `paused`: an admin holds the cause, so nothing is claimed and no gift comes in. */
+export function earlierCauseStep(key: Exclude<CauseRouteKey, "v5">, campaign: CauseV1Campaign | CauseV2Campaign, nowSeconds: bigint, reported: boolean | null, paused = false): OwnedCauseStep {
   const manage = `/manage/${causeRouteId(key, campaign.id)}`, { state } = campaign, stage = campaign.stages[campaign.currentStage];
   if (key !== "v1") {
     const cause = campaign as CauseV2Campaign;
+    if (paused && !causeV2ProofOpen(cause) && (state === "Funding" || causeV2Claimable(cause) || causeV2FeeStage(cause) >= 0)) return wait(HOLD_WAIT, { why: CAUSE_HELD });
     const holdOf = (index: number) => causeV2ClaimHold(cause.stages[index].approvedAt, nowSeconds, reported === true);
     const hold = causeV2Claimable(cause) ? holdOf(cause.currentStage) : null;
     if (causeV2Claimable(cause) && !hold) return act("claim", "Claim", `${manage}/claim`,

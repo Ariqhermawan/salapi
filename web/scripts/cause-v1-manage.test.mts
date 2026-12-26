@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 import { appRequire } from "./app-require.ts";
+import { noControls } from "./cause-deployments-stub.mts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
@@ -291,7 +292,7 @@ test("Your causes holds a claim while a report is open, and never says the money
     const { readOwnedCausePages } = appRequire({ stubs: {
       "@/app/cause-v1-actions": { causeV1ReadOwnedCauses: async () => NONE }, "@/app/cause-v5-actions": { causeV5OwnedCauses: async () => NO_V5 },
       "@/app/cause-v2-actions": { causeV2ReadOwnedCauses: async (_before: string, key: string) => key === "v3" ? { ...NONE, causes } : NONE },
-      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => { assert.equal(table, "cause_reports"); return query; } }) },
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => { assert.equal(table, "cause_reports"); return query; } }) }, "@/lib/server/causeControls": noControls,
     } })<typeof import("../app/owned-causes-actions.ts")>("@/app/owned-causes-actions");
     const { addOwnedCauses } = ownedList();
     return addOwnedCauses(null, await readOwnedCausePages("0", "0", "0", "0", "0")).causes.map(cause => cause.step.why);
