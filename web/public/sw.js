@@ -60,17 +60,24 @@ const PAGE_WAIT_MS = 15_000;
 
 // Each file is saved on its own: cache.addAll keeps nothing when one file fails, so one lost answer used to cost every
 // picture, for good. A file that does not arrive keeps the copy of the version before (activate deletes that cache
-// next); with no copy either it stays missing until the next call. Never rejects: that would hold back the update.
+// next), marked, so that the next call tries for the current file again; with no copy either it stays missing until then.
+// Never rejects: that would hold back the update.
+const FORMER = "x-salapi-former";
 const saveMissing = async () => {
   try {
     const cache = await caches.open(CACHE);
     await Promise.allSettled(ASSETS.map(async (path) => {
-      if (await cache.match(path)) return;
+      const kept = await cache.match(path);
+      if (kept && !kept.headers.has(FORMER)) return;
       try {
-        await cache.add(path);
+        // Checked with the server: the browser may hold yesterday's drawing for a day, and what is saved here stays.
+        await cache.add(new Request(path, { cache: "no-cache" }));
       } catch {
-        const former = await caches.match(path);
-        if (former) await cache.put(path, former);
+        const former = !kept && await caches.match(path);
+        if (!former) return;
+        const headers = new Headers(former.headers);
+        headers.set(FORMER, "1");
+        await cache.put(path, new Response(former.body, { headers }));
       }
     }));
   } catch {

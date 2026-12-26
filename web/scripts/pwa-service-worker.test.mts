@@ -29,7 +29,8 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
     return stores.get(name)!;
   };
   runInNewContext(source, {
-    URL, Response,
+    URL, Response, Headers,
+    Request: class { url: string; cache?: string; constructor(path: string, init?: { cache?: string }) { this.url = key(path); this.cache = init?.cache; } },
     setTimeout(run: () => void, ms: number) { timers.set(timers.size + 1, { run, ms }); return timers.size; },
     clearTimeout(id: number) { timers.delete(id); },
     self: {
@@ -49,12 +50,14 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
         if (options.cacheFailure) throw new Error("storage unavailable");
         const store = storeFor(name);
         // As the browser does: nothing is kept unless every file of the call arrived.
-        const addAll = async (paths: string[]) => {
-          if (offline || paths.some(path => missing.has(path))) throw new TypeError("Failed to fetch");
-          for (const path of paths) store.set(key(path), new Response("fresh " + path));
+        const addAll = async (requests: (string | { url: string; cache?: string })[]) => {
+          const files = requests.map(request => ({ path: new URL(key(request)).pathname, checked: typeof request !== "string" && request.cache === "no-cache" }));
+          if (offline || files.some(({ path }) => missing.has(path))) throw new TypeError("Failed to fetch");
+          // Without "no-cache" the browser may hand out the copy it kept for a day instead of the server's file.
+          for (const { path, checked } of files) store.set(key(path), new Response((checked ? "fresh " : "a day old ") + path));
         };
         return {
-          addAll, add: (path: string) => addAll([path]),
+          addAll, add: (request: string | { url: string }) => addAll([request]),
           async match(request: string | { url: string }) { return store.get(key(request))?.clone(); },
           async put(request: string | { url: string }, response: Response) {
             writes.push({ cache: name, url: key(request) });
@@ -133,7 +136,7 @@ test("one file that fails to arrive does not lose the others, and is fetched lat
   assert.equal(await (await sw.fetchEvent(LIGHT))!.text(), "fresh " + LIGHT);
 });
 
-test("an update whose files do not arrive still installs, and keeps the copies of the version before", async () => {
+test("an update whose files do not arrive still installs, keeps the copies of the version before, and replaces them later", async () => {
   const sw = setup();
   for (const path of ASSETS) sw.seed("salapi-v7", path, "v7 " + path);
   sw.missing.add(DARK);
@@ -141,8 +144,17 @@ test("an update whose files do not arrive still installs, and keeps the copies o
   await sw.runLifecycle("activate");
   assert.deepEqual([sw.deleted, saved(sw)], [["salapi-v7"], all]);
   sw.setOffline(true);
-  assert.equal(await (await sw.fetchEvent(DARK))!.text(), "v7 " + DARK);
-  assert.equal(await (await sw.fetchEvent(LIGHT))!.text(), "fresh " + LIGHT);
+  const shown = async (path: string) => (await sw.fetchEvent(path))!.text();
+  assert.deepEqual([await shown(DARK), await shown(LIGHT)], ["v7 " + DARK, "fresh " + LIGHT]);
+  await sw.runLifecycle("message", "save-missing");
+  assert.equal(await shown(DARK), "v7 " + DARK, "a second failure keeps the copy too");
+  sw.setOffline(false);
+  sw.missing.clear();
+  await sw.runLifecycle("message", "save-missing");
+  assert.equal(await shown(DARK), "fresh " + DARK, "the older copy is not kept for good");
+  sw.stores.get("salapi-v8")!.set(ORIGIN + DARK, new Response("saved " + DARK));
+  await sw.runLifecycle("message", "save-missing");
+  assert.equal(await shown(DARK), "saved " + DARK, "a current file is not downloaded again");
 });
 
 test("without any storage the worker still installs", async () => {
