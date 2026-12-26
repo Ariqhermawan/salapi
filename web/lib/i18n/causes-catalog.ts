@@ -41,6 +41,8 @@ export const CAUSES_CATALOG_COPY = {
   // vi writes the goal after a slash, as the cause page does: "trên $1,500" also reads "over $1,500".
   "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "/ {goal}"],
   "of {goal}": ["sa {goal}", "dari {goal}", "/ {goal}"],
+  // A full bar on a cause that still takes gifts (lib/cause-deployment.ts causeGoalMetStillOpen): in place of the goal.
+  "Goal met, still open": ["Abot na ang goal, bukas pa", "Target tercapai, masih buka", "Đủ mục tiêu, vẫn nhận"],
   // An earlier XLM cause's card once lists read in dollars and no quote is at hand: the goal alone, after "Value unavailable".
   "Goal {goal}": ["Target {goal}", "Target {goal}", "Mục tiêu {goal}"],
   // For you on Causes (owner decision 14 Dec 2026): the tab, and why each card is there.

@@ -46,6 +46,11 @@ test("anyone reads every withdrawal that arrived and the photos, newest first, a
   const [proof, out] = body.history!;
   assert.deepEqual(proof.photos?.map(src => src.replace(/[a-f0-9]{64}/, "<hash>")), ["/api/public/cause-campaign-v5/7/proof/<hash>/0"]);
   assert.deepEqual([out.note, out.hash], [FIRST_WITHDRAWAL_NOTE, w.tables.cause_v5_withdrawals[0].withdraw_hash], "the receipt is the cause's own transaction");
+  // The fees are the ones saved with the withdrawal, and with what arrived they are all that left the cause.
+  const [saved] = w.tables.cause_v5_withdrawals;
+  assert.deepEqual(out.fees, { salapi: (BigInt(String(saved.vault_units)) + BigInt(String(saved.salapi_units))).toString(), organizer: String(saved.organizer_units) });
+  assert.equal(BigInt(out.units!) + BigInt(out.fees!.salapi) + BigInt(out.fees!.organizer), BigInt(String(saved.gross_units)));
+  assert.notEqual(out.fees!.organizer, "0");
   const said = JSON.stringify(body);
   for (const secret of [TO.address, TO.memo, "binance", "destination", "memo", String(w.tables.cause_v5_withdrawals[0].forward_hash)]) assert.ok(!said.toLowerCase().includes(secret.toLowerCase()), secret);
 });
@@ -61,6 +66,18 @@ test("money that left the cause and has not arrived is the organizer's to read, 
   Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); w.chain.now += 60n;
   const [stopped] = await ownRead(w);
   assert.deepEqual([stopped.underway, stopped.returned, (await publicRead(w)).body], [undefined, true, { ok: true, history: [] }]);
+});
+
+test("when Salapi stops a cause, the organizer fees no proof had opened are the donors' again, also of money that arrived", async () => {
+  const w = world(), fees = async () => (await publicRead(w)).body.history!.filter(item => item.kind === "out").map(item => item.fees!.returned);
+  await withdraw(w); prove(w);
+  assert.ok((await w.actions.causeV5MarkSeen(String(w.rows()[0].id))).ok);
+  w.chain.now += 100n;
+  await withdraw(w, { grossUnits: "200000000", note: "More books" });
+  assert.deepEqual(await fees(), [undefined, undefined], "held or paid, it is still the organizer's");
+  Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); w.chain.now += 60n;
+  assert.deepEqual(await fees(), [true, undefined], "the photos had already opened the first one");
+  assert.deepEqual((await ownRead(w)).filter(item => item.kind === "out").map(item => item.fees!.returned), [true, undefined]);
 });
 
 test("the organizer also reads what of their fee and tips moved to Personal, as much as the contract says", async () => {
@@ -124,7 +141,7 @@ test("the address takes one whole cause id and nothing else, and answers for no 
 // ── Cause v2 to v4: stages ───────────────────────────────────────────────────────────────────────────────────────────
 
 const creator = "G" + "A".repeat(55), contractId = "C" + "3".repeat(55), proofHash = "ab".repeat(32);
-const stage = (over: Record<string, unknown> = {}) => ({ funded: "250000000", organizerFee: "0", proofHash: null, released: false, ...over });
+const stage = (over: Record<string, unknown> = {}) => ({ funded: "250000000", vaultFee: "2551020", salapiFee: "2551020", organizerFee: "0", proofHash: null, released: false, ...over });
 const operation = (action: string, stageIndex: number, hash: string, at: string) => ({ contract_id: contractId, campaign_id: "4", wallet_address: creator, action, status: "confirmed",
   transaction_hash: hash.repeat(64), receipt: { campaignId: "4", stageIndex }, confirmed_at: at });
 const staged = (stages: unknown[], operations: unknown = [], notes = new Map<string, string>(), feeClaims?: (string | null)[]) => causeStageHistory({ key: "v4", contractId, operations, notes,
@@ -135,11 +152,11 @@ test("a stage's payout and proof come from the contract; a saved record adds the
   const items = staged(stages, [operation("release", 0, "b", "2026-12-12T09:00:00Z"), operation("submit_proof", 0, "a", "2026-12-10T09:00:00Z")], new Map([[proofHash, "Forty kits"]]));
   assert.deepEqual(items, [
     { id: "proof:1", kind: "proof", at: null, stage: 2, photos: [] },
-    { id: "out:0", kind: "out", at: Date.parse("2026-12-12T09:00:00Z"), stage: 1, units: "250000000", hash: "b".repeat(64) },
+    { id: "out:0", kind: "out", at: Date.parse("2026-12-12T09:00:00Z"), stage: 1, units: "250000000", fees: { salapi: "5102040", organizer: "0" }, hash: "b".repeat(64) },
     { id: "proof:0", kind: "proof", at: Date.parse("2026-12-10T09:00:00Z"), stage: 1, note: "Forty kits", photos: ["/api/public/cause-campaign-v4/4/proof/0/image"] },
   ]);
   // Nothing on record: the money the contract released is still said, and a cause of one stage names no stage.
-  assert.deepEqual(staged([stage({ released: true })]), [{ id: "out:0", kind: "out", at: null, units: "250000000" }]);
+  assert.deepEqual(staged([stage({ released: true })]), [{ id: "out:0", kind: "out", at: null, units: "250000000", fees: { salapi: "5102040", organizer: "0" } }]);
   assert.deepEqual(staged([stage()]), []);
   // A record alone moves nothing, and neither does another cause's.
   assert.deepEqual(staged([stage()], [operation("release", 0, "b", "2026-12-12T09:00:00Z")]), []);
@@ -190,6 +207,14 @@ test("a stage cause's history needs its record on Stellar and both of its tables
   }
 });
 
+test("a stage's payout names the fees the contract recorded for it", () => {
+  // v4-1 on Stellar Testnet: 54.00 given, 50.22 paid out, 0.54 and 0.54 to Salapi, 2.70 set apart for the organizer.
+  const real = stage({ funded: "502200000", vaultFee: "5400000", salapiFee: "5400000", organizerFee: "27000000", released: true });
+  const [out] = staged([real], [], undefined, [null]);
+  assert.deepEqual([out.units, out.fees], ["502200000", { salapi: "10800000", organizer: "27000000" }]);
+  assert.match(drawn([out]).words, /^\|\$50\.22 withdrawn\|Fees: Salapi 2% \$1\.08\| · \|organizer \$2\.70\|$/);
+});
+
 // ── The one list both screens draw ───────────────────────────────────────────────────────────────────────────────────
 
 const drawn = (items: CauseHistoryItem[] | null | undefined, over: Record<string, unknown> = {}, locale = "en") => {
@@ -219,11 +244,32 @@ test("each row says what happened, and only what has a public transaction has a 
   assert.match(words, /^\|\$5\.45 moved to Personal\|Photos added\|Stage 2 · Forty kits\|Photos added\|These photos can't be shown right now\.\|\$15\.00 on its way\|Has not arrived yet · First small withdrawal[^|]*\|Receipt\|/);
   assert.equal(html.match(/<img/g)?.length, 2);
   assert.equal(drawn([{ id: "fee:0", kind: "moved", at: null, units: "7500000", fee: true, stage: 1 }]).words, "|$0.75 fee paid to you|Stage 1|");
-  assert.equal(drawn([{ id: "out:0", kind: "out", at: T0, units: "150000000", returned: true }]).words, "|$15.00 goes back to donors|Salapi stopped it before it reached the organizer|");
+  assert.equal(drawn([{ id: "out:0", kind: "out", at: T0, units: "150000000", returned: true, fees: { salapi: "3225806", organizer: "0" } }]).words, "|$15.00 goes back to donors|Salapi stopped it before it reached the organizer|Fees: Salapi 2% $0.32|");
   // Four show, then the rest on a tap.
   assert.equal(html.match(/<li/g)?.length, 4);
   assert.match(words, /\|Show all 6\|$/);
   assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]), [`https://stellar.expert/explorer/testnet/tx/${hash}`]);
+});
+
+test("each withdrawal says what was cut from it, and a cut nobody could read is never zero", () => {
+  const row = { id: "out:0", kind: "out", at: null, units: "150000000" } as const, fees = { salapi: "3225806", organizer: "8064516" };
+  assert.match(drawn([{ ...row, fees }]).words, /\|Fees: Salapi 2% \$0\.32\| · \|organizer \$0\.80\|/);
+  assert.match(drawn([{ ...row, fees }], {}, "id").words, /\|Biaya: Salapi 2% \$0\.32\| · \|penggalang dana \$0\.80\|/);
+  assert.match(drawn([{ ...row, underway: true, fees }]).words, /organizer \$0\.80/);
+  // A stopped cause gives a fee that was still held back to its donors: it is no cost of theirs, whether the money arrived or not.
+  for (const state of [{}, { returned: true }] as const) assert.match(drawn([{ ...row, ...state, fees: { ...fees, returned: true } }]).words, /\|Fees: Salapi 2% \$0\.32\| · \|\$0\.80 back to donors\|/);
+  assert.match(drawn([{ ...row, fees: { salapi: "3061224", organizer: "0" } }]).words, /\|Fees: Salapi 2% \$0\.30\|$/, "no organizer fee, no word about one");
+  // An answer kept at the edge from before the fees were in it.
+  const unread = drawn([row]).words;
+  assert.match(unread, /\|The fees of this withdrawal can't be shown right now\.\|/);
+  assert.doesNotMatch(unread, /\$0\.00|Fees:/);
+  // Only money for the work has a cut: photos, and the organizer's own fee, do not.
+  assert.doesNotMatch(drawn([{ id: "proof:0", kind: "proof", at: null, photos: [] }, { id: "fee:0", kind: "moved", fee: true, at: null, units: "1" }]).words, /[Ff]ees/);
+  // A cause that held XLM names its own money, or says that its value is not known.
+  const xlm = (feeAmount: unknown) => drawn([{ ...row, fees }], { amount: () => "15.00 XLM", feeAmount }).words;
+  assert.match(xlm((_: unknown, units: string, part: string) => `${part}:${units} XLM`), /\|Fees: Salapi 2% salapi:3225806 XLM\| · \|organizer organizer:8064516 XLM\|/);
+  assert.match(xlm(() => null), /can't be shown right now/);
+  assert.doesNotMatch(xlm(() => null), /\$/);
 });
 
 test("every word of the list is in four languages, keeps its figures, and names no place the money went to", () => {

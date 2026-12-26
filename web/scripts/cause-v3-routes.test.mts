@@ -200,7 +200,7 @@ test("/causes draws the USDC list in its HTML: only as the main list, whole, and
 
 test("Home draws the same list's open causes in its HTML, as its own read would, and nothing it cannot verify", async () => {
   const row = (id: string, fields: Record<string, unknown> = {}) => ({ id, title: `Cause ${id}`, category: "Education", coverSrc: null, createdAt: id,
-    fundingDeadline: "900", goal: "100", netTotal: "5", recentDonorCount: null, donorCount: 2, state: "Funding", paused: false, summary: "Never sent to Home", ...fields });
+    fundingDeadline: "900", goal: "100", total: "5", netTotal: "5", recentDonorCount: null, donorCount: 2, state: "Funding", paused: false, summary: "Never sent to Home", ...fields });
   const answer = (causes: unknown[]) => async (_offset: number, _browse: boolean, deployment: { key: string }) =>
     ({ ok: true, page: { contractId: "C", now: "500", nextOffset: null, causes: deployment.key === "v3" ? causes : [row("7")] } });
   const home = (causes: unknown[]) => publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), undefined, answer(causes) as never).api.firstHomeCauses();
@@ -516,7 +516,7 @@ const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 function homeCause(id: string, createdAt: number): HomeCause {
   return { id, title: `Cause ${id}`, category: "Medical", coverSrc: null, createdAt: String(createdAt), fundingDeadline: String(now + 86_400),
-    goal: "100000000", netTotal: "1000000", recentDonorCount: 0 };
+    goal: "100000000", total: "1000000", netTotal: "1000000", recentDonorCount: 0 };
 }
 async function withFetch<T>(answer: (url: string) => Response | Promise<Response>, run: () => Promise<T>): Promise<T> {
   const original = globalThis.fetch;

@@ -27,6 +27,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
+import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
 import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import CausePeek, { pickHead } from "@/components/CausePeek";
@@ -171,7 +172,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
             organizer={organizer ? organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}` : null}
             photoUrl={organizer ? photos.get(organizer.wallet) ?? null : null} place={organizer?.place}
             tag={<><Icon size={14} aria-hidden="true" />{copy(label)}</>} note={daysLeftText(locale, causeDaysLeft(cause.fundingDeadline, now))}
-            raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} />
+            raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} goalMet={causeGoalMetStillOpen(cause)} />
         </button></li>;
       })}
     </SwipeStrip> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}

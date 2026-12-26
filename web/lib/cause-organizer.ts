@@ -6,7 +6,7 @@ import type { OrganizerSocials } from "./organizer-socials";
 import type { GivingSummary } from "./you-profile";
 import type { YouCause } from "./you-causes";
 
-export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
+export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "total" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
   version: "v1" | "v2" | "v3" | "v4" | "v5";
   /** The deployment's token: v3 on is USDC, v1 and v2 XLM. Absent from an older server: XLM. */
   asset?: "XLM" | "USDC";

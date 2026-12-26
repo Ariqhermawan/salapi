@@ -36,6 +36,8 @@ export type CauseV5PublicWithdrawal = {
   vaultUnits: string;
   salapiUnits: string;
   organizerUnits: string;
+  /** Salapi stopped the cause before a proof opened `organizerUnits`: that fee is the donors' again, also when the money arrived. */
+  feeReturned?: true;
   /** What the organizer wrote for donors. For the first small withdrawal the server writes it. */
   note: string;
   at: number;

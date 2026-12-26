@@ -4,16 +4,17 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightUpLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightUpLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiHeartFill, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
 import { replaceAppView } from "@/lib/ui/app-navigation";
-import { activityAmountParts, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, parseWalletActivityDetailId, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityAmountParts, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, foldGiftTipRows, parseWalletActivityDetailId, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type GiftTipRow, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
-import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
+import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind, receiptTitle } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
+import { causeCopy } from "@/lib/i18n/cause-v42";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -26,8 +27,6 @@ import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import type { Locale } from "@/lib/i18n/config";
 import { causeRowCover, donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
 import MediaImg from "@/components/ui/MediaImg";
-import SwipeStrip from "@/components/ui/SwipeStrip";
-import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { formatLocal } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
 import {
@@ -359,7 +358,9 @@ export default function ActivityScreen() {
   // for, so there it is said beside every list.
   const activeFilter = web ? webFilter : filter;
   const filterUnread = Boolean(personal.labelsUnread) && personal.items.length > 0 && (web || activeFilter === "topup" || activeFilter === "withdraw");
-  const filteredItems = web ? personal.items.filter(WEB_ACTIVITY_FILTERS[webFilter]) : filterWalletActivity(personal.items, filter);
+  // The phone writes a tip given with a gift inside that gift. Joined here, before the filters, and never kept.
+  const phoneRows = web ? [] : foldGiftTipRows(personal.items, Boolean(personal.nextCursor));
+  const filteredItems: GiftTipRow[] = web ? personal.items.filter(WEB_ACTIVITY_FILTERS[webFilter]) : filterWalletActivity(phoneRows, filter);
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
   const webTable = web && tab === "personal" && !isLocalPreview && personal.items.length > 0;
   const webRow = webTable ? filteredItems.find(item => item.id === webPick) ?? filteredItems[0] : undefined;
@@ -379,8 +380,6 @@ export default function ActivityScreen() {
   const newestMovement = isLocalPreview || personal.status !== "ready" ? null : newestNotice(personal.items.map(item => item.createdAt));
   useEffect(() => { if (owner && newestMovement !== null) noteInboxLatest(owner, newestMovement); }, [owner, newestMovement]);
   const identitiesByAddress = new Map(personal.identities.map(identity => [identity.address, identity]));
-  // The face on a gift's photo: the organizer's public profile photo, read once the rows are drawn. None: the amount alone.
-  const organizerPhotos = usePublicAccountPhotos(personal.items.map(item => item.context?.organizer), !web);
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
   const webReceiptId = webReceipt?.id ?? null;
   // Not among the rows (an older payment, no list at all), or not on a computer: its own page shows it.
@@ -524,60 +523,65 @@ export default function ActivityScreen() {
       </span>
     </li>, row];
   }
-  // The phone's diary (owner pick "Geser", 23 Dec 2026): a gift is its cause's bright photo with the organizer's face on
-  // it, any other movement a line with the app's drawing and the other person's photo (a payout or refund: its cause's
-  // photo). The whole row opens the receipt.
-  function phoneItem(receipt: WalletActivityItem) {
-    const { context, kind, purpose, identitySide, identityName, counterpartIdentity, hiddenTipper, coverProps, received, atTime, equivalent, usdLine,
+  // The phone's list (owner pick A, 26 Dec 2026): every movement is one row of the same shape: a picture, who or what it is
+  // with, what and when, the amount on the right. A gift, refund or payout has its cause's photo; Send, Receive, a tip,
+  // Welcome USDC and a vault gift keep the app's drawing, with the other person's photo on it. The row opens the receipt.
+  function phoneItem(receipt: GiftTipRow) {
+    const { context, kind, purpose, identityName, counterpartIdentity, hiddenTipper, coverProps, received, atTime, equivalent, usdLine,
       ActivityIcon, kindLabel, amountParts, native, detailHref, art, label } = rowOf(receipt);
-    const gift = kind === "donation";
     const selected = expanded === receipt.id;
     const cover = causeRowCover(context);
-    const face = context?.organizer ? organizerPhotos.get(context.organizer) : undefined;
-    // A gift's photo already says where the money went, so its figure has no sign.
-    const usd = gift ? usdLine?.replace("−", "") : usdLine;
-    const nativeAmount = <strong data-activity-native-amount>{gift ? amountParts.figure : native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}</strong>;
+    // Only money in has a sign: a row's words already say that the rest went out. The spoken label keeps it.
+    const usd = received ? usdLine : usdLine?.replace("−", "");
+    const nativeAmount = <strong data-activity-native-amount>{received ? native : amountParts.figure}{amountParts.unit ? <small> {amountParts.unit}</small> : null}</strong>;
     // A USDC viewer's XLM row: its dollars at the time alone, or "Value unavailable".
-    const amount = <span className={diary.amount} data-in={received && !gift ? "" : undefined}>
+    const amount = <span className={diary.amount} data-in={received ? "" : undefined}>
       {atTime ? <strong data-activity-equivalent="at-time" data-activity-value-unavailable={usdLine ? undefined : ""}>{usd ?? r("valueUnavailable")}</strong>
         : usdLine ? <><strong data-activity-equivalent="fresh">{usd}</strong>{nativeAmount}</> : nativeAmount}
     </span>;
-    const time = <time className={diary.time} dateTime={receipt.createdAt}>{clock.format(new Date(receipt.createdAt))}</time>;
-    const photo = cover ? <MediaImg {...coverProps} src={cover} sizes={gift ? "(max-width: 639px) 50vw, 204px" : "88px"} minWidth={gift ? 384 : 128} aria-hidden="true" />
-      : <ActivityIcon size={24} aria-hidden="true" />;
+    // The tip inside this payment. An unread one says nothing, never "no tip".
+    const tipUnits = context?.tipUnits;
+    const tip = tipUnits && BigInt(tipUnits) > 0n ? causeCopy(locale)("incl. {amount} tip", { amount: activityAmountParts({ amountStroops: tipUnits, asset: receipt.asset }).figure }) : null;
+    const [title, what] = kind === "topup" ? [receiptTitle(receipt, locale), h("toBalance")]
+      : kind === "withdrawal" ? [kindLabel, purpose || counterpartIdentity?.handle ? h("to", { name: identityName }) : h("toAnotherWallet")]
+        : [identityName, receiptTitle(receipt, locale)];
     // The person on the other side stands on the drawing; the drawing alone says a gift from Salapi or to the vault.
     const person = kind !== "transfer" || receipt.grant ? null : counterpartIdentity
-      ? <AccountAvatar name={identityName.replace(/^@/, "")} photoUrl={counterpartIdentity.photoUrl} size={36} alt="" />
-      : hiddenTipper ? null : <span className={diary.wallet} aria-hidden="true"><RiWalletLine size={18} aria-hidden="true" /></span>;
+      ? <AccountAvatar name={identityName.replace(/^@/, "")} photoUrl={counterpartIdentity.photoUrl} size={22} alt="" />
+      : hiddenTipper ? null : <span className={diary.wallet} aria-hidden="true"><RiWalletLine size={12} aria-hidden="true" /></span>;
     const rowProps = {
-      className: gift ? diary.gift : diary.line,
-      "aria-label": `${label} ${h("viewDetails")}`,
+      className: diary.row,
+      "aria-label": `${label} ${tip ? `${tip}. ` : ""}${h("viewDetails")}`,
       "data-activity-receipt-trigger": receipt.id,
       "data-cover": cover ? "" : undefined,
       "data-art": cover ? undefined : art,
     };
-    const row = gift ? <>
-      <span className={diary.photo}>{photo}</span>
-      <span className={diary.text}>
-        <span className={diary.sum} data-face={face ? "" : undefined}>{face ? <AccountAvatar name={identityName} photoUrl={face} size={36} alt="" /> : null}{amount}</span>
-        <span className={diary.title}>{identityName}</span>
-        {time}
-      </span>
-    </> : <>
+    const row = <>
       {art && !cover ? <span className={diary.mark} data-art={art}><span className={diary.art} aria-hidden="true" />{person}</span>
-        : <span className={diary.mark} data-tile="">{photo}</span>}
-      <span className={diary.lineText}><span className={diary.title}>{[kindLabel, identitySide, identityName].filter(Boolean).join(" ")}</span>{time}</span>
-      {amount}
+        : <span className={diary.mark}>
+          <span className={diary.pic} data-round={context?.type.startsWith("campaign-") ? undefined : ""}>
+            {cover ? <MediaImg {...coverProps} src={cover} sizes="44px" minWidth={128} aria-hidden="true" /> : <ActivityIcon size={22} aria-hidden="true" />}</span>
+          {cover ? <span className={diary.badge} data-in={received ? "" : undefined} aria-hidden="true">{received ? <RiArrowLeftDownLine size={12} /> : <RiHeartFill size={12} />}</span> : null}
+        </span>}
+      <span className={diary.main}>
+        <span className={diary.words}>
+          <span className={diary.title}>{title}</span>
+          <span className={diary.sub}><span><span>{what}</span><time dateTime={receipt.createdAt}>{clock.format(new Date(receipt.createdAt))}</time>{tip ? <span data-activity-tip="">{tip}</span> : null}</span></span>
+        </span>
+        {amount}
+      </span>
     </>;
+    // A gift that holds a tip sent on its own names that tip's receipt, so both stay a tap away.
+    const href = detailHref && receipt.tipReceiptId ? `${detailHref}?tip=${receipt.tipReceiptId}` : detailHref;
     return <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"}>
       {/* No prefetch, on sight or on hover, focus or press: Next holds a tap until a prefetch of its screen that is
           still on the way has arrived, and a prefetch is the browser's lowest priority, so on a busy connection
           (the list's photos loading) the receipt waited behind them (as the tab bar did, PR #385). The tap's own
           request brings the receipt's frame (app/activity/[id]/loading.tsx, drawn from this row) first. */}
-      {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}>{row}</Link> :
+      {href ? <Link href={href} prefetch={false} {...rowProps}>{row}</Link> :
         <button type="button" {...rowProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
           onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{row}</button>}
-      {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
+      {!href && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
         locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={donationRowCover(context)}
         onClose={() => setExpanded(null)} /> : null}
     </li>;
@@ -722,16 +726,13 @@ export default function ActivityScreen() {
                     <ol className={styles.webTable} aria-label={m("Confirmed wallet transfers")}>
                       {filteredItems.map(webItem)}
                     </ol></> : <div className="sl-stagger" role="group" aria-label={m("Confirmed wallet transfers")}>
-                      {activityDiary(filteredItems, item => receiptKind(item) === "donation").map((month, index) => <section key={month.key} className={diary.month}>
+                      {activityDiary(filteredItems).map((month, index) => <section key={month.key} className={diary.month}>
                         {/* The last month on screen is whole only once no earlier page is left. */}
-                        <ActivityMonthHead at={month.at} items={personal.items} whole={!personal.nextCursor || monthRange(personal.items[personal.items.length - 1].createdAt).from < monthRange(month.at).from}
+                        <ActivityMonthHead at={month.at} items={phoneRows} whole={!personal.nextCursor || monthRange(personal.items[personal.items.length - 1].createdAt).from < monthRange(month.at).from}
                           given={filter === "all" || filter === "donated"} owner={index === 0 ? owner : null} refreshKey={headId} />
                         {month.days.map(day => <section key={day.key} className={diary.day}>
-                          <ActivityDayHead at={day.at} label={activityDayLabel(day.at, locale)} gifts={day.items.filter(item => receiptKind(item) === "donation")}
-                            whole={!personal.nextCursor || new Date(personal.items[personal.items.length - 1].createdAt).toDateString() !== day.key} />
-                          {day.runs.map(run => !run.gifts ? <ul key={run.key} className={diary.lines}>{run.items.map(phoneItem)}</ul>
-                            : run.items.length > 2 ? <SwipeStrip key={run.key} size="gift">{run.items.map(phoneItem)}</SwipeStrip>
-                              : <ul key={run.key} className={diary.gifts} data-n={run.items.length}>{run.items.map(phoneItem)}</ul>)}
+                          <ActivityDayHead at={day.at} label={activityDayLabel(day.at, locale)} />
+                          <ul className={diary.card}>{day.items.map(phoneItem)}</ul>
                         </section>)}
                       </section>)}
                     </div>

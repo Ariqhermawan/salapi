@@ -16,7 +16,7 @@ const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 
 function cause(id: string, fields: Partial<HomeCause> = {}): HomeCause {
   return { id, title: `Cause ${id}`, category: "Medical", coverSrc: null, createdAt: String(now - 86_400),
-    fundingDeadline: String(now + 1), goal: "100000000", netTotal: "1000000", recentDonorCount: 0, ...fields };
+    fundingDeadline: String(now + 1), goal: "100000000", total: fields.netTotal ?? "1000000", netTotal: "1000000", recentDonorCount: 0, ...fields };
 }
 
 function page(causes: HomeCause[], nextBefore: string | null) {

@@ -365,7 +365,7 @@ function tipServer(options: ServerOptions = {}) {
     recordOrganizerTip(input: unknown): Promise<{ id: string } | null>;
     readOrganizerTipsPage(wallet: unknown, before?: string | null): Promise<tip.OrganizerTipsPage>;
     organizerTipsReady(): Promise<boolean>;
-    attachOrganizerTips(wallet: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string> }>;
+    attachOrganizerTips(wallet: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string>; unread: boolean }>;
     preparedTransactionHash(xdr: string): string | null;
     isSavedTransaction(xdr: string, networkHash: string): Promise<boolean>;
   }>("@/lib/server/organizerTips");
@@ -675,6 +675,13 @@ test("an Anonymous tip row carries no tipper wallet or fee payer, even when the 
   assert.match(detail, /t\("anonymousTipNote"\)/);
   assert.match(read("../components/screens/ActivityReceiptSheet.tsx"), /const stellarHref = hiddenTipper \? null : explorerUrl\(receipt\.hash\);/);
   assert.match(read("../components/screens/NotificationsScreen.tsx"), /!item\.context && !anonymousTip\(item\) \? handles\.get/);
+});
+
+test("tips that could not be read are said to be unread, never taken for plain sends", async () => {
+  const sent = item({}), unread = async (options: ServerOptions, rows = [sent]) => (await tipServer(options).api.attachOrganizerTips(tipper, rows, owner)).unread;
+  assert.equal(await unread({ rows: [] }), false);
+  assert.equal(await unread({ error: true }, []), false, "nothing to read");
+  for (const options of [{ error: true }, { tipsError: true }, { intentsError: true }]) assert.equal(await unread(options), true, JSON.stringify(options));
 });
 
 test("migration missing: the saved review alone keeps an Anonymous tip anonymous, and nothing is written", async () => {

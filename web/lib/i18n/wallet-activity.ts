@@ -94,8 +94,9 @@ const copy = {
   hashCopyFailed: ["Could not copy transaction hash", "Hindi makopya ang transaction hash", "Gagal menyalin hash transaksi", "Không thể sao chép mã băm giao dịch"],
   testnetDisclaimer: ["Testnet tokens have no monetary value.", "Hindi totoong pera ang Testnet tokens.", "Token Testnet bukan uang sungguhan.", "Token Testnet không phải tiền thật."],
   identityScope: ["Handles are verified on Stellar. A Salapi account shows its profile photo; other wallets use initials or a wallet icon.", "Verified sa Stellar ang mga handle. May profile photo ang Salapi account; initials o wallet icon naman ang sa ibang wallet.", "Handle diverifikasi di Stellar. Akun Salapi tampil dengan foto profilnya, sedangkan wallet lain pakai inisial atau ikon wallet.", "Tên người dùng được xác minh trên Stellar. Tài khoản Salapi hiện ảnh đại diện; ví khác hiện chữ cái đầu hoặc biểu tượng ví."],
-  // The phone's Activity as a diary (owner pick "Geser", 23 Dec 2026): a month's gifts, and a day's when it has several.
-  given: ["{amount} given", "{amount} na naibigay", "{amount} didonasikan", "{amount} đã góp"],
+  // The phone's Activity as one tidy list (owner pick A, 26 Dec 2026): where money added or withdrawn went, and a month's gifts.
+  toBalance: ["To your balance", "Sa balance mo", "Ke saldo kamu", "Vào số dư của bạn"],
+  toAnotherWallet: ["To another wallet", "Sa ibang wallet", "Ke wallet lain", "Đến ví khác"],
   givenToCause: ["{amount} given to {n} cause", "{amount} para sa {n} fundraiser", "{amount} untuk {n} galang dana", "{amount} cho {n} mục đích"],
   givenToCauses: ["{amount} given to {n} causes", "{amount} para sa {n} fundraiser", "{amount} untuk {n} galang dana", "{amount} cho {n} mục đích"],
   activityFilters: ["Filter activity", "I-filter ang activity", "Filter aktivitas", "Lọc hoạt động"],

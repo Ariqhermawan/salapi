@@ -22,6 +22,7 @@ import type { CauseHistoryItem } from "@/lib/cause-history";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeStatusCopy } from "@/lib/i18n/cause-status";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
@@ -81,12 +82,12 @@ function bold(text: string, figure: string): ReactNode {
   const at = text.indexOf(figure);
   return at < 0 ? text : <>{text.slice(0, at)}<b>{figure}</b>{text.slice(at + figure.length)}</>;
 }
-function Figures({ cause, c, solo = false }: { cause: OwnedCause; c: Copy; solo?: boolean }) {
+function Figures({ cause, locale, c, solo = false }: Pick<Card, "cause" | "locale" | "c"> & { solo?: boolean }) {
   const money = moneyOf(cause), left = BigInt(cause.goalUnits) - BigInt(cause.raisedUnits), goal = money(cause.goalUnits);
   const going = left > 0n && !cause.step.done;
   return <div className={styles.figures}>
     <span>{solo ? c("raised of {goal}", { goal }) : bold(c("{amount} raised", { amount: money(cause.raisedUnits) }), money(cause.raisedUnits))}</span>
-    {going ? <span>{bold(c("{amount} to go", { amount: money(left.toString()) }), money(left.toString()))}</span> : solo ? null : <span>{c("of {goal}", { goal })}</span>}
+    {going ? <span>{bold(c("{amount} to go", { amount: money(left.toString()) }), money(left.toString()))}</span> : cause.goalMet ? <span>{causesCopy(locale, "Goal met, still open")}</span> : solo ? null : <span>{c("of {goal}", { goal })}</span>}
   </div>;
 }
 
@@ -124,7 +125,7 @@ function PhoneCard(card: Card) {
     {strip ? <div className={styles.strip} data-need={step.need || undefined}><p>{say(step.why)}</p><StepButton {...card} look={step.need ? "need" : "tint"} /></div> : null}
     <div className={styles.inner}>
       <div className={styles.head}><Photo cause={cause} sizes="92px" width={256} /><div><Standing cause={cause} locale={locale} c={c} /><h3>{titleOf(cause, locale)}</h3></div></div>
-      <Bar cause={cause} c={c} /><Figures cause={cause} c={c} />
+      <Bar cause={cause} c={c} /><Figures cause={cause} locale={locale} c={c} />
       {money ? <Balances {...card} money={money} /> : null}
       <footer>
         {past ? <History {...card} />
@@ -148,7 +149,7 @@ function ComputerRow({ solo, ...card }: Card & { solo: boolean }) {
       <Standing cause={cause} locale={locale} c={c}>{past && !solo ? <History {...card} /> : null}</Standing>
       <h3>{titleOf(cause, locale)}</h3>
       {solo ? <p className={styles.big}>{moneyOf(cause)(cause.raisedUnits)}</p> : null}
-      <Bar cause={cause} c={c} /><Figures cause={cause} c={c} solo={solo} />
+      <Bar cause={cause} c={c} /><Figures cause={cause} locale={locale} c={c} solo={solo} />
       {solo && money ? <Balances {...card} money={money} /> : null}
       {solo ? does : null}
     </div>
@@ -200,10 +201,11 @@ function MoneySheet({ cause, locale, c, history, onRetry, onClose }: Pick<Card, 
     <button type="button" className={styles.close} aria-label={c("Close")} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
     <p className={styles.of}><Photo cause={cause} sizes="44px" width={256} />{titleOf(cause, locale)}</p>
     {money ? <Pots cause={cause} money={money} locale={locale} c={c} /> : <section className={styles.pot}>
-      <h3>{c("This cause's donations")}</h3><strong>{units(cause.raisedUnits)}</strong><p>{c("raised of {goal}", { goal: units(cause.goalUnits) })}</p>
+      <h3>{c("This cause's donations")}</h3><strong>{units(cause.raisedUnits)}</strong><p>{c("raised of {goal}", { goal: units(cause.goalUnits) })}{cause.goalMet ? ` · ${causesCopy(locale, "Goal met, still open")}` : ""}</p>
     </section>}
     <h3 className={styles.past}>{c("History")}</h3>
-    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} amount={item => units(item.units ?? "0")} />
+    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} amount={item => units(item.units ?? "0")}
+      feeAmount={cause.asset === "USDC" ? undefined : (_, fee) => units(fee)} />
     {money && cause.onProfile ? <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{c("On your profile, donors see each withdrawal that arrived and your photos, never your exchange address.")}</p> : null}
   </div>;
 }

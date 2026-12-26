@@ -34,7 +34,7 @@ export default function WebCreatePreview({ eyebrow, title, category, categoryArt
   // A cause on its first day: nothing raised, no donors yet, taking gifts.
   const cause: PrototypeCause = { id: "preview", title, category, organizer, organizerRating: rating?.figure, organizerRatingCount: rating?.count, organizerRatingUnread: !rating, place, image: photos[0], photos, raised: 0,
     target: goalCents, donors: 0, daysLeft, organizerFeeBps: 0, status: "Funding",
-    pick: { createdAt: "0", now: "0", goal: "0", netTotal: "0", recentDonorCount: null } };
+    pick: { createdAt: "0", now: "0", goal: "0", total: "0", netTotal: "0", recentDonorCount: null } };
   return <aside className={styles.panel} data-web-only="" aria-label={eyebrow}>
     <div className={styles.stage}>
       <p className={styles.eyebrow}>{eyebrow}</p>

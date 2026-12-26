@@ -87,8 +87,8 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/server/causeV1Trending": { readCauseV1Trending: async () => { calls.trend++; return options.trendingUnavailable ? null : { asOf: String(now), counts: new Map([["6", 4]]),
       // Cause 6: three donors and the creator's own gift, which Trending never counts (each over the 1-unit minimum).
-      donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, net: 90_000_000n }], [wallet(7), { latest: now - 60, net: 50_000_000n }],
-        [wallet(8), { latest: now - 4 * 86_400, net: 50_000_000n }], [wallet(9), { latest: now - 2 * 86_400, net: 100_000_000n }]])]]) }; } },
+      donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, gross: 90_000_000n }], [wallet(7), { latest: now - 60, gross: 50_000_000n }],
+        [wallet(8), { latest: now - 4 * 86_400, gross: 50_000_000n }], [wallet(9), { latest: now - 2 * 86_400, gross: 100_000_000n }]])]]) }; } },
   });
   return { api, calls, down };
 }
@@ -449,7 +449,7 @@ test("Trending reads a week of the contract's confirmed donations and each donor
     `contract_id=${contract}`, "action=donate", "status=confirmed", "confirmed_at>week", "order confirmed_at desc", "limit 1000",
     "wallets user_id,created_at", "user_id in u-new,u-old",
   ]);
-  assert.deepEqual([...window.donations.get("15")!].map(([donor, gift]) => [donor, String(gift.net), String(gift.gross)]),
-    [[wallet(7), "19600000", "20000000"]], "the hour-old account's gift does not count");
+  assert.deepEqual([...window.donations.get("15")!].map(([donor, gift]) => [donor, String(gift.gross)]),
+    [[wallet(7), "20000000"]], "the hour-old account's gift does not count");
   assert.equal(await reader(null).readCauseV2Trending(contract), null, "a failed read is no Trending, never a partial one");
 });

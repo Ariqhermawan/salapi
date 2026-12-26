@@ -509,11 +509,12 @@ test("who may move: not while money sits where a passkey can't take it out, and 
 
 test("Confirm: what a passkey wallet can't sign is refused before a review is saved or used up", async () => {
   const db = createMemorySupabase(), key = K.publicKey();
-  db.memory.rows("wallets").push({ user_id: OWNER, public_key: G, custody: "turnkey", signer_public_key: key, turnkey_sub_org_id: ORG });
-  let passkey = true;
+  const walletRow = (user_id: string, public_key: string) => ({ user_id, public_key, custody: "turnkey", signer_public_key: key, turnkey_sub_org_id: ORG });
+  db.memory.rows("wallets").push(walletRow(OWNER, G));
+  let passkey = true, me = { ownerId: OWNER, address: G };
   const service = appRequire({ stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => db },
-    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: OWNER, address: G, ...(passkey ? { passkey } : {}) }) },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ...me, ...(passkey ? { passkey } : {}) }) },
   } })<typeof import("../lib/server/confirmationIntent.ts")>("@/lib/server/confirmationIntent");
   const rows = () => db.memory.rows("wallet_confirmation_intents");
   const review = (action: Parameters<typeof service.createConfirmationIntent>[0]["action"]) => service.createConfirmationIntent({ action, payload: {}, transactionXdr: "xdr", feeStroops: "100" });
@@ -531,6 +532,18 @@ test("Confirm: what a passkey wallet can't sign is refused before a review is sa
     assert.equal(await service.attachPasskeySignature(id, "signature", () => true), true);
     assert.deepEqual((({ userSignature, userSigner }) => [userSignature, userSigner])(await service.consumeConfirmationIntent(id, action)), ["signature", key]);
     await assert.rejects(service.consumeConfirmationIntent(id, action), /expired or was already used/);
+    rows().splice(0);
+  }
+  // Another passkey wallet neither reads nor signs it: the same address under another account, then the same account with another address.
+  for (const other of [{ ownerId: "00000000-0000-4000-8000-0000000000ff", address: G }, { ownerId: OWNER, address: key }]) {
+    const { id } = await review("username_send");
+    assert.equal((await service.readPendingPasskeyReview(id))?.id, id);
+    const [own] = db.memory.rows("wallets").splice(0, 1, walletRow(other.ownerId, other.address));
+    me = other;
+    assert.equal(await service.readPendingPasskeyReview(id), null);
+    assert.equal(await service.attachPasskeySignature(id, "signature", () => true), false);
+    db.memory.rows("wallets").splice(0, 1, own); me = { ownerId: OWNER, address: G };
+    assert.equal((await service.readPendingPasskeyReview(id))?.signed, false, "nothing was signed for it");
     rows().splice(0);
   }
   // A server wallet: every action, and no passkey asked.

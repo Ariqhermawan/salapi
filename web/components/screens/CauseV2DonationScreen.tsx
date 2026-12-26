@@ -816,7 +816,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
 
   // The web version on a computer (Ariq, 22 Dec 2026): the cause's photo on the left, this step on the right.
   const sides = web ? { "data-donate": "", "data-one-page": "", "data-web-wide": "", "data-web-donate": "" } : null;
-  const causeSide = web ? <WebDonateCause campaign={campaign} cover={cover} place={display?.place} usdc={usdcCause} now={now} /> : null;
+  const causeSide = web ? <WebDonateCause routeId={routeId} campaign={campaign} cover={cover} place={display?.place} usdc={usdcCause} now={now} open={fundingOpen && !archived} /> : null;
 
   // A donate link outlives the cause's state: an ended or paused cause says so here, with the way back.
   if (step !== "success" && !fundingOpen) return <div className={styles.screen} data-testid="cause-v2-donate-closed" {...sides}>

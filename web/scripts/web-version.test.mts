@@ -641,7 +641,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(panel, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
   assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
   // The cause page shows the same Proof of delivery card.
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}\n\s+feeAmount=/);
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
@@ -737,6 +737,7 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   const seen: unknown[] = [];
   let owner: string | null = "owner-1";
   let pageCount = pages.length;
+  let organizer: string | undefined = "GORG", tipRead = "read";
   const server = appRequire({ stubs: {
     "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (key: string) => key === "GWALLET" } },
     "@/lib/local-preview": { isLocalPreview: false },
@@ -750,7 +751,12 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
     } },
     "@/lib/server/walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (who: string, _wallet: string, rows: WalletActivityItem[]) => { seen.push(["withdrawals", who, rows.length]); return rows; } },
     // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
-    "@/lib/server/organizerTips": { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) },
+    "@/lib/server/organizerTips": { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => {
+      if (tipRead === "throws") throw new Error("unavailable");
+      return tipRead === "unread" ? { items: rows.map(row => ({ ...row, tip: undefined })), unread: true } : { items: rows.filter(row => row.id !== "s0"), unread: false }; } },
+    "@/lib/server/walletActivityContext": { resolveActivityContextTitles: async (rows: WalletActivityItem[]) => {
+      seen.push(["organizers", rows.map(row => row.id)]);
+      return (all: WalletActivityItem[]) => all.map(row => row.context?.type === "campaign-donation" ? { ...row, context: { ...row.context, organizer } } : row); } },
     "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => owner },
     "@/lib/server/shortReadCache": { cachedRead: (key: string, ttl: number, run: () => Promise<unknown>, options: unknown) => {
       seen.push(["cache", key, ttl, options]); return run(); } },
@@ -758,7 +764,7 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   // An empty page in between (failed or self payments only) does not end the read early.
   pages.splice(1, 0, []); pageCount = 3;
   const answer = await server.currentWalletActivityMonth(from, to, { fresh: true });
-  assert.equal(JSON.stringify(answer), JSON.stringify({ ok: true, ownerId: "owner-1", complete: true,
+  assert.equal(JSON.stringify(answer), JSON.stringify({ ok: true, ownerId: "owner-1", complete: true, giftTips: "0",
     ...monthTotalsJson({ ...totals, transfers: 37, out: { ...totals.out, sent: 34000000n } }) }));
   assert.equal(JSON.stringify(seen), JSON.stringify([["cache", `activity-month:owner-1:${from}:${to}`, 5_000, { fresh: true }],
     ["page", "GWALLET", null, { fees: false }], ["withdrawals", "owner-1", 30], ["page", "GWALLET", "1", { fees: false }], ["withdrawals", "owner-1", 0],
@@ -768,6 +774,20 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   pages.splice(0, pages.length, ...pages30);
   assert.equal((await server.currentWalletActivityMonth(from, to)).complete, false, "a busier month says it stops early");
   assert.equal(seen.filter(entry => (entry as unknown[])[0] === "page").length, server.MAX_MONTH_PAGES);
+  // The tips given with a gift (the phone's list writes them inside it) are said apart: only those gifts' organizers are
+  // read, the totals stay as they were, and an organizer that could not be read leaves the part unknown, never zero.
+  const cause = (id: string, at: number) => move(id, at, "sent", "30000000", { context: { type: "campaign-donation", contractId: "CC", referenceId: "1", title: null, causeVersion: 3 } });
+  const tipTo = (id: string, at: number, to: string) => move(id, at, "sent", "20000000", { counterparty: to, tip: { anonymous: false, vaultUnits: "0", salapiUnits: "400000" } });
+  const gifts = [tipTo("25791987282128899:sac-0", to - 80_000, "GORG"), cause("25791987282128898:sac-0", to - 90_000), tipTo("25791987282128897:sac-0", to - 600_000, "GORG"), cause("25791987282128896:sac-0", from + 60_000)];
+  pages.splice(0, pages.length, gifts); pageCount = 1; seen.length = 0;
+  const tips = await server.currentWalletActivityMonth(from, to);
+  assert.equal(tips.giftTips, "20000000");
+  assert.equal(JSON.stringify(tips.out), JSON.stringify(monthTotalsJson(activityTotals(gifts, from, to)).out));
+  assert.equal(JSON.stringify(seen.at(-1)), JSON.stringify(["organizers", ["25791987282128898:sac-0"]]));
+  // Tips that were not read look like plain sends: unknown too, so the month says no figure under a row that holds one.
+  for (tipRead of ["unread", "throws"]) assert.equal((await server.currentWalletActivityMonth(from, to)).giftTips, null, tipRead);
+  tipRead = "read"; organizer = undefined;
+  assert.equal((await server.currentWalletActivityMonth(from, to)).giftTips, null);
   owner = null;
   assert.equal(JSON.stringify(await server.currentWalletActivityMonth(from, to)), JSON.stringify({ ok: false, code: "unauthenticated" }));
 
@@ -931,23 +951,24 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
 });
 
 // Owner, 16 Dec 2026 (screenshot /cause/v3-11): "donate itu menyatu saja" with the raised card and opens in a popup, the
-// cover a little smaller so the left column reaches the story, and the Vault's Contribute opens over the Vault too.
-test("web cause page: Save, Share and Donate in the raised card, a shorter cover; web Contribute in a popup", () => {
+// cover at least 320px high (26 Dec 2026, instead of the smaller one of 16 Dec), and the Vault's Contribute opens over the Vault too.
+test("web cause page: Save, Share and Donate in the raised card, a tall cover; web Contribute in a popup", () => {
   const detail = read("../components/screens/CauseV2DetailScreen.tsx");
   assert.match(detail, /const barInCard = useWebLayoutShown\(\);/);
   assert.match(detail, /\{frame && !barInCard && createPortal\(ctaBar, frame\)\}/);
   assert.match(detail, /\{barInCard && ctaBar\}\n {6}<\/section>/);
   assert.match(detail, /href=\{\x60\/donate\/\$\{savedId\}\x60\} data-testid="cause-v2-donate" data-quick-donate="">/);
   const css = read("../components/cause/CauseSource.module.css");
-  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\); \}/);
-  // The strip that height leaves on a laptop keeps the faces in view (25 Dec 2026): the photo and the story's later ones alike.
-  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.storySlide\) \{ object-position: 50% 32%; \}/);
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: var\(--cause-cover\); \}/);
+  // The loading frame and a showcase cause's clip take the same height (e2e/web-loading-frame.spec.ts measures the first two).
+  for (const file of ["route-loading/RouteLoading", "vault/DisasterShowcase"]) assert.match(read(`../components/${file}.module.css`), /main\[data-web-cause\][^\n]*\{ height: var\(--cause-cover\);/, file);
+  // What the cover cuts of a photo leaves the faces in view (26 Dec 2026): the photo and the story's later ones alike.
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.storySlide\) \{ object-position: var\(--cover-at\); \}/);
   // The tapped card's photo behind the cover has the same crop, so nothing jumps when the cover is in.
-  assert.match(css, /\.screen\[data-web-cause\] \{ --cover-at: 50% 32%; \}/);
+  assert.match(css, /\.screen\[data-web-cause\] \{ --cover-at: 50% 25%; --cause-cover: clamp\(320px, calc\(100vh - 624px\), 520px\); \}/);
   assert.match(read("../lib/ui/cause-card-handoff.ts"), /var\(--cover-at, center\) \/ cover url/);
   assert.match(css, /\.screen\[data-web-cause\] \.funding > \.ctaBar \{ position: static;/);
   assert.doesNotMatch(css, /\.ctaBar\[data-cause\] \{ right: max\(/);
-  assert.match(read("../components/vault/DisasterShowcase.module.css"), /main\[data-web-cause\]\) > \.hero \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\);/);
   const controls = read("../components/DisasterControls.tsx");
   assert.match(controls, /<ContributeButton className=\{[^\n]+\} label=\{copy\("Contribute"\)\} onContribute=\{onContribute\} \/>/);
   const popup = read("../components/web/WebContribute.tsx");
@@ -1170,7 +1191,7 @@ test("web Home: every cause once, the news card only for a running illustrated d
   const { webHomeCauses } = appRequire()<typeof import("../components/web/WebHome.tsx")>("@/components/web/WebHome");
   const now = "1800000000";
   const make = (id: string, extra: Partial<HomeCause> = {}): HomeCause => ({ id, title: `Cause ${id}`, category: "Community", coverSrc: `/${id}.jpg`, morePhotos: [],
-    organizer: null, createdAt: "1790000000", fundingDeadline: "1900000000", goal: "1000000000", netTotal: String(id.length * 1_000_000), recentDonorCount: 0, ...extra }) as HomeCause;
+    organizer: null, createdAt: "1790000000", fundingDeadline: "1900000000", goal: "1000000000", total: extra.netTotal ?? String(id.length * 1_000_000), netTotal: String(id.length * 1_000_000), recentDonorCount: 0, ...extra }) as HomeCause;
   const haze = DISASTER_SHOWCASES.find(item => item.routeId === "v4-2")!;
   const places = (result: ReturnType<typeof webHomeCauses>) => {
     const listed = [result.lead, result.news, ...result.week, ...result.more].filter(cause => cause !== null).map(cause => cause.id);
