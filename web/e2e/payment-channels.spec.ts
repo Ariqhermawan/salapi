@@ -106,7 +106,7 @@ async function openRamp(page: Page, baseURL: string, answer: (name: string, inpu
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL).hostname), "The flow harness runs only on a local dev or CI server");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.context().addCookies([["salapi_e2e_ramp", "1"], ["salapi_e2e_balance", "500000000"], ["salapi_e2e_usdc", "84000000"]].map(([name, value]) => ({ name, value, url: baseURL })));
-  const server = { order: null as RampOrder | null, lost: null as RampOrder | null, calls: [] as string[], looks: 0, down: false };
+  const server = { order: null as RampOrder | null, lost: [] as RampOrder[], calls: [] as string[], looks: 0, down: false };
   await page.route("**/api/market-prices*", route => {
     const now = Math.floor(Date.now() / 1000);
     return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: now, assets: {
@@ -114,7 +114,7 @@ async function openRamp(page: Page, baseURL: string, answer: (name: string, inpu
       usdc: { prices: { usd: 1, php: 61, idr: 17_820, vnd: 26_300, eur: 0.86, sgd: 1.29 }, updatedAt: now } } } });
   });
   const open = () => server.order && !["done", "cancelled", "expired", "failed"].includes(server.order.stage) ? [server.order] : [];
-  await page.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: open(), lost: server.lost ? [server.lost] : [] } }));
+  await page.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: open(), lost: server.lost } }));
   await page.route("**/api/ramp/orders/*", route => {
     server.looks++;
     if (server.down) return route.fulfill({ status: 503, json: { ok: false, code: "unavailable" } });
@@ -506,7 +506,7 @@ test.describe("local money on, on a computer", () => {
   test.use({ isMobile: false, hasTouch: false });
   test("Withdraw leads back to one that lost its USDC, on one page", async ({ page, baseURL }) => {
     const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
-    server.order = order("withdraw", "failed", { transactionHash: hash, returned: "unknown" }); server.lost = server.order;
+    server.order = order("withdraw", "failed", { transactionHash: hash, returned: "unknown" }); server.lost = [server.order];
     for (const [width, height] of [[1280, 720], [1366, 768], [1440, 830]]) for (const locale of ["en", "tl", "id", "vi"]) {
       await page.context().addCookies([["salapi_view", "web"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL! })));
       await page.setViewportSize({ width, height });
@@ -599,7 +599,7 @@ test("local money on: a withdrawal that lost its USDC is found again from Withdr
   // Which one still counts is the server's to say (scripts/ramp-orders.test.mts); without one there is no card.
   await Promise.all([page.waitForResponse("**/api/ramp/orders"), page.goto("/withdraw")]);
   await expect(page.getByRole("radio").first()).toBeVisible(); await expect(card).toHaveCount(0);
-  server.lost = server.order;
+  server.lost = [server.order];
   await page.goto("/withdraw");
   await expect(card).toContainText("Problem with a withdrawal");
   for (const locale of ["tl", "id", "vi", "en"]) for (const [width, height] of [...SHORT_PHONES, [390, 844]]) {
@@ -622,6 +622,14 @@ test("local money on: a withdrawal that lost its USDC is found again from Withdr
   await expect(card).toBeVisible();
   answer();
   await expect(card).toHaveCount(0);
+  // With an older one that is not settled, that one is led back to.
+  const older = "0b7c3f7e-52a4-4c1d-9a55-2f1f6f0f7a11";
+  server.lost = [...server.lost, { ...server.lost[0], id: older }];
+  const asked = page.waitForResponse(`**/api/ramp/orders/${older}`);
+  await page.goto("/withdraw");
+  await asked;
+  await card.getByRole("button", { name: "View status" }).click();
+  await expect(page).toHaveURL(new RegExp(`/withdraw/order/${older}`));
 });
 
 test("local money off: an order's address leads back to the screens of before", async ({ page, baseURL }) => {
