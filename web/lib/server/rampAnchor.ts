@@ -163,15 +163,15 @@ export async function completeOrder(form: string, order: { kind: RampKind; cents
 }
 
 /** What the partner says about an order. `waiting`: it has not said anything a person needs to act on. `unusable`: it asks
- *  for the USDC of a withdrawal in a way nobody should pay. `returned`: it says it sent that USDC back, with the payment it
- *  names; that is its word only, and Stellar has to show it (lib/server/rampOrders.ts). */
+ *  for the USDC of a withdrawal in a way nobody should pay. `returned`: it says it sent that USDC back, all or a part, with
+ *  the payment it names; that is its word only, and Stellar has to show it (lib/server/rampOrders.ts). */
 export type PartnerAnswer =
   | { state: "incomplete" }
   | { state: "waiting" | "refused"; figures: PartnerFigures | null }
   | { state: "unusable"; figures: null }
   | { state: "returned"; figures: null; payment: PartnerReturn | null }
   | { state: "payable"; figures: PartnerFigures; account: string; memo: string }
-  | { state: "completed"; figures: PartnerFigures | null; hash: string | null; partlyReturned: boolean };
+  | { state: "completed"; figures: PartnerFigures | null; hash: string | null };
 export type PartnerFigures = { payUnits: bigint; feeUnits: bigint; getUnits: bigint };
 export type PartnerReturn = { hash: string; units: bigint };
 
@@ -190,8 +190,7 @@ function figuresOf(row: Record<string, unknown>, kind: RampKind): PartnerFigures
 /** The payments back that the partner names (SEP-24, the `refunds` object). */
 const refundsOf = (row: Record<string, unknown>): unknown[] => object(row.refunds) && Array.isArray(row.refunds.payments) ? row.refunds.payments : [];
 
-/** The one Stellar payment a `refunded` order names. An order of which only a part came back can also end as `completed`
- *  (SEP-24): it counts as paid out, and the team is told.
+/** The one Stellar payment that an order with USDC sent back names.
  *  ponytail: a return in several payments is left to the team; read every payment once a partner works that way. Today's test
  *  anchor never sends anything back. */
 function returnOf(row: Record<string, unknown>): PartnerReturn | null {
@@ -209,12 +208,12 @@ export async function readOrder(signer: RampSigner, kind: RampKind, id: string):
   if (!object(row) || row.id !== id || row.kind !== (kind === "deposit" ? "deposit" : "withdrawal") || typeof row.status !== "string") return null;
   if (row.status === "incomplete") return { state: "incomplete" };
   const figures = figuresOf(row, kind);
-  if (kind === "withdraw" && row.status === "refunded") return { state: "returned", figures: null, payment: returnOf(row) };
+  // SEP-24 also ends an order as `completed` when it paid out a part and sent the rest back: never a plain payout.
+  if (kind === "withdraw" && (row.status === "refunded" || row.status === "completed" && refundsOf(row).length > 0)) return { state: "returned", figures: null, payment: returnOf(row) };
   if (REFUSED.includes(row.status)) return { state: "refused", figures };
   if (row.status === "completed") {
     const hash = row.stellar_transaction_id;
-    return { state: "completed", figures, hash: typeof hash === "string" && HASH.test(hash) ? hash : null,
-      partlyReturned: kind === "withdraw" && refundsOf(row).length > 0 };
+    return { state: "completed", figures, hash: typeof hash === "string" && HASH.test(hash) ? hash : null };
   }
   if (kind === "deposit" || row.status !== "pending_user_transfer_start") return { state: "waiting", figures };
   const { withdraw_anchor_account: account, withdraw_memo: memo, withdraw_memo_type: memoType } = row;

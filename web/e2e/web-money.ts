@@ -47,7 +47,7 @@ export async function webMoney(page: Page, url: string, cookies: Record<string, 
     const prefix = new URL(route.request().url()).searchParams.get("prefix") ?? "";
     return route.fulfill({ json: { ok: true, suggestions: prefix.length >= 3 ? [{ username: prefix, wallet }] : [] } });
   });
-  await context.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: server.order && server.order.stage !== "done" ? [server.order] : [], recent: [] } }));
+  await context.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: server.order && server.order.stage !== "done" ? [server.order] : [], lost: null } }));
   await context.route("**/api/ramp/orders/*", route => server.order ? route.fulfill({ json: { ok: true, order: server.order } })
     : route.fulfill({ status: 404, json: { ok: false, code: "not_found" } }));
   await context.route("**/*", async route => {

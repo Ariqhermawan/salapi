@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import type { Locale } from "../lib/i18n/config.ts";
@@ -186,6 +188,9 @@ test("USDC that came back is said only when it is shown, and never as a finished
   assert.match(none.call!.body, /write to us/);
   // Nobody could say is not the same as nothing came back, and the page goes on asking.
   assert.match(unknown.call!.body, /cannot tell yet.*write to us/); assert.notDeepEqual(unknown, none);
+  // Nor is what the partner did: only its own answer says that it did not pay out.
+  assert.match(none.line, /did not finish the payout/); assert.match(unknown.line, /USDC left, but.*not confirmed/);
+  assert.doesNotMatch(rampCopy("id")(unknown.line), /belum/i); assert.doesNotMatch(rampCopy("vi")(unknown.line), /chưa/i);
   assert.deepEqual([null, "unknown", returned].map(said => isRampUnsettled({ ...order, returned: said as RampOrder["returned"] })), [false, true, false]);
   // A part is never told as all of it, and the way to Salapi stays.
   for (const units of ["24999989", "24000000", "1000000"]) {
@@ -193,6 +198,20 @@ test("USDC that came back is said only when it is shown, and never as a finished
     assert.equal(part.title, "Only part of your USDC is back"); assert.match(part.line, /\{back\} of \{sent\}/); assert.match(part.call!.body, /write to us/);
   }
   for (const other of [{ ...order, stage: "done" }, { ...order, stage: "sent" }, { ...order, transactionHash: null }] as const) assert.notEqual(rampView({ ...other, returned }).title, back.title);
+});
+
+test("the way back to a withdrawal that lost its USDC comes after an open order, and never calls it the last one", async () => {
+  // The server names it whatever came after it, so newer withdrawals may have finished.
+  const lost = { id: "lost", kind: "withdraw", stage: "failed", currency: "IDR", method: "bank", payUnits: "25000000", feeUnits: null, getUnits: null, partnerOrderId: "p", transactionHash: "a".repeat(64),
+    createdAt: "2026-12-14T10:00:00.000Z", completedAt: null, payBy: null, returned: "unknown" } as const satisfies RampOrder, open = { ...lost, id: "open", stage: "sent", returned: undefined };
+  const leads = (body: object, kind: "deposit" | "withdraw") => appRequire({ globals: { window: globalThis, fetch: async () => Response.json({ ok: true, ...body }) } })<typeof import("../lib/ui/useRampOrder.ts")>("@/lib/ui/useRampOrder")
+    .readOpenRampOrder(kind, new AbortController().signal).then(order => order?.id ?? null);
+  assert.deepEqual([await leads({ open: [open], lost }, "withdraw"), await leads({ open: [], lost }, "withdraw"), await leads({ open: [], lost }, "deposit"), await leads({ open: [], lost: null }, "withdraw")], ["open", "lost", null, null]);
+  for (const locale of LOCALES) {
+    const { OpenOrder } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) }, "next/navigation": { useRouter: () => ({}) } } })<typeof import("../components/ramp/RampParts.tsx")>("@/components/ramp/RampParts");
+    const said = renderToStaticMarkup(React.createElement(OpenOrder, { order: lost })).replace(/<[^>]+>/g, " ");
+    assert.match(said, /withdrawal|penarikan|rút tiền/i); assert.doesNotMatch(said, /\blast\b|huli|terakhir|gần nhất/i, locale);
+  }
 });
 
 test("the texts are whole in four languages, honest, and every problem says what to do next", () => {

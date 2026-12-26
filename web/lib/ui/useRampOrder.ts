@@ -98,14 +98,10 @@ export function useRampOrder(id: string) {
   return { ...look, typed, take: (order: RampOrder) => { acted.current++; take(order); }, retry: () => setRound(value => value + 1) };
 }
 
-/** A withdrawal that lost its USDC is shown again this long: until then its owner may still have to write to Salapi. */
-const SHOWN_AGAIN_MS = 14 * 24 * 60 * 60_000;
 /** The order of this kind to lead back to, asked once when a screen opens: the open one, or else the last withdrawal that
  *  failed after its USDC left, because nothing else in the app opens that one. Null when there is neither. */
 export async function readOpenRampOrder(kind: RampKind, signal: AbortSignal): Promise<RampOrder | null> {
   const { body } = await ask("/api/ramp/orders", signal);
   if (!body) throw new Error("No orders in the answer.");
-  const first = (rows: unknown, fits: (order: RampOrder) => boolean) =>
-    (Array.isArray(rows) ? rows : []).map(rampOrderFrom).find((order): order is RampOrder => order?.kind === kind && fits(order)) ?? null;
-  return first(body.open, () => true) ?? first(body.recent, order => order.stage === "failed" && order.returned !== undefined && Date.now() - Date.parse(order.createdAt) < SHOWN_AGAIN_MS);
+  return [...(Array.isArray(body.open) ? body.open : []), body.lost].map(rampOrderFrom).find(order => order?.kind === kind) ?? null;
 }

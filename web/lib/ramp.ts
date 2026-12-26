@@ -27,7 +27,8 @@ export const RAMP_FEE_PERCENT = 10n;
  * withdraw: review (the partner's exact figures, waiting for approval) > sending (approved, its hash saved, not yet
  *           seen on Stellar) > sent (landed, the partner is paying out) > done.
  * Ends without money moving: cancelled, expired. `failed`: the partner refused, or a payment that never landed. A withdrawal
- * can also fail after its USDC landed at the partner; it then shows its transaction, and `returned` says whether the USDC came back.
+ * can also fail after its USDC landed at the partner, or be paid out for a part only; it then shows its transaction, and
+ * `returned` says whether the USDC came back.
  */
 export type RampStage = "started" | "processing" | "review" | "sending" | "sent" | "done" | "cancelled" | "expired" | "failed";
 export const RAMP_OPEN_STAGES: readonly RampStage[] = ["started", "processing", "review", "sending", "sent"];

@@ -145,7 +145,7 @@ export function useOpenOrder(kind: RampKind, currency: RampCurrency | null): Ram
 export function OpenOrder({ order, next, refused, ref }: { order: RampOrder | null; next?: string; refused?: boolean; ref?: RefObject<HTMLDivElement | null> }) {
   const router = useRouter(), c = rampCopy(useT().locale);
   if (!order) return null;
-  return <OpenCard of="order" label={c("Order")} title={c(refused ? RAMP_PROBLEM_TEXT.open_order : order.stage === "review" ? "Waiting for your approval" : isRampOpen(order.stage) ? rampView(order).title : "Your last withdrawal did not finish")}
+  return <OpenCard of="order" label={c("Order")} title={c(refused ? RAMP_PROBLEM_TEXT.open_order : order.stage === "review" ? "Waiting for your approval" : isRampOpen(order.stage) ? rampView(order).title : "Problem with a withdrawal")}
     refused={refused} ref={ref} onView={() => router.replace(rampOrderPath(order, next))} />;
 }
 
