@@ -355,9 +355,10 @@ export default function ActivityScreen() {
   const askedItem = parseWalletActivityDetailId(askedId)?.itemId ?? null;
   const [webPick, setWebPick] = useState<string | null>(askedItem);
   const [webOpen, setWebOpen] = useState<string | null>(askedItem);
-  // "No top ups yet" is not said of rows whose labels could not be read.
+  // "No top ups yet" is not said of rows whose labels could not be read. The web rail lists only the filters it has rows
+  // for, so there it is said beside every list.
   const activeFilter = web ? webFilter : filter;
-  const filterUnread = Boolean(personal.labelsUnread) && (activeFilter === "topup" || activeFilter === "withdraw");
+  const filterUnread = Boolean(personal.labelsUnread) && personal.items.length > 0 && (web || activeFilter === "topup" || activeFilter === "withdraw");
   const filteredItems = web ? personal.items.filter(WEB_ACTIVITY_FILTERS[webFilter]) : filterWalletActivity(personal.items, filter);
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
   const webTable = web && tab === "personal" && !isLocalPreview && personal.items.length > 0;

@@ -473,6 +473,14 @@ test("empty activity filter offers a direct way to show the full list again", as
   part.historyRequests[1].deferred.resolve(pageResult([{ ...item("100:receive", "received", "10000000"), topup: true }])); await part.flush();
   assert.ok(!text(part.tree).includes(activityCopy("en")("someUnread")));
   part.unmount();
+  // The web rail leaves out a filter it has no row for, so there it is said beside the whole list.
+  const web = mount({ web: true }); web.emitAuth("owner-a"); await web.flush();
+  web.historyRequests[0].deferred.resolve({ ...pageResult([item("100:receive", "received", "10000000")]), labelsUnread: true } as WalletActivityResult); await web.flush();
+  assert.ok(text(web.tree).includes(activityCopy("en")("someUnread")));
+  web.click("Try again"); await web.flush();
+  web.historyRequests[1].deferred.resolve(pageResult([item("100:receive", "received", "10000000")])); await web.flush();
+  assert.ok(!text(web.tree).includes(activityCopy("en")("someUnread")));
+  web.unmount();
 
   const sent = mount(); sent.emitAuth("owner-a"); await sent.flush();
   sent.historyRequests[0].deferred.resolve(pageResult([item("101:receive", "received", "10000000")])); await sent.flush();

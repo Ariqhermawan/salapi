@@ -166,15 +166,16 @@ test("the tip context is exactly a kind, the organizer wallet and the display ch
   assert.equal(tip.sendContextMatches(tip.tipContext(tipper, false), reviewed, organizer), false);
 });
 
-type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; consumed: unknown[][]; saved: string[] };
+type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; receipts: string[]; consumed: unknown[][]; saved: string[] };
 function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown; ready?: boolean } = {}) {
-  const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], consumed: [], saved: [] };
+  const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], receipts: [], consumed: [], saved: [] };
   const api = appRequire({ stubs: {
     "@/app/actions": {
       async myHandle() { return options.handle === undefined ? "reader" : options.handle; },
       async prepareUsernameSend(...args: unknown[]) { calls.prepare.push(args); return { ok: true, intentId, recipient: organizer, amountStroops: "50000000", feeStroops: "100", sender: tipper }; },
       async confirmUsernameSend(...args: unknown[]) { calls.confirm.push(args); return options.confirm ?? { ok: true, to: organizer, hash, link: `https://x/${hash}`, amountStroops: "50000000", tipId: intentId }; },
       async checkSubmittedTransaction(value: string) { calls.status.push(value); return options.status ?? { ok: true, hash: value, link: `https://x/${value}` }; },
+      async checkSendReceipt(id: string) { calls.receipts.push(id); return { ok: true }; },
     },
     "@/lib/server/confirmationIntent": {
       async readConsumedConfirmationIntent(...args: unknown[]) { calls.consumed.push(args); return options.intent === undefined ? {
@@ -244,7 +245,7 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
   const { api, calls } = tipActions();
   const result = await api.checkSubmittedOrganizerTip(intentId, hash);
   assert.equal(result.ok, true); assert.equal(result.tipId, intentId);
-  assert.deepEqual(plain(calls.consumed), [[intentId, "username_send"]]);
+  assert.deepEqual(plain(calls.consumed), [[intentId, "username_send"]]); assert.deepEqual(calls.receipts, [intentId]);
   assert.deepEqual(plain(calls.record), [{ intentId, ownerId: owner, tipperWallet: tipper, organizerWallet: organizer, asset: "XLM", amountUnits: "50000000",
     organizerUnits: null, showUsername: false, transactionHash: hash }]);
   // Still pending, or failed: nothing recorded.
@@ -252,6 +253,8 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
     const h = tipActions({ status });
     assert.equal((await h.api.checkSubmittedOrganizerTip(intentId, hash)).ok, false);
     assert.deepEqual(h.calls.record, []); assert.deepEqual(h.calls.consumed, []);
+    // A known answer also settles the saved receipt, or the next tip to this organizer would wait for it.
+    assert.deepEqual(h.calls.receipts, "pending" in status ? [] : [intentId]);
   }
   // Confirmed, but not the saved review's own transaction, not a tip, or no saved review: nothing recorded.
   const plainSend = { id: intentId, ownerId: owner, walletAddress: tipper, transactionXdr: "saved-xdr", feeStroops: "100",

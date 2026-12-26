@@ -17,7 +17,7 @@ import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { formatLocalText, formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { isUsdcBalanceUnavailable, isUsdcRecipientReason, isUsdcShortfall, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
-import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
+import { earlierSend, isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { formatMarketValue, validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
@@ -55,9 +55,6 @@ import { useBackCloses } from "@/lib/ui/useBackCloses";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
-/** The earlier send whose result is not known, when that is why the server prepared nothing (app/actions.ts). */
-const earlierSend = (answer: object): UnresolvedSend | null => "pending" in answer && "hash" in answer && "receiptId" in answer
-  && typeof answer.hash === "string" && typeof answer.receiptId === "string" ? { hash: answer.hash, receiptId: answer.receiptId } : null;
 const UNRESOLVED_SEND_KEY = "salapi:testnet:unresolved-send:v1";
 /** An unresolved send: its hash once known, and its review, whose server receipt (D4) survives this tab, a sign-out and
  *  another device. Stored as "unknown:<review id>", "<hash>" or "<hash>:<review id>", and as "unknown" by earlier versions. */
