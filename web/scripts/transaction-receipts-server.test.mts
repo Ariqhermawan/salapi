@@ -333,6 +333,29 @@ test("only a Send whose result nobody knows holds the next one; a tip waits for 
   await assert.rejects(noTrail.api.latestUnresolvedSendReceipt(owner, wallet), /could not be read/);
 });
 
+// 26 Dec 2026: the hash read alone answers "pending" for ever about a tip Testnet never got, and its receipt held the next one.
+test("Check submitted tip on a tip that never landed says it was not sent, and frees the next tip to that organizer", async () => {
+  const wallet = golden.plain.source, hash = golden.plain.raw.txHash;
+  for (const [closed, answer, held] of [[maxTime - 10, { ok: false, pending: true, hash, error: "Unknown" }, intentId],
+    [maxTime + 60, { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." }, null]] as const) {
+    const db = database();
+    seed(db, { method: "tip", max_time: new Date(maxTime * 1000).toISOString() });
+    const load = appRequire({ stubs: {
+      "next/server": { after() {} },
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => db.client },
+      "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ok: true, ownerId: owner, address: wallet }), cancelConfirmationIntent: async () => false },
+      "@/lib/server/stellar": { txLink: (value: string) => value, readTransactionForReceipt: async () => notFound(closed),
+        // As the real one answers a hash it does not find, when it is not told the envelope's last valid second.
+        submittedTransactionStatus: async () => ({ ok: false, pending: true, hash, error: "Unknown" }) },
+    } });
+    load("@/app/actions"); // The real one: a 'use server' file is a stand-in unless a test loads it itself.
+    const { checkSubmittedOrganizerTip } = load<typeof import("../app/organizer-tip-actions.ts")>("@/app/organizer-tip-actions");
+    assert.deepEqual({ ...(await checkSubmittedOrganizerTip(intentId, hash)) }, answer);
+    const { latestUnresolvedSendReceipt } = load<typeof import("../lib/server/transactionReceipts.ts")>("@/lib/server/transactionReceipts");
+    assert.equal((await latestUnresolvedSendReceipt(owner, wallet, { tipTo: golden.plain.to }))?.intent_id ?? null, held);
+  }
+});
+
 test("the scheduled reconcile settles every unresolved receipt and reports what changed", async () => {
   const { api, db } = server({ reads: [parsed(golden.plain)] });
   seed(db);

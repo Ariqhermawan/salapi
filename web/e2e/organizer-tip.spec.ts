@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { causeCopy } from "../lib/i18n/cause-v42";
 import { feeStoryCopy } from "../lib/i18n/fee-stories";
 import { organizerTipCopy } from "../lib/i18n/organizer-tip";
+import { moneyMessage } from "../lib/i18n/revamp-money";
 import type { Locale } from "../lib/i18n/config";
 import { readyBar, tapThrough } from "./helpers";
 
@@ -29,9 +30,10 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
   /** Each Review's own id, or null when it cannot be prepared (the 2 minute refresh). */
   prepareId?: () => string | null;
   /** What a Review that cannot be prepared says. */ refusal?: string;
-  /** An earlier tip to this organizer whose result nobody knows. */ held?: { hash: string; receiptId: string } } = {}) {
+  /** An earlier tip to this organizer whose result nobody knows. */ held?: { hash: string; receiptId: string };
+  /** What Check submitted tip answers. */ check?: Record<string, unknown> } = {}) {
   const mine = options.mine === undefined ? "reader" : options.mine;
-  const calls = { prepare: [] as unknown[][], confirm: [] as unknown[][], cancel: 0, unexpected: [] as string[] };
+  const calls = { prepare: [] as unknown[][], confirm: [] as unknown[][], check: [] as unknown[][], cancel: 0, unexpected: [] as string[] };
   let hydrated!: () => void;
   const hydration = new Promise<void>(resolve => { hydrated = resolve; });
   await page.context().addCookies([
@@ -74,7 +76,8 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
       calls.confirm.push(args);
       result = args[1] === "USDC" ? { ok: true, asset: "USDC", to: organizer, hash, link, amountUnits: "50000000", tipId: intentId, routed: true }
         : { ok: true, to: organizer, hash, link, amountStroops: "200000000", tipId: intentId };
-    } else if (name === "cancelUsernameSend") { calls.cancel++; result = { ok: true }; }
+    } else if (name === "checkSubmittedOrganizerTip" && options.check) { calls.check.push(args); result = options.check; }
+    else if (name === "cancelUsernameSend") { calls.cancel++; result = { ok: true }; }
     else { calls.unexpected.push(name ?? "unknown"); result = { ok: false, error: `Unexpected Server Action ${name}` }; }
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
   });
@@ -321,9 +324,9 @@ test("a long word in an error never makes the Tip page wider than the phone", as
 
 // 26 Dec 2026: only this tab's own marker held a second tip, so another device or a new sign-in could pay the organizer twice.
 test("an earlier tip whose result nobody knows is checked before another one is reviewed", async ({ page }, testInfo) => {
-  const receiptId = "33333333-3333-4333-8333-333333333333";
-  for (const locale of ["en", "tl", "id", "vi"]) {
-    const { calls, main, c } = await openTip(page, { usdc: true, locale, held: { hash, receiptId } });
+  const receiptId = "33333333-3333-4333-8333-333333333333", gone = "This transaction expired before it reached Testnet. Nothing was sent.";
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const { calls, main, c } = await openTip(page, { usdc: true, locale, held: { hash, receiptId }, check: { ok: false, expired: true, error: gone } });
     await page.setViewportSize({ width: 360, height: 640 });
     await main.locator("#tip-amount").fill("5");
     await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
@@ -333,7 +336,19 @@ test("an earlier tip whose result nobody knows is checked before another one is 
     // Every label stays inside its button.
     expect(await main.getByRole("button").evaluateAll(buttons => buttons.filter(button => button.scrollWidth > button.clientWidth).map(button => button.textContent))).toEqual([]);
     await expect.poll(() => extraScroll(page), locale).toBe(0);
+    // It never reached Testnet: the notice goes, the screen says that nothing was sent, and a tip can be typed again.
+    await main.getByRole("button", { name: c("Check submitted tip"), exact: true }).click();
+    await expect(main.getByRole("alert")).toHaveText(moneyMessage(locale, gone));
+    await expect(main.locator("#tip-amount")).toBeVisible();
+    expect(calls.check).toEqual([[receiptId, hash]]);
+    for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => extraScroll(page), `${locale} ${size.width}x${size.height}`).toBe(0);
+      expect(await clipped(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`tip-gone-${locale}-${size.width}x${size.height}.png`) });
+    }
     expect(calls.confirm).toEqual([]);
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => /tip/i.test(key) && key.includes("unresolved")))).toEqual([]);
     await page.evaluate(() => sessionStorage.clear());
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }

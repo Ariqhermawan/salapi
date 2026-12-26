@@ -35,7 +35,7 @@ import { causeV2DonatePath, DONATE_AMOUNT_DRAFT as AMOUNT_DRAFT, DONATE_MIN_CENT
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import { causeV2ReceiptKey, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
 import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
-import { donateTipDraft } from "@/lib/send-asset";
+import { donateTipDraft, earlierSend } from "@/lib/send-asset";
 import { moneyMessage } from "@/lib/i18n/revamp-money";
 import { drawGiftPoster } from "@/lib/cause-gift-poster";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
@@ -134,15 +134,19 @@ function withChip(text: string, amount: string, className: string) {
 /** The tip's button sparks once the sheet or dialog over it has closed (useExitDelay's 200 ms, and a frame or two). */
 const TIP_SPARK_MS = 260;
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+/** A typed tip as this screen prints it: "$1", "$1.50". */
+const tipDollars = (usd: string) => usdShort(Number((donateTipDraft(usd)?.units ?? 0n) / USDC_UNITS_PER_CENT));
 /**
  * The donor's extra tip (K1, Ariq 19 Dec 2026): its own payment through the tip router, sent only after the donation is
  * confirmed, so each part has its own status. `held`: the donation is still settling, nothing was sent for the tip.
  * `pending`: submitted and not yet known, so only a status check is offered; `unknown`: the answer was lost (no hash),
- * so nothing is offered; `failed`: nothing moved, so the tip alone may be sent again. The donation is never resent.
+ * so nothing is offered; `failed`: nothing moved, so the tip alone may be sent again; `earlier`: this tip was not sent,
+ * because the result of an earlier one to this organizer (`intentId`, `hash`) is not known: that one is checked first.
+ * The donation is never resent.
  */
 type TipPart = { state: "none" } | { state: "held"; usd: string } | { state: "sending"; usd: string } | { state: "sent"; usd: string; hash: string }
-  | { state: "pending"; usd: string; intentId: string; hash: string } | { state: "unknown"; usd: string }
-  | { state: "failed"; usd: string; error: string };
+  | { state: "pending"; usd: string; intentId: string; hash: string } | { state: "earlier"; usd: string; intentId: string; hash: string }
+  | { state: "unknown"; usd: string } | { state: "failed"; usd: string; error: string };
 const NO_TIP: TipPart = { state: "none" };
 
 function readReceipt(value: unknown, campaignId: string, transactionHash: string): DonationReceipt | null {
@@ -614,6 +618,18 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   };
   const tipError = (error: unknown) => t.text(balanceMessage(locale, moneyMessage(locale, typeof error === "string" ? error : "The tip could not be sent.")));
 
+  /** Asks Stellar once how a submitted tip went; while that is not known it stays as it is. What became of an earlier tip is
+   *  only ever said of that one: the new amount was not sent, and can be now. */
+  const askTip = async (asked: Extract<TipPart, { hash: string; intentId: string }>) => {
+    const { usd, intentId, hash } = asked;
+    const result = await checkSubmittedOrganizerTip(intentId, hash).catch(() => null);
+    if (!result || ("pending" in result && result.pending)) { setTip(asked); return; }
+    markTip(null);
+    if (asked.state === "earlier") setTip({ state: "failed", usd, error: t(result.ok ? "Your earlier tip went through. This {amount} tip was not sent."
+      : "Your earlier tip was not sent. This {amount} tip was not sent either.", { amount: tipDollars(usd) }) });
+    else setTip(result.ok ? { state: "sent", usd, hash } : { state: "failed", usd, error: tipError(result.error) });
+  };
+
   /**
    * The extra tip (K1): its own Prepare → Confirm through the tip router, started only once the donation is confirmed (the
    * donation used the account's sequence number). The prepared tip must be the one chosen, to this organizer, or nothing
@@ -629,7 +645,13 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       let prepared: Awaited<ReturnType<typeof prepareOrganizerTip>>;
       try { prepared = await prepareOrganizerTip(organizerHandle, { asset: "USDC", usd: draft.usd }, organizerWallet, tipShowName.current); }
       catch { passkey?.close(); setTip({ state: "failed", usd: draft.usd, error: tipError("The tip could not be prepared. Nothing was sent.") }); return; }
-      if (!prepared.ok) { passkey?.close(); setTip({ state: "failed", usd: draft.usd, error: tipError(prepared.error) }); return; }
+      if (!prepared.ok) {
+        passkey?.close();
+        const earlier = earlierSend(prepared), held = earlier && { intentId: earlier.receiptId, hash: earlier.hash };
+        if (held) markTip(held);
+        setTip(held ? { state: "earlier", usd: draft.usd, ...held } : { state: "failed", usd: draft.usd, error: tipError(prepared.error) });
+        return;
+      }
       // [C9] The prepared transfer must be the chosen one: USDC, the same amount, to this organizer.
       if (!("amountUnits" in prepared) || prepared.amountUnits !== draft.units.toString() || prepared.recipient !== organizerWallet) {
         passkey?.close();
@@ -660,9 +682,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         markTip({ intentId: prepared.intentId, hash });
         // A Confirm sent again for a tip already submitted answers with that submission (app/actions.ts
         // earlierSendSubmission): Stellar is asked once at once, so a tip that went through reads as sent.
-        const checked = await checkSubmittedOrganizerTip(prepared.intentId, hash).catch(() => null);
-        if (checked?.ok) { markTip(null); setTip({ state: "sent", usd: draft.usd, hash }); return; }
-        setTip({ state: "pending", usd: draft.usd, intentId: prepared.intentId, hash });
+        await askTip({ state: "pending", usd: draft.usd, intentId: prepared.intentId, hash });
         return;
       }
       // Pending with no hash (its status could not be read): it may have gone, so it is never offered again here.
@@ -674,14 +694,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
 
   /** A tip that answered "pending" is only ever checked, never sent again, until Stellar says how it went. */
   const checkTip = async () => {
-    if (tip.state !== "pending" || tipLock.current) return;
-    const saved = tip;
+    if ((tip.state !== "pending" && tip.state !== "earlier") || tipLock.current) return;
     tipLock.current = true; setTipBusy(true);
-    try {
-      const result = await checkSubmittedOrganizerTip(saved.intentId, saved.hash);
-      if (result.ok) { markTip(null); setTip({ state: "sent", usd: saved.usd, hash: saved.hash }); }
-      else if (!("pending" in result && result.pending)) { markTip(null); setTip({ state: "failed", usd: saved.usd, error: tipError(result.error) }); }
-    } catch { /* The check is unavailable: the tip stays unresolved and can be checked again. */ }
+    try { await askTip(tip); }
     finally { tipLock.current = false; setTipBusy(false); }
   };
 
@@ -857,7 +872,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       : usdcCause ? usdcLine ? <MoneyLine line={MONEY_SLOT} value={localBalance ?? formatUsdcAvailable(usdcLine.availableUnits)} checking={checking} /> : t("Balance unavailable")
         : balanceCents !== null ? <MoneyLine line={MONEY_SLOT} value={usd(balanceCents)} checking={checking} />
           : availableStroops !== null ? <MoneyLine line={MONEY_SLOT} value={`${formatXlmDisplay(availableStroops)} XLM`} checking={checking} /> : null;
-  const tipAmount = tip.state === "none" ? "" : usdShort(Number((donateTipDraft(tip.usd)?.units ?? 0n) / USDC_UNITS_PER_CENT));
+  const tipAmount = tip.state === "none" ? "" : tipDollars(tip.usd);
 
   return <>
     <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "success" ? styles.successScreen : form ? styles.donate : ""}`}
@@ -1020,12 +1035,13 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
                   : tip.state === "pending" ? t("It may still be confirming. Check it before tipping again.")
                     : tip.state === "unknown" ? t("Its status is unknown. Check your Activity before tipping again.")
                       : tip.state === "held" ? t("Your donation is confirmed. The {amount} tip was not sent yet.", { amount: tipAmount })
+                        : tip.state === "earlier" ? t("An earlier tip is still being checked. This {amount} tip was not sent.", { amount: tipAmount })
                         : tip.error}</small>}
             </span>
             {(tip.state === "failed" || tip.state === "held") && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-retry"
               onClick={() => void sendTip(tip.usd, openPasskeyApproval())}>{t("Send tip")}</button>}
-            {tip.state === "pending" && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-check" disabled={tipBusy}
-              aria-busy={tipBusy || undefined} onClick={() => void checkTip()}>{tipBusy ? t("Checking…") : t("Check tip")}</button>}
+            {(tip.state === "pending" || tip.state === "earlier") && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-check" disabled={tipBusy}
+              aria-busy={tipBusy || undefined} onClick={() => void checkTip()}>{tipBusy ? t("Checking…") : tip.state === "earlier" ? t("Check earlier tip") : t("Check tip")}</button>}
           </Guarded>}
           {/* Sharing with many people (Gemini doodle, owner 9 Dec 2026), centred in the room between the link and the bar. */}
           <div className={styles.successDoodle} aria-hidden="true" data-give="">

@@ -387,7 +387,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           setError("");
           setDone({ hash: saved.hash, link: result.link, asset: sendAsset, units: "0", input: null, showUsername: false, tipId: result.tipId, at: Date.now(), routed: false });
         } else if ("pending" in result && result.pending) setError(result.error);
-        else { clearUnresolved(); setError(result.error); }
+        else { clearUnresolved(); setError(balanceMessage(locale, moneyMessage(locale, result.error))); }
       } catch { setError(moneyMessage(locale, "The status check is unavailable. The original transaction remains unresolved; do not submit again.")); }
       finally { busy.current = false; setPhase(null); }
     });
