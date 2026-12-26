@@ -193,6 +193,21 @@ test("a node that is a ledger behind does not get the new text early", async () 
   assert.deepEqual([told.view.settings.edit.story, w.chain.stepSubmits], [NEW_STORY, 1]);
 });
 
+test("a node two edits behind does not end an edit whose text is not served yet", async () => {
+  const { w } = open(), first = w.chain.text;
+  await done(w, { title: TITLE });
+  const reviewed = await review(w, { story: NEW_STORY });
+  w.chain.broken.add("cause_campaign_v2_drafts:update");
+  assert.equal(await code(w.settings.causeV5ConfirmSetting(reviewed)), "checking");
+  w.chain.broken.clear();
+  Object.assign(w.chain, { before: first, staleText: 20 });
+  assert.equal(await code(w.settings.causeV5CheckSetting("v5-7")), "checking");
+  assert.deepEqual([operations(w)[1], sameText(w)], [["edit_metadata", "submitting"], false]);
+  w.chain.staleText = 0;
+  assert.equal(await code(w.settings.causeV5CheckSetting("v5-7")), "ok");
+  assert.deepEqual([(await donors(w)).story, operations(w)[1], w.chain.stepSubmits], [NEW_STORY, ["edit_metadata", "confirmed"], 2]);
+});
+
 test("an edit nobody saw land is looked up, and one that was lost changed nothing", async () => {
   for (const change of [{ title: TITLE }, { goalUsd: "900" }]) {
     const w = world();

@@ -23,8 +23,9 @@ import styles from "./CauseV5.module.css";
 const CHECK_MS = 5_000;
 const CHANGE_LIFE_MS = 150_000;
 const EDIT_TITLE = { title: "Edit title", goal: "Edit goal", story: "Edit story" } as const satisfies Record<EditField, string>;
-/** One change to send: what to say once it is there, and whether a page already shows it. */
-type Change = { key: CauseV5SettingChange | "edit"; done: string | null; holds: (view: CauseV5OrganizerView) => boolean;
+/** One change to send: what to say once it is there, and whether a page already shows it (null: that page could not be read,
+ *  so it says nothing about the change). */
+type Change = { key: CauseV5SettingChange | "edit"; done: string | null; holds: (view: CauseV5OrganizerView) => boolean | null;
   prepare: () => ReturnType<CauseV5OrganizerActions["prepareSetting"]> };
 
 export default function CauseSettings({ view, actions, onView }: {
@@ -44,7 +45,7 @@ export default function CauseSettings({ view, actions, onView }: {
 
   async function run({ key, done, holds, prepare }: Change) {
     setBusy(key); setTold(null);
-    // A field stays open with what was typed when nothing was sent.
+    // A field stays open with what was typed when nothing was sent, also when an earlier change is still open.
     const leave = () => setStep(key === "edit" ? "edit" : null);
     const lookUp = () => { setLost({ done, holds, until: Date.now() + CHANGE_LIFE_MS }); leave(); };
     let reviewed = false;
@@ -56,7 +57,7 @@ export default function CauseSettings({ view, actions, onView }: {
       // This tab's own lists then show the change at once, as after a gift.
       if (answer.ok) readPastWarmCopies();
       // Confirmed, and read from a node a few seconds behind: it shows on the next look.
-      if (answer.ok ? !holds(answer.view) : answer.code === "checking") lookUp();
+      if (answer.ok ? !holds(answer.view) : reviewed && answer.code === "checking") lookUp();
       else {
         setTold(answer.ok ? { done } : { problem: answer.code });
         if (answer.ok || key !== "edit") leave();
@@ -78,7 +79,7 @@ export default function CauseSettings({ view, actions, onView }: {
       setBusy(null); setTold({ photo: causeOrganizerText(locale, photoProblemText(failure)) });
       return;
     }
-    await run({ key: "edit", done: o("Cover photo updated"), prepare: () => actions.prepareCover(form), holds: now => now.photoUrl !== null && now.photoUrl !== before });
+    await run({ key: "edit", done: o("Cover photo updated"), prepare: () => actions.prepareCover(form), holds: now => now.photoUrl === null ? null : now.photoUrl !== before });
   }
 
   // A story nobody could read may be an edit that is on Stellar with its text not saved yet: looking saves it.
@@ -99,7 +100,8 @@ export default function CauseSettings({ view, actions, onView }: {
       void actions.checkSetting(view.routeId).then(result => {
         if (!active || !result.ok) return;
         const landed = lost.holds(result.view);
-        if (!landed && asked <= lost.until) return;
+        // A page nobody could read is no answer, however late: the next look asks again.
+        if (landed === null || !landed && asked <= lost.until) return;
         if (landed) readPastWarmCopies();
         onView(result.view); setLost(null); setTold(landed ? { done: lost.done } : { problem: "undone" });
       }).catch(() => { /* Read again on the next turn. */ });
@@ -109,10 +111,12 @@ export default function CauseSettings({ view, actions, onView }: {
 
   const waiting = busy !== null || lost !== null, ending = step === "end", field = step === "end" || step === "edit" ? null : step;
   const editable = edit.can.allowed && left > 0, timed = edit.can.allowed || edit.can.reason === "edit_closed";
+  const closed = known && timed && !editable ? o("Closed 15 minutes after launch") : null;
   const untilLine = view.state === "Ended" && view.poolUnits !== "0"
     ? t("You can withdraw until {date}. After that, donors can take back what is left.", { date: day(view.withdrawClosesAt) }) : null;
   const saved = { pause: t("Donations are off"), resume: t("Donations are on"), hide: t("Hidden from search"), show: t("Showing in search"), end: null };
   const problem = (code: ScreenProblem | "undone") => code === "undone" ? t("That change didn't go through, so nothing changed. You can try again.")
+    : code === "checking" ? t("An earlier change is still being checked, so this one wasn't sent. Try again in a few minutes.")
     : code === "expired" ? t("Your cause changed in the meantime, so nothing was sent. Check the settings and try again.") : code === "edit_closed" ? o("Closed 15 minutes after launch") : problemText(c, code, "");
   const wrong = waiting || !told ? null : "problem" in told ? problem(told.problem) : "photo" in told ? told.photo : null;
   const standing = step === "edit" ? unread ? t("The story can't be read right now, so only the goal can be changed. Open this page again in a moment.") : null
@@ -121,6 +125,7 @@ export default function CauseSettings({ view, actions, onView }: {
   const line = lost ? t("Still checking with Stellar. This can take up to 3 minutes. You don't need to do it again.")
     : busy ? t("Saving. This takes a few seconds.") : wrong ?? (told && "done" in told ? told.done : null) ?? standing;
   const status = (warn: boolean) => <p className={cx(styles.small, styles.settingLine, warn && styles.warn)} role="status">{line}</p>;
+  const clock = known && timed ? <p className={cx(styles.small, styles.clock)} role="timer">{causeEditStatus(left, o)}</p> : null;
   const go = (to: typeof step) => { setTold(null); setStep(to); };
   const title = ending ? t("End this cause?") : step === "edit" ? o("Edit cause") : field ? o(EDIT_TITLE[field]) : t("Settings");
 
@@ -146,11 +151,14 @@ export default function CauseSettings({ view, actions, onView }: {
       {ending ? <div className={styles.stackTight}>
         <p className={cx(kit.paraSm, kit.sub)}>{t("Donors can no longer give, and the cause can't be reopened. The page and its receipts stay public.")}</p>
         <p className={cx(kit.paraSm, kit.sub)}>{t("Refunds start 60 days from now. You can still withdraw until then. After that, donors can take back what is left.")}</p>
-      </div> : field ? <EditForm key={field} field={field} view={view} c={o} t={t} busy={busy !== null} off={waiting || !editable} error={wrong} onCancel={() => go("edit")}
-        onSave={({ input, ...rest }) => void run({ ...rest, key: "edit", prepare: () => actions.prepareEdit(view.routeId, input) })} />
+      </div> : field ? <>
+        {editable ? clock : null}
+        <EditForm key={field} field={field} view={view} c={o} t={t} busy={busy !== null} off={waiting || !editable} error={waiting ? null : closed ?? wrong} onCancel={() => go("edit")}
+          onSave={({ input, ...rest }) => void run({ ...rest, key: "edit", prepare: () => actions.prepareEdit(view.routeId, input) })} />
+      </>
       : step === "edit" ? <>
-        {known && timed ? <p className={look.reason} role="timer">{causeEditStatus(left, o)}</p> : null}
-        <EditRows view={view} c={o} off={waiting || !editable} onField={go} onCover={photo => void cover(photo)} />
+        {clock}
+        <EditRows view={view} c={o} open={editable} off={waiting} onField={go} onCover={photo => void cover(photo)} />
         {status(!!wrong || unread)}
       </> : <>
         {row(t("Accept donations"), t("Donors can give to this cause."), accepting, !donations.allowed, accepting ? "pause" : "resume")}

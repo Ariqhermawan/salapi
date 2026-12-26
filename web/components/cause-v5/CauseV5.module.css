@@ -33,7 +33,8 @@
 /* How the cause stands, when donors cannot give or find it: its own row under the title. */
 .status { display: flex; flex: 0 0 100%; flex-wrap: wrap; align-items: center; gap: 8px; }
 .settingLine { min-height: 20px; }
-.ending { margin-top: 20px; }
+.clock { margin-bottom: 8px; }
+.ending { margin-top: 12px; }
 /* A settings row that opens a page of its own, between the switches. */
 .rowButton { width: 100%; padding-inline: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .rowButton:disabled { cursor: default; }

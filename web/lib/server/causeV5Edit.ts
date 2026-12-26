@@ -75,15 +75,13 @@ export async function editCall({ ownerId, contractId, campaign }: { ownerId: str
  *  and nothing is sent to Stellar for it. */
 export async function serveLandedWords(ownerId: string, contractId: string, campaignId: bigint, { edit, oldHash, newHash }: CauseV5SavedWords): Promise<boolean> {
   try {
-    const read = await readCauseV5(campaignId);
-    if (!read) return false;
-    // With the old text it is a node a ledger behind, and serving the new one now would drop the cause from the lists. With
-    // any other, a later edit is the one to serve.
-    if (read.campaign.metadataHash !== newHash) return read.campaign.metadataHash !== oldHash;
-    const stored = await readOwnedPublishedCauseV1Metadata(ownerId, campaignId.toString(), contractId);
-    // Served by an earlier look.
-    if (stored.ok && stored.metadataHash === newHash) return true;
-    const { json, hash } = stored.ok ? editedMetadata(stored, edit) : { json: "", hash: "" };
+    const [read, stored] = await Promise.all([readCauseV5(campaignId), readOwnedPublishedCauseV1Metadata(ownerId, campaignId.toString(), contractId)]);
+    if (!stored.ok) throw new Error(stored.error);
+    // Served by an earlier look, or a later edit is.
+    if (stored.metadataHash !== oldHash) return true;
+    // Any other hash is a node one or more edits behind: serving the new text now would drop the cause from the lists.
+    if (read?.campaign.metadataHash !== newHash) return false;
+    const { json, hash } = editedMetadata(stored, edit);
     const saved = hash === newHash && (await saveEditedPublishedCauseV1Metadata(ownerId, campaignId.toString(), oldHash, json, hash, coverOf(edit) ?? undefined, contractId)).ok;
     if (!saved) console.error("[cause-v5]", "An edit is on Stellar and its text could not be saved yet.");
     return saved;

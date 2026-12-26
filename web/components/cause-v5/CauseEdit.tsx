@@ -15,31 +15,32 @@ import { formatUsdcList, usdCentsToText, usdTextToUsdcUnits, usdcUnitsToCents, u
 
 export type EditField = "title" | "goal" | "story";
 /** One edit to send: what was typed, what to say once donors read it, and whether a page already shows it. */
-export type TypedEdit = { input: CauseV5EditInput; done: string; holds: (view: CauseV5OrganizerView) => boolean };
+export type TypedEdit = { input: CauseV5EditInput; done: string; holds: (view: CauseV5OrganizerView) => boolean | null };
 
 const LONG = "This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.";
 const isAmountDraft = (text: string) => /^\d{0,9}(?:\.\d{0,2})?$/.test(text);
 
-function EditRow({ label, shown, disabled, onOpen }: { label: string; shown: string | null; disabled: boolean; onOpen: () => void }) {
-  return <button type="button" className={look.editRow} disabled={disabled} onClick={onOpen}>
+/** Without its arrow a row only shows what it holds. `off` is a short wait, so the arrow stays. */
+function EditRow({ label, shown, open, off, onOpen }: { label: string; shown: string | null; open: boolean; off: boolean; onOpen: () => void }) {
+  return <button type="button" className={look.editRow} disabled={!open || off} onClick={onOpen}>
     <span>{label}</span>
-    <span className={look.editValue}><strong>{shown}</strong><RiArrowRightSLine size={20} aria-hidden /></span>
+    <span className={look.editValue}><strong>{shown}</strong>{open ? <RiArrowRightSLine size={20} aria-hidden /> : null}</span>
   </button>;
 }
 
-/** The four rows. `off`: a change is on its way. */
-export function EditRows({ view, c, off, onField, onCover }: {
-  view: CauseV5OrganizerView; c: CauseOrganizerCopy; off: boolean; onField: (field: EditField) => void; onCover: (photo: File) => void;
+/** The four rows. `open`: the cause may still be edited. `off`: a change is on its way. */
+export function EditRows({ view, c, open, off, onField, onCover }: {
+  view: CauseV5OrganizerView; c: CauseOrganizerCopy; open: boolean; off: boolean; onField: (field: EditField) => void; onCover: (photo: File) => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const { story, photoCount } = view.settings.edit;
   // Without the published text there is nothing to change it in, so only the goal, which is Stellar's alone, can still change.
-  const unread = off || story === null;
+  const words = open && story !== null;
   return <div>
-    <EditRow label={c("Title")} shown={view.title} disabled={unread} onOpen={() => onField("title")} />
-    <EditRow label={c("Target")} shown={formatUsdcList(view.goalUnits)} disabled={off} onOpen={() => onField("goal")} />
-    <EditRow label={c("Story")} shown={story ?? "-"} disabled={unread} onOpen={() => onField("story")} />
-    <EditRow label={c("Cover")} shown={c(photoCount === 1 ? "{count} photo" : "{count} photos", { count: photoCount })} disabled={unread} onOpen={() => file.current?.click()} />
+    <EditRow label={c("Title")} shown={view.title} open={words} off={off} onOpen={() => onField("title")} />
+    <EditRow label={c("Target")} shown={formatUsdcList(view.goalUnits)} open={open} off={off} onOpen={() => onField("goal")} />
+    <EditRow label={c("Story")} shown={story ?? "-"} open={words} off={off} onOpen={() => onField("story")} />
+    <EditRow label={c("Cover")} shown={c(photoCount === 1 ? "{count} photo" : "{count} photos", { count: photoCount })} open={words} off={off} onOpen={() => file.current?.click()} />
     <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-label={c("Cover")} hidden onChange={event => {
       const picked = event.target.files?.[0];
       event.target.value = "";
@@ -74,15 +75,18 @@ export function EditForm({ field, view, c, t, busy, off, error, onSave, onCancel
     else if (value.length < CAUSE_V2_STORY_MIN) problem = c("Write at least {min} characters.", { min: CAUSE_V2_STORY_MIN });
     if (textBytes(value) > max) problem = c(LONG);
     if (value !== saved) edit = field === "title" ? { input: { title: value }, done: c("Title updated"), holds: now => now.title === value }
-      : { input: { story: value }, done: c("Story updated"), holds: now => now.settings.edit.story === value };
+      : { input: { story: value }, done: c("Story updated"), holds: ({ settings: { edit: { story } } }) => story === null ? null : story === value };
   }
 
   const shared = { value: text, disabled: busy, "aria-invalid": problem ? true : undefined, "aria-describedby": "v5-edit-hint" } as const;
   return <div>
     {field === "story" ? <textarea {...shared} className={look.textarea} aria-label={c("Story")} maxLength={CAUSE_V2_STORY_MAX} onChange={event => setText(event.target.value)} />
       : field === "title" ? <input {...shared} className={look.input} aria-label={c("Title")} maxLength={CAUSE_V2_TITLE_MAX} onChange={event => setText(event.target.value)} />
-        : <input {...shared} className={look.input} aria-label={c("Goal amount · USD")} inputMode="decimal" autoComplete="off"
-          onChange={amountChange(text, next => { if (isAmountDraft(next)) setText(next); })} />}
+        : <>
+          <label className={look.fieldLabel} htmlFor="v5-edit-goal">{c("Goal amount · USD")}</label>
+          <input {...shared} id="v5-edit-goal" className={look.input} inputMode="decimal" autoComplete="off"
+            onChange={amountChange(text, next => { if (isAmountDraft(next)) setText(next); })} />
+        </>}
     <p id="v5-edit-hint" className={look.fieldHint} data-tone={problem ? "error" : undefined}>{problem ?? hint}</p>
     {error ? <p className={look.error} role="alert">{error}</p> : null}
     <div className={look.sheetGrid}>
