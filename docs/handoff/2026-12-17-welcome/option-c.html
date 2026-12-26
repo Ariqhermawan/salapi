@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Welcome · Option C · Sheet over Home</title>
+<link rel="stylesheet" href="shared.css">
+<script src="boot.js"></script>
+<style>
+/* Option C: Home loads as today; one bottom sheet (the source BottomSheet) rises over it once. Tap the dimmed Home,
+   the close button or drag the sheet down to stay a guest. On the web it is a card in the corner and Home stays usable. */
+.wc { position: absolute; inset: 0; z-index: 10; }
+.wc .scrim { position: absolute; inset: 0; background: rgb(23 23 23 / .42); }
+.play .wc .scrim { animation: fade-in 360ms ease-out 250ms backwards; }
+@keyframes fade-in { from { opacity: 0; } }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 16px 20px; border-radius: 28px 28px 0 0; background: #fff; box-shadow: var(--sl-alert-shadow); transition: transform 300ms var(--ease); touch-action: none; }
+.play .sheet { animation: sheet-up 520ms var(--ease) 250ms backwards; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.wc.leaving { animation: none; }
+.wc.leaving .scrim { animation: fade-out 280ms ease-in forwards; }
+.wc.leaving .sheet { animation: sheet-down 300ms cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+.grip { display: grid; place-items: center; height: 24px; cursor: grab; }
+.grip::before { content: ""; width: 40px; height: 5px; border-radius: 999px; background: var(--sl-fill); }
+.close { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--sl-sub); transition: transform 150ms ease-out; }
+.close:active { transform: scale(.92); }
+.sheet .head { padding: 2px 4px 0; }
+.sheet .title { font-size: 28px; line-height: 34px; }
+.sheet .lede { margin-top: 4px; font-size: 15px; line-height: 22px; }
+.mini { display: grid; grid-template-columns: 112px 1fr; gap: 12px; margin-top: 14px; padding: 10px; border-radius: 20px; background: var(--sl-well); }
+.mini .photo { height: 112px; border-radius: 14px; }
+.mini h2 { font: 500 16px/21px var(--font); letter-spacing: -0.01em; }
+.mini .line { margin-top: 4px; color: var(--sl-sub); font: 400 13px/18px var(--font); }
+.mini .bar { margin: 8px 0 6px; }
+.mini .figures { font-size: 13px; line-height: 18px; }
+.sheet .gift { margin-top: 10px; }
+.sheet .acts { display: grid; gap: 10px; margin-top: 14px; }
+.sheet .fine { margin-top: 2px; text-align: center; }
+
+/* Web: a card at the bottom right, no scrim. */
+.wc.web { inset: auto 32px 32px auto; width: 400px; }
+.wc.web .sheet { position: relative; padding: 14px 18px 18px; border-radius: 24px; }
+.play .wc.web .sheet { animation: card-in 480ms var(--ease) 600ms backwards; }
+@keyframes card-in { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+.wc.web.leaving .sheet { animation: card-out 220ms cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes card-out { to { opacity: 0; transform: translateY(12px) scale(.98); } }
+.wc.web .title { font-size: 24px; line-height: 30px; }
+.wc.web .mini { grid-template-columns: 96px 1fr; }
+.wc.web .mini .photo { height: 96px; }
+.wc.web .acts { grid-template-columns: 1fr 1fr; }
+.wc.web .acts .btn { height: 44px; font-size: 15px; }
+.wc.web .acts .fine { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<div class="toolbar" role="toolbar" aria-label="Mockup">
+  <a href="index.html">← Semua opsi</a><span class="name">C · Sheet di atas Home</span>
+  <button type="button" data-tool="phone">HP 390×844</button><button type="button" data-tool="web">Web 1536×709</button>
+  <button type="button" data-tool="reduce">Gerak dikurangi</button><button type="button" data-tool="replay">Ulangi</button>
+</div>
+
+<div class="stage"><div class="device-box"><div class="device">
+  <div data-scene="over-home" style="position:absolute;inset:0" data-gift-at="2800">
+    <div data-home="phone"></div>
+    <div class="wc" data-welcome>
+      <div class="scrim" data-act="guest"></div>
+      <section class="sheet" data-sheet role="dialog" aria-modal="true" aria-labelledby="wc-title">
+        <div class="grip" data-grip aria-hidden="true"></div>
+        <button class="close" type="button" data-act="guest" aria-label="Close and explore as guest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <div class="head">
+          <h1 class="title" id="wc-title" data-in style="--i:4">Welcome to Salapi</h1>
+          <p class="lede" data-in style="--i:5">Give to real people near you, and see the proof of where it went.</p>
+        </div>
+        <article class="mini" data-in style="--i:6">
+          <div class="photo"><img src="assets/lombok-3.jpg" alt="At dusk, new solar street lamps light a village lane in Central Lombok. AI concept scene."></div>
+          <div>
+            <h2>Solar lamps for a dark village lane</h2>
+            <p class="line">46 families in Central Lombok walk it home by phone torch.</p>
+            <div class="bar"><i data-progress></i></div>
+            <p class="figures"><span><b class="roll" data-roll></b> of $1,450</span></p>
+          </div>
+        </article>
+        <span class="chip chip-green gift"><i class="dot-live"></i>Someone just gave $5.00 to this cause</span>
+        <div class="acts">
+          <button class="btn btn-primary" type="button" data-act="google" data-in style="--i:7"><span data-g hidden></span><span class="label">Sign in to get 100 Testnet USDC</span></button>
+          <button class="btn btn-tint" type="button" data-act="guest" data-in style="--i:8"><span class="label">Explore as guest</span></button>
+          <p class="small fine" data-in style="--i:8">New here? Google creates your account and wallet. <a href="#">Terms</a> · <a href="#">Privacy</a></p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div></div></div>
+
+<div class="webview">
+  <div data-scene="over-home" style="position:absolute;inset:0" data-gift-at="3000">
+    <div data-home="web"></div>
+    <div class="wc web" data-welcome>
+      <section class="sheet" role="dialog" aria-modal="false" aria-labelledby="wcw-title">
+        <button class="close" type="button" data-act="guest" aria-label="Close and explore as guest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <div class="head">
+          <h1 class="title" id="wcw-title">Welcome to Salapi</h1>
+          <p class="lede">Give to real people near you, and see the proof of where it went.</p>
+        </div>
+        <article class="mini">
+          <div class="photo"><img src="assets/lombok-3.jpg" alt="At dusk, new solar street lamps light a village lane in Central Lombok. AI concept scene."></div>
+          <div>
+            <h2>Solar lamps for a dark village lane</h2>
+            <p class="line">46 families in Central Lombok walk it home by phone torch.</p>
+            <div class="bar"><i data-progress></i></div>
+            <p class="figures"><span><b class="roll" data-roll></b> of $1,450</span></p>
+          </div>
+        </article>
+        <span class="chip chip-green gift"><i class="dot-live"></i>Someone just gave $5.00 to this cause</span>
+        <div class="acts">
+          <button class="btn btn-primary" type="button" data-act="google"><span data-g hidden></span><span class="label">Sign in</span></button>
+          <button class="btn btn-tint" type="button" data-act="guest"><span class="label">Explore as guest</span></button>
+          <p class="small fine">New here? Google creates your account. <a href="#">Terms</a> · <a href="#">Privacy</a></p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<script src="shared.js"></script>
+</body>
+</html>
