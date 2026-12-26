@@ -258,6 +258,11 @@ test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the co
       id: "dibuat sebelum 24 Desember 2026", vi: "được tạo trước ngày 24 tháng 12 năm 2026" }[locale];
     for (const text of [olderTerms, v5Terms[3], before[3]]) assert.ok(text.includes(older), `${locale}: ${text}`);
     assert.doesNotMatch(olderTerms + before[3], /[–—]/, locale);
+    // The date also covers D4 and D5, whose contracts take only the organizer's share, and causes that hold XLM.
+    assert.match(olderTerms, /USDC.*XLM/, locale);
+    const noFee = { en: "D4 causes and recurring D5 causes pay no Salapi fee", tl: "Walang fee ng Salapi ang mga D4 cause at mga recurring na D5 cause",
+      id: "Galang dana D4 dan galang dana berulang D5 tidak dikenai biaya Salapi", vi: "Các mục đích gây quỹ D4 và gây quỹ định kỳ D5 không mất phí Salapi" }[locale];
+    assert.ok(before[2].includes(noFee) && / 0 (?:to|hanggang|sampai|đến) 10%/.test(before[2]), locale);
     // How long a report holds the photos, as the server counts it.
     const days = String(REPORT_HOLD_SECONDS / 86_400n);
     assert.ok(guides[1].body[1].includes(days) && problemText(causeV5Copy(locale), "open_report", "").includes(days), `${locale}: ${days} days`);

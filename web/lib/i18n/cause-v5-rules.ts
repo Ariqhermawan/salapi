@@ -43,7 +43,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["How do causes with three ratings work?", "Are refunds automatic in causes with three ratings?"],
     vault: "That share comes from causes with three ratings. New causes add nothing to the pool: their 2% goes to Salapi.",
-    olderTerms: "Causes created before 24 December 2026 run on Salapi's earlier cause contracts, in Testnet USDC.",
+    olderTerms: "Causes created before 24 December 2026 run on Salapi's earlier cause contracts, in Testnet USDC or Testnet XLM.",
     terms: { heading: "New causes: withdraw any time", paragraphs: [
       "New causes run on Salapi's newest cause contract, in Testnet USDC. Donations are open until the deadline, past the goal too, unless the organizer pauses or ends them. The organizer can withdraw any amount the cause holds until refunds open, with no proof or donor rating first. Each withdrawal needs Salapi's signed permission and is public, with its note. Salapi gives none while it reviews a report on the cause. Money already withdrawn can't be refunded.",
       "A donation goes in whole. Each withdrawal pays 2% to Salapi, and the contract holds the organizer fee of 0–5% set at launch. A tip pays 2% to Salapi at once, and the contract holds the rest. The organizer can claim what is held only after posting photos as proof. Nobody approves the photos first, and they are not evidence that a real-world promise was kept.",
@@ -68,7 +68,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["Paano gumagana ang mga cause na may tatlong rating?", "Awtomatiko ba ang refund sa mga cause na may tatlong rating?"],
     vault: "Galing ang bahaging iyon sa mga cause na may tatlong rating. Walang naidaragdag sa pool ang mga bagong cause: sa Salapi napupunta ang 2% nila.",
-    olderTerms: "Tumatakbo ang mga cause na ginawa bago ang Disyembre 24, 2026 sa mga naunang cause contract ng Salapi, sa Testnet USDC.",
+    olderTerms: "Tumatakbo ang mga cause na ginawa bago ang Disyembre 24, 2026 sa mga naunang cause contract ng Salapi, sa Testnet USDC o Testnet XLM.",
     terms: { heading: "Mga bagong cause: withdraw anumang oras", paragraphs: [
       "Tumatakbo ang mga bagong cause sa pinakabagong cause contract ng Salapi, sa Testnet USDC. Bukas ang donations hanggang deadline, kahit lampas na sa goal, maliban kung i-pause o tapusin ito ng organizer. Puwedeng i-withdraw ng organizer ang anumang halagang nasa cause hanggang magbukas ang refund, nang walang proof o rating ng donor muna. Kailangan ng bawat withdrawal ang signed na pahintulot ng Salapi, at public ito kasama ang note. Hindi ito ibinibigay ng Salapi habang nire-review nito ang isang report tungkol sa cause. Hindi na mare-refund ang perang na-withdraw na.",
       "Buong pumapasok ang donation. Sa bawat withdrawal, 2% ang napupunta sa Salapi, at hawak ng contract ang 0–5% na organizer fee na na-set pag-launch. Sa tip, 2% agad sa Salapi, at hawak ng contract ang matitira. Makukuha lang ng organizer ang naka-hold pagka-post ng photos bilang proof. Walang nag-a-approve ng photos bago i-post, at hindi ito patunay na natupad ang pangako sa totoong buhay.",
@@ -93,7 +93,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["Bagaimana cara kerja galang dana dengan tiga penilaian?", "Apakah refund otomatis di galang dana dengan tiga penilaian?"],
     vault: "Bagian itu berasal dari galang dana dengan tiga penilaian. Galang dana baru tidak menambah pool ini: 2%-nya untuk Salapi.",
-    olderTerms: "Galang dana yang dibuat sebelum 24 Desember 2026 berjalan di kontrak galang dana Salapi yang lebih lama, dalam USDC Testnet.",
+    olderTerms: "Galang dana yang dibuat sebelum 24 Desember 2026 berjalan di kontrak galang dana Salapi yang lebih lama, dalam USDC Testnet atau XLM Testnet.",
     terms: { heading: "Galang dana baru: tarik kapan saja", paragraphs: [
       "Galang dana baru berjalan di kontrak galang dana Salapi yang terbaru, dalam USDC Testnet. Donasi dibuka sampai tenggat, juga setelah target tercapai, kecuali penggalang dana menjeda atau mengakhirinya. Penggalang dana bisa menarik berapa pun dana yang ada di galang dana itu sampai refund dibuka, tanpa bukti atau penilaian donatur lebih dulu. Setiap penarikan butuh izin bertanda tangan dari Salapi dan terbuka untuk umum beserta catatannya. Salapi tidak memberikan izin itu selama memeriksa laporan tentang galang dananya. Dana yang sudah ditarik tidak bisa di-refund.",
       "Donasi masuk utuh. Setiap penarikan membayar 2% ke Salapi, dan kontrak menahan biaya penggalang dana 0–5% yang ditetapkan saat peluncuran. Tip langsung membayar 2% ke Salapi, dan kontrak menahan sisanya. Penggalang dana baru bisa mengklaim yang ditahan setelah mengunggah foto sebagai bukti. Tidak ada yang menyetujui foto itu lebih dulu, dan foto bukan bukti bahwa janji di dunia nyata telah ditepati.",
@@ -118,7 +118,7 @@ const RULES: Record<Locale, CauseV5Rules> = {
     ],
     olderTitles: ["Mục đích gây quỹ cần ba đánh giá hoạt động thế nào?", "Hoàn tiền có tự động ở mục đích gây quỹ cần ba đánh giá không?"],
     vault: "Phần đó đến từ các mục đích gây quỹ cần ba đánh giá. Mục đích gây quỹ mới không góp gì vào quỹ này: 2% của chúng thuộc về Salapi.",
-    olderTerms: "Các mục đích gây quỹ được tạo trước ngày 24 tháng 12 năm 2026 chạy trên các hợp đồng gây quỹ trước đây của Salapi, bằng USDC Testnet.",
+    olderTerms: "Các mục đích gây quỹ được tạo trước ngày 24 tháng 12 năm 2026 chạy trên các hợp đồng gây quỹ trước đây của Salapi, bằng USDC Testnet hoặc XLM Testnet.",
     terms: { heading: "Mục đích gây quỹ mới: rút tiền bất cứ lúc nào", paragraphs: [
       "Các mục đích gây quỹ mới chạy trên hợp đồng gây quỹ mới nhất của Salapi, bằng USDC Testnet. Việc quyên góp mở đến hết hạn, kể cả khi đã vượt mục tiêu, trừ khi người tổ chức tạm dừng hoặc kết thúc. Người tổ chức có thể rút bất kỳ số tiền nào đang có trong mục đích gây quỹ cho đến khi việc hoàn tiền mở, không cần bằng chứng hay đánh giá của người quyên góp trước. Mỗi lần rút cần sự cho phép có chữ ký của Salapi và được công khai cùng ghi chú. Salapi không cho phép trong lúc xem xét một báo cáo về mục đích gây quỹ đó. Tiền đã rút thì không hoàn lại được.",
       "Khoản quyên góp vào trọn vẹn. Mỗi lần rút trả 2% cho Salapi, và hợp đồng giữ phí người tổ chức 0–5% được đặt khi ra mắt. Tip trả ngay 2% cho Salapi, và hợp đồng giữ phần còn lại. Người tổ chức chỉ nhận được phần đang giữ sau khi đăng ảnh làm bằng chứng. Không ai duyệt ảnh trước, và ảnh không chứng minh rằng cam kết ngoài đời thực đã được thực hiện.",
