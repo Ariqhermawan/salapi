@@ -15,4 +15,27 @@
 .bars i.now { animation:storyFill 5s linear forwards; }
 .bars[data-paused] i.now { animation-play-state:paused; }
 @keyframes storyFill { to { transform:scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .track { transition:none; } .bars i.now { animation:none; transform:none; } }
+
+/* A cause's photos on a card (WebCauseStory.tsx): a link over the photo opens the cause, and the round arrows at its sides
+   step the photos, on hover, on focus and where nothing hovers. On Home's big cause they always show, larger (owner,
+   26 Dec 2026: "hints at the right and left"), a little under the middle: clear of the tabs over them and of the
+   organizer's face below, in the lowest photo too. */
+.reel { position:relative; isolation:isolate; overflow:hidden; }
+.reelFrame { position:absolute; inset:0; isolation:isolate; }
+.reelWait { position:absolute; inset:0; z-index:-3; }
+.reelEmpty { position:absolute; inset:0; z-index:-2; background:var(--sl-fill); }
+.reelOpen { position:absolute; inset:0; z-index:1; -webkit-user-drag:none; }
+.reelOpen:focus-visible { outline:3px solid var(--sl-focus); outline-offset:-5px; }
+.reelArrow { position:absolute; top:50%; z-index:3; display:grid; place-items:center; width:34px; height:34px; padding:0; border:0; border-radius:50%; translate:0 -50%; background:rgb(255 255 255 / .92); color:#171717; cursor:pointer; box-shadow:0 0 0 1px rgb(14 18 27 / .12), 0 4px 14px rgb(0 0 0 / .22); opacity:0; transition:opacity .25s, transform .25s cubic-bezier(.16,1,.3,1), background-color .2s; }
+.reelArrow[data-side="prev"] { left:10px; }
+.reelArrow[data-side="next"] { right:10px; }
+.reel:hover .reelArrow, .reelArrow:focus-visible, .reel[data-hints] .reelArrow { opacity:1; }
+.reelArrow:hover { background:#fff; }
+.reelArrow:active { transform:scale(.9); }
+.reelArrow:focus-visible { outline:3px solid var(--sl-focus); outline-offset:0; }
+.reel[data-hints] .reelArrow { top:calc(50% + 18px); width:44px; height:44px; }
+.reel[data-hints] .reelArrow[data-side="prev"] { left:16px; }
+.reel[data-hints] .reelArrow[data-side="next"] { right:16px; }
+@media (hover: none) { .reelArrow { opacity:1; } }
+
+@media (prefers-reduced-motion: reduce) { .track { transition:none; } .bars i.now { animation:none; transform:none; } .reelArrow { transition:none; } }

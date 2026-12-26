@@ -29,7 +29,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
-import CausePeek from "@/components/CausePeek";
+import CausePeek, { pickHead } from "@/components/CausePeek";
 import CauseSwipeCard, { causeSwipeCardClass, CauseSwipeSkeleton } from "@/components/CauseSwipeCard";
 import SwipeStrip from "@/components/ui/SwipeStrip";
 import CauseCollage from "@/components/ui/CauseCollage";
@@ -189,7 +189,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       </div>
     </section>}
     <form id="home-picks" hidden />
-    <CausePeek kind={peek} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
+    <CausePeek head={peek && pickHead(peek, locale)} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
   </section>;
 }
 

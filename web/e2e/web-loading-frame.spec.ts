@@ -24,7 +24,8 @@ test("a cause page's loading frame is the web version's two columns with the coo
 /** The harness cause's cover in the Causes list (lib/server/e2eHarness.ts): on no server. */
 const COVER = "https://salapi.invalid/e2e-harness-cover.jpg";
 
-// 25 Dec 2026: a tapped card's title, photo and organizer were on screen, then grey boxes for about 2 s.
+// 25 Dec 2026: a tapped card's title, photo and organizer were on screen, then grey boxes for about 2 s. The card opens the
+// cause's popup now (owner, 26 Dec 2026), and its Full page the cause's page.
 test("a tapped cause's title, photo and organizer are on its loading frame while the server is still reading", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_first_list", "1"], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: baseURL! })));
@@ -44,18 +45,24 @@ test("a tapped cause's title, photo and organizer are on its loading frame while
   await page.goto("/causes");
   const card = page.locator('#app-content a[href="/cause/v3-90001"]:visible').first();
   await expect(card).toContainText("Harness cause in USDC");
+  // The card is in the server's own HTML: a tap before the app's code is in opens the page.
+  await expect.poll(() => card.evaluate(link => Object.keys(link).some(key => key.startsWith("__reactProps")))).toBe(true);
+  await card.click();
+  const popup = page.getByTestId("cause-peek"), full = popup.getByRole("link", { name: "Full page", exact: true });
+  await expect(full).toBeVisible();
+  // The popup asks for Next's copy as it opens.
   await copied;
-  // The card has its photo in the card's own width, a file the page never asks for. Here it is any picture of ours, and the
-  // page's own cover (on no server) never comes: only the card's file can be what is drawn.
-  const drawn = await card.locator("img").first().evaluate(async (img: HTMLImageElement) => {
+  // The popup has its photo in its own width, a file the page never asks for. Here it is any picture of ours, and the
+  // page's own cover (on no server) never comes: only the popup's file can be what is drawn.
+  const drawn = await popup.locator("section:not([inert]) img").first().evaluate(async (img: HTMLImageElement) => {
     img.removeAttribute("srcset"); img.src = "/illustrations/empty-missing.png"; await img.decode(); return img.currentSrc;
   });
-  await card.click();
+  await full.click();
   const frame = page.getByTestId("cause-detail-loading");
   await expect(frame.getByRole("heading", { level: 1 })).toHaveText("Harness cause in USDC");
   await expect(frame).toContainText("@harness_org");
   await expect(frame.locator("img").first()).toHaveAttribute("src", COVER);
-  await expect(frame.locator("img").first(), "the card's photo stays until the page's own size is in").toHaveCSS("background-image", `url("${drawn}")`);
+  await expect(frame.locator("img").first(), "the popup's photo stays until the page's own size is in").toHaveCSS("background-image", `url("${drawn}")`);
   answer();
   const cover = page.getByTestId("cause-v2-detail").locator(`img[src="${COVER}"]`);
   await expect(cover, "also when the page is there first").toHaveCSS("background-image", `url("${drawn}")`);

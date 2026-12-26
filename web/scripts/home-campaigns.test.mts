@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  CAUSE_POPUP_ROWS, HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
+  CAUSE_POPUP_ROWS, cardPeek, HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
   parseHomeRecentDonations, readHomeCausePages, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause,
 } from "../lib/home-campaigns.ts";
 import { nextOrganizer, organizerSummaryRating } from "../lib/ui/usePublicOrganizerRatings.ts";
@@ -250,6 +250,25 @@ test("a Cause v2 catalog row's donations, if ever sent, pass the same check as C
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("a card on Donate, Saved or an organizer's page opens the popup only for a cause that takes gifts now, never an earlier one", () => {
+  const open = cause("v3-7", { state: "Funding", paused: false });
+  assert.deepEqual(cardPeek(open, String(now)), { cause: open, now: String(now) });
+  // Past its goal a Cause v5 still takes gifts; an earlier one is full.
+  assert.ok(cardPeek(cause("v5-7", { state: "Funding", netTotal: "200000000" }), String(now)));
+  for (const [why, card] of Object.entries({
+    "a Cause v1": cause("7", { state: "Funding" }), "a Cause v2, whose page the web version opens too": cause("v2-7", { state: "Funding", paused: false }), full: cause("v3-7", { state: "Funding", netTotal: "100000000" }),
+    paused: cause("v3-7", { state: "Funding", paused: true }), "past its deadline": cause("v3-7", { state: "Funding", fundingDeadline: String(now) }),
+    "not open yet": cause("v3-7", { state: "Funding", createdAt: String(now + 1) }),
+    "awaiting proof": cause("v3-7", { state: "AwaitingProof" }), "giving refunds": cause("v3-7", { state: "Refunding" }), released: cause("v4-7", { state: "Released" }),
+  })) assert.equal(cardPeek(card, String(now)), undefined, why);
+  // The gate is asked by every card, and the tap is the popup's only when the card has one: a modified click and the web version keep the link.
+  const source = readFileSync(new URL("../components/CausePeek.tsx", import.meta.url), "utf8");
+  assert.match(source, /if \(web \|\| event\.defaultPrevented \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey \|\| !causes\.some\(cause => cause\.id === id && cause\.peek\)\) return;/);
+  // With Data Saver or on a slow connection the popup fetches nothing ahead.
+  assert.match(source, /if \(id && ahead\) loadDonateScreen\(id\);/);
+  assert.equal(source.match(/prefetch=\{ahead \? undefined : false\}/g)?.length, 2, "Full page and Donate");
 });
 
 test("the peek's organizer row takes the organizer, never a rating summed over Home's open-only catalog [C1]", async () => {

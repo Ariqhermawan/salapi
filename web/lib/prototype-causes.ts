@@ -1,3 +1,5 @@
+import type { HomeCause } from "./home-campaigns";
+
 /** Cause catalogue shown by the v4.2 prototype. These figures are display-only
  * examples used in the local preview; live campaign reads remain sourced from D4. */
 export type PrototypeCause = {
@@ -17,6 +19,9 @@ export type PrototypeCause = {
   pick?: { createdAt: string; now: string; goal: string; netTotal: string; recentDonorCount: number | null;
     /** Trending inputs and the deadline (Almost there's tie-break), from the verified catalog row. */
     recentDonors72h?: number | null; recentNetTotal?: string | null; recentDonorHeat?: number | null; fundingDeadline?: string };
+  /** What a tap on its card opens in the popup (components/CausePeek.tsx), on that catalog's clock. Only a cause that takes
+   *  gifts now has it (lib/home-campaigns.ts cardPeek); any other card opens the cause's page. */
+  peek?: { cause: HomeCause; now: string };
   verified?: boolean;
   summary?: string;
   story?: string;

@@ -55,7 +55,7 @@ import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import type { CauseV2Display } from "./CauseV2DetailScreen";
 import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import YouPay from "@/components/cause/YouPay";
-import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT } from "@/components/cause/DonateTipSheet";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT, TipSplitLine } from "@/components/cause/DonateTipSheet";
 import styles from "./PrototypeDonationScreen.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
@@ -936,11 +936,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               </span>
               <strong className={styles.value}>{money(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
               {infoButton("organizer", t("What is the organizer fee?"))}
+              {tipDraft && organizerHandle && <TipSplitLine t={t} handle={organizerHandle} units={tipUnits} className={styles.tipSplit} />}
             </div>
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
               <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
-              <span className={styles.rowMain}><strong>Salapi</strong><small>{t("Platform fee")}</small></span>
+              <span className={styles.rowMain}><strong>Salapi</strong><small>{tipDraft ? t("Platform fee on your donation") : t("Platform fee")}</small></span>
               <strong className={styles.value}>{money(split?.salapi ?? 0)}{shares && <small>{shares.salapi}</small>}</strong>
               {infoButton("platform", t("What is the platform fee?"))}</div>
           </section>
@@ -1014,12 +1015,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
             <span className={styles.tipText}>
               <strong>{tip.state === "sent" ? t("Tip sent") : tip.state === "sending" ? t("Sending your {amount} tip…", { amount: tipAmount })
                 : tip.state === "pending" || tip.state === "unknown" ? t("Tip status unknown") : t("Tip not sent")}</strong>
-              <small>{tip.state === "sent" ? t("{amount} to @{name}", { amount: tipAmount, name: organizerHandle ?? "" })
-                : tip.state === "sending" ? t("Your donation went through.")
+              {tip.state === "sent" ? <TipSplitLine t={t} handle={organizerHandle ?? ""} units={donateTipDraft(tip.usd)?.units ?? 0n} />
+                : <small>{tip.state === "sending" ? t("Your donation went through.")
                   : tip.state === "pending" ? t("It may still be confirming. Check it before tipping again.")
                     : tip.state === "unknown" ? t("Its status is unknown. Check your Activity before tipping again.")
                       : tip.state === "held" ? t("Your donation is confirmed. The {amount} tip was not sent yet.", { amount: tipAmount })
-                        : tip.error}</small>
+                        : tip.error}</small>}
             </span>
             {(tip.state === "failed" || tip.state === "held") && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-retry"
               onClick={() => void sendTip(tip.usd, openPasskeyApproval())}>{t("Send tip")}</button>}

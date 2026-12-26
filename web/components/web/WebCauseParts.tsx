@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { preload } from "react-dom";
 import Link from "next/link";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiFireFill, RiFlag2Fill, RiGroupLine, RiMapPinLine, RiSparkling2Fill, RiStarFill,
@@ -10,8 +10,7 @@ import { useT } from "@/components/I18nProvider";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { causeHref, goalDisplay, percent, Raised, raisedLine, raisedText, ratingFor, ReasonLine } from "@/components/screens/PrototypeCausesScreen";
 import { ratingLabel } from "@/components/ui/OrganizerRating";
-import { useQuickDonateOpen } from "@/components/web/WebCauseLinks";
-import { useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
+import WebCauseStory from "@/components/web/WebCauseStory";
 import type { WebHighlightKind } from "@/lib/donate-catalog";
 import type { ForYouReason } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -20,7 +19,7 @@ import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usdcAsDollars } from "@/lib/ui/cause-amounts";
-import { mediaSources, type MediaWidth } from "@/lib/ui/optimized-media";
+import { mediaSources } from "@/lib/ui/optimized-media";
 import styles from "./WebCauses.module.css";
 
 type Locale = ReturnType<typeof useT>["locale"];
@@ -66,19 +65,6 @@ function daysLine(locale: Locale, cause: PrototypeCause) {
   return cause.daysLeft > 0 ? homeCount(locale, cause.daysLeft, "{count} day left", "{count} days left") : causesCopy(locale, "Last day");
 }
 
-/** Plays its story only while half of it is on screen (and Quick donate is not over it). */
-function useOnScreen() {
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => setSeen(entry.intersectionRatio >= 0.5), { threshold: [0, 0.5, 1] });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [node]);
-  return [setNode, seen] as const;
-}
-
 /** A highlight's icon (the pills', Home's hero tabs' and Browse's) and its name. */
 export const HIGHLIGHT_ICON = { trending: RiFireFill, new: RiSparkling2Fill, almost: RiFlag2Fill, closest: RiFlag2Fill } as const;
 const HIGHLIGHT_NAME = { trending: "Trending", new: "New", almost: "Almost there" } as const;
@@ -108,41 +94,11 @@ function OrganizerRow({ cause }: { cause: PrototypeCause }) {
   return handle ? <Link href={`/organizer/${handle}`} className={styles.org} prefetch={false}>{body}</Link> : <span className={styles.org}>{body}</span>;
 }
 
-/**
- * A cause's photos as a story (components/web/WebStory, as Home's hero and Quick donate play them). A click on the photo
- * opens Quick donate (the link under it, which WebCauseLinks takes over); the arrows and a trackpad swipe step. In a
- * highlight (`onEdge`) the last photo hands over to the next cause; a card's story loops. `eager` starts the first photo
- * as the frame is drawn, `priority` ahead of the others; until it is there its place shimmers and the next ones wait.
- */
-function StoryFrame({ cause, className, sizes, minWidth, eager = false, priority = false, onEdge, startLast = false, children }: {
-  cause: PrototypeCause; className: string; sizes: string; minWidth: MediaWidth; eager?: boolean; priority?: boolean;
-  onEdge?: (by: 1 | -1) => void; startLast?: boolean; children?: ReactNode;
-}) {
-  const { locale } = useT();
-  const photos = photosOf(cause);
-  const [box, seen] = useOnScreen();
-  const popup = useQuickDonateOpen();
-  const edge = photos.length ? onEdge : undefined;
-  const story = useWebStory(photos.length, { active: seen && !popup, onEdge: edge, entry: edge ? { visit: 0, last: startLast } : null });
-  const steps = edge ? true : photos.length > 1;
-  const [waiting, setWaiting] = useState(true);
-  return <div ref={box} className={`${styles.reel} ${className}`}>
-    <div className={`${styles.reelFrame} ${story.frameClass}`} {...story.frame}>
-      {/* Not on the cards still far below: their shimmer would run unseen. */}
-      {photos.length && waiting && (eager || seen) ? <i className={`${styles.reelWait} sl-skel`} aria-hidden="true" /> : null}
-      {photos.length ? <WebStoryPhotos story={story} photos={photos} sizes={sizes} minWidth={minWidth} loading="lazy" eagerFirst={eager} priority={priority}
-        onFirst={() => setWaiting(false)} ahead={seen && !waiting} barsClassName={styles.reelBars} />
-        : <span className={styles.reelEmpty} aria-hidden="true" />}
-      <Link href={causeHref(cause.id, true)} className={styles.reelOpen} tabIndex={-1} aria-hidden="true" draggable={false} prefetch={false} />
-      {children}
-      {steps && <>
-        <button type="button" className={styles.reelArrow} data-side="prev" aria-label={webCausesCopy(locale, "Previous photo")} onClick={() => story.step(-1)}>
-          <RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-        <button type="button" className={styles.reelArrow} data-side="next" aria-label={webCausesCopy(locale, "Next photo")} onClick={() => story.step(1)}>
-          <RiArrowRightSLine size={20} aria-hidden="true" /></button>
-      </>}
-    </div>
-  </div>;
+/** A cause's photos on a card or a highlight (WebCauseStory: a click opens Quick donate), under the shade its badges read on. */
+function StoryFrame({ cause, children, ...story }: { cause: PrototypeCause } & Omit<ComponentProps<typeof WebCauseStory>, "href" | "photos" | "barsClassName">) {
+  return <WebCauseStory {...story} href={causeHref(cause.id, true)} photos={photosOf(cause)} barsClassName={styles.reelBars}>
+    <i className={styles.reelShade} aria-hidden="true" />{children}
+  </WebCauseStory>;
 }
 
 /** Raised (rolling, MoneyFlow), the goal and share, the bar, donors and one more line. A gift that lands while it is on
@@ -274,7 +230,8 @@ export function WebHighlight({ kind, causes, head, big = false, markOf }: {
       </div>
     </header>
     <div key={cause.id} className={styles.hlBody} data-dir={move?.dir}>
-      <StoryFrame cause={cause} className={styles.hlPhoto} {...(big ? BIG_PHOTO : CARD_PHOTO)} eager priority onEdge={count > 1 ? by => go(by, true) : undefined} startLast={move?.edge === true && move.dir < 0} />
+      <StoryFrame cause={cause} className={styles.hlPhoto} {...(big ? BIG_PHOTO : CARD_PHOTO)} eager priority
+        onEdge={count > 1 && photosOf(cause).length ? by => go(by, true) : undefined} entry={{ visit: 0, last: move?.edge === true && move.dir < 0 }} />
       <div className={styles.hlCopy}>
         <OrganizerRow cause={cause} />
         <h3><Link href={causeHref(cause.id, true)} prefetch={false}>{cause.title}</Link></h3>

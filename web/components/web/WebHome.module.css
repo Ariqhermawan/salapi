@@ -164,10 +164,10 @@
 .quickFull:hover, .quickStory .storyFull:hover { background:#e6e9f0; }
 .quickFull:active { transform:scale(.98); }
 .quickFull:focus-visible { outline:2px solid #fff; outline-offset:2px; }
-/* The title opens the cause's page, over the photos and in the story. */
-.quickCopy h2 a, .quickStory h2 a { border-radius:6px; color:inherit; text-decoration:none; text-underline-offset:.14em; text-decoration-thickness:2px; }
-.quickCopy h2 a:hover, .quickStory h2 a:hover { text-decoration-line:underline; }
-.quickCopy h2 a:focus-visible, .quickStory h2 a:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
+/* The title opens the cause's page, over the photos and in the story; on Home's big cause and news card, Quick donate. */
+:is(.leadRow, .newsCopy, .quickCopy, .quickStory) h2 a { border-radius:6px; color:inherit; text-decoration:none; text-underline-offset:.14em; text-decoration-thickness:2px; }
+:is(.leadRow, .newsCopy, .quickCopy, .quickStory) h2 a:hover { text-decoration-line:underline; }
+:is(.leadRow, .newsCopy, .quickCopy, .quickStory) h2 a:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
 .quickCopy .feed { justify-self:start; width:min(100%, 440px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
 .quickCopy .feed p { color:var(--sl-sub); font-size:14px; }
 .quickFlow { display:flex; min-height:0; flex-direction:column; gap:12px; padding:16px 16px 0; background:var(--sl-canvas); }

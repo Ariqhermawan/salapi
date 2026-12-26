@@ -13,6 +13,7 @@ import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing, sho
 import { causeApiNamespace, causeRouteId, causeV5RouteId, isUsdcCauseRouteKey, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeV5CatalogCause, fetchCauseV5 } from "@/lib/cause-v5-card";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
+import { cardPeek } from "@/lib/home-campaigns";
 import { catalogPageBody, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { orReload } from "@/lib/ui/or-reload";
@@ -373,9 +374,10 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   // Whole days left; 0 while funding is still open is the prototype's "Last day", never a rounded-up "1 day left".
   const daysLeft = remainingSeconds > 0n ? Number(remainingSeconds / 86_400n) : 0;
   const status = causeBrowseStatus({ ...cause, version: source }, now);
+  // Cause v1 keeps its bare catalog id (saved causes [C18]); v2 and v3 carry their route prefix.
+  const id = source === "v1" ? cause.id : causeRouteId(source, cause.id);
   return {
-    // Cause v1 keeps its bare catalog id (saved causes [C18]); v2 and v3 carry their route prefix.
-    id: source === "v1" ? cause.id : causeRouteId(source, cause.id),
+    id,
     title: text.title,
     category: cause.category,
     image: text.coverSrc,
@@ -390,6 +392,9 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     pick: { createdAt: cause.createdAt, now, goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
       recentDonors72h: cause.recentDonors72h ?? null, recentNetTotal: cause.recentNetTotal ?? null,
       recentDonorHeat: cause.recentDonorHeat ?? null, fundingDeadline: cause.fundingDeadline },
+    peek: cardPeek({ id, title: text.title, category: cause.category, coverSrc: text.coverSrc, morePhotos: text.morePhotos, createdAt: cause.createdAt, fundingDeadline: cause.fundingDeadline,
+      goal: cause.goal, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount, state: cause.state, paused: cause.paused,
+      organizer: { wallet: cause.creatorWallet, handle: cause.creatorUsername, place: text.location } }, now),
     summary: text.summary,
     raised: amounts.raisedCents,
     target: amounts.targetCents,

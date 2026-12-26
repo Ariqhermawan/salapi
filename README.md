@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://salapi.app"><b>Live app</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film"><b>Watch the film</b></a> &nbsp;·&nbsp;
   <a href="https://salapi.app/docs"><b>Docs</b></a> &nbsp;·&nbsp;
   <a href="docs/how-it-works.md"><b>How it works</b></a>
 </p>
@@ -30,6 +31,14 @@ account are enough to start.
 > [!NOTE]
 > Salapi runs on Stellar Testnet, so every amount is test money. No outside firm
 > has audited the contracts, and you still [trust Salapi's server](#security).
+
+## Watch the film
+
+<p align="center">
+  <a href="https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film"><img src="docs/readme/film.webp" width="100%" alt="Watch the film, 2 minutes 55 with sound. Give with proof, send by name. Beside the words are two screens of the live app: a cause for a day-care reading corner, and Send money with a username typed in."></a>
+</p>
+
+<p align="center"><sub>A payment by <code>@username</code>, every fee before you give, and the receipt on Stellar. Recorded on the live app in December 2026, with test money. <a href="https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film">Chapters, transactions and downloads</a></sub></p>
 
 ## Why Salapi
 

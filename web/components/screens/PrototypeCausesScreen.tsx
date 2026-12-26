@@ -7,8 +7,9 @@ import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
 import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CardPeek, type OpenPeek, type PeekGroup } from "@/components/CausePeek";
 import { CategoryArt, CategoryPicker, daysLeftText, PICKS } from "@/components/HomeCausePicks";
 import CauseSwipeCard, { causeListClass, causeSwipeCardClass, CauseSwipeSkeleton } from "@/components/CauseSwipeCard";
 import SwipeStrip from "@/components/ui/SwipeStrip";
@@ -229,14 +230,20 @@ function SaveButton({ title, saved, busy, className, onSave }: { title: string; 
   </button>;
 }
 
-type SaveProps = { live: boolean; saved: string[]; pending: string | null; onSave: (cause: PrototypeCause) => void };
+type SaveProps = { live: boolean; saved: string[]; pending: string | null; onSave: (cause: PrototypeCause) => void; peek: RefObject<OpenPeek | null> };
+
+/** The heading of a cause's popup by its category. Alone in it unless `causes` names the row it stands in. */
+const categoryGroup = (locale: ReturnType<typeof useT>["locale"], name: string, causes: PrototypeCause[]): PeekGroup =>
+  ({ label: causesCopy(locale, name), icon: <CategoryArt name={name} size={24} />, causes });
 
 /** A cause on the phone's Donate (owner pick "Geser", 23 Dec 2026): Home's card with its bookmark beside it, never on the
  *  photo. A category's row (`row`) shows the organizer's rating where the others show the category, or its donors while the
  *  organizer has none. */
-function DonateCard({ cause, live, saved, pending, onSave, row = false, first = false, far = false,
+function DonateCard({ cause, live, saved, pending, onSave, peek, group, row = false, first = false, far = false,
   width = row ? "244px" : "(max-width: 500px) 100vw, 360px", reason }: SaveProps & {
   cause: PrototypeCause; row?: boolean; reason?: ForYouReason;
+  /** The causes its popup swipes between: its row's; left out, itself alone. */
+  group?: PeekGroup;
   /** The first pick on the page: its cover loads eagerly, at high priority (C50). */
   first?: boolean;
   /** Past the first screen of a phone: its cover waits for the app (CausePhoto). */
@@ -245,15 +252,17 @@ function DonateCard({ cause, live, saved, pending, onSave, row = false, first = 
   width?: string;
 }) {
   const { locale } = useT();
-  // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
-  // 2G/3G-class connection, where those optional bytes would compete with the catalog's photos.
-  const prefetch = useConnectionAllowsExtras();
+  // A visible card whose tap opens the cause's page prefetches that page's loading frame (the tap then shows it at once),
+  // except with Data Saver or on a 2G/3G-class connection, where those optional bytes would compete with the catalog's
+  // photos. A card that opens the popup asks for nothing: the popup's own links do, once it is open (owner, 26 Dec 2026).
+  const prefetch = useConnectionAllowsExtras() && !cause.peek;
   const [category] = causeCategories(cause);
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
   const dollars = cause.raisedUnavailable || usdcAsDollars(raisedText(cause)) !== null;
   return <li>
-    <Link href={causeHref(cause.id, live)} className={causeSwipeCardClass} prefetch={prefetch ? undefined : false} draggable={false} onClick={event => keepCard(cause, event.currentTarget)}>
+    <Link href={causeHref(cause.id, live)} className={causeSwipeCardClass} prefetch={prefetch ? undefined : false} draggable={false} aria-haspopup={cause.peek && "dialog"}
+      onClick={event => { keepCard(cause, event.currentTarget); peek.current?.(event, cause.id, group ?? categoryGroup(locale, category, [cause])); }}>
       <CauseSwipeCard title={cause.title} photo={<CausePhoto cause={cause} width={width} live={live} first={first} far={far} />}
         organizer={cause.organizer} photoUrl={cause.avatar ?? null} place={row ? undefined : cause.place}
         tag={row ? rating ? <OrganizerRating figure={rating.figure} count={rating.count} /> : donorsLine(locale, cause) : <><CategoryArt name={category} size={18} />{causesCopy(locale, category)}</>}
@@ -269,16 +278,17 @@ function DonateCard({ cause, live, saved, pending, onSave, row = false, first = 
   </li>;
 }
 
-export function FeaturedCard({ cause, saved, onSave, live, href = causeHref(cause.id, live), busy = false }: {
-  cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; href?: string; busy?: boolean;
+export function FeaturedCard({ cause, saved, onSave, live, href = causeHref(cause.id, live), busy = false, peek, group }: {
+  cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; href?: string; busy?: boolean; peek: RefObject<OpenPeek | null>; group?: PeekGroup;
 }) {
   const { locale } = useT();
-  const prefetch = useConnectionAllowsExtras();
+  const prefetch = useConnectionAllowsExtras() && !cause.peek; // As DonateCard's.
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
   const web = useWebLayoutShown();
   return <article className={styles.featuredWrap}>
-    <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false} onClick={event => keepCard(cause, event.currentTarget)}>
+    <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false} aria-haspopup={cause.peek && "dialog"}
+      onClick={event => { keepCard(cause, event.currentTarget); peek.current?.(event, cause.id, group ?? categoryGroup(locale, cause.category, [cause])); }}>
       <span className={styles.featuredImage}><CausePhoto cause={cause} width="(max-width: 500px) 100vw, 480px" live={live} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
@@ -387,13 +397,14 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
   </div>;
 }
 
-function DonatePicks({ picks, kind, onKind, live, saved, pending, onSave }: {
+function DonatePicks({ picks, kind, onKind, ...save }: {
   picks: PickList[]; kind: string; onKind: (kind: PickList["kind"]) => void;
 } & SaveProps) {
   const { locale } = useT();
   const id = useId();
   const current = picks.find(pick => pick.kind === kind) ?? picks[0];
-  const { Icon, rule } = PICK_TABS[current.kind];
+  const { Icon, rule, label } = PICK_TABS[current.kind];
+  const group: PeekGroup = { label: causesCopy(locale, label), icon: <Icon size={20} data-pick={current.kind} />, causes: current.causes };
   // A tab's causes come in from its own side of the tab they replace; the first list is simply there.
   const [side, setSide] = useState<"left" | "right">();
   function choose(next: PickList) {
@@ -438,7 +449,7 @@ function DonatePicks({ picks, kind, onKind, live, saved, pending, onSave }: {
         <p className={styles.pickRule} data-kind={current.kind}><Icon size={16} aria-hidden="true" /><span>{webCausesCopy(locale, rule)}</span>
           <span>{homeCount(locale, current.causes.length, "{count} cause", "{count} causes")}</span></p>
         <SwipeStrip key={current.causes.map(cause => cause.id).join(",")} size="pick">
-          {current.causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} live={live} saved={saved} pending={pending} onSave={onSave}
+          {current.causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} {...save} group={group}
             far={index > 1} width={current.causes.length > 1 ? "312px" : undefined} reason={current.reasons?.get(cause.id)} first={index === 0} />)}
         </SwipeStrip>
       </div>
@@ -465,7 +476,7 @@ function CategoryRow({ category, causes, restore, far, onSeeAll, ...save }: Save
       </Link>
     </header>
     <SwipeStrip list={ref} size="row" data-category-row={category} aria-label={name}>
-      {causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} row far={far || index > 1} {...save} />)}
+      {causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} row far={far || index > 1} group={categoryGroup(locale, category, causes)} {...save} />)}
     </SwipeStrip>
   </section>;
 }
@@ -612,6 +623,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const key = useSyncExternalStore(subscribeNavigationViewState, navigationKey, noNavigationKey);
   const main = useRef<HTMLDivElement>(null);
   const savedOnly = initialSavedOnly || params.get("saved") === "1";
+  const peek = useRef<OpenPeek>(null);
   const savedCauseList = useSavedCauses(live);
   const saved = savedCauseList.ids;
   useEffect(() => {
@@ -705,7 +717,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   // The main list is the Donate tab's page and takes the tab's word, as Home's section does (board farreledwin/salapi#18).
   const title = savedOnly ? copy("Saved causes") : headerCategory ? copy(headerCategory) : donateTabWord(locale);
   // The catalog reader's own error lines are English; the screen shows the translated catalog error.
-  const save: SaveProps = { live, saved, pending: savedCauseList.pending, onSave: cause => void toggleSaved(cause.id) };
+  const save: SaveProps = { live, saved, pending: savedCauseList.pending, onSave: cause => void toggleSaved(cause.id), peek };
   const errorLine = loadError ? copy("The Causes catalog is unavailable. Refresh and try again.") : "";
   // Its parts rise in one after another as Donate is entered, as Home's and You's do (owner, 10 Dec 2026).
   const phone = <div ref={main} className={`${styles.screen} sl-stagger`} data-tab-veil="">
@@ -755,7 +767,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
       <button type="button" className={styles.secondaryButton} onClick={savedCauseList.retry}>{copy("Try again")}</button></div>}
     {savedOnly && ready && savedReady && (savedCauses.length > 0 || offCatalog.length > 0) && <div className={styles.savedList}>
       {savedCauses.map(cause => <FeaturedCard key={cause.id} cause={cause} saved busy={savedCauseList.pending === cause.id}
-        onSave={() => void toggleSaved(cause.id)} live={live} />)}
+        onSave={() => void toggleSaved(cause.id)} live={live} peek={peek} />)}
       {offCatalog.map(row => <SavedElsewhereCard key={row.id} id={row.id} title={row.title} live={live}
         busy={savedCauseList.pending === row.id} onRemove={() => void toggleSaved(row.id)} />)}
     </div>}
@@ -776,6 +788,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
       <Link href="/campaigns?mode=testnet" className={styles.legacyBrowse} data-archive-link>{copy("View earlier Testnet campaigns")}</Link>}
     {live && archiveLinks && savedOnly && ready && savedReady &&
       <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>{copy("View earlier saved Testnet causes")}</Link>}
+    <CardPeek ref={peek} cards={catalog} />
   </div>;
   // Saved causes in the web version on a computer: Donate's cards in a grid (WebSavedCauses), the phone screen kept
   // underneath out of sight (globals.css [data-web-saved] ~ *). The /saved page only: Donate's own web page covers the rest.
