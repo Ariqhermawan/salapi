@@ -762,7 +762,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} /></div>}
 
       {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} activity={activity} className={styles.mt3}
-        feeAmount={usdcCause ? undefined : units => xlmHidden && !usdc(units) ? null : lineAmount(units)}>
+        feeAmount={usdcCause ? undefined : units => xlmHidden && !usdc(units) ? null : units !== "0" && usdc(units) === "0.00" ? "< $0.01" : lineAmount(units)}>
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </CauseProofOfDelivery>}

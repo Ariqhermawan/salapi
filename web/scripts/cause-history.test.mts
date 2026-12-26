@@ -68,6 +68,18 @@ test("money that left the cause and has not arrived is the organizer's to read, 
   assert.deepEqual([stopped.underway, stopped.returned, (await publicRead(w)).body], [undefined, true, { ok: true, history: [] }]);
 });
 
+test("when Salapi stops a cause, the organizer fees no proof had opened are the donors' again, also of money that arrived", async () => {
+  const w = world(), fees = async () => (await publicRead(w)).body.history!.filter(item => item.kind === "out").map(item => item.fees!.returned);
+  await withdraw(w); prove(w);
+  assert.ok((await w.actions.causeV5MarkSeen(String(w.rows()[0].id))).ok);
+  w.chain.now += 100n;
+  await withdraw(w, { grossUnits: "200000000", note: "More books" });
+  assert.deepEqual(await fees(), [undefined, undefined], "held or paid, it is still the organizer's");
+  Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); w.chain.now += 60n;
+  assert.deepEqual(await fees(), [true, undefined], "the photos had already opened the first one");
+  assert.deepEqual((await ownRead(w)).filter(item => item.kind === "out").map(item => item.fees!.returned), [true, undefined]);
+});
+
 test("the organizer also reads what of their fee and tips moved to Personal, as much as the contract says", async () => {
   const w = world();
   await withdraw(w); w.chain.now += 100n; prove(w); w.chain.now += 100n; claimed(w, 4_000_000n, "c");
@@ -242,8 +254,10 @@ test("each row says what happened, and only what has a public transaction has a 
 test("each withdrawal says what was cut from it, and a cut nobody could read is never zero", () => {
   const row = { id: "out:0", kind: "out", at: null, units: "150000000" } as const, fees = { salapi: "3225806", organizer: "8064516" };
   assert.match(drawn([{ ...row, fees }]).words, /\|Fees: Salapi 2% \$0\.32\| · \|organizer \$0\.80\|/);
-  assert.match(drawn([{ ...row, fees }], {}, "id").words, /\|Biaya: Salapi 2% \$0\.32\| · \|penggalang \$0\.80\|/);
-  for (const state of [{ underway: true }, { returned: true }] as const) assert.match(drawn([{ ...row, ...state, fees }]).words, /organizer \$0\.80/);
+  assert.match(drawn([{ ...row, fees }], {}, "id").words, /\|Biaya: Salapi 2% \$0\.32\| · \|penggalang dana \$0\.80\|/);
+  assert.match(drawn([{ ...row, underway: true, fees }]).words, /organizer \$0\.80/);
+  // A stopped cause gives a fee that was still held back to its donors: it is no cost of theirs, whether the money arrived or not.
+  for (const state of [{}, { returned: true }] as const) assert.match(drawn([{ ...row, ...state, fees: { ...fees, returned: true } }]).words, /\|Fees: Salapi 2% \$0\.32\| · \|\$0\.80 back to donors\|/);
   assert.match(drawn([{ ...row, fees: { salapi: "3061224", organizer: "0" } }]).words, /\|Fees: Salapi 2% \$0\.30\|$/, "no organizer fee, no word about one");
   // An answer kept at the edge from before the fees were in it.
   const unread = drawn([row]).words;

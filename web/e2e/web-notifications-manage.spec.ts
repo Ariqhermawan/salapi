@@ -149,25 +149,34 @@ test("Money and history does not move its buttons when the history arrives", asy
 });
 
 // Owner, 26 Dec 2026: donors and the organizer see the fees cut from each withdrawal.
-test("the fees of a withdrawal take one line on a small phone in every language, and a large one breaks between them, never inside a figure", async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  const row = { kind: "out", at: Date.UTC(2026, 11, 20, 8), note: "Tents and rope", hash: "a".repeat(64) };
-  await answerHistory(page, () => [{ ...row, id: "out:1", units: "1200000000", fees: { salapi: "25531914", organizer: "51063829" } },
+test("the fees of a withdrawal take one line on a small phone in every language, stand under the row's own text where there is room, and a large one never breaks inside a figure", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const row = { kind: "out", at: Date.UTC(2026, 11, 20, 8), note: "Tents and rope", hash: "a".repeat(64) }, usual = { units: "14000000000", fees: { salapi: "297900000", organizer: "595700000" } };
+  await answerHistory(page, () => [{ ...row, id: "out:3", ...usual }, { ...row, id: "out:2", ...usual, returned: true, fees: { ...usual.fees, returned: true } }, { ...row, id: "out:1", units: usual.units },
     { ...row, id: "out:0", units: "1234567890000", fees: { salapi: "26266340000", organizer: "52532680000" } }]);
-  for (const locale of ["en", "tl", "id", "vi"]) {
-    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    await page.goto("/qa-your-causes?causes=act");
-    await page.locator('[data-cause="v5-3"]').getByTestId("cause-balances").click();
-    const lines = page.getByTestId("cause-history").getByTestId("withdrawal-fees");
-    await expect(lines).toHaveCount(2);
-    await expect(lines.first()).toContainText("$2.55");
-    await expect(lines.first()).toContainText("$5.10");
-    // The line's own height, its parts' tops, and what sticks out of it.
-    const drawn = await lines.evaluateAll(nodes => nodes.map(node => { const parts = [...node.querySelectorAll("span")], box = node.getBoundingClientRect();
-      return { lines: Math.round(box.height / parseFloat(getComputedStyle(node).lineHeight)), whole: parts.every(part => part.getClientRects().length === 1 && part.getBoundingClientRect().right <= box.right + .5) }; }));
-    expect(drawn[0], locale).toEqual({ lines: 1, whole: true });
-    expect(drawn[1].whole, `${locale}, a large withdrawal`).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), locale).toBe(0);
+  // `card`: the list's width inside the card of a cause's own page. `inset`: from the row's text to the fees.
+  for (const { width, card, inset, web } of [{ width: 360, inset: -48 }, { width: 360, card: 286, inset: -48 }, { width: 390, inset: 0 }, { width: 1366, inset: 0, web: true }]) {
+    if (web) await webOn(page, baseURL!);
+    await page.setViewportSize({ width, height: 768 });
+    for (const locale of ["en", "tl", "id", "vi"]) {
+      const at = `${width}${card ? `, a ${card}px card` : ""}, ${locale}`;
+      await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+      await page.goto("/qa-your-causes?causes=act");
+      await page.locator('[data-cause="v5-3"]').getByTestId("cause-balances").click();
+      const list = page.getByTestId("cause-history"), lines = list.getByTestId("withdrawal-fees");
+      await expect(lines).toHaveCount(4);
+      await expect(lines.first()).toContainText(/\$29\.79.*\$59\.57/);
+      if (card) await list.evaluate((node, px) => { node.style.width = `${px}px`; }, card);
+      const drawn = await lines.evaluateAll(nodes => nodes.map(node => {
+        const text = document.createRange(), box = node.getBoundingClientRect(); text.selectNodeContents(node);
+        return { lines: Math.round(box.height / parseFloat(getComputedStyle(node).lineHeight)),
+          inset: Math.round(text.getBoundingClientRect().left - node.closest("li")!.querySelector("b")!.getBoundingClientRect().left),
+          whole: [...node.querySelectorAll("span")].every(part => part.getClientRects().length === 1 && part.getBoundingClientRect().right <= box.right + .5) };
+      }));
+      expect(drawn.slice(0, 3), at).toEqual(Array(3).fill({ lines: 1, inset, whole: true }));
+      expect(drawn[3], `${at}, a large withdrawal`).toMatchObject({ inset, whole: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), at).toBe(0);
+    }
   }
 });
 

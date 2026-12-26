@@ -72,10 +72,19 @@ for (const locale of LOCALES) test(`Proof: money that left the cause names the f
   const inDollars = page({}, { ...held, dollarsOnly: true }).replaceAll("&#x27;", "'");
   assert.ok(inDollars.includes(c("The fees of this withdrawal can't be shown right now.")));
   assert.ok(!inDollars.includes(fees));
+  // A fee worth less than half a cent is small, never nothing.
+  const at = Math.floor(Date.now() / 1000), prices = (usd: number) => ({ updatedAt: at, prices: { usd, php: usd * 58, idr: usd * 16_000, vnd: usd * 25_000 } });
+  const market = { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: { xlm: prices(.2), usdc: prices(1) } };
+  const tiny = { funded: "9500000", vaultFee: "100000", salapiFee: "100000", organizerFee: "500000" };
+  for (const dollarsOnly of [false, true]) assert.ok(page(tiny, { ...held, market, dollarsOnly }).replaceAll("&lt;", "<").includes(both("< $0.01", dollarsOnly ? "≈ $0.01" : "$0.01")));
   // Cause v5, every withdrawal of its own page.
   const view = giveView("open")!, money = plain(draw("cause-v5/MoneyWent", locale, { view }));
   assert.ok(view.withdrawals!.length > 0);
   assert.equal(money.split(fees).length - 1, view.withdrawals!.length);
+  // One that Salapi stopped: the page never says the organizer's fee is gone while its refund card offers it.
+  const back = c("Fees: Salapi 2% {salapi} · {organizer} back to donors", { salapi: "$1.07", organizer: "$2.69" });
+  assert.ok(!money.includes(back));
+  assert.ok(plain(draw("cause-v5/MoneyWent", locale, { view: giveView("frozen-back") })).replace(/ (?= )/g, "").includes(back));
 });
 
 for (const locale of LOCALES) test(`Activity: the gifts add up to more than raised, and one line says why (${locale})`, () => {

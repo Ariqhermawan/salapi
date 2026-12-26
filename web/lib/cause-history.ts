@@ -18,8 +18,9 @@ export type CauseHistoryItem = {
   at: number | null;
   /** In the cause's seven-decimal units. */
   units?: string;
-  /** What came out with an `out` row, on top of `units`: as recorded, in the same units. Salapi's two parts are one fee. */
-  fees?: { salapi: string; organizer: string };
+  /** What came out with an `out` row, on top of `units`: as recorded, in the same units. Salapi's two parts are one fee.
+   *  `returned`: Salapi stopped the cause while the organizer's fee was still held, so that part goes back to donors. */
+  fees?: { salapi: string; organizer: string; returned?: true };
   note?: string;
   /** The money left the cause and has not arrived yet. */
   underway?: true;
@@ -42,7 +43,8 @@ const feesOf = (vault: string, salapi: string, organizer: string) => ({ salapi: 
 export function causeV5History({ withdrawals, proofs }: { withdrawals: readonly CauseV5PublicWithdrawal[]; proofs: readonly CauseV5PublicProof[] }): CauseHistoryItem[] {
   return newestFirst([
     ...proofs.map(({ index, at, photos }) => ({ id: `proof:${index}`, kind: "proof" as const, at, photos })),
-    ...withdrawals.map(out => ({ id: `out:${out.index}`, kind: "out" as const, at: out.at, units: out.arriveUnits, fees: feesOf(out.vaultUnits, out.salapiUnits, out.organizerUnits), hash: out.hash,
+    ...withdrawals.map(out => ({ id: `out:${out.index}`, kind: "out" as const, at: out.at, units: out.arriveUnits, hash: out.hash,
+      fees: { ...feesOf(out.vaultUnits, out.salapiUnits, out.organizerUnits), ...(out.feeReturned ? { returned: true as const } : {}) },
       ...(out.note ? { note: out.note } : {}), ...withdrawalStands(out) })),
   ]);
 }
