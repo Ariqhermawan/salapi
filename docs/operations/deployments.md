@@ -348,7 +348,7 @@ Owner decision (Ariq, 25 Dec 2026): Salapi's fee is 2%, and an organizer sets 0%
 | Constructor arguments | `treasury` = `GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F` (Salapi's main fee wallet), `platform_fee_bps` = 200, `combined_cap_bps` = 700 |
 | Deployer | `GAOV4WOBVTVIEIP4QBRUFZMGVKKJHSK2BL4Y4WP6MDHAS52CUPIYAC5B`, the same as the tip routers' (no authority) |
 | Read-back | `version()` = 1, `settings()` = USDC SAC `CBIELTK6…DAMA`, `GAGOVWZZ…NV3F`, 200, 700: PASS. Simulated `create`: 0 and 500 bps accepted, 501 bps refused with error #4 |
-| Lifetime | instance and code extended to ledger 9433651 and 9433652 by hand: [`8b2e9a21…39c9`](https://stellar.expert/explorer/testnet/tx/8b2e9a2122674d6ece27a7f3228f39a7228d575179995c676337567a333339c9), [`ff853489…25a8`](https://stellar.expert/explorer/testnet/tx/ff853489fd3373b85f8524e8bcd109d8bdb4f5630d9aa3953190e566a2f825a8). The daily keeper does not watch it |
+| Lifetime | instance and code extended to ledger 9433651 and 9433652 by hand: [`8b2e9a21…39c9`](https://stellar.expert/explorer/testnet/tx/8b2e9a2122674d6ece27a7f3228f39a7228d575179995c676337567a333339c9), [`ff853489…25a8`](https://stellar.expert/explorer/testnet/tx/ff853489fd3373b85f8524e8bcd109d8bdb4f5630d9aa3953190e566a2f825a8). Tracked by the daily keeper since 26 Dec 2026 as "Settlement pilot · USDC" (`CONTRACTS.settlementPilotUsdc`): instance, code and `Campaign(1..NextId-1)` |
 
 ## Tip router: Testnet deployment on 25 Dec 2026 (pinned)
 
