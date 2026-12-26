@@ -57,7 +57,7 @@ const NOW = 1_800_000_000;
 const DAY = 86_400;
 function cause(id: string, title: string, fields: Partial<HomeCause> = {}): HomeCause {
   return { id, title, category: "Medical", coverSrc: null, createdAt: String(NOW - 40 * DAY), fundingDeadline: String(NOW + DAY),
-    goal: "1000000000", netTotal: "100000000", recentDonorCount: 0, ...fields };
+    goal: "1000000000", total: fields.netTotal ?? "100000000", netTotal: "100000000", recentDonorCount: 0, ...fields };
 }
 // The live catalog the owner saw (4 Dec 2026): open causes in six categories only.
 const live = [

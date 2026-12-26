@@ -1,5 +1,5 @@
-.log { margin: 0; padding: 0; list-style: none; }
-.log li { display: flex; align-items: flex-start; gap: 12px; min-height: 60px; padding: 10px 0; }
+.log { margin: 0; padding: 0; list-style: none; container-type: inline-size; }
+.log li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 12px; min-height: 60px; padding: 10px 0; }
 .log li + li { border-top: 1px solid var(--sl-line); }
 .log li > i { display: grid; flex: none; width: 36px; height: 36px; margin-top: 2px; place-items: center; border-radius: 50%; background: var(--sl-surface-alt); color: var(--sl-sub); }
 .log li > div { flex: 1; min-width: 0; align-self: center; }
@@ -8,6 +8,11 @@
 .log a, .failed button { position: relative; flex: none; padding: 0; border: 0; background: none; color: var(--sl-primary-ink); font: 500 14px/22px var(--font-sans); text-decoration: none; cursor: pointer; }
 .log a { align-self: center; }
 .log a::after, .failed button::after { content: ''; position: absolute; inset: -11px -8px; }
+/* The fees of one withdrawal, on a line of its own under the row: beside the receipt it would not fit a small phone. */
+.fees { flex: 0 0 100%; margin: 4px 0 0; color: var(--sl-sub); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.fees > span { white-space: nowrap; }
+/* In line with the row's own text, past its icon, where one line still fits: on a small phone it takes the whole row. */
+@container (min-width: 344px) { .log .fees { box-sizing: border-box; padding-left: 48px; } }
 /* Being read, empty and unread take the same height, so what stands around them stays put. */
 .none { min-height: 44px; }
 .none, .failed p { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }

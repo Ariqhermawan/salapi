@@ -75,7 +75,6 @@ export const CAUSE_V5_GIVE_COPY = {
   "Donations are closed. The organizer can still withdraw what was raised.": ["Sarado na ang donations. Puwede pa ring i-withdraw ng organizer ang nalikom.", "Donasi sudah ditutup. Penggalang dana masih bisa menarik uang yang terkumpul.", "Đã ngừng nhận quyên góp. Người tổ chức vẫn có thể rút số tiền đã quyên được."],
   "Donations are closed, and nothing is left to withdraw.": ["Sarado na ang donations, at wala nang natitirang ma-withdraw.", "Donasi sudah ditutup, dan tidak ada lagi yang bisa ditarik.", "Đã ngừng nhận quyên góp và không còn tiền để rút."],
   "Donations and withdrawals are closed.": ["Sarado na ang donations at withdrawals.", "Donasi dan penarikan sudah ditutup.", "Đã đóng quyên góp và rút tiền."],
-  "The goal is reached, and you can still give.": ["Naabot na ang goal, at puwede ka pa ring magbigay.", "Targetnya sudah tercapai, dan kamu masih bisa berdonasi.", "Đã đạt mục tiêu và bạn vẫn có thể quyên góp."],
   "The full story can't be read right now.": ["Hindi mabasa ang buong kuwento ngayon.", "Cerita lengkapnya belum bisa dibaca.", "Hiện chưa đọc được toàn bộ câu chuyện."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiAddLine, RiArrowLeftDownLine, RiDeleteBinLine, RiEdit2Line, RiMoreFill } from "@remixicon/react";
-import { causeStorageId, causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-deployment";
+import { causeRaisedUnits, causeStorageId, causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { CauseV2ActivityDonation, CauseV2ActivityUpdate } from "@/lib/cause-v2-activity";
 import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_PHOTOS_MAX, CAUSE_V2_UPDATE_TITLE_MAX, causeV2UpdatePhotoPathOf,
@@ -336,7 +336,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   </>;
 
   // Donations (source Donations32g): Raised and In escrow, then the confirmed donations grouped by day.
-  const raised = amount(campaign.netTotal);
+  const raised = amount(causeRaisedUnits(campaign));
   const escrow = amount(campaign.escrow);
   const ended = campaign.state !== "Funding" || campaign.fundingClosedAt !== null;
   const days: Array<{ day: string; rows: CauseV2ActivityDonation[] }> = [];

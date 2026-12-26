@@ -16,8 +16,8 @@ const TOKEN = /^([0-9]{19})-([0-9]{10})$/;
 const DONATED = nativeToScVal("donated", { type: "symbol" }).toXDR("base64");
 
 type Provider = Pick<rpc.Server, "getNetwork" | "getHealth" | "getEvents" | "getTransaction">;
-type DonationEvent = { campaignId: string; donor: string; net: bigint; ledger: number; closedAt: number; fingerprint: string };
-/** `counts`: distinct donors per campaign in the window; `donations`: each donor's latest gift and net total there, so
+type DonationEvent = { campaignId: string; donor: string; gross: bigint; ledger: number; closedAt: number; fingerprint: string };
+/** `counts`: distinct donors per campaign in the window; `donations`: each donor's latest gift and what they gave there, so
  *  the catalog can leave out the creator and weigh recent donors (lib/cause-trending.ts). */
 type DonationWindow = { asOf: string; counts: ReadonlyMap<string, number>; donations: ReadonlyMap<string, TrendDonations> };
 
@@ -72,7 +72,7 @@ function validatedDonation(event: rpc.Api.EventResponse, contractId: string, clo
   if (campaignId === "0" || donor === contractId || (!StrKey.isValidEd25519PublicKey(donor) && !StrKey.isValidContract(donor))
     || gross > 9_223_372_036_854_775_807n || net <= 0n || vault < 0n || salapi < 0n || organizer < 0n
     || gross !== net + vault + salapi + organizer) throw new Error("Invalid Cause donation amounts or source.");
-  return { campaignId, donor, net, ledger: event.ledger, closedAt, fingerprint: fingerprint(event.topic, event.value) };
+  return { campaignId, donor, gross, ledger: event.ledger, closedAt, fingerprint: fingerprint(event.topic, event.value) };
 }
 
 function verifyReceipt(receipt: rpc.Api.GetTransactionResponse, hash: string, rows: DonationEvent[], contractId: string) {
@@ -170,16 +170,16 @@ export async function scanCauseV1DonationWindow(provider: Provider, contractId: 
   }
 
   if (!(await covered)) throw new Error("The RPC does not cover a seven-day Cause history.");
-  const donors = new Map<string, Map<string, { latest: number; net: bigint }>>();
+  const donors = new Map<string, Map<string, { latest: number; gross: bigint }>>();
   const receipts = [...byTransaction];
   for (let index = 0; index < receipts.length; index += 8) {
     aborted.throwIfAborted();
     await Promise.all(receipts.slice(index, index + 8).map(async ([hash, rows]) => {
       verifyReceipt(await provider.getTransaction(hash), hash, rows, contractId);
       for (const row of rows) {
-        const unique = donors.get(row.campaignId) ?? new Map<string, { latest: number; net: bigint }>();
+        const unique = donors.get(row.campaignId) ?? new Map<string, { latest: number; gross: bigint }>();
         const gift = unique.get(row.donor);
-        unique.set(row.donor, { latest: Math.max(gift?.latest ?? 0, row.closedAt), net: (gift?.net ?? 0n) + row.net });
+        unique.set(row.donor, { latest: Math.max(gift?.latest ?? 0, row.closedAt), gross: (gift?.gross ?? 0n) + row.gross });
         donors.set(row.campaignId, unique);
       }
     }));

@@ -135,7 +135,7 @@ export const PREVIEW_HOME_ROWS: CauseV5HomeRow[] = [
 
 const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number, handle: string, place: string): HomeCause => ({
   id: `v3-${id}`, title, category, coverSrc: `/circles/generated/${photo}.png`, createdAt: String(HOME_NOW - id * 86_400), fundingDeadline: String(HOME_NOW + (10 + id) * 86_400),
-  goal: String(usd(goal)), netTotal: String(usd(raised)), recentDonorCount: donors, donorCount: donors, state: "Funding",
+  goal: String(usd(goal)), total: String(usd(raised)), netTotal: String(usd(raised)), recentDonorCount: donors, donorCount: donors, state: "Funding",
   organizer: { wallet: `G${handle.toUpperCase()}`, handle, place },
 });
 const HOME_NOW = 1_797_900_000;

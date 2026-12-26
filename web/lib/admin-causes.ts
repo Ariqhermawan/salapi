@@ -12,7 +12,7 @@ export type AdminCause = {
   routeId: string; contractId: string; campaignId: string; title: string; category: string; photo: string | null; asset: "USDC" | "XLM";
   /** `unlisted`: the organizer's own setting. What Salapi did is in `control`. */
   state: AdminCauseState; unlisted: boolean;
-  /** `raised` counts toward `goal` as the cause's page counts it: net of fees before Cause v5, whole in it. */
+  /** `raised` is every donation in full, as the cause's page counts it toward `goal`. */
   goal: bigint; raised: bigint; withdrawn: bigint; donors: number; organizerFeeBps: number;
   /** ISO times. */
   createdAt: string; deadline: string | null;

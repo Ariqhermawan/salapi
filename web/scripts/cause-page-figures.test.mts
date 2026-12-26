@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { giveView, GIVE_NOW } from "../lib/cause-v5-give-preview.ts";
 import { causeStoryStart } from "../lib/cause-v2-view.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
+import { causeHistoryCopy } from "../lib/i18n/cause-history.ts";
+import { causeOrganizerCopy } from "../lib/i18n/cause-organizer.ts";
 import { causesCopy } from "../lib/i18n/causes-catalog.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { youCopy } from "../lib/i18n/you-profile.ts";
@@ -49,20 +51,108 @@ for (const locale of LOCALES) test(`Proof: confirmed is every gift in full, neve
   assert.match(proof.slice(escrow), /409\.00 USDC/);
   assert.ok(proof.slice(confirmed, escrow).includes(t("After the 2% fee · {amount}", { amount: "$400.82" })));
   assert.ok(proof.includes(t("{n}% of what was donated", { n: 100 })));
-  // The top of the page keeps the raised figure it had (which one it should be is the owner's decision).
-  assert.match(proof.slice(0, confirmed), /400\.82 USDC/);
+  // The top of the page says the same: raised is every gift in full (owner, 26 Dec 2026).
+  assert.match(proof.slice(0, confirmed), /409\.00 USDC/);
+  assert.doesNotMatch(proof.slice(0, confirmed), /400\.82/);
   // An organizer fee comes off that figure too, so the line does not blame the 2% alone.
   const withFee = v3(locale, { initialTab: "Proof", campaign: WITH_FEE });
   assert.ok(withFee.includes(t("After the 2% and organizer fees · {amount}", { amount: "$380.37" })));
   assert.ok(!withFee.includes(t("After the 2% fee · {amount}", { amount: "$380.37" })));
 });
 
-for (const locale of LOCALES) test(`Activity: the gifts add up to more than raised, and one line says why (${locale})`, () => {
-  const t = causeCopy(locale), activity = { donationsAvailable: true, updatesAvailable: true, payouts: [], updates: [], donations: [{ id: "1", donor: null, donorPhotoUrl: null,
+for (const locale of LOCALES) test(`Proof: money that left the cause names the fees that came out with it (${locale})`, () => {
+  const c = causeHistoryCopy(locale), both = (salapi: string, organizer: string) => c("Fees: Salapi 2% {salapi} · organizer {organizer}", { salapi, organizer });
+  // The figures of v4-1 on Stellar Testnet.
+  const paid = { ...stage, amount: "502200000", funded: "502200000", vaultFee: "5400000", salapiFee: "5400000", organizerFee: "27000000", proofHash: "ab".repeat(32), released: true };
+  const page = (changes: Record<string, unknown>, props: Record<string, unknown> = {}) => v3(locale, { initialTab: "Proof", campaign: { ...CAMPAIGN, stages: [{ ...paid, ...changes }] }, ...props }).replace(/ (?= )/g, "");
+  const fees = causeHistoryCopy(locale)("Fees: Salapi 2% {salapi}", { salapi: "" }).trim();
+  assert.ok(page({}).includes(both("$1.08", "$2.70")), page({}));
+  assert.ok(!page({ released: false }).includes(fees), "nothing left the cause yet");
+  // The cause that held XLM names it, and says that a value is not known to someone whose money is USDC.
+  const held = { asset: "XLM" };
+  assert.ok(page({}, held).includes(both("1.08 XLM", "2.70 XLM")));
+  const inDollars = page({}, { ...held, dollarsOnly: true }).replaceAll("&#x27;", "'");
+  assert.ok(inDollars.includes(c("The fees of this withdrawal can't be shown right now.")));
+  assert.ok(!inDollars.includes(fees));
+  // A fee worth less than half a cent is small, never nothing.
+  const at = Math.floor(Date.now() / 1000), prices = (usd: number) => ({ updatedAt: at, prices: { usd, php: usd * 58, idr: usd * 16_000, vnd: usd * 25_000 } });
+  const market = { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: { xlm: prices(.2), usdc: prices(1) } };
+  const tiny = { funded: "9500000", vaultFee: "100000", salapiFee: "100000", organizerFee: "500000" };
+  for (const dollarsOnly of [false, true]) assert.ok(page(tiny, { ...held, market, dollarsOnly }).replaceAll("&lt;", "<").includes(both("< $0.01", dollarsOnly ? "≈ $0.01" : "$0.01")));
+  // Cause v5, every withdrawal of its own page.
+  const view = giveView("open")!, money = plain(draw("cause-v5/MoneyWent", locale, { view }));
+  assert.ok(view.withdrawals!.length > 0);
+  assert.equal(money.split(fees).length - 1, view.withdrawals!.length);
+  // One that Salapi stopped: the page never says the organizer's fee is gone while its refund card offers it.
+  const back = c("Fees: Salapi 2% {salapi} · {organizer} back to donors", { salapi: "$1.07", organizer: "$2.69" });
+  assert.ok(!money.includes(back));
+  assert.ok(plain(draw("cause-v5/MoneyWent", locale, { view: giveView("frozen-back") })).replace(/ (?= )/g, "").includes(back));
+});
+
+for (const locale of LOCALES) test(`Activity: the page says raised for all that was given, so its gifts add up to it (${locale})`, () => {
+  const activity = { donationsAvailable: true, updatesAvailable: true, payouts: [], updates: [], donations: [{ id: "1", donor: null, donorPhotoUrl: null,
     confirmedAt: "2026-12-24T02:00:00Z", grossStroops: "4090000000", amountUsd: "409.00", transactionHash: "a".repeat(64) }] };
-  assert.equal(v3(locale, { activity }).split(t("The raised figure is after the 2% fee.")).length, 2);
-  assert.ok(v3(locale, { activity, campaign: WITH_FEE }).includes(t("The raised figure is after the 2% and organizer fees.")));
-  assert.ok(!v3(locale, {}).includes(t("The raised figure is after the 2% fee.")), "no gift is listed");
+  for (const campaign of [CAMPAIGN, WITH_FEE]) {
+    const page = v3(locale, { activity, campaign });
+    assert.match(page, /409\.00 USDC/);
+    assert.doesNotMatch(page, /400\.82|380\.37/, "no figure after the fees beside them");
+  }
+});
+
+for (const locale of LOCALES) test(`the goal reached before the fees, while the contract still takes gifts, is said in words (${locale})`, () => {
+  const words = causeCopy(locale)("The goal is reached, and you can still give.");
+  // 455 donated of 450, 445.90 after the fee: the contract closes at 450 after the fee.
+  const page = (changes: Record<string, unknown>) => v3(locale, { campaign: { ...CAMPAIGN, total: "4550000000", netTotal: "4459000000", ...changes } });
+  assert.ok(page({}).includes(words));
+  for (const [what, changes] of [["short of the goal", { total: "4499999999" }], ["the contract refuses gifts", { netTotal: "4500000000", state: "AwaitingProof" }], ["paused", { paused: true }]] as const)
+    assert.ok(!page(changes).includes(words), what);
+});
+
+/** 455 donated of 450, 445.90 after the fee: the bar is full and the contract still takes gifts. */
+const GAP = { ...CAMPAIGN, total: "4550000000", netTotal: "4459000000" };
+const WEB = { "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: { status: "unavailable" }, refresh() {} }) },
+  "@/components/WebView": { useWebView: () => true, useWebLayoutShown: () => true, WebColumn: ({ children }: { children: unknown }) => children } };
+
+for (const locale of LOCALES) test(`the Donate screen's cause panel never says you can still give beside a cause that takes no gift (${locale})`, () => {
+  const words = causeCopy(locale)("The goal is reached, and you can still give.");
+  const screen = (props: Record<string, unknown>, change: Record<string, unknown> = {}) => plain(draw("CauseV2DonationScreen", locale, { routeId: "v3-9", contractId: `C${"A".repeat(55)}`,
+    campaign: { ...GAP, ...change }, step: "amount", xlmPriceUsd: null, quoteFresh: false, now: "1799000000", asset: "USDC", ...props }, WEB));
+  assert.ok(screen({}).includes(words), "open");
+  for (const [what, props, change] of [["its deadline passed", { now: "1800000001" }], ["paused", {}, { paused: true }], ["held by Salapi", { display: { held: true } }],
+    ["archived", { archived: true }], ["proof is awaited", {}, { state: "AwaitingProof" }]] as const) {
+    const page = screen(props, change);
+    assert.match(page, /455\.00 USDC/, `${what}: the panel is there`);
+    assert.ok(!page.includes(words), what);
+  }
+});
+
+for (const locale of LOCALES) test(`a full bar on an older cause that still takes gifts is explained to its organizer, and proof waits for donations to close (${locale})`, () => {
+  const c = causeOrganizerCopy(locale), words = c("Donors gave the full goal. This cause closes when the amount after fees reaches it too, or at the deadline.");
+  const manage = (section: string, change: Record<string, unknown> = {}) => plain(draw("CauseV2ManageScreen", locale, { routeId: "v3-9", campaign: { ...GAP, stages: [{ ...stage, grossFunded: GAP.total, funded: GAP.netTotal, vaultFee: "45500000", salapiFee: "45500000" }], ...change }, section, asset: "USDC" }, WEB));
+  for (const section of ["hub", "payout"]) {
+    assert.ok(manage(section).includes(words), section);
+    for (const change of [{ total: "4499999999", netTotal: "4409999999" }, { state: "AwaitingProof" }]) assert.ok(!manage(section, change).includes(words), `${section} ${JSON.stringify(change)}`);
+  }
+  assert.ok(manage("payout").includes(c("After donations close.")) && manage("payout").includes(c("Proof opens after donations close.")));
+  const proof = v3(locale, { initialTab: "Proof", campaign: GAP }), t = causeCopy(locale);
+  assert.ok(proof.includes(t("No proof yet. The organizer sends it after donations close.")) && proof.includes(t("After donations close.")));
+});
+
+for (const locale of LOCALES) test(`the share picture of a full bar says the cause is still open, on every version (${locale})`, () => {
+  const words = causesCopy(locale, "Goal met, still open");
+  const note = (name: string, props: Record<string, unknown>) => {
+    let drawn: { progress?: { note?: string } } = {};
+    draw(name, locale, props, { "@/lib/cause-poster": { drawCausePoster: (poster: typeof drawn) => { drawn = poster; } },
+      "@/components/cause/CausePosterSheet": { default: ({ draw: picture }: { draw: () => void }) => { picture(); return null; } } });
+    assert.ok(drawn.progress, "the picture has a bar");
+    return drawn.progress.note ?? "";
+  };
+  const earlier = (change: Record<string, unknown>) => note("CauseV2DetailScreen", { routeId: "v3-9", contractId: `C${"A".repeat(55)}`, campaign: { ...GAP, ...change }, now: "1799000000", asset: "USDC" });
+  assert.ok(earlier({}).startsWith(words));
+  for (const change of [{ paused: true }, { total: "4499999999", netTotal: "4409999999" }, { state: "AwaitingProof", netTotal: "4500000000" }]) assert.ok(!earlier(change).includes(words), JSON.stringify(change));
+  const v5 = (sample: string, change: Record<string, unknown> = {}) => note("cause-v5/DonorScreen", { view: { ...giveView(sample), ...change }, isOwner: false, now: GIVE_NOW, refund: undefined });
+  assert.ok(v5("goal").startsWith(words));
+  assert.ok(!v5("").includes(words) && !v5("goal", { held: true }).includes(words) && !v5("goal", { state: "Paused" }).includes(words));
 });
 
 test("a Cause v1 reads the same way", () => {

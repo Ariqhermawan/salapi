@@ -7,7 +7,7 @@
  * causes are ranked by
  *
  *   score = 2 × Σ over eligible donors of 2^(−hours since their latest gift ÷ 48)     (a donor halves every 48 h)
- *         + 10 × net raised in the last 7 days ÷ (goal + `TRENDING_GOAL_PRIOR`)       (on-chain units)
+ *         + 10 × raised in the last 7 days ÷ (goal + `TRENDING_GOAL_PRIOR`)       (on-chain units)
  *
  * then by total donors, then newest. The prior keeps one gift from making a small goal look hot. When no cause
  * qualifies, or the donations could not be read, there is no Trending at all (never a wrong one).
@@ -21,49 +21,45 @@ export const TRENDING_MIN_DONOR_GROSS = 10_000_000n;
 export const TRENDING_MIN_ACCOUNT_AGE_SECONDS = 24 * 60 * 60;
 export const TRENDING_GOAL_PRIOR = 1_000_000_000n;
 
-/** Per-campaign donor activity in the 7-day window: each donor's latest gift time, their net total in it, and the
- *  gross they gave (absent where only the net is known; the net stands in). */
-export type TrendDonations = ReadonlyMap<string, { latest: number; net: bigint; gross?: bigint }>;
+/** Per-campaign donor activity in the 7-day window: each donor's latest gift time and what they gave in it, in full. */
+export type TrendDonations = ReadonlyMap<string, { latest: number; gross: bigint }>;
 
-/** What the catalog sends for a cause's Trending, eligible donors only: their count in 7 days and in 72 h, their net
- *  units in 7 days, and their heat (each donor 2^(−hours since their latest gift ÷ 48), four decimals). */
-export type CauseTrendStats = { donors7d: number; donors72h: number; net7d: string; heat: number };
+/** What the catalog sends for a cause's Trending, eligible donors only: their count in 7 days and in 72 h, the
+ *  units they gave in 7 days, and their heat (each donor 2^(−hours since their latest gift ÷ 48), four decimals). */
+export type CauseTrendStats = { donors7d: number; donors72h: number; raised7d: string; heat: number };
 
 export function causeTrendStats(donations: TrendDonations | undefined, creator: string, asOf: number): CauseTrendStats {
   let donors7d = 0;
   let donors72h = 0;
-  let net = 0n;
+  let raised = 0n;
   let heat = 0;
   for (const [donor, gift] of donations ?? []) {
-    if (donor === creator || (gift.gross ?? gift.net) < TRENDING_MIN_DONOR_GROSS) continue;
+    if (donor === creator || gift.gross < TRENDING_MIN_DONOR_GROSS) continue;
     donors7d += 1;
     if (gift.latest > asOf - TRENDING_RECENT_SECONDS) donors72h += 1;
-    net += gift.net;
+    raised += gift.gross;
     heat += 2 ** (-Math.max(0, asOf - gift.latest) / TRENDING_HALF_LIFE_SECONDS);
   }
-  return { donors7d, donors72h, net7d: net.toString(), heat: Math.round(heat * 10_000) / 10_000 };
+  return { donors7d, donors72h, raised7d: raised.toString(), heat: Math.round(heat * 10_000) / 10_000 };
 }
 
 /** One confirmed donation the app stored (cause_campaign_v2_operations), as Trending reads it. */
-export type StoredTrendGift = { ownerId: string; wallet: string; campaignId: string; gross: string | null; net: string | null;
-  confirmedAt: string };
+export type StoredTrendGift = { ownerId: string; wallet: string; campaignId: string; gross: string | null; confirmedAt: string };
 
 /** Trending's 7-day window per campaign from stored donations. A gift counts only when its donor's account
  *  (`accountBirth`, seconds, by owner id) was `TRENDING_MIN_ACCOUNT_AGE_SECONDS` old when it was made; a donor with no
- *  known account, or a row without a readable net, counts nothing. */
+ *  known account, or a row without a readable amount, counts nothing. */
 export function storedTrendDonations(gifts: readonly StoredTrendGift[], accountBirth: ReadonlyMap<string, number>,
   asOf: number): Map<string, TrendDonations> {
-  const window = new Map<string, Map<string, { latest: number; net: bigint; gross: bigint }>>();
+  const window = new Map<string, Map<string, { latest: number; gross: bigint }>>();
   for (const gift of gifts) {
     const at = Math.floor(Date.parse(gift.confirmedAt) / 1_000);
     const born = accountBirth.get(gift.ownerId);
     if (!Number.isSafeInteger(at) || at <= asOf - TRENDING_WINDOW_SECONDS || born === undefined
-      || at - born < TRENDING_MIN_ACCOUNT_AGE_SECONDS || !gift.net || !/^\d{1,39}$/.test(gift.net)) continue;
-    const net = BigInt(gift.net);
-    const gross = gift.gross && /^\d{1,39}$/.test(gift.gross) ? BigInt(gift.gross) : net;
-    const donors = window.get(gift.campaignId) ?? new Map<string, { latest: number; net: bigint; gross: bigint }>();
+      || at - born < TRENDING_MIN_ACCOUNT_AGE_SECONDS || !gift.gross || !/^\d{1,39}$/.test(gift.gross)) continue;
+    const donors = window.get(gift.campaignId) ?? new Map<string, { latest: number; gross: bigint }>();
     const seen = donors.get(gift.wallet);
-    donors.set(gift.wallet, { latest: Math.max(seen?.latest ?? 0, at), net: (seen?.net ?? 0n) + net, gross: (seen?.gross ?? 0n) + gross });
+    donors.set(gift.wallet, { latest: Math.max(seen?.latest ?? 0, at), gross: (seen?.gross ?? 0n) + BigInt(gift.gross) });
     window.set(gift.campaignId, donors);
   }
   return window;
@@ -75,7 +71,8 @@ export type TrendFields = {
   recentDonorCount: number | null;
   /** Distinct donors in the last 72 h, creator excluded. Absent: none known to be recent. */
   recentDonors72h?: number | null;
-  /** Net units raised in the last 7 days, creator excluded. */
+  /** Units donors gave in the last 7 days, in full, creator excluded. The name is from when it was after the fees (until 26
+   *  Dec 2026), kept for tabs that are still open on an older version. */
   recentNetTotal?: string | null;
   /** Eligible donors' heat (`causeTrendStats`). Absent on a catalog read before 13 Dec 2026's rule, and in fixtures:
    *  the donor part is then 2 × 72 h donors + older donors, as it was. */
@@ -92,17 +89,17 @@ export function trendingScore(cause: TrendFields): number {
   const heat = cause.recentDonorHeat;
   const donors = typeof heat === "number" && Number.isFinite(heat) && heat >= 0 ? 2 * heat : 2 * recent + (week - recent);
   const goal = /^\d{1,39}$/.test(cause.goal) ? BigInt(cause.goal) : 0n;
-  const net = cause.recentNetTotal && /^\d{1,39}$/.test(cause.recentNetTotal) ? BigInt(cause.recentNetTotal) : 0n;
-  const share = goal > 0n ? Number(net * 1_000_000n / (goal + TRENDING_GOAL_PRIOR)) / 1_000_000 : 0;
+  const raised = cause.recentNetTotal && /^\d{1,39}$/.test(cause.recentNetTotal) ? BigInt(cause.recentNetTotal) : 0n;
+  const share = goal > 0n ? Number(raised * 1_000_000n / (goal + TRENDING_GOAL_PRIOR)) / 1_000_000 : 0;
   return donors + share * 10;
 }
 
 /**
- * A cause's progress as a percent of its goal, from on-chain units (net raised ÷ goal), never from re-pricing either
+ * A cause's progress as a percent of its goal, from on-chain units (all donations in full, `causeRaisedUnits` ÷ goal), never from re-pricing either
  * side at today's quote: the bar and the % agree with the chain. Two decimals, toward zero, capped at 100 (a cause can
  * be over-funded on chain; the bar never reads more than full). 0 for no goal or a malformed figure.
  */
-export function causeUnitsPercent(netTotal: string, goal: string): number {
-  if (!/^\d{1,39}$/.test(netTotal) || !/^\d{1,39}$/.test(goal) || BigInt(goal) === 0n) return 0;
-  return Math.min(100, Number(BigInt(netTotal) * 10_000n / BigInt(goal)) / 100);
+export function causeUnitsPercent(raised: string, goal: string): number {
+  if (!/^\d{1,39}$/.test(raised) || !/^\d{1,39}$/.test(goal) || BigInt(goal) === 0n) return 0;
+  return Math.min(100, Number(BigInt(raised) * 10_000n / BigInt(goal)) / 100);
 }
