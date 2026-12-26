@@ -256,19 +256,17 @@ test("every line the Vault's screens ask for is in their dictionary, for the gua
   }
 });
 
-test("no guide, term, document or row names or links the Vault, and Salapi's fee is one 2% outside the Terms, in every language", () => {
-  const share = { en: /1% (?:for|to) disaster relief/, tl: /1% (?:para )?sa tulong sa sakuna/, id: /1% untuk bantuan bencana/, vi: /1% cho cứu trợ thiên tai/ };
+test("no guide, term, document or row names or links the Vault, and Salapi's fee is one 2%, in every language", () => {
   // Where an earlier cause is explained, one sentence says where half of the 2% goes: the contract pays it to the fund.
   const half = { en: /half of that(?: 2%)? goes to Salapi's disaster aid fund/, tl: /kalahati (?:nito|ng 2% na iyon) ang napupunta sa pondo ng Salapi para sa tulong sa sakuna/,
     id: /separuh(?:nya| dari 2% itu) masuk ke dana bantuan bencana Salapi/, vi: /một nửa (?:trong|của 2%) đó vào quỹ cứu trợ thiên tai của Salapi/ };
   for (const locale of LOCALES) {
     // Cause v5's own answers are not here: their words change with its next contract.
     const { rules, contracts, evidence } = docsCopy(locale);
-    const pages = { learn: learnGuidesCopy(locale).guides, terms: legalPage(locale, "terms"), docs: [rules, contracts, evidence], faq: usdcFaqCopy(locale), fund: LEARN[locale].fund };
+    const pages = { learn: learnGuidesCopy(locale).guides, terms: legalPage(locale, "terms"), "terms with Cause v5": legalPage(locale, "terms", true), docs: [rules, contracts, evidence], faq: usdcFaqCopy(locale), fund: LEARN[locale].fund };
     for (const [name, page] of Object.entries(pages)) {
       const words = JSON.stringify(page);
       assert.doesNotMatch(words.replace(/"Base vault[^"]*"/g, ""), /Disaster Vault|\bVault\b|"\/vault"/, `${locale} ${name}`);
-      if (name === "terms") { assert.match(words, share[locale], locale); continue; }
       assert.match(words, /2%/, `${locale} ${name}`);
       assert.doesNotMatch(words, /(?<![\d.])1%|\$0\.54/, `${locale} ${name}`);
       assert.equal(words.match(new RegExp(half[locale], "g"))?.length ?? 0, name === "faq" ? 0 : 1, `${locale} ${name}`);
