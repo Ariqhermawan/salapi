@@ -48,7 +48,8 @@ function roll() {
 
 // ── one page into another ──
 const copyOf = (node: Node) => document.importNode(node, true);
-const kindOf = (node: Node) => node instanceof Element ? `${node.nodeName}#${node.id}.${node.classList[0]}` : node.nodeName;
+/** With an input's name and type, so the box somebody types in never becomes the hidden field beside it. */
+const kindOf = (node: Node) => node instanceof Element ? `${node.nodeName}#${node.id}.${node.classList[0]} ${node.getAttribute("name")} ${node.getAttribute("type")}` : node.nodeName;
 /** Brings `live` from what the server wrote before (`was`) to what it writes `now`. Only what differs is touched: whatever is
  *  typed, open, scrolled to, focused or still moving in the rest stays as it is. `fresh` collects what is new. */
 function patch(was: Element, now: Element, live: Element, fresh: Element[]) {

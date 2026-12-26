@@ -15,9 +15,9 @@ export type AdminCause = {
   goal: bigint; raised: bigint; withdrawn: bigint; donors: number; organizerFeeBps: number;
   /** ISO times. */
   createdAt: string; deadline: string | null;
-  /** When the contract opens refunds of money its organizer could take out until then, also while the cause is held: null when
-   *  nothing waits for them. On a contract before v5 it does not, once the payout wallet's identity check is on it in time. */
-  refundsAt: string | null;
+  /** When the contract opens refunds of the money that waits in it, also while the cause is held: null when no such clock runs,
+   *  never a time that has passed. On a contract before v5 it does not if `refundsUnless` is so by then. */
+  refundsAt: string | null; refundsUnless?: string;
   /** `segment` is null when the accounts could not be read: then nobody can say whose cause it is. */
   organizer: { wallet: string; username: string | null; userId: string | null; segment: Segment | null };
   /** The ids of the reports the team has not closed, oldest first. null: not read. */

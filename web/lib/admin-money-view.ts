@@ -82,21 +82,31 @@ export const abs = (units: bigint) => units < 0n ? -units : units;
 export const check = (gap: bigint | null) => gap === 0n ? ok : html`<span class="miss"><span aria-hidden="true">!</span> ${gap === null ? "belum bisa dicocokkan" : `${text(abs(gap))} belum terbaca`}</span>`;
 /** In the place of `check` on a page drawn from the table alone, so nothing moves when the fresh one comes in. */
 export const checking = html`<span class="wait" data-failed="belum bisa dicocokkan">sedang dicocokkan dengan Stellar</span>`;
+/** Drawn from the table alone, with the fresh page on its way: what is missing until then is said by the stamp and the figures. */
+const underway = (D: Desk) => Boolean(D.data.ledger?.stored && D.data.ledger.caughtUp);
+/** `said` for now, in the room of what the fresh page will most likely say there (`later`, unseen). `failed`: when there will be none. */
+export const inRoomOf = (later: SafeHtml | string, said: string, failed = said) => html`<span class="room"><span data-failed="${failed}">${said}</span><span aria-hidden="true">${later}</span></span>`;
 export const heldMoney = (held: bigint | null, unit: string) => held === null ? html`<span class="muted">${UNREAD}</span>` : money(held, unit);
 /** What the network holds back for each entry the sponsor opens (a wallet is two, a USDC line one), for when Stellar was not asked. */
 const RESERVE = 5_000_000n;
+type Runway = { free: bigint; exact: boolean; perDay: bigint; days: bigint | null };
 /** What the gas wallet may still spend before the sponsor stops, and how many days that lasts at the last seven days' pace:
  *  everyone's, because every kind of account spends it, deposits of new wallets included. `exact`: its balance was read from
  *  Stellar. Until then both are worked out from the ledger, so a stored page says what the fresh one behind it will say.
- *  Null when a figure behind it is not known. */
-export function runway(D: Desk): { free: bigint; exact: boolean; perDay: bigint; days: bigint | null } | null {
+ *  Null when a figure behind it is not known. `guess`: all the same, for the room it will take. */
+export function runway(D: Desk, guess = false): Runway | null {
   const { held } = D.held.sponsor, { limits } = D.data, account = limits?.account, rows = D.rows.gas;
-  if (!limits || held === null || account === "missing" || D.partial.gas) return null;
+  if (!limits || held === null || account === "missing" || D.partial.gas && !guess) return null;
   const reserve = account?.baseReserveStroops ?? RESERVE, deposits = (list: typeof rows) => list.reduce((n, row) => n + (row.kind === "open_account" ? 2n : row.kind === "trustline" ? 1n : 0n), 0n) * reserve;
   const week = rows.filter(row => row.at >= D.now.getTime() - 7 * DAY), used = sum(week) + deposits(week);
   // Two reserves are the wallet's own.
   const free = (account?.availableStroops ?? held - deposits(rows) - 2n * reserve) - limits.floorStroops;
   return { free, exact: Boolean(account), perDay: used / 7n, days: runwayDays(free, used) };
+}
+/** `say` of the runway, or "" when it is not known. While the days since are still being read: that, in the room of the answer. */
+export function sayRunway(D: Desk, say: (left: Runway) => SafeHtml | string): SafeHtml | string {
+  const left = runway(D), guess = left || !underway(D) ? null : runway(D, true);
+  return left ? say(left) : !guess ? "" : inRoomOf(say({ ...guess, exact: true }), "Sedang dihitung.", "Berapa hari cukupnya belum bisa dihitung.");
 }
 export const forDays = (days: bigint) => days > 365n ? "lebih dari setahun" : `sekitar ${int(days)} hari`;
 /** What each wallet's contents are made of, the rows no chart counts too: real accounts plus the rest is what it holds. */
@@ -127,30 +137,36 @@ export function ranking(key: FlowKey, rows: readonly RealRow[], q: Query, by: "o
 // ---------- the days ----------
 /** Bars of the period: its days, weeks or months. One chosen day stays among the others, in full colour. */
 export function days(D: Desk, key: FlowKey, real: readonly RealRow[], q: Query): SafeHtml {
-  const F = FLOWS[key], groups = groupsOf(key, real), first = D.rows[key][0].day, seen = D.seen[key], unread = (day: string) => seen !== null && day > seen, by = q.by, small = (day: string, i: number) => by === "bulan" ? month(day).split(" ")[0] : by === "minggu" || list.length <= 12 || !i || day.endsWith("-01") ? short(day) : String(Number(day.slice(8)));
+  const F = FLOWS[key], groups = groupsOf(key, real), first = D.rows[key][0].day, seen = D.seen[key], by = q.by, small = (day: string, i: number) => by === "bulan" ? month(day).split(" ")[0] : by === "minggu" || list.length <= 12 || !i || day.endsWith("-01") ? short(day) : String(Number(day.slice(8)));
+  // The last day that was read may have been read only in part: nothing found on it is not a zero either.
+  const unread = (day: string, u: bigint) => seen !== null && (day > seen || !u && day === seen);
   let list = buckets(by, first, D.today);
   if (q.to && q.to < list[0].a) list = buckets(by, first, q.to);
-  const chosen = list.find(({ a, b }) => a === q.from && b === q.to), start = !chosen && q.from > first ? q.from : first;
+  const isCut = ({ a, b }: (typeof list)[number]) => a === q.from && b === q.to;
+  let chosen = list.find(isCut);
+  const start = !chosen && q.from > first ? q.from : first;
   // A week or a month at the edge of the period counts the period's days only, so the bars add up to the figure above them.
   if (!chosen && (q.from || q.to)) list = buckets(by, start, q.to && q.to < D.today ? q.to : D.today).map(({ a, b }) => ({ a: a < q.from ? q.from : a, b }));
+  // Such a part of a week, clicked on its own, is that bar chosen.
+  chosen ??= list.find(isCut);
   // The bars are the newest ones when there are more: said, or they read as all of it.
   const newest = list.length > 0 && list[0].a > start && `, ${int(list.length)} ${by} terakhir saja`;
   const bar = (bucket: (typeof list)[number], i: number): Bar => {
-    const { a, b } = bucket, mine = real.filter(row => row.day >= a && row.day <= b), value = sum(mine), name = by === "bulan" ? month(a) : span(a, b), dark = !value && unread(b), on = bucket === chosen;
+    const { a, b } = bucket, mine = real.filter(row => row.day >= a && row.day <= b), value = sum(mine), name = by === "bulan" ? month(a) : span(a, b), dark = !value && unread(b, value), on = bucket === chosen;
     const parts = groups.map(([hue, label, has]) => ({ hue, label, value: sum(mine.filter(has)) })).filter(item => item.value > 0n);
     return { label: small(a, i), name, value, show: dark ? "?" : onBar(value), parts, on, href: href(q, on ? { from: "", to: "" } : { from: a, to: b }),
       tip: `${name}: ${dark ? "belum terbaca, bukan nol" : !value ? "tidak ada" : `${text(value)} ${F.unit}${parts.length > 1 ? ` (${parts.map(item => `${item.label} ${text(item.value)}`).join(", ")})` : ""}`}` };
   };
   const used = groups.filter(([, , has]) => real.some(has)), wide = [["hari", "Per hari"], ["minggu", "Per minggu"], ["bulan", "Per bulan"]] as const;
+  const hint = chosen ? list.length > 1 ? `Klik ${by} lain untuk pindah, klik yang sama untuk melepas.` : "Klik batangnya untuk melepas." : `Klik satu batang untuk melihat ${by} itu saja.`;
   return html`<section class="card desk" aria-labelledby="${key}-hari-h"><div class="bar"><h2 id="${key}-hari-h">${F.name} per ${by} <small>${F.unit}${newest}</small></h2>${choices("Lebar batang", wide.map(([id, label]) => ({ label, href: href(q, { by: id }), on: by === id })))}</div>
     ${bars({ id: `${key}-hari`, label: `${F.name} per ${by}`, list: list.map(bar), tall: 160 })}
-    ${seen && list.some(({ b }) => unread(b)) && html`<p class="miss">Sesudah ${short(seen)} belum terbaca, bukan nol.</p>`}
-    <ul class="legend">${used.length > 1 && used.map(([hue, name]) => html`<li><i class="k-${hue}"></i>${name}</li>`)}<li class="muted">${chosen ? `Klik ${by} lain untuk pindah, klik yang sama untuk melepas.` : `Klik satu batang untuk melihat ${by} itu saja.`}</li></ul>
+    <ul class="legend">${used.length > 1 && used.map(([hue, name]) => html`<li><i class="k-${hue}"></i>${name}</li>`)}${seen && list.some(({ b }) => b > seen) ? html`<li class="miss">${inRoomOf(hint, `Sesudah ${short(seen)} belum terbaca, bukan nol.`)}</li>` : html`<li class="muted">${hint}</li>`}</ul>
     ${numbers(real, key, by, list, groups, unread)}</section>`;
 }
-function numbers(rows: readonly RealRow[], key: FlowKey, by: By, list: ReturnType<typeof buckets>, groups: readonly Group<MoneyRow>[], unread: (day: string) => boolean): SafeHtml {
+function numbers(rows: readonly RealRow[], key: FlowKey, by: By, list: ReturnType<typeof buckets>, groups: readonly Group<MoneyRow>[], unread: (day: string, u: bigint) => boolean): SafeHtml {
   return html`<details class="all" id="${key}-angka"><summary>Angkanya per ${by}</summary><table class="rank"><thead><tr><th>${by === "hari" ? "Hari" : by === "minggu" ? "Minggu" : "Bulan"}</th>${groups.map(([, name]) => html`<th class="n">${name}</th>`)}<th class="n">Jumlah ${FLOWS[key].unit}</th></tr></thead>
-    <tbody>${list.toReversed().map(({ a, b }) => { const mine = rows.filter(row => row.day >= a && row.day <= b), show = (list: readonly RealRow[]) => html`<td class="n">${unread(b) ? html`<span class="muted">belum terbaca</span>` : money(sum(list))}</td>`;
+    <tbody>${list.toReversed().map(({ a, b }) => { const mine = rows.filter(row => row.day >= a && row.day <= b), show = (list: readonly RealRow[]) => html`<td class="n">${unread(b, sum(mine)) ? html`<span class="muted">belum terbaca</span>` : money(sum(list))}</td>`;
       return html`<tr><td>${by === "bulan" ? month(a) : span(a, b)}</td>${groups.map(([, , has]) => show(mine.filter(has)))}${show(mine)}</tr>`; })}</tbody></table></details>`;
 }
 
@@ -179,20 +195,20 @@ export function lent(rows: readonly RealRow[]): SafeHtml | string {
   const theirs = Object.entries(FEE_ENDS).flatMap(([id, { owner, label }]) => { const units = owner ? sum(rows.filter(row => row.end === id)) : 0n; return units ? [html` Termasuk ${nearly(units, "USDC")} USDC di wallet ${label} milik ${owner}.`] : []; });
   return theirs.length ? html`${theirs}` : "";
 }
-/** A figure of real people. Nothing found while the ledger is not complete is not a zero, and what was found is the least it can be. */
-export const figure = (D: Desk, key: FlowKey, rows: readonly unknown[], item: Omit<Tile, "text">, units: bigint): Tile => D.partial[key] && !rows.length ? { ...item, text: "?", note: "Belum terbaca, bukan nol." }
-  : { ...item, text: item.unit ? rounded(units) : int(units), title: item.unit && `${text(units)} ${item.unit}`, note: html`${D.partial[key] && "Sedikitnya. "}${item.note}` };
+/** A figure of real people. Nothing found while the ledger is not complete is not a zero, and what was found is the least it can be.
+ *  With the fresh page on its way both keep the room of its words: `note` is what a page that found something says. */
+export const figure = (D: Desk, key: FlowKey, rows: readonly unknown[], item: Omit<Tile, "text">, units: bigint): Tile => D.partial[key] && !rows.length ? { ...item, text: "?", note: underway(D) ? inRoomOf(item.note ?? "", "Belum terbaca.", "Belum terbaca, bukan nol.") : "Belum terbaca, bukan nol." }
+  : { ...item, text: item.unit ? rounded(units) : int(units), title: item.unit && `${text(units)} ${item.unit}`, note: html`${D.partial[key] && (underway(D) ? html`<span data-failed="Sedikitnya. "></span>` : "Sedikitnya. ")}${item.note}` };
 /** What the page opens with. Gas fee: the XLM Salapi has left, and in which wallet. Fee masuk: what came in, from what, and what its wallets hold. */
 export function figures(D: Desk, key: FlowKey, hit: readonly RealRow[], all: readonly RealRow[], q: Query): SafeHtml {
   const F = FLOWS[key], n = `${int(count(hit))} transaksi, ${when(q)}.`, contents = (held: bigint | null, unit: string) => held === null ? { text: "?" } : { text: rounded(held), title: `${text(held)} ${unit}` };
   if (key === "gas") {
-    const { limits } = D.data, account = limits?.account && limits.account !== "missing" ? limits.account : null, held = D.held.sponsor.held ?? account?.nativeStroops ?? null, today = all.filter(row => row.day === D.today), before = sum(all.filter(row => row.day === periodDays("kemarin", D.today).to));
-    const left = runway(D);
+    const { limits } = D.data, account = limits?.account && limits.account !== "missing" ? limits.account : null, held = D.held.sponsor.held ?? account?.nativeStroops ?? null, today = all.filter(row => row.day === D.today), yesterday = periodDays("kemarin", D.today).to, before = sum(all.filter(row => row.day === yesterday)), some = hit.length ? hit : all;
     return html`<div class="figs gas-figs">${tiles("Angka utama", [
-      { key: "gas-sisa", label: "Sisa XLM untuk gas fee", unit: "XLM", tone: "blue", ...contents(held, "XLM"), note: html`${held === null && html`<span class="ln">Isi wallet ${UNREAD}, bukan nol.</span>`}<span class="ln">${left && `${left.days === null ? "Tidak terpakai dalam 7 hari terakhir." : `Cukup untuk ${forDays(left.days)} dengan pemakaian 7 hari terakhir.`}${left.free > 0n ? ` ${left.exact ? "" : "Kira-kira "}${rounded(left.free)} XLM lagi sampai sponsor berhenti.` : ""}`}</span><span class="ln at">${wallet(D.ends.gas.sponsor)}</span>` },
+      { key: "gas-sisa", label: "Sisa XLM untuk gas fee", unit: "XLM", tone: "blue", ...contents(held, "XLM"), note: html`${held === null && html`<span class="ln">Isi wallet ${UNREAD}, bukan nol.</span>`}<span class="ln">${sayRunway(D, left => `${left.days === null ? "Tidak terpakai dalam 7 hari terakhir." : `Cukup untuk ${forDays(left.days)} dengan pemakaian 7 hari terakhir.`}${left.free > 0n ? ` ${left.exact ? "" : "Kira-kira "}${rounded(left.free)} XLM lagi sampai sponsor berhenti.` : ""}`)}</span><span class="ln at">${wallet(D.ends.gas.sponsor)}</span>` },
       figure(D, key, hit, { key: "gas-bayar", label: "Gas fee dibayar", unit: "XLM", note: n }, sum(hit)),
-      figure(D, key, today, { key: "gas-hari-ini", label: "Hari ini", unit: "XLM", note: `Kemarin ${rounded(before)} XLM.` }, sum(today)),
-      figure(D, key, hit, { key: "gas-orang", label: "Orang yang dibantu", note: hit.length ? `Rata-rata ${rounded(sum(hit) / BigInt(people(hit)))} XLM per orang.` : "" }, BigInt(people(hit)))])}</div>`;
+      figure(D, key, today, { key: "gas-hari-ini", label: "Hari ini", unit: "XLM", note: `Kemarin ${!before && D.seen.gas && yesterday >= D.seen.gas ? UNREAD : `${rounded(before)} XLM`}.` }, sum(today)),
+      figure(D, key, hit, { key: "gas-orang", label: "Orang yang dibantu", note: hit.length || D.partial.gas ? `Rata-rata ${rounded(sum(some) / BigInt(people(some) || 1))} XLM per orang.` : "" }, BigInt(people(hit)))])}</div>`;
   }
   const of = (...kinds: string[]) => sum(hit.filter(row => kinds.includes(row.kind))), ends = Object.entries(FEE_ENDS), own = ends.filter(([, end]) => !end.owner).map(([id]) => D.held[id].held), out = of("withdrawal_fee");
   return html`<div class="figs fee-figs">${tiles("Angka utama", [
@@ -225,11 +241,11 @@ export function markForm(D: Desk, person: Person): SafeHtml {
 export const fresh = (link: string) => `${link}${link.includes("?") ? "&" : "?"}fresh=1`;
 const stampLine = (read: SafeHtml | string, link: string, rate = "") => html`<p class="stamp">${read}. Stellar Testnet.${rate} <a href="${fresh(link)}">Baca ulang</a></p>`;
 /** When the figures were read. Stored ones are being read again behind the page; when that fails the script writes data-failed. */
-export const stamp = (D: Desk, link: string, rate = "") => stampLine(D.data.ledger?.stored ? html`<span data-failed="Angka tersimpan, lengkap sampai ${moment(D.readAt)}">Angka tersimpan, disegarkan</span>` : `Dibaca ${moment(D.readAt)}`, link, rate);
+export const stamp = (D: Desk, link: string, rate = "") => stampLine(D.data.ledger?.stored ? html`<span data-failed="Angka tersimpan, ${D.data.ledger.accounts.some(({ gap }) => gap === null) ? "belum lengkap" : `lengkap sampai ${moment(D.readAt)}`}">Angka tersimpan, disegarkan</span>` : `Dibaca ${moment(D.readAt)}`, link, rate);
 /** What a page opens without and its script brings a moment later (app/admin/route.ts). */
 const coming = (what: string) => html`<p class="card none" data-failed="${what} belum bisa dibaca. Klik Baca ulang.">${what} sedang dibaca…</p>`;
 /** Why every total on this page is a lower bound. Not while the fresh page is on its way: the stamp says that, and the figures do. */
-export const unfinished = (D: Desk, flow: FlowKey, q: Query) => D.partial[flow] && !(D.data.ledger?.stored && D.data.ledger.caughtUp) && html`<p class="notice" role="status"><b><span aria-hidden="true">!</span> Belum lengkap.</b> ${
+export const unfinished = (D: Desk, flow: FlowKey, q: Query) => D.partial[flow] && !underway(D) && html`<p class="notice" role="status"><b><span aria-hidden="true">!</span> Belum lengkap.</b> ${
   D.seen[flow] ? `Catatan tersimpan baru sampai ${short(D.seen[flow])}. Hari sesudahnya belum terbaca dari Stellar` : `Catatan ${FLOWS[flow].name.toLowerCase()} belum selesai dicocokkan dengan Stellar`}, jadi angka di halaman ini adalah batas bawah. <a href="${fresh(href(q, { page: q.page }))}">Baca lagi</a></p>`;
 /** No figure at all: a broken pipe, not a zero. */
 export function broken(q: Query, { now, noTable }: MoneyData): SafeHtml {
@@ -264,7 +280,7 @@ export function moneyPage(D: Desk, key: FlowKey, q: Query, folded?: ReadonlySet<
     ${unfinished(D, key, q)}${alert && html`<p class="notice" role="status">${alert}</p>`}${figures(D, key, hit, all, q)}`;
   if (!known.length) return html`${top}<p class="card none">Belum pernah ada ${gas ? "gas fee yang dibayar Salapi. Biaya pertama muncul di sini begitu ada pengguna yang memakai Salapi." : "fee yang masuk. Fee pertama muncul di sini begitu ada tip, penarikan cause, atau penarikan USDC."}</p>${gas && limits && foldCard(folded, { id: "gas-batas", title: "Batas sponsor gas fee" }, limitsList(limits))}${after}`;
   return html`${top}
-    <p class="quiet whole">Angka dan gambar hanya orang asli.${out.length > 0 && ` Tidak ikut: ${outWords(out)}, ${text(sum(out))} ${F.unit}.`} ${!isFiltered(q) && html`Isi wallet ${ledger?.stored ? checking : check(miss || (D.partial[key] ? null : 0n))}`}</p>
+    <p class="quiet whole">Angka dan gambar hanya orang asli.${out.length > 0 && ` Tidak ikut: ${outWords(out)}, ${text(sum(out))} ${F.unit}.`} ${!isFiltered(q) && html`<span>Isi wallet ${ledger?.stored ? checking : check(miss || (D.partial[key] ? null : 0n))}</span>`}</p>
     ${filters(D, key, q, one)}
     ${one && html`<div class="card person">${markForm(D, one)}${one.userId && html`<p><a href="/?user=${encodeURIComponent(one.userId)}">Buka akun ${nameOf(one)} →</a></p>`}</div>`}
     ${(!one || one.segment === "real") && html`${days(D, key, all, q)}
@@ -305,7 +321,7 @@ main{padding:26px clamp(16px,3vw,40px) 40px;display:grid;grid-template-columns:m
 /* What the page is about stands first and biggest. */
 .gas-figs .tiles{grid-template-columns:minmax(0,1.9fr) repeat(3,minmax(0,1fr))}.fee-figs .tiles{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.9fr)}
 .gas-figs .tile:first-child .fig{font-size:clamp(38px,4.4vw,56px);line-height:1;letter-spacing:-.04em}.gas-figs .tile:first-child .fig small{font-size:.36em}
-.ln{display:block}.at{margin-top:8px;color:var(--ink2)}.at b{display:inline-block;margin-right:4px;color:var(--ink);font-weight:600}.fee-figs .at{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;padding:6px 0;border-top:1px solid var(--line)}.fee-figs .at b{min-width:48px}.fee-figs .at small{display:block;color:var(--ink3);font-size:12px}.at .amt{color:var(--ink);font-weight:600}.at .amt small{display:inline;color:var(--ink2)}.alien b,.alien .amt{color:var(--ink2)}.tile p button{pointer-events:auto}
+.ln{display:block}.room{display:grid}.room>*{grid-area:1/1}.room>:last-child{visibility:hidden}.at{margin-top:8px;color:var(--ink2)}.at b{display:inline-block;margin-right:4px;color:var(--ink);font-weight:600}.fee-figs .at{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;padding:6px 0;border-top:1px solid var(--line)}.fee-figs .at b{min-width:48px}.fee-figs .at small{display:block;color:var(--ink3);font-size:12px}.at .amt{color:var(--ink);font-weight:600}.at .amt small{display:inline;color:var(--ink2)}.alien b,.alien .amt{color:var(--ink2)}.tile p button{pointer-events:auto}
 .sifts{display:grid;gap:10px;min-width:0}.sift summary{cursor:pointer;color:var(--ink2);width:max-content;padding:8px 0}.sift .filters{margin:0}.sift :is(input,select){height:40px}.sifts .active-filters{margin:0}.chip.off{background:none;color:var(--ink2)}
 @supports selector(details::details-content){@media(min-width:861px){.sift summary{display:none}.sift::details-content{display:block;content-visibility:visible}}}
 .person{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between;align-items:baseline}
@@ -356,7 +372,8 @@ ${stackedTable(".many")}
 ${stackedTable(".recon")}}
 @media (min-width:1001px) and (max-width:1180px){.moves .filters{grid-template-columns:1fr 1fr}.moves .field.grow{grid-column:1/-1}}
 @media (max-width:860px){main{padding:20px 16px 32px}}
-@media (max-width:640px){main{gap:18px}.dense :is(.strong+li,li:has(+.strong)) .under{visibility:hidden}.card:not(.fcard){padding:16px}:is(.top,.ledger) .pick,.whens{width:100%}:is(.top,.ledger) .pick a{flex:1 1 auto;text-align:center;padding-inline:6px}.gas-figs .tiles,.fee-figs .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.gas-figs .tile:last-child,.fee-figs .tile:first-child{grid-column:1/-1}
+/* On its own line, so its words can change without another line. */
+@media (max-width:640px){.whole>span{display:block}main{gap:18px}.dense :is(.strong+li,li:has(+.strong)) .under{visibility:hidden}.card:not(.fcard){padding:16px}:is(.top,.ledger) .pick,.whens{width:100%}:is(.top,.ledger) .pick a{flex:1 1 auto;text-align:center;padding-inline:6px}.gas-figs .tiles,.fee-figs .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.gas-figs .tile:last-child,.fee-figs .tile:first-child{grid-column:1/-1}
 .sift .filters{grid-template-columns:1fr 1fr}.sift .grow{grid-column:1/-1}.sift :is(input,select){font-size:16px}.chip{padding-block:8px}
 .flow{--p:100px;--k:98px;--w:74px}.roomy{display:none}.fhead b{margin:0 5px}.fhead{font-size:12px}.fhead span:last-child{padding-left:0}.nd{font-size:12px;line-height:16px}.lb{flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:0;padding-right:0}.nd.in .lb{padding:6px 6px 0}.end{gap:1px}.bowl{width:20px}.el{font-size:12px}.el b{font-size:13px;line-height:1.2}.el em{line-height:1.2}
 .rank :is(th,td){padding-inline:4px}.rank tr>:last-child:nth-child(5){display:none}.f>small{max-width:200px}.hist .g{font-size:11px}.log{padding-right:4px}.recon .is{flex:0 0 100%;margin:0;text-align:left}}

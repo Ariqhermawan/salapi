@@ -38,6 +38,7 @@ function panel() {
       <form class="filters" method="post" action="/?section=fee-wallets"><input type="hidden" name="action" value="prepare"><label>Jumlah <input name="amount"></label><div class="filter-actions"><button class="button" type="submit">Tinjau pemindahan</button></div></form>
       ${kit.scrollRows({ id: "daftar", label: "Daftar", rows: Array.from({ length: 12 }, (_, i) => html`<span>Baris ${i + 1} ${kind}</span>`) })}
       <p><a href="#bawah">Ke bawah</a> <a href="/?section=users&format=xlsx">Unduh Excel</a> <a href="/?section=keluar">Sesi habis</a> <a href="/?section=users">Pengguna</a> ${kit.copy("GABC", "alamat")}</p>
+      <form class="find" method="get" action="/" data-now role="search">${kind && html`<input type="hidden" name="jenis" value="${kind}">`}<input type="search" name="cari" aria-label="Akun"><button class="button">Lihat</button></form>
       <div style="height:1400px"></div><p id="bawah">Bawah</p>`;
   }
   async function answer(request: IncomingMessage, response: ServerResponse) {
@@ -196,6 +197,14 @@ test("filters apply by themselves, but never a date half typed, and a form that 
   await page.getByRole("link", { name: "Ringkasan" }).first().click(); await expect(page).toHaveURL(/\/$/); await expect(day).toHaveValue(""); await expect(page.getByLabel("Segmen")).toHaveValue("");
   salapi.asked.length = 0; await page.getByLabel("Jumlah").fill("2.5"); await page.getByLabel("Cari").focus(); await page.waitForTimeout(900); expect(salapi.asked).toEqual([]);
   await send.click(); await expect(page.locator("h1")).toHaveText("Ditolak"); await expect(page.locator('main [name="amount"]')).toHaveValue("2.5"); expect(await kept(page)).toBe(false);
+});
+
+test("a word typed while a filter loads stays, with the cursor in it, though the form gets a hidden field for that filter", async ({ page, salapi }) => {
+  let release = () => {}; salapi.slow["?periode=7-hari&jenis=tip"] = new Promise(done => { release = done; });
+  await page.getByRole("navigation", { name: "Jenis" }).getByRole("link", { name: "Tip" }).click();
+  const field = page.getByLabel("Akun"), hidden = page.locator('form.find [type="hidden"]'); await field.click(); await page.keyboard.type("may"); await expect(hidden).toHaveCount(0);
+  release(); await expect(hidden).toHaveValue("tip"); await expect(field).toHaveValue("may"); await expect(field).toBeFocused();
+  await page.keyboard.press("Enter"); await expect(page).toHaveURL(/\?jenis=tip&cari=may$/);
 });
 
 test("on the way back a search field says what the list is filtered by, also when it still has the focus", async ({ page }) => {

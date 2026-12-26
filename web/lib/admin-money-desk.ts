@@ -187,6 +187,8 @@ export function deskOf(data: MoneyData, ledger: FeeLedger, accounts: Accounts): 
   const sorted = ledger.rows.map(row => ({ row, at: Date.parse(row.at) })).sort((a, b) => a.at - b.at || Number(BigInt(a.row.eventId) - BigInt(b.row.eventId)));
   const persons = new Map<string, Person>(), people = new Map<string, Person>();
   const personOf = (wallet: string) => { const known = persons.get(wallet) ?? accounts.person(wallet); persons.set(wallet, known); return known; };
+  /** Drawn from the table, with a wallet that nobody ever read to its end: no day of its flow is known to be whole. */
+  const never = (flow: FlowKey) => ledger.stored && ledger.accounts.some(({ address, gap }) => gap === null && feeEnd.has(address) === (flow === "fees"));
   const halves = new Map<string, number>();
   for (const { row } of sorted) if (row.kind !== "other") halves.set(row.hash, (halves.get(row.hash) ?? 0) + (feeEnd.has(row.account) ? 1 : 0));
   const rowOf = ({ row, at }: (typeof sorted)[number]): MoneyRow => {
@@ -201,7 +203,7 @@ export function deskOf(data: MoneyData, ledger: FeeLedger, accounts: Accounts): 
       cause: row.campaignId === null ? null : data.causes.get(`${row.contractId}:${row.campaignId}`) ?? `Cause #${row.campaignId}`,
       to: row.toWallet && nameOf(personOf(row.toWallet)),
       // Every contract pays its fee in two equal parts. When one wallet here got one, the other went to the Disaster Vault.
-      vault: !gas && kind !== "withdrawal_fee" && ledger.caughtUp && halves.get(row.hash) === 1,
+      vault: !gas && kind !== "withdrawal_fee" && ledger.caughtUp && !never("fees") && halves.get(row.hash) === 1,
     };
   };
   const rows = {
@@ -215,8 +217,10 @@ export function deskOf(data: MoneyData, ledger: FeeLedger, accounts: Accounts): 
   const today = wibDay(data.now.toISOString()), upTo = wibDay(ledger.readAt), behind = ledger.stored && upTo < today ? upTo : null;
   const gapped = (flow: FlowKey) => Object.keys(ends[flow]).some(id => held[id].gap !== 0n), partial = (flow: FlowKey) => !ledger.caughtUp || gapped(flow) || behind !== null;
   const seen = (flow: FlowKey) => {
+    const mine = ({ row }: (typeof sorted)[number]) => feeEnd.has(row.account) === (flow === "fees"), first = never(flow) && sorted.find(mine);
+    if (first) return msDay(dayMs(wibDay(first.row.at)) - DAY);
     if (behind) return behind;
-    const last = !ledger.caughtUp && gapped(flow) && sorted.findLast(({ row }) => feeEnd.has(row.account) === (flow === "fees")), day = last ? wibDay(last.row.at) : today;
+    const last = !ledger.caughtUp && gapped(flow) && sorted.findLast(mine), day = last ? wibDay(last.row.at) : today;
     return day < today ? day : null;
   };
   return { data, accounts, now: data.now, today, readAt: ledger.readAt, people, rows, ends, held,

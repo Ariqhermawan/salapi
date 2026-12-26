@@ -30,7 +30,7 @@ import { isWithdrawalFee, STELLAR_TESTNET_USDC, usdcToUnitsExact } from "@/lib/u
 /** The migration is not applied to this database yet: a page can say that, instead of calling it a failure. */
 export class FeeLedgerMissing extends Error {}
 
-const TABLE = "fee_ledger";
+const TABLE = "fee_ledger", READS = "fee_ledger_reads";
 const COLUMNS = "account,event_id::text,leg,kind,action,units::text,amount_units::text,tip_units::text,payer_wallet,to_wallet,"
   + "contract_id,campaign_id::text,tx_hash,occurred_at";
 const PAGE = 200, TOGETHER = 20;
@@ -353,11 +353,15 @@ export async function loadFeeLedger({ cron = false, stored: quick = false } = {}
   if (cron) return readLedger(true, await storedRows());
   if (quick) {
     if (proven && isRecent(proven.readAt)) return proven;
-    const rows = await storedRows();
-    // Nobody was asked what happened since: complete up to its newest row, or up to this server's last proof when that is later.
-    // ponytail: a copy that found nothing new leaves no trace, so a quiet morning reads "belum terbaca" until the fresh page is in.
-    if (rows.length) return { rows: rows.sort(newestFirst), caughtUp: sponsorConfig().sponsor !== null, stored: true, readAt: proven && proven.readAt > rows[0].at ? proven.readAt : rows[0].at,
-      accounts: feedsNow().map(({ address }) => ({ address, held: rows.reduce((sum, row) => row.account === address ? sum + row.units : sum, 0n), gap: 0n })) };
+    const [rows, reads] = await Promise.all([storedRows(), storedReads()]);
+    if (rows.sort(newestFirst).length) {
+      // Nobody was asked what happened since, so it is whole up to where every wallet is: its last whole read, else its newest row.
+      // This server's own last proof counts for all of them. A wallet with none of these was never read: not known, never zero.
+      const since = proven?.readAt ?? "", feeds = feedsNow().map(({ address }) => ({ address, at: reads.get(address) ?? rows.find(row => row.account === address)?.at ?? since }));
+      const oldest = feeds.flatMap(({ at }) => at || []).sort()[0] ?? rows[0].at;
+      return { rows, caughtUp: sponsorConfig().sponsor !== null, stored: true, readAt: since > oldest ? since : oldest,
+        accounts: feeds.map(({ address, at }) => at ? { address, held: rows.reduce((sum, row) => row.account === address ? sum + row.units : sum, 0n), gap: 0n } : { address, held: null, gap: null }) };
+    }
   }
   if (reading) return reading;
   const mine: Promise<FeeLedger> = reading = storedRows().then(rows => readLedger(false, rows)).then(ledger => {
@@ -375,19 +379,31 @@ const storedRows = async () => ((await everyRow((from, to) => createSupabaseAdmi
     return answer;
   }))) as Stored[]).map(feeRow);
 
+/** When each wallet was last read to its end (20261226031000_fee_ledger_reads.sql). Empty when that cannot be read. */
+async function storedReads(): Promise<ReadonlyMap<string, string>> {
+  const { data, error } = await createSupabaseAdmin().from(READS).select("account,read_at").abortSignal(timeout());
+  if (error) console.error("[fee-ledger] the last whole reads could not be loaded:", error.code);
+  return new Map((data as { account: string; read_at: string }[] | null)?.map(row => [row.account, new Date(row.read_at).toISOString()]));
+}
+
 function feedsNow(): Feed[] {
   const { sponsor } = sponsorConfig();
   return [...FEE_WALLETS.map(wallet => walletFeed(wallet.address)), ...(sponsor ? [sponsorFeed(sponsor)] : [])];
 }
 
 async function readLedger(cron: boolean, stored: FeeRow[]): Promise<FeeLedger> {
-  const until = Date.now() + (cron ? CRON_MS : VIEW_MS), feeds = feedsNow();
+  const started = new Date().toISOString(), until = Date.now() + (cron ? CRON_MS : VIEW_MS), feeds = feedsNow();
   const accounts = await Promise.all(feeds.map(feed => settle(feed, stored.filter(row => row.account === feed.address), cron, until)));
+  // Only what adds up to Stellar's balance: a page that opens from the table calls every empty day before this a zero. When it
+  // cannot be stored, that page only names an older time.
+  const whole = accounts.filter(account => account.whole && account.gap === 0n).map(({ address }) => ({ account: address, read_at: started }));
+  const { error } = whole.length ? await createSupabaseAdmin().from(READS).upsert(whole, { onConflict: "account" }).abortSignal(timeout()) : { error: null };
+  if (error) console.error("[fee-ledger] the last whole reads could not be stored:", error.code);
   // An account that is no longer listed (a former sponsor) keeps its history.
   const former = stored.filter(row => !feeds.some(feed => feed.address === row.account));
   return {
     rows: [...former, ...accounts.flatMap(account => account.rows)].sort(newestFirst),
     accounts: accounts.map(({ address, held, gap }) => ({ address, held, gap })),
-    caughtUp: sponsorConfig().sponsor !== null && accounts.every(account => account.whole), readAt: new Date().toISOString(),
+    caughtUp: sponsorConfig().sponsor !== null && accounts.every(account => account.whole), readAt: started,
   };
 }

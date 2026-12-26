@@ -66,7 +66,7 @@ type World = ReturnType<typeof world>;
 /** `rows`: what an earlier build left in the table. `contracts`: the contracts this build knows. */
 function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: Json[]; contracts?: Record<string, string>; stubs?: Record<string, unknown> } = {}) {
   const rows: Json[] = setup.rows ?? [], saved: Record<string, Json[]> = {}, errors: string[] = [], asked: string[] = [];
-  const db = { missing: setup.missing ?? false, inserts: 0, failInsert: (() => false) as () => boolean, unreadable: "" };
+  const db = { missing: setup.missing ?? false, noReads: false, inserts: 0, failInsert: (() => false) as () => boolean, unreadable: "" };
   const clock = { ahead: 0, perRead: 0 };
   class FakeDate extends Date {
     constructor(...args: unknown[]) { if (args.length) super(...args as [string]); else super(Date.now() + clock.ahead); }
@@ -90,9 +90,14 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     let columns: string[] = [], window: [number, number] = [0, 999], added: Json[] | null = null;
     const run = async () => {
       await new Promise(resolve => setImmediate(resolve));
-      if (name === "fee_ledger" && db.missing) return { data: null, error: { code: "PGRST205" } };
+      if (name === "fee_ledger" && db.missing || name === "fee_ledger_reads" && db.noReads) return { data: null, error: { code: "PGRST205" } };
       if (db.unreadable === name) return { data: null, error: { code: "57014" } };
       // One statement: all of it or nothing.
+      if (added && name === "fee_ledger_reads") {
+        for (const row of added) assert.ok(/^G[A-Z2-7]{55}$/.test(String(row.account)) && row.read_at === new Date(String(row.read_at)).toISOString(), "a check of the table");
+        saved[name] = [...(saved[name] ?? []).filter(old => !added!.some(row => row.account === old.account)), ...added.map(row => ({ ...row, read_at: String(row.read_at).replace("Z", "+00:00") }))];
+        return { data: null, error: null };
+      }
       if (added) { if ((db.inserts++, db.failInsert())) return { data: null, error: { code: "57014" } }; added.forEach(store); return { data: null, error: null }; }
       const by = (a: Json, b: Json) => orders.reduce((found, column) => found || (NUMBERS.includes(column) ? Number(BigInt(a[column] as string) - BigInt(b[column] as string)) : a[column]! < b[column]! ? -1 : a[column]! > b[column]! ? 1 : 0), 0);
       const found = (name === "fee_ledger" ? rows : saved[name] ?? []).filter(row => filters.every(filter => filter(row))).sort(by).slice(window[0], Math.min(window[1] + 1, window[0] + 1000));
@@ -101,7 +106,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     };
     const query = {
       select: (list: string) => { columns = list.split(",").map(column => column.trim()); return query; },
-      upsert: (list: Json[], options: Json) => { assert.equal(name, "fee_ledger", "only the ledger is written"); assert.deepEqual(options, { onConflict: "account,event_id,leg", ignoreDuplicates: true }); added = list.map(row => ({ ...row })); return query; },
+      upsert: (list: Json[], options: Json) => { assert.deepEqual(options, ({ fee_ledger: { onConflict: "account,event_id,leg", ignoreDuplicates: true }, fee_ledger_reads: { onConflict: "account" } } as Json)[name], "only the ledger is written, and when it was read"); assert.ok(list.length); added = list.map(row => ({ ...row })); return query; },
       eq: (column: string, value: unknown) => { filters.push(row => row[column] === value); return query; },
       in: (column: string, values: unknown[]) => { assert.ok(values.length <= 100, "the address of the request stays short"); filters.push(row => values.includes(row[column])); return query; },
       order: (column: string) => { orders.push(column); return query; }, range: (first: number, last: number) => { window = [first, last]; return query; }, abortSignal: () => query,
@@ -273,19 +278,46 @@ test("a page opens from the table and asks Stellar nothing; what the read behind
   assert.notEqual(await w.loadFeeLedger(), one); assert.ok(w.asked.length);
 });
 
-test("a stored ledger is as old as its newest row, or as this server's last proof: the days since are not zeros", async () => {
-  const w = world(); await w.loadFeeLedger(); w.forgetFeeLedger();
-  const newest = Math.max(...w.rows.map(row => Date.parse(String(row.occurred_at)))), at = async () => Date.parse((await w.loadFeeLedger({ stored: true })).readAt);
-  // The copy stopped: 6 days later nobody knows what happened since, and Horizon does not answer.
-  w.clock.ahead = newest + 6 * 86_400_000 - Date.now(); w.chain.down = () => 503;
-  assert.equal(await at(), newest);
+/** What the money pages make of the stored ledger: is a flow a lower bound, and since which day is nothing known. */
+async function deskOn(w: World) {
   const { deskOf } = w.load<typeof import("../lib/admin-money-desk.ts")>("@/lib/admin-money-desk"), accounts = { users: [], person: (wallet: string) => ({ wallet, userId: null, username: null, segment: "unknown" as const }) };
-  const desk = async () => { const D = deskOf({ ledger: null, accounts: null, causes: new Map(), now: new Date(Date.now() + w.clock.ahead) }, await w.loadFeeLedger({ stored: true }), accounts); return [D.partial, D.seen]; };
-  const last = new Date(newest + 7 * 3_600_000).toISOString().slice(0, 10);
-  assert.deepEqual(await desk(), [{ fees: true, gas: true }, { fees: last, gas: last }]);
-  // Proven to the end by this server, so nothing happened until then: a zero is a zero.
-  w.chain.down = () => 0; const { readAt } = await w.loadFeeLedger(); w.clock.ahead += 60_000;
-  assert.equal(await at(), Date.parse(readAt)); assert.deepEqual(await desk(), [{ fees: false, gas: false }, { fees: null, gas: null }]);
+  const ledger = await w.loadFeeLedger({ stored: true }), D = deskOf({ ledger, accounts: null, causes: new Map(), now: new Date(Date.now() + w.clock.ahead) }, ledger, accounts);
+  return { ledger, D, partial: D.partial, seen: D.seen };
+}
+const DAY = 86_400_000, wib = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
+
+test("a stored ledger is as old as the wallet that was read longest ago, whatever moved in another: the days since are not zeros", async () => {
+  const w = world(); w.clock.ahead = Date.parse("2026-12-25T10:00:00Z") - Date.now(); w.clock.perRead = 300;
+  const first = Date.now() + w.clock.ahead, read = await w.loadFeeLedger(); w.forgetFeeLedger();
+  // When the run began: what happened while it read on may not be in it.
+  const reads = w.saved.fee_ledger_reads, began = Date.parse(String(reads[0].read_at));
+  assert.deepEqual(reads.map(row => [row.account, row.read_at]).sort(), [MAIN, SECOND, FORMER, SPONSOR].map(account => [account, reads[0].read_at]).sort()); assert.ok(began >= first && began < first + 300); assert.equal(Date.parse(read.readAt), began, "this server's own proof is as old as the table's");
+  // Nothing moved for hours, and that is known: today's zero is a zero, without a proof of this server.
+  let { ledger, partial, seen } = await deskOn(w); assert.equal(Date.parse(ledger.readAt), began); assert.deepEqual([partial, seen], [{ fees: false, gas: false }, { fees: null, gas: null }]);
+  // Six days on the gas wallet's list does not answer, and the fee wallets are read whole.
+  w.clock.ahead += 6 * DAY; w.chain.down = path => path.startsWith(`accounts/${SPONSOR}/`) ? 503 : 0; assert.equal((await w.loadFeeLedger()).caughtUp, false);
+  ({ ledger, partial, seen } = await deskOn(w)); assert.equal(Date.parse(ledger.readAt), began); assert.deepEqual([partial, seen], [{ fees: true, gas: true }, { fees: "2026-12-25", gas: "2026-12-25" }]);
+  assert.ok(w.saved.fee_ledger_reads.every(row => row.account === SPONSOR ? Date.parse(String(row.read_at)) === began : Date.parse(String(row.read_at)) >= began + 6 * DAY));
+  // The list is read to its end, and does not add up to what Stellar says the wallet holds: that is no proof of the days since.
+  const main = () => w.saved.fee_ledger_reads.find(row => row.account === MAIN)!.read_at, before = main();
+  w.chain.down = () => 0; w.chain.usdc.set(MAIN, 5n); const short = await w.loadFeeLedger(); assert.deepEqual([short.caughtUp, gaps(short)], [true, [5n, 0n, 0n, 0n]]);
+  assert.equal(main(), before); assert.ok(w.saved.fee_ledger_reads.every(row => row.account === MAIN || Date.parse(String(row.read_at)) === Date.parse(short.readAt))); w.chain.usdc.set(MAIN, 0n);
+  // Proven to the end by this server, whatever the table says.
+  w.chain.down = () => 0; const { readAt } = await w.loadFeeLedger(); w.saved.fee_ledger_reads = []; w.clock.ahead += 60_000;
+  ({ ledger, partial, seen } = await deskOn(w)); assert.equal(ledger.readAt, readAt); assert.deepEqual([ledger.accounts[0].held, partial, seen], [0n, { fees: false, gas: false }, { fees: null, gas: null }]);
+});
+
+test("without its table, or when that fails, a wallet counts as read up to its newest row, one without a row as never read, and nothing else changes", async () => {
+  for (const broken of [{ noReads: true }, { unreadable: "fee_ledger_reads" }]) {
+    const w = world(); Object.assign(w.db, broken); w.clock.ahead = Date.parse("2026-12-25T10:00:00Z") - Date.now();
+    const read = await w.loadFeeLedger(); assert.equal(read.caughtUp, true); assert.deepEqual(gaps(read), PROVEN); assert.equal(w.rows.length, 753); assert.match(w.errors.join("\n"), /last whole reads could not be stored: (PGRST205|57014)/);
+    w.forgetFeeLedger(); const { ledger, D, partial, seen } = await deskOn(w); assert.match(w.errors.join("\n"), /last whole reads could not be loaded: (PGRST205|57014)/);
+    const newest = [SECOND, FORMER, SPONSOR].map(account => Math.max(...w.rows.filter(row => row.account === account).map(row => Date.parse(String(row.occurred_at))))), oldest = Math.min(...newest); assert.ok(oldest < Math.max(...newest));
+    assert.equal(Date.parse(ledger.readAt), oldest);
+    // The main wallet has no row: what it holds is not known, and no day of the fees is known to be whole.
+    assert.deepEqual(ledger.accounts.map(({ held, gap }) => [held, gap]), [[null, null], [4_999_999n, 0n], [1_156_099_998n, 0n], [99_880_147_816n, 0n]]);
+    assert.deepEqual([partial, seen.gas], [{ fees: true, gas: true }, wib(oldest)]); assert.ok(seen.fees! < D.rows.fees[0].day); assert.ok(D.rows.fees.every(row => !row.vault), "nor what the other half of a fee did");
+  }
 });
 
 test("only a proven ledger is kept, and not when money left meanwhile", async () => {
@@ -532,6 +564,8 @@ test("the cron runs only with the exact bearer secret, answers amounts as text, 
 });
 
 test("the table is only ever added to, by the server alone", () => {
+  const reads = read("../supabase/migrations/20261226031000_fee_ledger_reads.sql").replace(/--.*$/gm, "").replace(/\s+/g, " ");
+  assert.match(reads, /account text primary key/); assert.match(reads, /enable row level security; revoke all on table public\.fee_ledger_reads from public, anon, authenticated, service_role; grant select, insert, update on table public\.fee_ledger_reads to service_role;/); assert.doesNotMatch(reads, /create policy|\bdelete\b|\bdrop\b/i);
   const run = sql.replace(/--.*$/gm, "").replace(/\s+/g, " ");
   assert.match(run, /revoke all on public\.fee_ledger from public, anon, authenticated, service_role; grant select, insert on public\.fee_ledger to service_role;/);
   assert.match(run, /primary key \(account, event_id, leg\)/); assert.match(run, /units bigint not null check \(units <> 0\)/);

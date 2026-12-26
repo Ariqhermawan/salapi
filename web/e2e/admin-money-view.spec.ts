@@ -1,7 +1,7 @@
 // The admin's money pages (lib/admin-money-view.ts) as a browser draws them, from the made-up ledger of
 // scripts/admin-money-fixture.ts: no sideways scroll at any width, amounts inside their columns, readable text, one scale for the streams, and the keyboard.
 import { expect, test, type Page } from "@playwright/test";
-import { CAST, data, gas, ledger, MAIN, MOVES, open, real, row, SECOND, seven, SPONSOR } from "../scripts/admin-money-fixture.ts";
+import { CAST, data, gas, ledger, LIMITS, MAIN, MOVES, open, real, row, SECOND, seven, SPONSOR } from "../scripts/admin-money-fixture.ts";
 
 // The widest name and cause title people can type: 32 letters, and 90 without a space.
 const LONG = { ...real(4), name: "w".repeat(32) }, TITLE = "Perpustakaan".padEnd(90, "supercalifragilistic"), crowd = [real(0), real(1), real(2), real(3), LONG, real(5), real(6), real(7), real(8)];
@@ -67,6 +67,21 @@ for (const width of [360, 390, 700, 900, 1024, 1280]) test(`the admin money page
     })), "names cut off or on top of each other").toEqual([]);
     // The stream and the wallet that catches it share one vertical scale.
     expect(await page.evaluate(() => [...document.querySelectorAll<SVGGraphicsElement>("svg.bowl .arc")].filter(arc => Math.abs(arc.getScreenCTM()!.d - 1) > .001).length), "bowl scale").toBe(0);
+  });
+});
+
+// The hourly copy failed, or the day has only just begun: what the stored page cannot say yet keeps its room until the fresh page is in.
+for (const width of [390, 1280, 1440]) test(`nothing in view moves when the days since come in, at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 }); await page.route("**/*", route => route.abort()); await page.emulateMedia({ reducedMotion: "reduce" });
+  const all = [row({ account: SPONSOR, kind: "other", units: 100_000_000_000n, at: days(0) }), ...rows.filter(item => item.payerWallet !== CAST.unknown.wallet), gas(crowd[0].wallet, 3_456_789n, { at: "2026-12-25T02:00:00Z", amountUnits: 250_000_000n, contractId: "CCAUSE", campaignId: "7" })], known = all.filter(item => item.at < "2026-12-23");
+  const left = all.reduce((sum, item) => item.account === SPONSOR ? sum + item.units : sum, 0n), limits = { ...LIMITS, account: { nativeStroops: left, availableStroops: left - 200n * 5_000_000n, sponsoring: 198, baseReserveStroops: 5_000_000n } };
+  const feeBps = new Map([["CCAUSE", 200]]), stored = { ...from(known), feeBps, ledger: ledger(known, { stored: true, readAt: "2026-12-22T06:00:00Z" }), limits: { ...LIMITS, account: null } }, fresh = { ...from(all), feeBps, limits };
+  const places = () => page.evaluate(() => [...document.querySelectorAll("main :is(h1,h2,.whens,.tile,.notice,.whole,.sifts,.bars)")].map(part => [part.id || part.querySelector(".tl")?.textContent || part.className, Math.round(part.getBoundingClientRect().top)] as const).filter(([, top]) => top < innerHeight));
+  for (const query of ["", "periode=hari-ini", "section=gas-fee", "section=fee-wallets"]) await test.step(query || "Ringkasan", async () => {
+    await page.setContent(open(query, stored).document(), { waitUntil: "domcontentloaded" }); await expect(page.locator(".legend")).toContainText("esudah 22 Des belum terbaca, bukan nol."); const before = await places();
+    // What only takes up room is not on screen.
+    for (const spare of await page.locator(".room>:last-child").all()) await expect(spare).toBeHidden();
+    await page.setContent(open(query, fresh).document(), { waitUntil: "domcontentloaded" }); expect(await places()).toEqual(before); expect(before.length).toBeGreaterThan(5);
   });
 });
 

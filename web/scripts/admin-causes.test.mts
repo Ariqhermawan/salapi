@@ -32,7 +32,7 @@ function world() {
   const keyOf = (contractId: string) => Object.keys(pins).find(key => pins[key].contractId === contractId)!;
   const add = (key: string, row: Record<string, unknown>) => { (chain[key] ??= []).push(row); chain[key].sort((a, b) => Number((b.id as bigint) - (a.id as bigint))); };
   /** A cause of the contracts before v5, as they answer it. */
-  const old = (key: string, id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add(key, { id, title: `Old ${id}`, category: "Medical", state: ["Funding"], paused: false, unlisted: false, goal: 100n * USD, net_total: 40n * USD, donor_count: 4, created_at: seconds(500),
+  const old = (key: string, id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add(key, { id, title: `Old ${id}`, category: "Medical", state: ["Funding"], paused: false, unlisted: false, goal: 100n * USD, net_total: 40n * USD, escrow: 10n * USD, donor_count: 4, created_at: seconds(500),
     stages: [{ funded: 30n * USD, released: true }, { funded: 10n * USD, released: false }], config: { creator: TESTER, token: pins[key].tokenSac, organizer_fee_bps: 300, funding_deadline: seconds(-500), ...config }, ...change });
   const v5 = (id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add("v5", { id, config: { creator: REAL, cause_wallet: CAUSE_WALLET, token: pins.v5.tokenSac, organizer_fee_bps: 300, goal: 100n * USD, deadline: seconds(-240), ...config },
     title: `Books ${id}`, category: "Education", summary: "New school books for sixty children in Barangay Malaya.", metadata_uri: "https://x.test/m", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: seconds(48), kyc_waived: true, state: ["Open"], donated: 50n * USD, donor_count: 2,
@@ -120,7 +120,8 @@ test("the filters: a category by its button or bar, a status, a search and an or
   assert.deepEqual([await ids("status=semua&kategori=Medical"), await ids("status=semua&q=%40QA.one"), await ids("status=semua&q=v5-1"), await ids("status=semua&q=klin"), await ids(`status=semua&q=${TESTER.slice(0, 9)}`)], [["v5-12", "v3-1"], ["v3-1"], ["v5-1"], ["v5-12"], ["v3-1"]]);
   assert.equal((await ids("status=semua&urut=terkumpul"))[0], "v5-12"); assert.equal((await ids("status=semua&urut=laporan"))[0], "v3-1");
   const { text } = await w.page("status=semua&kategori=Medical&q=klin&urut=laporan");
-  assert.match(text, /aria-current="true">Kesehatan <span>1<\/span>/); assert.match(text, /href="\/\?section=causes&amp;status=ditahan&amp;kategori=Medical&amp;q=klin&amp;urut=laporan">Ditahan <span>1</);
+  // The numbers between 2 and 12 are causes that could not be read, so each count is "at least".
+  assert.match(text, /aria-current="true">Kesehatan <span>1\+<\/span>/); assert.match(text, /href="\/\?section=causes&amp;status=ditahan&amp;kategori=Medical&amp;q=klin&amp;urut=laporan">Ditahan <span>1\+</);
   for (const field of [`name="status" value="semua"`, `name="kategori" value="Medical"`, `name="urut" value="laporan"`]) assert.match(text, new RegExp(`<form class="find"[^]*?${field}`), "a search keeps the other filters");
 });
 
@@ -170,11 +171,47 @@ test("a hold says when the contract lets donors take the money back, in the form
   x.down.add("cause_controls"); await assert.rejects(x.heldNearRefunds(new Date()));
 });
 
+test("a cause before v5 runs the clock of its state, as effective_state in contracts/cause-campaign-v2 and -v3 does, and none once that has passed", async () => {
+  const w = world(), DAY = 24, inDays = (iso: string | null) => iso && Math.round((Date.parse(iso) - Date.now()) / (DAY * HOUR));
+  const stages = (current: Record<string, unknown>) => ({ current_stage: 1, stages: [{ funded: 1n, released: true, due_date: seconds(60 * DAY), approved_at: seconds(20 * DAY) }, { funded: 9n * USD, released: false, due_date: seconds(3 * DAY), approved_at: null, ...current }] });
+  const cases: [Record<string, unknown>, Record<string, unknown>, number | null, RegExp | null][] = [
+    // Three ratings: 30 days for the identity check. Still Approved after them means the check was in time, for good.
+    [{ state: ["Approved"], ...stages({ approved_at: seconds(29 * DAY) }) }, {}, 1, /kecuali cek identitas penerimanya sudah tercatat di kontrak/],
+    [{ state: ["Approved"], ...stages({ approved_at: seconds(45 * DAY) }) }, {}, null, null],
+    [{ state: ["InReview"], review_deadline: seconds(-3 * DAY), ...stages({}) }, {}, 3, /kecuali tiga donatur sudah menilai buktinya sebelum itu/],
+    // No proof: 7 days after the stage opened. That is its due date or the last payout, the later one; the first stage opens when funding ended, a recurring one not before its due date.
+    [{ state: ["AwaitingProof"], last_release_at: seconds(5 * DAY), ...stages({}) }, {}, 4, /kecuali buktinya sudah dikirim sebelum itu/],
+    [{ state: ["AwaitingProof"], last_release_at: seconds(1 * DAY), ...stages({}) }, {}, 6, /buktinya/],
+    [{ state: ["AwaitingProof"], ...stages({}), current_stage: 0, funding_closed_at: seconds(2 * DAY) }, {}, 5, /buktinya/],
+    [{ state: ["AwaitingProof"], ...stages({}), current_stage: 0, funding_closed_at: null }, { funding_deadline: seconds(6 * DAY) }, 1, /buktinya/],
+    [{ state: ["Scheduled"], stages: [{ funded: 9n * USD, released: false, due_date: seconds(-10 * DAY) }], current_stage: 0, funding_closed_at: seconds(2 * DAY) }, { recurring: true }, 17, /buktinya/],
+    // Nobody gave, so nothing goes back; and a waived payout, or one the contract turned already, has no clock.
+    [{ state: ["AwaitingProof"], ...stages({}), last_release_at: seconds(1 * DAY), escrow: 0n }, {}, null, null],
+    [{ state: ["TestnetWaived"], ...stages({ approved_at: seconds(2 * DAY) }) }, {}, null, null], [{ state: ["Refundable"], review_deadline: seconds(1 * DAY), ...stages({}) }, {}, null, null],
+    // A clock nobody can make out does not take the cause off the list.
+    [{ state: ["InReview"], ...stages({}) }, {}, null, null],
+  ];
+  cases.forEach(([change, config], i) => { w.old("v4", BigInt(i + 1), change, config); w.step("v4", i + 1, "hold", "Foto orang lain"); });
+  // Cause v1 asks for no identity check on Stellar.
+  w.old("v1", 1n, { state: ["Approved"], current_stage: 1 });
+  const { causes } = await w.loadAdminCauses(), by = new Map(causes!.map(cause => [cause.routeId, cause])), list = rows((await w.page("status=ditahan")).text);
+  assert.deepEqual(cases.map((_, i) => inDays(by.get(`v4-${i + 1}`)!.refundsAt)), cases.map(([, , days]) => days)); assert.equal(by.get("v1-1")!.refundsAt, null);
+  cases.forEach(([, , , unless], i) => { const row = list.get(`v4-${i + 1}`)!; if (unless) assert.match(row, unless); else assert.doesNotMatch(row, /kecuali|sebagai refund/, `v4-${i + 1}`); });
+  assert.deepEqual((await w.heldNearRefunds(new Date())).map(({ causeId, days }) => `${causeId} ${days}`).sort(), ["v4-1 0", "v4-3 2", "v4-4 3", "v4-5 5", "v4-6 4", "v4-7 0"], "none for the check that was in time, and the reviews and proofs that are due are told");
+});
+
 test("a contract that does not answer never makes its held causes disappear: they are counted and named", async () => {
   const w = world(); w.v5(1n); w.old("v3", 4n); w.step("v3", 4, "hold", "Foto <b>orang</b> lain"); w.down.add("v3");
-  const { text } = await w.page();
+  const { text } = await w.page("status=ditahan"), counts = (page: string) => [...page.matchAll(/>(Aktif|Ditahan|Semua|Semua kategori|Pendidikan) <span>([^<]*)</g)].map(([, name, count]) => `${name} ${count}`);
   assert.equal(tile(text, "tahan"), "1"); assert.doesNotMatch(text, /Tidak ada yang ditahan/);
+  assert.deepEqual(counts(text), ["Semua kategori ?", "Pendidikan ?", "Aktif 1+", "Ditahan ?", "Semua 1+"], "the button does not say 0 beside a tile that says 1");
   assert.match(text, /Masih ditahan, walau cause-nya belum terbaca: v3-4 \(Foto &lt;b&gt;orang&lt;\/b&gt; lain\)\./);
+  const x = world(); x.v5(1n); x.old("v3", 1n); x.step("v3", 1, "hold", "Foto orang lain");
+  assert.deepEqual(counts((await x.page("status=ditahan")).text), ["Semua kategori 1", "Pendidikan 0", "Aktif 1", "Ditahan 1", "Semua 2"]);
+  // Nor does the chart: with a contract unread, a category where nothing was found is not known.
+  const chart = async (...down: string[]) => { const z = world(); z.v5(1n); z.old("v2", 1n); down.forEach(key => z.down.add(key)); const { text: page } = await z.page(); return [/<h2 id="per-kategori">([^<]*)</.exec(page)![1], ...[...page.matchAll(/data-tip="((?:Pendidikan|Kesehatan): [^"]+)"/g)].map(([, tip]) => tip).sort()]; };
+  assert.deepEqual(await chart(), ["Per kategori", "Kesehatan: 0 USDC", "Pendidikan: 50 USDC"]);
+  assert.deepEqual(await chart("v3"), ["Per kategori, sedikitnya", "Kesehatan: belum terbaca, bukan nol", "Pendidikan: 50 USDC"]);
 });
 
 test("a cause of a contract the app sends no new gift to is not active: it is an archive", async () => {

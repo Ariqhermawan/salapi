@@ -5,7 +5,7 @@ import { html, SafeHtml } from "./admin-html.ts";
 import { type Bar, bars, choices, daySteps, explorer, fig, type Period, periodDays, periodOf, PERIODS, scrollRows, tiles } from "./admin-kit.ts";
 import { CLEAR, CLOCK, DAY, dayFormat, dayMs, type Desk, FEE_ENDS, type FlowKey, FLOWS, GAS_NAMED, href, type Hue, inCut, int, month, msDay, noValue, onBar, onlyReal, people, type Query, type RealRow, rounded, short, span, sum, text, UNREAD } from "./admin-money-desk.ts";
 import { flow } from "./admin-money-flow.ts";
-import { checking, did, figure, forDays, heldMoney, isOut, lent, nearly, outWords, personLink, runway, stamp, unfinished, wallet } from "./admin-money-view.ts";
+import { checking, did, figure, forDays, heldMoney, inRoomOf, isOut, lent, nearly, outWords, personLink, sayRunway, stamp, unfinished, wallet } from "./admin-money-view.ts";
 import { accountSegment, dailySignups, onlyReal as realOf } from "./admin-users.ts";
 
 const MEASURES = [["pendapatan", "Pendapatan", "USDC"], ["donasi", "Donasi", "USDC"], ["tip", "Tip", "USDC"], ["gas", "Gas fee", "XLM"]] as const;
@@ -82,17 +82,17 @@ function perDay(D: Desk, view: View, acts: readonly Act[]): SafeHtml {
       href: goTo(view, { period: view.period === "hari-ini" || view.period === "kemarin" ? "7-hari" : view.period, day: on ? "" : slot.key }) };
   });
   const monthly = slots[0].key.length === 7, any = list.some(bar => bar.value), drawn = legend.filter(([hue]) => list.some(bar => bar.parts!.some(part => part.hue === hue)));
+  const hint = marked ? `Klik ${monthly ? "bulan" : "hari"} lain untuk pindah, klik yang sama untuk melepas.` : `Klik satu batang untuk melihat ${monthly ? "bulan" : "hari"} itu saja.`;
   return html`<section class="card ov-days" aria-labelledby="ov-days"><div class="bar"><h2 id="ov-days">Per ${monthly ? "bulan" : "hari"} <small>${name} dalam ${unit}, ${span(slots[0].key.padEnd(10, "-01"), D.today)}</small></h2>
       ${choices("Ukuran grafik", MEASURES.map(([id, label]) => ({ label, href: goTo(view, { measure: id }), on: id === view.measure })))}</div>
     ${bars({ id: "ov-bars", label: `${name} per ${monthly ? "bulan" : "hari"}`, list, tall: any ? 170 : 40 })}
-    <ul class="legend">${drawn.length > 1 && drawn.map(([hue, label]) => html`<li><i class="k-${hue}"></i>${label}</li>`)}${seen !== null && html`<li class="warn">Hari sesudah ${short(seen)} belum terbaca, bukan nol.</li>`}<li class="muted">${!any && (D.partial[key] ? `${name} ${UNREAD}. ` : `Tidak ada ${name.toLowerCase()} yang tercatat di sini. `)}${marked ? `Klik ${monthly ? "bulan" : "hari"} lain untuk pindah, klik yang sama untuk melepas.` : `Klik satu batang untuk melihat ${monthly ? "bulan" : "hari"} itu saja.`}</li></ul></section>`;
+    <ul class="legend">${drawn.length > 1 && drawn.map(([hue, label]) => html`<li><i class="k-${hue}"></i>${label}</li>`)}<li class="${seen === null ? "muted" : "warn"}">${!any && (D.partial[key] ? `${name} ${UNREAD}. ` : `Tidak ada ${name.toLowerCase()} yang tercatat di sini. `)}${seen === null ? hint : inRoomOf(hint, `Hari sesudah ${short(seen)} belum terbaca, bukan nol.`)}</li></ul></section>`;
 }
 
 // ---------- what the wallets hold ----------
 function lasting(D: Desk): SafeHtml | string {
-  const left = runway(D);
-  if (!left) return "Berapa hari cukupnya belum bisa dihitung, catatannya belum lengkap.";
-  return left.days === null ? "Tidak terpakai dalam 7 hari terakhir." : html`Cukup untuk <b>${forDays(left.days)}</b>. Rata-rata ${rounded(left.perDay)} XLM terpakai per hari dalam 7 hari terakhir.`;
+  return sayRunway(D, left => left.days === null ? "Tidak terpakai dalam 7 hari terakhir." : html`Cukup untuk <b>${forDays(left.days)}</b>. Rata-rata ${rounded(left.perDay)} XLM terpakai per hari dalam 7 hari terakhir.`)
+    || "Berapa hari cukupnya belum bisa dihitung, catatannya belum lengkap.";
 }
 function wallets(D: Desk): SafeHtml {
   const { sponsor } = D.ends.gas, gas = D.held.sponsor.held, ends = Object.entries(FEE_ENDS), own = ends.filter(([, end]) => !end.owner), all = own.some(([id]) => D.held[id].held === null) ? null : total(own.map(([id]) => D.held[id].held));
@@ -154,9 +154,9 @@ export function overview(D: Desk, q: Query, params = new URLSearchParams()): Saf
     <div class="ov-figs">${tiles(cut.from ? `Angka ${span(cut.from, cut.to)}` : "Angka sejak awal", [
       figure(D, "fees", fees, { key: "ov-fee", label: "Pendapatan Salapi", unit: "USDC", tone: "green", note: html`Dari donasi ${from("cause_withdrawal", "cause_refund")}, dari tip ${from("tip", "gift_tip")}, biaya tarik ${from("withdrawal_fee")}.${lent(fees)}` }, sum(fees)),
       given.length && !known.length ? { key: "ov-due", label: "Perkiraan fee dari donasi", text: "?", unit: "USDC", note: "Persentase fee kontraknya belum diketahui." }
-        : figure(D, "gas", known, { key: "ov-due", label: "Perkiraan fee dari donasi", unit: "USDC", note: given.length ? `Masuk saat penggalang mencairkan, sebagian mungkin sudah masuk.${known.length < given.length ? ` ${int(given.length - known.length)} donasi belum ikut.` : ""}` : "" }, total(known.map(act => act.due))),
-      figure(D, "gas", given, { key: "ov-donasi", label: "Donasi lewat Salapi", unit: "USDC", note: given.length ? `${int(given.length)} donasi dari ${int(donors)} orang.${early || ""}` : "Tidak ada donasi di periode ini." }, total(given.map(act => act.donated))),
-      figure(D, "gas", gas, { key: "ov-gas", label: "Gas fee dibayar", unit: "XLM", note: gas.length ? `${int(gas.length)} transaksi, untuk ${int(people(gas))} orang.` : "Tidak ada yang dibayar di periode ini." }, sum(gas)),
+        : figure(D, "gas", known, { key: "ov-due", label: "Perkiraan fee dari donasi", unit: "USDC", note: `Masuk saat penggalang mencairkan, sebagian mungkin sudah masuk.${known.length < given.length ? ` ${int(given.length - known.length)} donasi belum ikut.` : ""}` }, total(known.map(act => act.due))),
+      figure(D, "gas", given, { key: "ov-donasi", label: "Donasi lewat Salapi", unit: "USDC", note: given.length || D.partial.gas ? `${int(given.length)} donasi dari ${int(donors)} orang.${early || ""}` : "Tidak ada donasi di periode ini." }, total(given.map(act => act.donated))),
+      figure(D, "gas", gas, { key: "ov-gas", label: "Gas fee dibayar", unit: "XLM", note: gas.length || D.partial.gas ? `${int(gas.length)} transaksi, untuk ${int(people(gas))} orang.` : "Tidak ada yang dibayar di periode ini." }, sum(gas)),
     ])}<p class="ov-new"><a href="/?section=users#baru">Pendaftar baru hari ini: ${fig("ov-baru", int(signups.at(-1)!.count))} <span>(${int(signups.reduce((n, day) => n + day.count, 0))} dalam 7 hari)</span> →</a></p></div>
     ${perDay(D, view, acts)}
     ${wallets(D)}

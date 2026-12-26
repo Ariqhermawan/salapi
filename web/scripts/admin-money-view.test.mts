@@ -81,9 +81,35 @@ test("what a page drawn from the table alone does not know keeps its place, so n
 
 test("a stored page from days ago: no day since is drawn or counted as nothing, and the stamp says until when it is whole", () => {
   const old = data(undefined, { ledger: ledger(seven(), { stored: true, readAt: "2026-12-20T05:00:00Z" }) });
-  const page = open("periode=hari-ini", old); assert.equal(figure(page, "ov-gas"), "?"); assert.match(tile(page, "ov-gas"), /Belum terbaca, bukan nol/);
+  const page = open("periode=hari-ini", old); assert.equal(figure(page, "ov-gas"), "?"); assert.match(tile(page, "ov-gas"), /XLM Belum terbaca\./);
   assert.match(page.main, /data-tip="Jumat, 25 Desember: belum terbaca, bukan nol"/); assert.match(page.main, /data-failed="Angka tersimpan, lengkap sampai 20 Des 2026, 12\.00 WIB"/);
   assert.equal(figure(open(GAS, old), "gas-hari-ini"), "?"); assert.match(plain(open(GAS, old).main), /Sesudah 20 Des belum terbaca, bukan nol/);
+  // Read to the middle of a day on which nothing was found by then: that day is no zero either. The day before it is.
+  const half = data(undefined, { ledger: ledger(seven(), { stored: true, readAt: "2026-12-24T05:00:00Z" }) });
+  for (const query of [GAS, FEES]) assert.deepEqual(days(open(query, half)).slice(-3).map(({ tip }) => tip), ["23 Des: tidak ada", "24 Des: belum terbaca, bukan nol", "25 Des: belum terbaca, bukan nol"]);
+  assert.match(tile(open(GAS, half), "gas-hari-ini"), /Kemarin belum terbaca\./); assert.match(tile(open(GAS), "gas-hari-ini"), /Kemarin 0 XLM\./);
+});
+
+test("while the days since are on their way: what cannot be said yet says so, in the room of what the fresh page will say", () => {
+  const old = data(undefined, { ledger: ledger(seven(), { stored: true, readAt: "2026-12-24T05:00:00Z" }), limits: { ...LIMITS, account: null } }), fresh = data(undefined, { limits: { ...LIMITS, account: { ...LIMITS.account as Exclude<typeof LIMITS.account, "missing" | null>, availableStroops: 100_000_000_000n - 202_234_594n - 10_000_000n } } });
+  const rooms = (page: Page) => [...page.main.matchAll(/<span class="room"><span data-failed="([^"]*)">([^<]*)<\/span><span aria-hidden="true">([\s\S]*?)<\/span><\/span>/g)].map(([, failed, said, later]) => [said, failed, plain(later)]);
+  // Nothing in it is on screen: neither a guess nor a zero.
+  assert.match(view.STYLES, /\.room>:last-child\{visibility:hidden\}/);
+  for (const [query, sentence, hint] of [["", /Cukup untuk [^]+?7 hari terakhir\./, "Klik satu batang untuk melihat hari itu saja."], [GAS, /Cukup untuk [^]+? sampai sponsor berhenti\./, "Klik satu batang untuk melihat hari itu saja."]] as const) {
+    const page = open(query, old), said = rooms(page);
+    assert.deepEqual(said.find(([now]) => now === "Sedang dihitung."), ["Sedang dihitung.", "Berapa hari cukupnya belum bisa dihitung.", sentence.exec(plain(open(query, fresh).main))![0]]);
+    assert.ok(said.some(([now, , later]) => /esudah 24 Des belum terbaca, bukan nol\.$/.test(now) && later === hint)); assert.doesNotMatch(plain(page.main.replace(/<span class="room">[\s\S]*?<\/span><\/span>/g, "")), /Cukup untuk|Sedikitnya|Klik satu batang/);
+    // The least it can be: said when no fresh page comes.
+    assert.match(page.main, /<span data-failed="Sedikitnya\. "><\/span>/);
+  }
+  assert.deepEqual(rooms(open(`${GAS}&from=2026-12-25&to=2026-12-25`, old)).filter(([now]) => now === "Belum terbaca.").map(([, failed, later]) => [failed, later]), [["Belum terbaca, bukan nol.", "0 transaksi, 25 Des."], ["Belum terbaca, bukan nol.", "Kemarin belum terbaca."], ["Belum terbaca, bukan nol.", "Rata-rata 0,12 XLM per orang."]]);
+});
+
+test("a wallet nobody ever read: its page says so and shows no zero of it, and the other flow is as it was", () => {
+  const rows = seven().map(item => item.account === MAIN ? { ...item, account: SECOND } : item), whole = ledger(rows, { stored: true }), never = data(rows, { ledger: { ...whole, accounts: whole.accounts.map(item => item.address === MAIN ? { ...item, held: null, gap: null } : item) } });
+  const page = open(FEES, never); assert.equal(page.status, 200); assert.equal(figure(page, "fees-isi"), "?"); assert.match(tile(page, "fees-isi"), /Utama GAGO…NV3F ↗ Salin belum terbaca/);
+  assert.match(page.main, /data-failed="Angka tersimpan, belum lengkap"/); assert.match(plain(page.main), /Sesudah 19 Des belum terbaca, bukan nol/); assert.ok(days(page).every(({ tip }) => !/tidak ada/.test(tip)));
+  assert.equal(open(GAS, never).main.replace(/data-failed="Angka tersimpan, [^"]+"/, ""), open(GAS, data(rows, { ledger: whole })).main.replace(/data-failed="Angka tersimpan, [^"]+"/, ""));
 });
 
 test("the bars never add up to something else than the figure above them, and say when they are only the newest", () => {
@@ -230,6 +256,9 @@ test("the bars: a click is that day, the same day again lets go, and the other d
   const one = day(open(GAS), "23 Des").link; assert.equal(one, `${GAS}&from=2026-12-23&to=2026-12-23`);
   const cut = open(one); assert.equal(days(cut).length, days(open(GAS)).length); assert.match(day(cut, "23 Des").kind, /strong|on/); assert.equal(day(cut, "23 Des").link, GAS); assert.equal(day(cut, "21 Des").link, `${GAS}&from=2026-12-21&to=2026-12-21`);
   assert.deepEqual(days(open(`${GAS}&from=2026-12-19&to=2026-12-22`)).map(({ tip }) => tip.split(":")[0]), ["20 Des", "21 Des", "22 Des"], "a period is only its own days, from the first record on");
+  // A week cut by the period is a bar like any other: its second click lets it go too.
+  const weeks = data([gas(CAST.real.wallet, 5n, { at: "2026-11-10T05:00:00Z" }), ...seven()]), part = days(open(`${GAS}&from=2026-11-26&to=2026-12-25&by=minggu`, weeks))[0]; assert.equal(part.link, `${GAS}&from=2026-11-26&to=2026-11-29&by=minggu`);
+  const chosen = open(part.link, weeks); assert.deepEqual(days(chosen).map(({ tip, link }) => [tip.split(":")[0], link]), [["26 sampai 29 Nov", `${GAS}&by=minggu`]]); assert.match(chosen.main, /aria-current="true"><b>/); assert.match(plain(chosen.main), /Klik batangnya untuk melepas\./);
   assert.deepEqual(days(open(`${GAS}&by=bulan`)).map(({ tip, link }) => [tip, link]), [["Des 2026: 0,1234567 XLM", `${GAS}&from=2026-12-01&to=2026-12-25&by=bulan`]]);
   const two = [gas(CAST.real.wallet, 5n), gas(CAST.real.wallet, 7n, { action: "claim_username" }), gas(CAST.real.wallet, 9n, { action: "send" })]; assert.equal(day(open(GAS, data(two)), "20 Des").tip, "20 Des: 0,0000021 XLM (Donasi 0,0000005, Username 0,0000007, Lainnya 0,0000009)");
 });

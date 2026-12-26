@@ -68,7 +68,7 @@ const who = ({ actorId }: ControlRow, { admins }: AdminCausesData) => admins.has
 
 const isV5 = ({ routeId }: AdminCause) => routeId.startsWith("v5-");
 /** What the contract does while the cause is held, for the money that waits in it. */
-const lapse = (cause: AdminCause) => cause.refundsAt && `mulai ${dated(wibDay(cause.refundsAt))} donatur bisa mengambil uangnya sebagai refund dan penggalang tidak bisa mencairkannya lagi${isV5(cause) ? "" : ", kecuali cek identitas penerimanya sudah tercatat di kontrak"}`;
+const lapse = (cause: AdminCause) => cause.refundsAt && `mulai ${dated(wibDay(cause.refundsAt))} donatur bisa mengambil uangnya sebagai refund dan penggalang tidak bisa mencairkannya lagi${cause.refundsUnless ? `, kecuali ${cause.refundsUnless}` : ""}`;
 
 function manage(cause: AdminCause, back: string, open: boolean): SafeHtml {
   const { control, routeId, contractId, campaignId } = cause, v5 = isV5(cause), ends = lapse(cause);
@@ -133,21 +133,21 @@ export function renderCausesPage(viewer: AdminViewer, data: AdminCausesData, par
   ];
   const left = [...new Set(all.map(cause => cause.organizer.segment))].flatMap(segment => segment && segment !== "real" ? [`${int(all.filter(cause => cause.organizer.segment === segment).length)} dari ${SEGMENT[segment].replace(/^tanpa/, "wallet tanpa")}`] : []);
 
-  // Each group of buttons counts under the other filters, so a number is what a click on it shows.
+  // Each group of buttons counts under the other filters, so a number is what a click on it shows. With causes unread it is at least that, and none is not known.
   const needle = q.q.toLowerCase(), found = all.filter(cause => !needle || (/^v\d-\d+$/.test(needle) ? cause.routeId === needle
     : [cause.title, cause.organizer.username ?? "", cause.routeId].some(value => value.toLowerCase().includes(needle)) || needle.length > 4 && cause.organizer.wallet.toLowerCase().startsWith(needle)));
-  const status = STATUS.find(item => item.id === q.status)!, inCategory = (cause: AdminCause) => !q.category || cause.category === q.category, count = (has: (cause: AdminCause) => boolean) => int(found.filter(has).length);
+  const status = STATUS.find(item => item.id === q.status)!, inCategory = (cause: AdminCause) => !q.category || cause.category === q.category, count = (has: (cause: AdminCause) => boolean) => { const n = found.filter(has).length; return !data.partial ? int(n) : n ? `${int(n)}+` : "?"; };
   const categories = [...CAUSE_CATEGORIES, ...new Set(all.map(cause => cause.category))].filter((name, i, names) => names.indexOf(name) === i && all.some(cause => cause.category === name));
   const order = (a: AdminCause, b: AdminCause) => q.sort === "laporan" ? (b.reports?.length ?? 0) - (a.reports?.length ?? 0) : q.sort === "terkumpul" ? (a.asset === b.asset ? a.raised < b.raised ? 1 : a.raised > b.raised ? -1 : 0 : a.asset === "USDC" ? -1 : 1) : 0;
   // The cause that was just changed stays in view, also when its new status no longer fits the filter.
   const list = all.filter(cause => cause === focus || found.includes(cause) && status.has(cause) && inCategory(cause)).sort(order), end = Math.max(q.show, focus ? list.indexOf(focus) + 1 : 0), more = list.length - end, near = found.filter(inCategory), others = near.length ? near : found, money = q.chart === "uang" || blind(STATUS[0]);
   return page(html`${tiles("Ringkasan cause", figures)}
     <p class="quiet">${known ? `Aktif, Terkumpul, dan grafik hanya cause milik orang asli.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semua${data.partial ? " yang terbaca" : "nya"}.` : ""} Uang di sebuah cause tidak dipisah menurut siapa donaturnya.` : "Siapa penggalang yang orang asli belum terbaca, jadi angka dan grafiknya menunggu."}</p>
-    ${known && categories.length > 0 && html`<section class="card" aria-labelledby="per-kategori"><div class="ch"><h2 id="per-kategori">Per kategori</h2>${blind(STATUS[0]) ? html`<span class="muted">Terkumpul (USDC)</span>` : choices("Ukuran grafik", [{ label: "Terkumpul (USDC)", href: url(q, { chart: "uang" }), on: money }, { label: "Cause aktif", href: url(q, { chart: "aktif" }), on: !money }])}</div>
+    ${known && categories.length > 0 && html`<section class="card" aria-labelledby="per-kategori"><div class="ch"><h2 id="per-kategori">Per kategori${least}</h2>${blind(STATUS[0]) ? html`<span class="muted">Terkumpul (USDC)</span>` : choices("Ukuran grafik", [{ label: "Terkumpul (USDC)", href: url(q, { chart: "uang" }), on: money }, { label: "Cause aktif", href: url(q, { chart: "aktif" }), on: !money }])}</div>
       ${bars({ id: "cause-kategori", label: money ? "USDC terkumpul per kategori" : "Cause aktif per kategori", tall: 130, list: categories.map(category => {
-        const mine = real.filter(cause => cause.category === category), units = raised(mine, "USDC"), going = mine.filter(active).length, on = category === q.category;
+        const mine = real.filter(cause => cause.category === category), units = raised(mine, "USDC"), going = mine.filter(active).length, on = category === q.category, none = data.partial && !(money ? units : going);
         // The bar says it in short, what is under it on hover says it exactly.
-        return { label: categoryName(category), name: categoryName(category), value: money ? units : BigInt(going), show: money ? units && units < 10_000_000n ? "<1" : onBar(units) : int(going), tip: `${categoryName(category)}: ${money ? `${text(units)} USDC` : `${int(going)} cause aktif`}`, on,
+        return { label: categoryName(category), name: categoryName(category), value: money ? units : BigInt(going), show: none ? "?" : money ? units && units < 10_000_000n ? "<1" : onBar(units) : int(going), tip: none ? `${categoryName(category)}: belum terbaca, bukan nol` : `${categoryName(category)}: ${money ? `${text(units)} USDC` : `${int(going)} cause aktif`}`, on,
           // It opens what it counts: raised is of causes in any status, active of the active ones.
           href: url(q, { category: on ? "" : category, status: money ? "semua" : "aktif" }) };
       }) })}</section>`}

@@ -121,7 +121,7 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
  * failure), each verified with its own token check. [C11] Each deployment is read on its own: a failed read, in the
  * database or on Stellar, drops only that deployment and marks the profile `degraded` (and so `partial`: no overall
  * rating, Retry kept, never cached). Only when every deployment fails is the profile unavailable, as before. A cause an admin
- * hid is left out (its ratings still count), and one that is held takes no gift, so it reads as paused; with that unread the profile is degraded too.
+ * hid is left out with what was written about it (its stars still count), and one that is held takes no gift, so it reads as paused; with that unread the profile is degraded too.
  */
 async function readProfile(wallet: string) {
   const deployments = organizerDeployments(), controlsRead = readCauseControls().catch(() => null);
@@ -152,7 +152,7 @@ async function readProfile(wallet: string) {
   return profile;
 }
 
-/** What a profile's ratings are of: its causes and the ones an admin hid, for hiding a cause must not better its organizer's
+/** What a profile's overall rating is of: its causes and the ones an admin hid, for hiding a cause must not better its organizer's
  *  rating. Kept beside the profile, never in it: the profile is public, and it must not list what is hidden. */
 const ratedCauses = new WeakMap<object, OrganizerCause[]>();
 const ratedOf = (profile: { causes: OrganizerCause[] }) => ratedCauses.get(profile) ?? profile.causes;
@@ -213,7 +213,7 @@ export function publicCauseOrganizer(wallet: string, scope: "summary" | "peek" |
   if (scope !== "profile") return base;
   return base.then(async result => {
     if (!result.profile) return result;
-    const [reviews, activity, account] = await Promise.all([profileReviews(wallet, ratedOf(result.profile)),
+    const [reviews, activity, account] = await Promise.all([profileReviews(wallet, result.profile.causes),
       readOrganizerActivity(wallet, result.profile.causes), result.handle ? readOrganizerAccount(wallet) : Promise.resolve(null)]);
     // The causes its owner shows (board Y6v2): read on Stellar like the catalog, only when some are switched on.
     const cards = account?.supports?.length ? await readCauseCards(account.supports.map(item => item.route)) : null;

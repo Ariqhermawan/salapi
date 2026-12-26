@@ -3,7 +3,7 @@ import type { AdminCause, AdminCausesData, AdminCauseState, ChainCause } from "@
 import { parseCauseV5Campaign, withdrawClosesAt } from "@/lib/cause-campaign-v5";
 import { causeControlsNow, controlKey } from "@/lib/cause-controls";
 import { causeReportCampaignId, causeReportDeployment } from "@/lib/cause-reports";
-import { KYC_WINDOW_SECONDS } from "@/lib/cause-v2-view";
+import { KYC_WINDOW_SECONDS, proofDeadline } from "@/lib/cause-v2-view";
 import { ledgerMs } from "@/lib/ledger-time";
 import { readAccounts } from "@/lib/server/accountSegments";
 import { causeDeploymentByContract, causeDeploymentRole, pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
@@ -26,6 +26,19 @@ const iso = (seconds: bigint) => new Date(ledgerMs(seconds)).toISOString();
 
 const OLD_STATE: Record<string, AdminCauseState> = { Funding: "funding", Scheduled: "ended", AwaitingProof: "ended", InReview: "ended", Approved: "ended", TestnetWaived: "ended",
   Released: "paid", Refundable: "refunding", Closed: "ended" };
+/** The clock a contract before v5 runs on the money in it (its `effective_state`), and what stops that clock. An approved payout past
+ *  its 30 days had its identity check in time, or the contract would answer Refundable: no clock runs on it any more. */
+function refundsOf(state: string, raw: Record<string, unknown>, config: Record<string, unknown>): Pick<ChainCause, "refundsAt" | "refundsUnless"> {
+  const seconds = (value: unknown) => String(units(value)), maybe = (value: unknown) => value == null ? null : seconds(value);
+  try {
+    const stages = (raw.stages as unknown[]).map(record), currentStage = Number(raw.current_stage) || 0;
+    const [at, refundsUnless] = state === "Approved" ? [units(stages[currentStage].approved_at) + KYC_WINDOW_SECONDS, "cek identitas penerimanya sudah tercatat di kontrak"]
+      : state === "InReview" ? [units(raw.review_deadline), "tiga donatur sudah menilai buktinya sebelum itu"]
+      : state === "AwaitingProof" || state === "Scheduled" ? [proofDeadline({ currentStage, stages: stages.map(stage => ({ dueDate: seconds(stage.due_date) })), fundingClosedAt: maybe(raw.funding_closed_at), lastReleaseAt: maybe(raw.last_release_at),
+        config: { fundingDeadline: seconds(config.funding_deadline), recurring: config.recurring === true } }), "buktinya sudah dikirim sebelum itu"] : [0n];
+    return units(raw.escrow) && ledgerMs(at) > Date.now() ? { refundsAt: iso(at), refundsUnless } : { refundsAt: null };
+  } catch { return { refundsAt: null }; } // Cause v1 has no clock on an approved payout, and a cause is not left out for its clock.
+}
 /** Only what this page shows. The strict readers of Cause v1 to v4 refuse a whole cause for a proof link or for an organizer
  *  with a contract wallet, and a list to moderate from must not leave one out for that. */
 function causeOf(deployment: CauseDeployment, value: unknown): ChainCause {
@@ -37,15 +50,13 @@ function causeOf(deployment: CauseDeployment, value: unknown): ChainCause {
       state: cause.frozenAt !== null ? "frozen" : cause.state === "Open" ? "funding" : cause.state === "Paused" ? "paused" : cause.state === "Refunding" && cause.pool > 0n ? "refunding" : done,
       goal: cause.goal, raised: cause.donated, withdrawn: cause.withdrawn, donors: cause.donorCount, organizerFeeBps: cause.organizerFeeBps, createdAt: iso(cause.createdAt), deadline: iso(cause.deadline), refundsAt: going ? iso(withdrawClosesAt(cause)) : null };
   }
-  const raw = record(value), config = record(raw.config), id = units(raw.id), state = OLD_STATE[String(Array.isArray(raw.state) ? raw.state[0] : raw.state)];
+  const raw = record(value), config = record(raw.config), id = units(raw.id), now = String(Array.isArray(raw.state) ? raw.state[0] : raw.state), state = OLD_STATE[now];
   if (!state || !id || config.token !== tokenSac || typeof config.creator !== "string" || !Array.isArray(raw.stages)) throw new Error("Not a cause.");
-  // An approved payout waits this long for its identity check, then donors can take it back (contract `kyc_deadline`). One waived in time stays.
-  const approvedAt = String(Array.isArray(raw.state) ? raw.state[0] : raw.state) === "Approved" ? record(raw.stages[Number(raw.current_stage) || 0]).approved_at : null;
   return { routeId: `${key}-${id}`, contractId: contractId!, campaignId: String(id), title: words(raw.title), category: words(raw.category), asset, creator: config.creator, unlisted: raw.unlisted === true,
     state: state !== "funding" ? state : causeDeploymentRole(deployment, null) === "archive" ? "archived" : raw.paused === true ? "paused" : state, goal: units(raw.goal), raised: units(raw.net_total),
     withdrawn: raw.stages.map(record).reduce((total, stage) => stage.released === true ? total + units(stage.funded) : total, 0n),
     donors: Number(raw.donor_count) || 0, organizerFeeBps: Number(config.organizer_fee_bps) || 0, createdAt: iso(units(raw.created_at)), deadline: iso(units(config.funding_deadline)),
-    refundsAt: typeof approvedAt === "bigint" ? iso(approvedAt + KYC_WINDOW_SECONDS) : null };
+    ...refundsOf(now, raw, config) };
 }
 
 /** One contract's causes, kept for a minute. `unread`: how many of them this page could not make out. */

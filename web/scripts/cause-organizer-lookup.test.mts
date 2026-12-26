@@ -303,14 +303,14 @@ test("a cause an admin hid is not on the public profile, one that is held reads 
   assert.deepEqual(await shown(null), [["v1", "v2", "v5"], true, true], "shown for now, said to be not whole, and never kept");
 });
 
-test("hiding a cause leaves its organizer's rating and the ratings behind it as they were, and names it nowhere among their causes", async () => {
+test("hiding a cause leaves its organizer's overall rating as it was, and nothing on the profile names it: not among their causes, not by a review", async () => {
   const of = async (controls: Parameters<typeof controlsStub>[0]) => {
     const { api, release } = harness(1, false, "registered_handle", { controls }); release();
     const { rating, profile } = await api.publicCauseOrganizer("wallet-0", "profile");
-    return { rating, reviews: profile!.v2Reviews?.length, causes: profile!.causes.map(cause => cause.version).sort(), text: JSON.stringify(profile) };
+    return { rating, reviews: [...profile!.reviews ?? [], ...profile!.v2Reviews ?? []].map(review => `${review.version ?? "v1"}:${review.causeId}`), causes: profile!.causes.map(cause => cause.version).sort(), text: JSON.stringify(profile) };
   };
   const all = await of([]), hidden = await of([["v2:1", "hide"]]);
-  assert.deepEqual([hidden.rating, hidden.reviews], [all.rating, all.reviews]);
+  assert.deepEqual(hidden.rating, all.rating); assert.deepEqual([all.reviews, hidden.reviews, (await of([["v1:1", "hide"]])).reviews], [["v2:1"], [], ["v2:1"]]);
   assert.deepEqual([all.rating, all.causes, hidden.causes], [{ count: 4, figure: "4.0" }, ["v1", "v2"], ["v1"]]);
   assert.doesNotMatch(hidden.text, /"title":"[^"]*","[^}]*"version":"v2"/);
 });
