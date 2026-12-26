@@ -98,6 +98,9 @@ export function useRampOrder(id: string) {
   return { ...look, typed, take: (order: RampOrder) => { acted.current++; take(order); }, retry: () => setRound(value => value + 1) };
 }
 
+/** Orders found settled since the app opened. That is final, so they are neither shown nor asked about again. */
+const settled = new Set<string>();
+
 /** The orders of this kind to lead back to, from Salapi's own table: the open one, or else the withdrawals that failed after
  *  their USDC left, newest first, because nothing else in the app opens those. */
 export async function readStandingRampOrders(kind: RampKind, signal: AbortSignal): Promise<RampOrder[]> {
@@ -105,7 +108,7 @@ export async function readStandingRampOrders(kind: RampKind, signal: AbortSignal
   if (!body) throw new Error("No orders in the answer.");
   const mine = (rows: unknown) => (Array.isArray(rows) ? rows : []).map(rampOrderFrom).filter((order): order is RampOrder => order?.kind === kind);
   const [open] = mine(body.open);
-  return open ? [open] : mine(body.lost);
+  return open ? [open] : mine(body.lost).filter(order => !settled.has(order.id));
 }
 
 /** Whether nothing is left to lead back to. In Salapi's table a withdrawal that lost its USDC stays failed for good, but its
@@ -115,5 +118,7 @@ export async function isRampOrderSettled(order: RampOrder, signal: AbortSignal):
   const answer = await ask(`/api/ramp/orders/${order.id}`, signal).catch(() => null);
   if (signal.aborted) throw new Error("Nobody waits for this answer any more.");
   const now = rampOrderFrom(answer?.body?.order);
-  return now?.id === order.id && (now.stage === "done" || !!rampReturned(now)?.whole);
+  if (now?.id !== order.id || now.stage !== "done" && !rampReturned(now)?.whole) return false;
+  settled.add(order.id);
+  return true;
 }

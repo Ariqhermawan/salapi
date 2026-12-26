@@ -218,6 +218,9 @@ test("the way back to a withdrawal that lost its USDC comes after an open order,
   for (const page of [says({}), says({ returned: null }), back("10000000"), says({ id: "older", stage: "done" }), () => new Response("", { status: 503 }), () => { throw new Error("offline"); }]) assert.equal(await settled(page), false);
   assert.equal(await asking(() => { throw new Error("an open order is not asked about"); }).isRampOrderSettled(open, new AbortController().signal), false);
   await assert.rejects(asking(says({ stage: "done" })).isRampOrderSettled(lost, AbortSignal.abort()), "a screen that is gone gets no answer");
+  // Choosing another currency asks for the list again: a settled one does not come back for a moment.
+  const app = asking(path => path.endsWith("/lost") ? says({ stage: "done" })() : Response.json({ ok: true, open: [], lost: [lost, older] })), list = () => app.readStandingRampOrders("withdraw", new AbortController().signal).then(orders => orders.map(order => order.id));
+  assert.deepEqual([await list(), await app.isRampOrderSettled(lost, new AbortController().signal), await list()], [["lost", "older"], true, ["older"]]);
   for (const locale of LOCALES) {
     const { OpenOrder } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) }, "next/navigation": { useRouter: () => ({}) } } })<typeof import("../components/ramp/RampParts.tsx")>("@/components/ramp/RampParts");
     const said = renderToStaticMarkup(React.createElement(OpenOrder, { order: lost })).replace(/<[^>]+>/g, " ");
