@@ -363,9 +363,10 @@ test("Vault, Disasters and Progress fit one screen at every height; Activity scr
   /** The zoom of a 600 px panel that sticks out by `over` px at full size, and by `left` px once it is drawn smaller. */
   const zoomOf = (over: number, left = 0) => {
     const zoom: { zoom?: string } = {}, panel = { offsetHeight: 600, style: { set zoom(value: string) { zoom.zoom = value; }, removeProperty: () => { delete zoom.zoom; } } };
-    const scroller = { clientHeight: 500, get scrollHeight() { return 500 + (zoom.zoom ? left : over); } }, exports: { useOnePageFit?: (ref: object, on: boolean) => void } = {};
+    const scroller = { clientHeight: 500, scrollTop: over, get scrollHeight() { const out = zoom.zoom ? left : over; this.scrollTop = Math.min(this.scrollTop, out); return 500 + out; } }, exports: { useOnePageFit?: (ref: object, on: boolean) => void } = {};
     new Function("exports", "require", "document", "ResizeObserver", hook)(exports, () => ({ useLayoutEffect: (run: () => void) => run() }), { getElementById: () => scroller }, class { observe() {} });
     exports.useOnePageFit!({ current: panel }, true);
+    if (!zoom.zoom) assert.equal(scroller.scrollTop, over, "a page that keeps its size stays where the person scrolled to");
     return zoom.zoom;
   };
   assert.deepEqual([zoomOf(0), zoomOf(60)], [undefined, "0.898"]);
