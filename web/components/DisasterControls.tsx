@@ -21,6 +21,7 @@ import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { Btn, Ico, T } from "@/components/ui/kit";
 import { vaultPartStyles as parts } from "@/components/VaultParts";
 import styles from "./screens/VaultsRevamp.module.css";
+import { Guarded } from "@/components/PressGuard";
 import vault from "./screens/VaultScreen.module.css";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
@@ -614,12 +615,12 @@ export default function DisasterControls({
             <div className={styles.reviewCard}>
               <h3>{copy(review.method === "control" ? "Confirm control" : review.method === "approve" ? "Confirm approve" : "Confirm execute")}</h3>
               <p>{review.summary}</p>
-              <div className={styles.actionPair}>
+              <Guarded className={styles.actionPair} step={review.summary}>
                 <Btn size="sm" disabled={busy || !member} loading={busy} onClick={confirm}>
                   {copy(review.method === "control" ? "Confirm control" : review.method === "approve" ? "Confirm approve" : "Confirm execute")}
                 </Btn>
                 <Btn kind="ghost" size="sm" disabled={busy} onClick={() => setReview(null)}>{copy("Cancel")}</Btn>
-              </div>
+              </Guarded>
             </div>
           )}
           {error && <div role="alert" className={styles.errorText}>{error}</div>}

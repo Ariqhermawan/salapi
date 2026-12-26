@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { readyBar } from "./helpers";
 import { DISASTER_V4_TESTNET_CONTRACT } from "../lib/disaster-v4-contract";
 
 // UI fixtures mock only HTTP responses in isolated test browsers. They do not
@@ -316,7 +317,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
       await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-assignment-review.png` });
     }
-    await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4ProposeAssignment", args: ["bantayan-qa-2026", recipient, secondRecipient, "legacy-v4"] }]);
   });
@@ -327,7 +328,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(page.getByRole("button", { name: "Propose unpause", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Propose unpause", exact: true }).click();
     await expect(page.getByText("Unpause payouts. Contributions remain available.", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Confirm control", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm control", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4Control", args: ["Unpause", "legacy-v4"] }]);
   });
@@ -374,7 +375,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
       await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-acceptance-review.png` });
     }
-    await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026", "legacy-v4"] }]);
   });
@@ -407,7 +408,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
       await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-partner-invite-acceptance-review.png` });
     }
-    await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4AcceptPartner", args: ["bantayan-qa-2026", "legacy-v4"] }]);
   });
@@ -427,7 +428,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
       await review.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.screenshot({ path: `${process.env.DISASTER_QA_SCREENSHOTS}/disaster-pair-payout-review.png` });
     }
-    await review.getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm on Testnet", exact: true }).click();
     await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
     expect(writes).toEqual([{ name: "disasterV4ProposeRelease", args: ["bantayan-qa-2026", "legacy-v4"] }]);
   });

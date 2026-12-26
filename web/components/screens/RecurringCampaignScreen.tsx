@@ -15,6 +15,7 @@ import { CAUSES_CATALOG_PATH } from "@/lib/campaign-discovery";
 import { RECURRING_CAMPAIGN_PREVIEW_NOW, recurringCampaignFixture, recurringCampaignFixtureName, type RecurringCampaignFixture } from "@/lib/recurring-campaign-preview";
 import { formatStroops } from "@/lib/format-stroops";
 import { useLegacyXlmDollars } from "@/lib/ui/useLegacyXlmDollars";
+import { Guarded } from "@/components/PressGuard";
 import { parseXlmStroops, recurringProofFileHash, recurringStageRefundable, type RecurringCampaign } from "@/lib/recurring-campaign";
 import {
   cancelRecurringCampaignConfirmation, prepareRecurringCampaignConfirmation, recurringCampaignState,
@@ -360,7 +361,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
       <Card style={{ ...panel, width: "min(100%, 430px)", maxHeight: "calc(100dvh - 40px)", overflow: "auto" }}><span style={{ color: T.ink60, fontSize: 12 }}>{copy.testnet}</span><h2 style={{ margin: 0 }}>{copy.confirm}</h2><p style={{ ...small, overflowWrap: "anywhere", margin: 0 }}>{dialog.label}</p>
         {xlm.dollarsOnly ? null : <p style={{ ...small, margin: 0 }}>{copy.fee}: {formatStroops(dialog.fee)} Testnet XLM</p>}<p style={{ ...small, margin: 0 }}>{text.reviewExpiry}</p>
         {error && <p role="alert" style={{ color: "var(--sl-danger)" }}>{error}</p>}
-        <Btn disabled={locked} loading={busy} onClick={() => void confirm()}>{copy.confirmButton}</Btn><Btn kind="secondary" disabled={locked} onClick={cancel}>{copy.cancel}</Btn>
+        <Guarded style={{ display: "grid", gap: 12 }}><Btn disabled={locked} loading={busy} onClick={() => void confirm()}>{copy.confirmButton}</Btn><Btn kind="secondary" disabled={locked} onClick={cancel}>{copy.cancel}</Btn></Guarded>
       </Card>
     </div>}
   </main>;

@@ -35,6 +35,7 @@ import {
   causeV1PrepareManageAction, causeV1ReadOwnedCause,
 } from "@/app/cause-v1-actions";
 import styles from "./PrototypeManageScreen.module.css";
+import { Guarded } from "@/components/PressGuard";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { readPastWarmCopies } from "@/lib/catalog-fresh";
 import { peopleFailure } from "@/lib/spend-check";
@@ -480,12 +481,12 @@ export default function CauseV1ManageScreen({ mode, id, section = "" }: { mode: 
       <p className={styles.reason}>{campaign.state === "Funding" ? c("Ending stops all donations for good. To pause, turn off Accept donations.") : c("This cause has ended. Money in escrow still follows the payout steps.")}</p>
       {campaign.state === "Funding" && <Btn kind="danger" disabled={!!busyAction || !!pendingHash} onClick={() => setConfirmEnd(true)}>{c("End this cause")}</Btn>}
       {confirmEnd && <div className={styles.proofBackdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setConfirmEnd(false); }}>
-        <section className={styles.proofSheet} role="dialog" aria-modal="true" aria-labelledby="end-cause-title">
+        <Guarded className={styles.proofSheet} role="dialog" aria-modal="true" aria-labelledby="end-cause-title">
           <header><h2 id="end-cause-title">{c("End this cause?")}</h2></header>
           <p>{c("Donors can no longer give, and the cause can't be reopened. The page and its receipts stay public.")}{BigInt(campaign.escrow) > 0n ? ` ${c("{amount} in escrow still follows the payout steps.", { amount: dollarsOnly ? xlmFigure(campaign.escrow) : `${xlm(campaign.escrow)} XLM` })}` : ""}</p>
           <button className={styles.proofClose} type="button" disabled={!!busyAction} onClick={() => void perform("end", null)}>{c("End cause")}</button>
           <button className={styles.secondaryAction} type="button" onClick={() => setConfirmEnd(false)}>{c("Keep it live")}</button>
-        </section>
+        </Guarded>
       </div>}
     </> : null}
 

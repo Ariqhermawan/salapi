@@ -60,6 +60,7 @@ import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
 import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
 import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import styles from "@/components/cause/CauseSource.module.css";
+import { Guarded } from "@/components/PressGuard";
 import { ShowcaseAidGroups, ShowcaseHero, ShowcaseNews, ShowcasePhotos, ShowcaseStoryNote } from "@/components/vault/DisasterShowcase";
 import { disasterShowcase } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -836,10 +837,10 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <p className={styles.rtWord} aria-live="polite">{t(RATING_WORDS[ratingStars] as Exclude<typeof RATING_WORDS[number], "">)}</p>
         {commentBox}
         {ratingError && <p className={styles.error} role="alert">{balanceMessage(locale, ratingError)}</p>}
-        <div className={styles.sheetActions} style={{ marginTop: 12 }}>
+        <Guarded on={rating} className={styles.sheetActions} style={{ marginTop: 12 }}>
           <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void sendRating()}>{ratingBusy ? t("Sending…") : t("Send rating")}</button>
           <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} disabled={ratingBusy} onClick={() => setRating(false)}>{t("Not now")}</button>
-        </div>
+        </Guarded>
       </>}
     </CauseSheet>
 

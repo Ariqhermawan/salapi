@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 252,
+    date: "2026-12-26",
+    items: {
+      en: ["A quick double tap no longer sends your rating or launches your cause before you have read it."],
+      tl: ["Hindi na agad naipapadala ang rating mo o nailulunsad ang fundraiser mo bago mo ito mabasa kapag mabilis kang nag-tap nang dalawang beses."],
+      id: ["Ketukan ganda yang cepat tidak lagi mengirim penilaianmu atau meluncurkan galang danamu sebelum sempat kamu baca."],
+      vi: ["Chạm nhanh hai lần không còn gửi đánh giá hay ra mắt mục đích của bạn trước khi bạn kịp đọc."],
+    },
+  },
+  {
     id: 251,
     date: "2026-12-26",
     items: {

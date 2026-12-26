@@ -11,6 +11,7 @@ import { SETTLEMENT_PATH, settlementWhen, type SettlementAction } from "@/lib/sp
 import { useGoBack } from "@/lib/ui/useGoBack";
 import type { cancelSettlement, checkSettlementReceipt, confirmSettlement, listSettlementReceipts, prepareSettlement } from "./actions";
 import styles from "./settlement.module.css";
+import { Guarded } from "@/components/PressGuard";
 
 export type SettlementActions = {
   prepare: typeof prepareSettlement; confirm: typeof confirmSettlement; cancel: typeof cancelSettlement;
@@ -163,12 +164,12 @@ function ReviewBody({ review, busy, onConfirm, onCancel }: { review: Review; bus
       {[...review.rows, { label: "Network fee", value: review.fee }].map(({ label, value, full, at }: Review["rows"][number]) => <div key={label}>
         <dt>{label}</dt><dd>{at ? settlementWhen(at, zone, true) : value}{full ? <small>{full}</small> : null}</dd></div>)}
     </dl>
-    <div className={kit.sheetActions}>
+    <Guarded className={kit.sheetActions}>
       {/* Never `disabled`: the focus would fall out of the sheet as it expires. */}
       <button type="button" className={`${kit.btn} ${kit.btnFull} ${kit.btnPrimary} ${expired ? styles.expired : ""}`} aria-busy={busy || undefined} aria-disabled={busy || expired || undefined}
         onClick={() => { if (!busy && !expired) onConfirm(); }}>{busy ? "Waiting for Stellar…" : WORDS[review.action].go}</button>
       <button type="button" className={`${kit.btn} ${kit.btnFull} ${kit.btnSecondary}`} disabled={busy} onClick={onCancel}>Cancel</button>
-    </div>
+    </Guarded>
     {busy || expired ? null : <p className={styles.expires} role="timer">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</p>}
     <p className={styles.expires} role="status">{busy ? "This can take up to a minute. Keep this page open." : expired ? "This review expired. Cancel it and review again." : null}</p>
   </div>;

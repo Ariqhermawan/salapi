@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
+import { readyBar } from "./helpers";
 import { localTarget } from "./helpers/google-own-domain";
 
 // The Sprint 2 settlement page (mockup approved by Ariq, 26 Dec 2026): anyone reads a campaign, only the pilot's accounts
@@ -39,7 +40,7 @@ test("an approver reviews in a card, and closing it cancels the review before an
   const sheet = page.getByRole("dialog", { name: "Review approval" });
   await expect(sheet.getByText("Paid by Salapi")).toBeVisible();
   await expect(sheet.getByText(/^Expires in 1:5\d$/)).toBeVisible();
-  await sheet.getByRole("button", { name: "Cancel" }).last().click();
+  await readyBar(page).getByRole("button", { name: "Cancel" }).click();
   await expect(sheet).toBeHidden();
   expect((await calls(page)).map(([name]) => name)).toEqual(["prepare", "cancel"]);
   expect((await calls(page))[0][1]).toEqual({ kind: "approve", campaignId: "1" });
@@ -48,7 +49,7 @@ test("an approver reviews in a card, and closing it cancels the review before an
 test("Approve sends once, however often it is pressed, and says what came back", async ({ page, baseURL }) => {
   await open(page, baseURL!, "state=approve&viewer=approver");
   await page.getByRole("button", { name: "Review approval" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).dblclick();
+  await readyBar(page).getByRole("button", { name: "Approve" }).dblclick();
   await expect(page.getByRole("status").getByText("Confirmed")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Confirmed" })).toBeFocused();
   expect((await calls(page)).map(([name]) => name)).toEqual(["prepare", "confirm"]);
@@ -57,7 +58,7 @@ test("Approve sends once, however often it is pressed, and says what came back",
 test("without an answer nobody is told to send it again: the receipts keep it, with Check status", async ({ page, baseURL }) => {
   await open(page, baseURL!, "state=approve&viewer=approver&answer=lost");
   await page.getByRole("button", { name: "Review approval" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
+  await readyBar(page).getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText(/No answer arrived\. Open Your receipts/)).toBeVisible();
   await page.getByText("Your receipts", { exact: true }).click();
   await expect(page.getByText("No result yet")).toBeVisible();
@@ -70,14 +71,14 @@ test("receipts that are already open read again after an attempt, so they never 
   await page.getByText("Your receipts", { exact: true }).click();
   await expect(page.getByText("No result yet")).toBeVisible();
   await page.getByRole("button", { name: "Review approval" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
+  await readyBar(page).getByRole("button", { name: "Approve" }).click();
   await expect.poll(async () => (await calls(page)).map(([name]) => name)).toEqual(["list", "prepare", "confirm", "list"]);
 });
 
 test("a pending action asks to be checked, not repeated", async ({ page, baseURL }) => {
   await open(page, baseURL!, "state=release&viewer=donor&answer=pending");
   await page.getByRole("button", { name: "Review release" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Release" }).click();
+  await readyBar(page).getByRole("button", { name: "Release" }).click();
   await expect(page.getByText(/Do not send it again/)).toBeVisible();
   await page.getByRole("button", { name: "Check status" }).click();
   await expect(page.getByRole("status").getByText("Confirmed")).toBeVisible();

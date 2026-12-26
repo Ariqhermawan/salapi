@@ -56,6 +56,7 @@ import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { failureSentence } from "@/lib/spend-check";
 import styles from "./PrototypeCreateCauseScreen.module.css";
+import { Guarded } from "@/components/PressGuard";
 
 /** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version, and
  *  drawn by the server with the form, so a hard load does not grow the preview in once the JS comes (17 Dec 2026). */
@@ -1493,7 +1494,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       place={location.trim()} />}
     {portalHost && (reviewOpen || feeStory) && createPortal(<>
     {reviewOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !pendingPublish) void closeLaunchReview(); }}>
-        <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="launch-confirm-title">
+        <Guarded className={styles.sheet} step={String(pendingPublish)} role="dialog" aria-modal="true" aria-labelledby="launch-confirm-title">
         <div className={styles.handle} /><h2 id="launch-confirm-title">{pendingPublish ? c("Checking your launch") : c("Launch cause?")}</h2>
         <p>{live ? pendingPublish ? c("The transaction was sent. Do not submit the cause again while its status is pending.") : c("Confirm the exact Testnet transaction and make the cause page public.") : c("This prototype flow is local only. No cause will be published and no funds will move.")}</p>
         {live && launchSummary && !pendingPublish && <p className={styles.hint}>{launchSummary}</p>}
@@ -1503,7 +1504,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         {live && pendingPublish && transactionLink && <a href={transactionLink} target="_blank" rel="noreferrer">{c("View pending transaction")}</a>}
         <Btn disabled={saving} onClick={() => live ? pendingPublish ? void reconcileLaunch() : void confirmLaunch() : void finishLocalPreview()}>{saving ? pendingPublish ? c("Checking…") : c("Confirming…") : live ? pendingPublish ? c("Check status") : c("Confirm launch") : c("Finish local preview")}</Btn>
         {!pendingPublish && <button type="button" onClick={() => live ? void closeLaunchReview() : setReviewOpen(false)}>{c("Go back")}</button>}
-      </section>
+      </Guarded>
     </div>}
     {feeStory && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setFeeStory(null); }}>
       <section className={`${styles.sheet} ${styles.storySheet}`} role="dialog" aria-modal="true" aria-label={c("Organizer fee")}>

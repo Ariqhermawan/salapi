@@ -43,6 +43,7 @@ import { circlesCopy } from "@/lib/i18n/revamp-circles";
 import { SEED_CIRCLES } from "@/lib/circles/seed";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import CampaignDonationBadge from "@/components/CampaignDonationBadge";
+import { Guarded } from "@/components/PressGuard";
 import { useCirclesSignupIdentity } from "@/lib/ui/useCirclesSignupIdentity";
 import { useLegacyXlmDollars } from "@/lib/ui/useLegacyXlmDollars";
 const styles = { ...baseStyles, ...detailStyles };
@@ -872,12 +873,12 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     </div>
     {initialReport && id ? <CampaignReportSheet campaignId={id} /> : null}
     {confirm && !donationReview && <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Confirm cause transaction" style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(11,18,32,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, boxSizing: "border-box", overflowY: "auto" }}>
-      <Card style={{ maxWidth: 420, width: "100%", minHeight: 0, maxHeight: "100%", boxSizing: "border-box", overflowY: "auto", overscrollBehavior: "contain" }}><div style={group}><span className={styles.eyebrow}>{isLocalPreview ? "Local preview" : "Testnet transaction"}</span><h2 style={{ fontSize: 24, fontWeight: 750, letterSpacing: "-.04em" }}>Review before confirming</h2><p className={styles.muted} style={{ overflowWrap: "anywhere" }}>{confirm.label}</p>
+      <Card style={{ maxWidth: 420, width: "100%", minHeight: 0, maxHeight: "100%", boxSizing: "border-box", overflowY: "auto", overscrollBehavior: "contain" }}><Guarded style={group}><span className={styles.eyebrow}>{isLocalPreview ? "Local preview" : "Testnet transaction"}</span><h2 style={{ fontSize: 24, fontWeight: 750, letterSpacing: "-.04em" }}>Review before confirming</h2><p className={styles.muted} style={{ overflowWrap: "anywhere" }}>{confirm.label}</p>
         {confirm.feeStroops && <p className={styles.muted}>Maximum network fee: {formatStroops(confirm.feeStroops)} Testnet XLM</p>}
         {!isLocalPreview && <p className={styles.muted}>This review expires in 2 minutes. Prepare it again if it expires.</p>}
         {error && <p role="alert">{error}</p>}<Btn disabled={busy} loading={busy} onClick={() => void execute()}>{busy ? "Confirming…" : isLocalPreview ? "Confirm local example" : "Confirm transaction"}</Btn>
         <Btn kind="secondary" disabled={busy} onClick={cancelConfirm}>Cancel</Btn>
-      </div></Card>
+      </Guarded></Card>
     </div>}
     </div>
     {donationAmountCampaign && !donationReview && !done?.donation ? <CampaignDonationAmountStage campaign={donationAmountCampaign} circleId={donationAmountCircleId} displayTitle={donationAmountTitle} amount={donationAmount}
@@ -940,11 +941,11 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       </article>
 
       {error && <p className={styles.error} role="alert">{error}</p>}
-      <div className={styles.donationReviewActions} data-testid="d4-donation-review-actions">
+      <Guarded className={styles.donationReviewActions} data-testid="d4-donation-review-actions">
         <Btn size="md" style={{ minHeight: 52, paddingInline: 10, borderRadius: 15, background: "#4260de", boxShadow: "none" }}
           disabled={busy || submission.locked} loading={busy} onClick={() => void execute()}>{busy ? "Waiting for Testnet…" : isLocalPreview ? "Confirm local example" : "Confirm Testnet donation"}</Btn>
         <Btn kind="ghost" size="sm" style={{ minHeight: 44, paddingInline: 6, color: "#3155dc" }} disabled={busy} onClick={cancelConfirm}>Change amount</Btn>
-      </div>
+      </Guarded>
     </section> : null}
     {done?.donation ? <section className={styles.donationStage} data-testid="d4-donation-receipt" aria-label="Donation receipt">
       <header className={styles.donationStageHeader}>
