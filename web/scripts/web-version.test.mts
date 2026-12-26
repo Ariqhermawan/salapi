@@ -53,7 +53,7 @@ test("the web version is opt-in: every rule waits for the cookie and a computer,
     if (/^ {2}[^ }/]/.test(line)) assert.match(line, /^ {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\)/, line);
   }
   assert.match(read("../app/layout.tsx"), /data-view=\{webView \? "web" : undefined\}/);
-  assert.match(read("../proxy.ts"), /request\.cookies\?\.get\("salapi_view"\)\?\.value === "web"/);
+  assert.match(read("../proxy.ts"), /buildCsp\(nonce, googleSignIn, !adminHost && isWebView\(request\.cookies\?\.get\(WEB_VIEW_COOKIE\)\?\.value\)\)/);
 });
 
 test("Quick donate sends nothing itself: it frames the app's own donate route and never changes the flow", () => {
@@ -1330,8 +1330,8 @@ test("Sign in in the web version on a computer is the welcome itself; the email 
   const stage = readFileSync(new URL("../components/web/WebSignInStage.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../components/screens/SignInPreview.module.css", import.meta.url), "utf8");
   assert.match(screen, /const web = useWebLayoutShown\(\);/);
-  // Ariq, 23 Dec 2026: Welcome A v2, the same component. The email form, the admin host and a build without sign-in keep the card.
-  assert.match(screen, /if \(web && !emailMode && !adminHost && \(configured \|\| googleHarness\)\) return <WebSignIn first=\{catalog\} atSignIn=\{\{/);
+  // Ariq, 23 Dec 2026: Welcome A v2, the same component, also on the admin host since 26 Dec. The email form and a build without sign-in keep the card.
+  assert.match(screen, /if \(web && !emailMode && \(configured \|\| googleHarness\)\) return <WebSignIn first=\{catalog\} atSignIn=\{\{/);
   const web = readFileSync(new URL("../components/web/WebSignIn.tsx", import.meta.url), "utf8");
   assert.match(web, /return <Welcome catalog=\{catalog\} atSignIn=\{atSignIn\} \/>;/);
   // Read by the server once; the browser asks again only without it, or after a gift.

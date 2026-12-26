@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { Suspense } from "react";
 import SignInScreen from "@/components/screens/SignInScreen";
+import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { googleSignInPlan } from "@/lib/auth/google-own-domain";
 import { openHomeCauses } from "@/lib/home-campaigns";
 import { referralCodeFromNext } from "@/lib/referral";
@@ -39,11 +40,13 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const request = await headers();
   const googleButton = googleSignInPlan({ userAgent: request.get("user-agent") ?? "", maxTouchPoints: 0, standalone: false,
     origin: `${request.get("x-forwarded-proto") ?? "https"}://${request.get("host")}` }, googleHarness?.ownOrigin).button;
+  // The admin host has only this page of the app, so what leads elsewhere from it opens the app's own address.
+  const appUrl = isAdminHost(hostHeaderName(request.get("host"))) ? new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").origin : "";
   // The web version tells the causes as the welcome does; a phone is sent only their photos.
   const web = isWebView((await cookies()).get(WEB_VIEW_COOKIE)?.value);
   return (
     <Suspense fallback={null}>
-      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} googleButton={googleButton} photos={photos} catalog={web ? catalog : null} />
+      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} googleButton={googleButton} photos={photos} catalog={web ? catalog : null} appUrl={appUrl} />
     </Suspense>
   );
 }

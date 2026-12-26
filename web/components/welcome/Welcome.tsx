@@ -42,8 +42,9 @@ const onReducedMotion = (change: () => void) => {
 };
 
 /** The welcome as Sign in's own computer layout (components/web/WebSignIn, Ariq 23 Dec 2026): Google goes on to that
- *  page's `next`, Continue as guest leaves it the way Not now does, and it says who invited the person and what failed. */
-export type WelcomeAtSignIn = GoogleAtSignIn & { next: string; busy: boolean; error: string | null; onGuest(): void };
+ *  page's `next`, Continue as guest leaves it the way Not now does, and it says who invited the person and what failed.
+ *  `appUrl`: the app's own address on the admin host, which has no cause pages, so a cause opens there; "" on the app. */
+export type WelcomeAtSignIn = GoogleAtSignIn & { next: string; busy: boolean; error: string | null; onGuest(): void; appUrl: string };
 
 type Popup = { cause: HomeCause; story: boolean; photo: number } | null;
 
@@ -160,7 +161,10 @@ export default function Welcome({ catalog, atSignIn }: { catalog: HomeCauseCatal
   const signingIn = !!atSignIn;
   useEffect(() => { if (!signingIn) router.prefetch("/signin"); }, [router, signingIn]);
   // Gifts waiting to toast go with the popup open: its own feed shows them.
-  const open = (mode: "photos" | "story") => { if (cause) { setToasts([]); setPopup({ cause, story: mode === "story", photo: story.at }); } };
+  const open = (mode: "photos" | "story") => {
+    if (cause && atSignIn?.appUrl) return void window.open(`${atSignIn.appUrl}/cause/${cause.id}`, "_blank", "noopener");
+    if (cause) { setToasts([]); setPopup({ cause, story: mode === "story", photo: story.at }); }
+  };
   const close = useCallback(() => setPopup(null), []);
   const popupCause = popup ? causes.find(item => item.id === popup.cause.id) ?? null : null;
 
