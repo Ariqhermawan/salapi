@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 260,
+    date: "2026-12-27",
+    items: {
+      en: ["You can now edit your cause after launch. Tap the gear on your cause, then Edit cause: for the first 15 minutes you can change the title, goal, story and cover photo."],
+      tl: ["Puwede mo nang i-edit ang fundraiser mo pagka-launch. I-tap ang gear sa fundraiser mo, tapos I-edit ang fundraiser: sa unang 15 minuto, puwede mong baguhin ang title, goal, kuwento at cover photo."],
+      id: ["Galang dana kini bisa diubah setelah diluncurkan. Ketuk ikon gerigi di galang danamu, lalu Ubah galang dana: selama 15 menit pertama kamu bisa mengubah judul, target, cerita, dan foto sampul."],
+      vi: ["Bạn có thể sửa mục đích sau khi ra mắt. Chạm vào biểu tượng bánh răng ở mục đích của bạn, rồi chọn Sửa mục đích: trong 15 phút đầu, bạn có thể đổi tiêu đề, mục tiêu, câu chuyện và ảnh bìa."],
+    },
+  },
+  {
     id: 259,
     date: "2026-12-27",
     items: {
