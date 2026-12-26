@@ -131,7 +131,7 @@ function world(setup: { env?: Record<string, string | undefined>; access?: strin
   }
 
   const names = new Map<string, string>([["farrel", TO.publicKey()], ["pemilik", FORMER.publicKey()]]);
-  const load = appRequire({ globals: { fetch, Date: FakeDate, process: { ...process, env }, setTimeout: (run: () => void) => setImmediate(run) }, stubs: {
+  const load = appRequire({ globals: { fetch, Date: FakeDate, process: { ...process, env }, /* The waits between two looks at Stellar are skipped, the page's own 0.3 s for its reads is not. */ setTimeout: (run: () => void, ms: number) => ms > 300 ? setImmediate(run) : setTimeout(run, ms) }, stubs: {
     "@stellar/stellar-sdk": { rpc: { ...sdk.rpc, Server } },
     "@/lib/usdc": { USDC_WITHDRAWAL_FEE_WALLET: MAIN.publicKey(), SALAPI_SECOND_FEE_WALLET: SECOND.publicKey(), SALAPI_FORMER_FEE_WALLET: FORMER.publicKey() },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) },
