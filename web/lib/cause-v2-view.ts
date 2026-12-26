@@ -146,7 +146,7 @@ export type PayoutStepState = "Ongoing" | "Paused" | "Closed" | "Done" | "Waitin
 export type PayoutStep = {
   name: "Funding" | "Proof uploaded" | "Donor ratings" | "Funds released";
   state: PayoutStepState | { ratings: number }; tone: ChipTone;
-  note?: "After the goal is reached or the deadline passes." | "At least 3 donors rate the proof.";
+  note?: "After donations close." | "At least 3 donors rate the proof.";
 };
 
 /** The payout steps a donor follows on Proof (prototype `payoutSteps`), read from the one-time stage. */
@@ -170,7 +170,7 @@ export function causeV2PayoutSteps(campaign: CauseV2Campaign, now: string): Payo
     const tone: ChipTone = state === "Done" || state === "Closed" ? "success"
       : typeof state === "object" || state === "Ongoing" ? "info" : index === next ? "warning" : "faded";
     return { name, state, tone,
-      note: index === 1 ? "After the goal is reached or the deadline passes." : index === 2 ? "At least 3 donors rate the proof." : undefined };
+      note: index === 1 ? "After donations close." : index === 2 ? "At least 3 donors rate the proof." : undefined };
   });
 }
 

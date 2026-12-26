@@ -400,7 +400,7 @@ test("the payout screen maps every Cause v2 state onto the source proof steps an
   const funding = payoutCampaign({ state: "Funding" });
   assert.equal(causeV2Proof(funding), "none");
   assert.equal(causeV2ProofOpen(funding), false);
-  assert.deepEqual(causeV2ClaimMissing(funding, true), { key: "Proof opens after the goal is reached or the deadline passes." });
+  assert.deepEqual(causeV2ClaimMissing(funding, true), { key: "Proof opens after donations close." });
   assert.deepEqual(causeV2ClaimMissing(payoutCampaign({ state: "Funding", escrow: "0", total: "0" }), true),
     { key: "Nothing is in escrow yet. Donations land there first." });
 

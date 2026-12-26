@@ -191,6 +191,20 @@ test("Your causes names all six states of a Cause v5, with the tone its chip wea
   assert.deepEqual(standing({ state: "Frozen" }), ["Stopped", "refund"]);
 });
 
+test("Your causes says the goal is met and the cause still open only while it takes gifts", () => {
+  const { addOwnedCauses } = ownedList(), now = 1_800_000_000_000, config = { fundingDeadline: "1800086400" };
+  const met = (row: Record<string, unknown>, controls?: Record<string, unknown>) => addOwnedCauses(null, reads({ ...row, controls }), now).causes[0].goalMet;
+  // 101 given of 100, 98.98 after the fee: the contract still takes a gift.
+  const v3 = (change: Record<string, unknown> = {}) => ({ v3: { ...NONE, causes: [earlier(9, { config, state: "Funding", total: "1010000000", netTotal: "989800000", ...change })] } });
+  assert.equal(met(v3()), true);
+  for (const change of [{ total: "999999999", netTotal: "980000000" }, { netTotal: "1000000000" }, { paused: true }, { state: "AwaitingProof" }, { config: { fundingDeadline: "1800000000" } }])
+    assert.equal(met(v3(change)), false, JSON.stringify(change));
+  assert.equal(met(v3(), { held: ["v3-9"], hidden: [] }), false, "an admin holds it");
+  const v5 = (change: Record<string, unknown> = {}) => ({ v5: { ok: true, rows: [v5Row(7, { donatedUnits: "1000000000", ...change })] } });
+  assert.equal(met(v5()), true);
+  for (const change of [{ donatedUnits: "999999999" }, { state: "Ended" }, { state: "Paused" }, { held: { withdraw: false, proof: false, paused: true } }]) assert.equal(met(v5(change)), false, JSON.stringify(change));
+});
+
 test("Your causes lists every Cause v5 beside the earlier ones, newest first, each figure in its own money", async () => {
   const { loadOwnedCauses } = ownedList(reads({ v2: { ...NONE, causes: [earlier(3)] }, v4: { ...NONE, causes: [earlier(300)] },
     v5: { ok: true, rows: [5, 4, 3, 2, 1].map(id => v5Row(id, { donatedUnits: String(id * 10_000_000) })) } }));

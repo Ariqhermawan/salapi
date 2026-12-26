@@ -47,6 +47,7 @@ import type { CauseBudgetLine } from "@/lib/cause-budget";
 import type { CausePartner } from "@/lib/cause-partner";
 import { causeApiNamespace, causeGoalMetStillOpen, causeRaisedUnits, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
@@ -486,7 +487,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   const go = (to: string) => { setOptions(false); router.push(to); };
   const link = typeof window === "undefined" ? `/cause/${savedId}` : `${window.location.origin}/cause/${savedId}`;
-  const reachNote = [reach.donors > 0 ? (reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") })) : t("No donors yet"),
+  const goalMet = canDonate && causeGoalMetStillOpen({ ...campaign, id: routeId });
+  // The picture has a full bar then too, so it says the cause is still open.
+  const reachNote = [goalMet ? causesCopy(locale, "Goal met, still open") : "", reach.donors > 0 ? (reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") })) : t("No donors yet"),
     reach.daysLeft && reach.daysLeft > 0 ? (reach.daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: reach.daysLeft })) : ""].filter(Boolean).join(" · ");
   const drawPoster = useCallback(() => drawCausePoster({
     eyebrow: t("Organized by {name}", { name: organizerName }), cover: media.cover, title: campaign.title,
@@ -678,7 +681,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           <span aria-hidden="true">·</span>
           <span>{reach.donors > 0 ? reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") }) : t("No donors yet")}</span>
         </p>
-        {canDonate && causeGoalMetStillOpen({ ...campaign, id: routeId }) && <p className={styles.reach} data-testid="cause-goal-met">{t("The goal is reached, and you can still give.")}</p>}
+        {goalMet && <p className={styles.reach} data-testid="cause-goal-met">{t("The goal is reached, and you can still give.")}</p>}
         {!standing && staged && <p className={`${styles.reach}`}>{t("Paid out in {n} stages, each after donors rate its proof.", { n: campaign.stages.length })}</p>}
         {standing && <div className={styles.standing} role="status">
           <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>

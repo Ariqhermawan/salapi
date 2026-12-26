@@ -79,3 +79,14 @@ for (const locale of LOCALES) test(`computer: Home, Donate and the popup say it 
   await whole(said(page, locale), "the welcome");
 });
 });
+
+for (const locale of LOCALES) test(`Your causes says it to the organizer, on a phone and a computer (${locale})`, async ({ page, baseURL }) => {
+  await page.context().addCookies([["salapi_locale", locale], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+  for (const size of [{ width: 360, height: 640 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(size);
+    if (size.width > 1000) await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+    await page.goto("/qa-your-causes", { waitUntil: "domcontentloaded" });
+    // Its second sample cause: 1,000 given of 1,000, and open.
+    await whole(page.locator('[data-cause="v5-2"]').getByText(causesCopy(locale, "Goal met, still open")).locator("visible=true"), `${size.width} px`);
+  }
+});

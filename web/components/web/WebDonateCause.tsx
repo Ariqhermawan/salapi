@@ -27,8 +27,9 @@ export function WebDonatePhoto({ cover, loading = false, label, children }: { co
  * signing in, beside the form, as Send and Tip have their card. Its photo, category, title, place and figures, read with
  * the page. Shown only on a computer with the web version (data-web-only); a phone and the Donate popup never mount it.
  */
-export default function WebDonateCause({ routeId, campaign, cover, place, usdc, now }: {
+export default function WebDonateCause({ routeId, campaign, cover, place, usdc, now, open }: {
   routeId: string; campaign: CauseV2Campaign; cover: string | null; place?: string; usdc: boolean; now: string;
+  /** This screen takes a gift now. The panel also stands beside "This cause has ended", paused, held and archived. */ open: boolean;
 }) {
   const t = useCauseCopy();
   // The cause page's own figures ("285.12 USDC"), exact for a USDC cause; an XLM cause reads in the XLM it holds.
@@ -39,7 +40,7 @@ export default function WebDonateCause({ routeId, campaign, cover, place, usdc, 
   const raised = money(causeRaisedUnits(campaign));
   const facts = [
     hasGoal ? t("{raised} raised of {goal}", { raised, goal: money(campaign.goal) }) : t("{amount} raised", { amount: raised }),
-    causeGoalMetStillOpen({ ...campaign, id: routeId }) ? t("The goal is reached, and you can still give.") : "",
+    open && causeGoalMetStillOpen({ ...campaign, id: routeId }) ? t("The goal is reached, and you can still give.") : "",
     donors > 0 ? donors === 1 ? t("1 donor") : t("{n} donors", { n: donors.toLocaleString("en-US") }) : t("No donors yet"),
     daysLeft ? daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: daysLeft }) : "",
   ].filter(Boolean).join(" · ");

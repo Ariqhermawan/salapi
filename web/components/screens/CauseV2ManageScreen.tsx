@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
   RiShieldCheckLine } from "@remixicon/react";
-import { causeApiNamespace, causeRaisedUnits, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeApiNamespace, causeGoalMetStillOpen, causeRaisedUnits, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_HELD } from "@/lib/cause-controls";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
@@ -488,6 +488,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
 
   const goalPercent = causeV1ProgressPercent(causeRaisedUnits(campaign), campaign.goal);
   const raised = amount(causeRaisedUnits(campaign));
+  const goalMet = campaign.state === "Funding" && causeGoalMetStillOpen({ ...campaign, id: routeId })
+    ? <p className={styles.balanceNote} data-testid="cause-goal-met">{c("Donors gave the full goal. This cause closes when the amount after fees reaches it too, or at the deadline.")}</p> : null;
   // Every organizer action on the cause, in the source's order (manageActions).
   const hubRows: Array<{ title: string; sub: string; detail?: string; info?: boolean; icon: typeof RiShieldCheckLine; path: string }> = [
     ...(view?.owner ? [{ title: c("Edit cause"), sub: campaign.config.recurring
@@ -562,6 +564,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <p className={styles.progressLabel}>{BigInt(causeRaisedUnits(campaign)) === 0n ? c("0 USDC raised · No donors yet")
             : "unknown" in raised ? raised.primary : c("{percent} of goal · {raised} raised", { percent: `${Number(goalPercent.toFixed(2))}%`, raised: raised.primary })}</p>
           {BigInt(causeRaisedUnits(campaign)) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
+          {goalMet}
         </section>
         {usdcWarning}
         <div className={styles.shareSlot}><button type="button" className={styles.primaryButton} onClick={() => void share()}>{c("Share")}</button></div></WebColumn>
@@ -614,6 +617,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
               <p className={styles.statNote}>{campaign.config.organizerFeeBps ? c("{percent} of what is raised", { percent: feePercent }) : c("You take no fee on this cause")}</p></div>
           </div>
           {released > 0n && <p className={styles.balanceNote}>{c("{released} released so far · {escrow} in escrow", { released: amount(released.toString()).primary, escrow: inEscrow.primary })}</p>}
+          {goalMet}
         </section></WebColumn>
 
         <WebColumn className={styles.webMain}>{campaign.config.recurring && <section className={styles.card}>
@@ -632,7 +636,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
         <section className={styles.card}>
           <h2 className={styles.cardTitle}>{staged ? `${stageName} · ${campaign.stages[turn].title}` : c("Payout steps")}</h2>
           <p className={styles.intro}>{!staged ? c("Funds stay in escrow until every step is done.")
-            : campaign.state === "Funding" || empty ? c("The first stage opens after the goal is reached or the deadline passes.")
+            : campaign.state === "Funding" || empty ? c("The first stage opens after donations close.")
               : turn < campaign.stages.length - 1
                 ? c("{amount} stays in escrow until these steps are done. Then the next stage opens.", { amount: amount(campaign.stages[turn].grossFunded).primary })
                 : c("{amount} stays in escrow until these steps are done.", { amount: amount(campaign.stages[turn].grossFunded).primary })}</p>
@@ -641,7 +645,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
               {STEP_NAMES.map((name, index) => {
                 // K14: the benefit is claimed on its own after release, so its step waits for claim_fee.
                 const status = index === 2 && proofState === "released" && feeStage >= 0 ? "Waiting" : STEPS[proofState][index];
-                const noteText = index === 0 ? staged && turn > 0 ? c("After stage {n} is paid.", { n: turn }) : c("After the goal is reached or the deadline passes.")
+                const noteText = index === 0 ? staged && turn > 0 ? c("After stage {n} is paid.", { n: turn }) : c("After donations close.")
                   : index === 1 ? c("3 ratings minimum, from donors.") : "";
                 return <li key={name} className={styles.step}>
                   <span className={styles.stepMain}><span><span className={styles.stepName}>{c(name)}</span>{noteText && <span className={styles.stepNote}>{noteText}</span>}</span></span>

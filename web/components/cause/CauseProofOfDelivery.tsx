@@ -64,8 +64,8 @@ export default function CauseProofOfDelivery({ campaign, namespace, activity, cl
         <span className={styles.sub}>({ratingTotals.count})</span></span>}
     </div>
     {stagesWithProof.length === 0 ? <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginTop: 8 }}>{staged
-      ? t("No proof yet. The organizer sends proof for each stage, starting after the goal is reached or the deadline passes.")
-      : t("No proof yet. The organizer sends it after the goal is reached or the deadline passes.")}</p>
+      ? t("No proof yet. The organizer sends proof for each stage, starting after donations close.")
+      : t("No proof yet. The organizer sends it after donations close.")}</p>
       : <ol className={styles.pfLine}>{stagesWithProof.map(index => {
         const stage = campaign.stages[index];
         const proof = proofs[index];
