@@ -74,7 +74,7 @@ const readSnapshot = () => readSnapshotState().catch(error => { console.error("[
 
 /** On a page that does not wait for Stellar: what is not read by then is undefined, and comes with the fresh page behind it. */
 const soon = <T,>(read: Promise<T>): Promise<T | undefined> =>
-  Promise.race([read, new Promise<undefined>(done => { AbortSignal.timeout(300).addEventListener("abort", () => done(undefined)); })]);
+  Promise.race([read, new Promise<undefined>(done => { setTimeout(done, 300, undefined); })]);
 /** A move under way, or sent less than a minute before the ledger was read: what the wallet holds may still have changed. */
 const movedSince = (moves: FeeWalletsData | undefined, readAt: string) => !moves || Array.isArray(moves.moves)
   && moves.moves.some(move => move.status === "sending" || Date.parse(move.sentAt ?? "") > Date.parse(readAt) - 60_000);
