@@ -53,7 +53,7 @@ const rows = {
   tier0: ["Default preview tier. No verification or documents.", "Default preview tier. Walang verification o documents.", "Level preview default. Tanpa verifikasi atau dokumen.", "Cấp xem trước mặc định. Không cần xác minh hay giấy tờ."],
   tier1: ["Planned basic identity checks. Not granted by this demo.", "Planong basic identity checks. Hindi ito ibinibigay ng demo.", "Rencana cek identitas dasar. Simulasi ini tidak memberikannya.", "Dự kiến kiểm tra danh tính cơ bản. Bản mô phỏng này không mở cấp này."],
   tier2: ["Planned enhanced checks plus three closed circles with verified delivery and no unresolved disputes.", "Planong enhanced checks, dagdag ang tatlong closed circle na may verified delivery at walang open na dispute.", "Rencana cek lanjutan, plus tiga circle yang sudah selesai dengan penyaluran terverifikasi dan tanpa sengketa yang belum beres.", "Dự kiến kiểm tra nâng cao cùng ba circle đã đóng, giao nhận được xác minh và không còn tranh chấp chưa xử lý."],
-  verifyIdentity: ["Verify your identity", "I-verify ang identity mo", "Verifikasi identitas kamu", "Xác minh danh tính của bạn"],
+  verifyIdentity: ["Verify your identity", "I-verify ang identity mo", "Verifikasi identitas kamu", "Xác minh danh tính"],
   applicantType: ["Account type", "Uri ng account", "Jenis akun", "Loại tài khoản"],
   individual: ["Individual", "Individual", "Individu", "Cá nhân"],
   ngo: ["NGO", "NGO", "NGO", "NGO"],

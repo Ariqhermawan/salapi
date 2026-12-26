@@ -50,7 +50,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
     ],
   },
   tl: {
-    title: "Mga tanong tungkol sa USDC", privacy: "Privacy", terms: "Mga tuntunin",
+    title: "Mga tanong sa USDC", privacy: "Privacy", terms: "Mga tuntunin",
     guides: [
       { title: "Ano ang USDC?", body: [
         "Ang USDC ay stablecoin na US dollar na inilalabas ng Circle. Sa Salapi ngayon, Testnet USDC sa Stellar Testnet ang ginagamit mo. Walang halagang pera ang Testnet USDC at hindi ito puwedeng ipagpalit sa totoong pera.",

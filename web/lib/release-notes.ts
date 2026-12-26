@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 251,
+    date: "2026-12-26",
+    items: {
+      en: ["On small phones, Account details no longer slides sideways, and three page titles that were cut off in Tagalog and Vietnamese now fit."],
+      tl: ["Sa maliliit na phone, hindi na dumudulas pakaliwa o pakanan ang Account details, at kasya na ang tatlong pamagat ng page na naputol dati sa Tagalog at Vietnamese."],
+      id: ["Di HP kecil, Detail akun tidak lagi bergeser ke samping, dan tiga judul halaman yang terpotong dalam bahasa Tagalog dan Vietnam kini muat."],
+      vi: ["Trên điện thoại nhỏ, trang Chi tiết tài khoản không còn trượt sang ngang, và ba tiêu đề trang từng bị cắt trong tiếng Tagalog và tiếng Việt nay đã hiện đủ."],
+    },
+  },
+  {
     id: 250,
     date: "2026-12-26",
     items: {

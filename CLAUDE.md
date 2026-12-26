@@ -104,6 +104,7 @@ Daftar suite yang dijalankan CI ada di `.github/workflows/ci.yml`.
 | Teks layar ada di `lib/i18n` dalam 4 bahasa | lint `salapi/untranslated-text` |
 | Tanggal selalu menyebut zona waktu | lint `salapi/date-time-zone` |
 | Data yang gagal dibaca bukan daftar kosong atau nol | lint `salapi/unread-as-empty` |
+| Setiap halaman di `app/` muat di HP pendek (4 bahasa) dan komputer kecil | `e2e/every-screen-fit.spec.ts` |
 | Tabel baru mengaktifkan RLS dan memberi grant ke `service_role` | `npm run test:rules` |
 | Rute dan berkas di peta fitur masih ada | `npm run test:rules` |
 | Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` |
