@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { causeCopy } from "../lib/i18n/cause-v42";
 import { causeV5GiveCopy } from "../lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "../lib/i18n/cause-v5-refund";
@@ -257,12 +257,20 @@ for (const locale of LOCALES) test(`the stories behind the fee rows tell of the 
 // Both parts of a v5 tip's 2% go to Salapi's own two wallets, so its sheet names no disaster aid (every other cause's i does).
 const TIP_TOLD = { en: "98% goes to the organizer, 2% to Salapi.", tl: "98% sa organizer, 2% sa Salapi.", id: "98% untuk penggalang dana, 2% untuk Salapi.", vi: "98% cho người tổ chức, 2% cho Salapi." };
 const OLD_TIP = /\b1\s?%|vault|disaster|sakuna|bencana|thiên tai/i;
+/** Two rows since the owner's note of 26 Dec 2026, following the amount: the organizer's part, then Salapi's. */
+async function tellsBoth(tip: Locator, locale: (typeof LOCALES)[number]) {
+  const rows = tip.getByRole("group", { name: TIP_TOLD[locale] }).locator("p"), typed = tip.getByTestId("cause-v2-tip-amount");
+  await expect(rows).toHaveText([/@.+\$0\.0098%$/, /Salapi.*\$0\.002%$/]);
+  await typed.fill("2");
+  await expect(rows).toHaveText([/\$1\.9698%$/, /\$0\.042%$/]);
+  await typed.fill("");
+}
 
 for (const locale of LOCALES) test(`the tip sheet tells of the same 2% for Salapi (${locale})`, async ({ page }) => {
   await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25',");
   await page.locator(".tipLine button").first().click();
   const sheet = page.getByTestId("cause-v2-tip-sheet");
-  await expect(sheet).toContainText(TIP_TOLD[locale]);
+  await tellsBoth(sheet, locale);
   await sheet.locator("button.info").click();
   await expect(sheet).toContainText(causeV5GiveCopy(locale)("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought."));
   expect(await sheet.innerText()).not.toMatch(OLD_TIP);
@@ -347,7 +355,7 @@ test.describe("on a computer", () => {
     const frame = await openPopup(page, locale);
     await frame.locator(".tipLine button").first().click();
     const dialog = page.getByTestId("web-quick-tip");
-    await expect(dialog).toContainText(TIP_TOLD[locale]);
+    await tellsBoth(dialog, locale);
     await dialog.locator("button.info").click();
     await expect(dialog).toContainText(causeV5GiveCopy(locale)("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought."));
     expect(await dialog.innerText()).not.toMatch(OLD_TIP);

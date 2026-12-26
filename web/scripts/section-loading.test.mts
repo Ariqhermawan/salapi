@@ -432,9 +432,11 @@ test("Google's script loads only on Sign in; Home's guest card is Salapi's own l
   assert.match(source("../components/screens/SignInScreen.tsx"), /<GoogleSignIn config=\{gis\} next=\{next\} fallback/);
 });
 
-test("cause cards prefetch their loading frame except with Data Saver or on a 2G/3G-class connection", () => {
+test("cause cards that open a page prefetch its loading frame except with Data Saver or on a 2G/3G-class connection", () => {
   const code = source("../components/screens/PrototypeCausesScreen.tsx");
-  assert.equal((code.match(/const prefetch = useConnectionAllowsExtras\(\);/g) ?? []).length, 3, "DonateCard, FeaturedCard and SmallCard");
+  // DonateCard and FeaturedCard open the popup (`cause.peek`), whose own links prefetch once it is open; SmallCard always opens the page.
+  assert.equal((code.match(/const prefetch = useConnectionAllowsExtras\(\) && !cause\.peek;/g) ?? []).length, 2, "DonateCard and FeaturedCard");
+  assert.equal((code.match(/const prefetch = useConnectionAllowsExtras\(\);/g) ?? []).length, 1, "SmallCard");
   assert.equal((code.match(/prefetch=\{prefetch \? undefined : false\}/g) ?? []).length, 3);
   assert.match(source("../lib/ui/useConnectionAllowsExtras.ts"), /useSyncExternalStore\(subscribe, \(\) => connectionAllowsExtras\(\{ connection: connection\(\) \}\), \(\) => true\)/);
 });

@@ -423,6 +423,12 @@ export const CAUSE_V42_COPY = {
   "Optional. Say thanks for organizing.": ["Opsyonal. Pasalamatan siya sa pag-organize.", "Opsional. Ucapkan terima kasih karena sudah menggalang dana.", "Không bắt buộc. Cảm ơn người đã tổ chức."],
   "Tip amount · USD": ["Halaga ng tip · USD", "Jumlah tip · USD", "Số tiền tip · USD"],
   "98% goes to the organizer, 2% to Salapi.": ["98% sa organizer, 2% sa Salapi.", "98% untuk penggalang dana, 2% untuk Salapi.", "98% cho người tổ chức, 2% cho Salapi."],
+  // What a tip comes to for each, in the tip's own popup and on Donate under the tip (owner, 26 Dec 2026).
+  "@{name} gets": ["Makukuha ni @{name}", "Diterima @{name}", "@{name} nhận"],
+  "Salapi fee": ["Salapi fee", "Biaya Salapi", "Phí Salapi"],
+  "{amount} to @{name}, {fee} to Salapi (2%)": ["{amount} kay @{name}, {fee} sa Salapi (2%)", "{amount} ke @{name}, {fee} ke Salapi (2%)", "{amount} cho @{name}, {fee} cho Salapi (2%)"],
+  // With a tip added, so its Salapi part is not read into the donation's own fee.
+  "Platform fee on your donation": ["Platform fee sa donation mo", "Biaya platform dari donasimu", "Phí nền tảng cho quyên góp"],
   "Where does a tip go?": ["Saan napupunta ang tip?", "Tip-nya ke mana?", "Tip đi đâu?"],
   "The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause. Salapi's 2% pays for the team and the servers.": ["Hiwalay na bayad ang tip, ise-send agad pagkatapos ng donation mo sa tip router ng Salapi. Pasasalamat ito sa organizer at hindi bahagi ng fundraiser. Ang 2% ng Salapi ay pambayad sa team at sa mga server.", "Tip adalah pembayaran tersendiri, dikirim tepat setelah donasimu lewat router tip Salapi. Ini ucapan terima kasih untuk penggalang dana, bukan bagian dari galang dana. Potongan 2% untuk Salapi membiayai tim dan server.", "Tip là một khoản thanh toán riêng, được gửi ngay sau khoản quyên góp qua bộ định tuyến tip của Salapi. Đây là lời cảm ơn người tổ chức, không thuộc về mục đích. 2% của Salapi trả cho đội ngũ và máy chủ."],
   "Add {amount} tip": ["Idagdag ang {amount} tip", "Tambah tip {amount}", "Thêm tip {amount}"],
@@ -432,7 +438,6 @@ export const CAUSE_V42_COPY = {
   "Sending your {amount} tip…": ["Sine-send ang {amount} tip mo…", "Mengirim tip {amount}…", "Đang gửi tip {amount}…"],
   "Your donation went through.": ["Natanggap na ang donation mo.", "Donasimu sudah masuk.", "Khoản quyên góp của bạn đã thành công."],
   "Tip sent": ["Na-send ang tip", "Tip terkirim", "Đã gửi tip"],
-  "{amount} to @{name}": ["{amount} kay @{name}", "{amount} ke @{name}", "{amount} cho @{name}"],
   "Tip not sent": ["Hindi na-send ang tip", "Tip belum terkirim", "Chưa gửi được tip"],
   "Tips unavailable right now": ["Hindi available ang tip ngayon", "Tip sedang tidak tersedia", "Hiện chưa thể tặng tip"],
   "Tip status unknown": ["Hindi pa alam ang status ng tip", "Status tip belum diketahui", "Chưa rõ trạng thái tip"],

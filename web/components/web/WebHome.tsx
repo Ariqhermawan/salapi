@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { RiAddLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiBookOpenLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -14,8 +14,9 @@ import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
 import { IllustrationChip, NewsDay, NewsMark } from "@/components/vault/DisasterShowcase";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
-import WebQuickDonate from "@/components/web/WebQuickDonate";
-import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
+import { openQuickDonate, useHeldCauses } from "@/components/web/WebCauseLinks";
+import WebCauseStory from "@/components/web/WebCauseStory";
+import { causeStoryPhotos } from "@/components/web/WebStory";
 import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
 import { causePeekAmounts, causeToGo } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
@@ -86,7 +87,8 @@ export function webHomeCauses(causes: HomeCause[], now: string, rows = WEEK_ROWS
  * under the Trending, Almost there and New tabs, "This week on Salapi" beside it, then More causes, the disaster in the
  * news and the way to start a cause. Home draws them inside its own box (PrototypeHomeScreen `web`), beside its wallet
  * card, actions and LIVE strip; CSS shows them on a computer only. A cause opens Quick donate, a popup over Home that
- * starts at $0, never the cause's page.
+ * starts at $0, never the cause's page: its buttons here, and its photo and its title as Donate's cards do (owner, 26 Dec
+ * 2026), links to its page that WebCauseLinks takes over.
  */
 export default function WebHome({ causes, now, mine = false, waiting = false }: { causes: HomeCause[]; now: string;
   /** The organizer's own causes stand over the week's, and take its third row's room; in a short window all of it. */
@@ -97,7 +99,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
   const { prices } = useMarketPrices();
   const checked = validateMarketPrices(prices);
   const dollarsOnly = useCatalogDollarsOnly();
-  const [open, setOpen] = useState<HomeCause | null>(null);
+  useHeldCauses(causes);
   // Under the guest welcome no photo here is seen: none is asked for before its own buttons answer (as HomeCausePicks).
   const covered = useWelcome().open;
   const short = useSyncExternalStore(watchShort, () => matchMedia(SHORT).matches, () => false);
@@ -161,14 +163,15 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
   };
   const actions = (cause: HomeCause, testId: string) => <div className={styles.actions}>
     <Link href={homeCauseHref(cause.id)} className={styles.ghost} draggable={false} data-full-story><RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read story")}</Link>
-    {quick(cause) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => setOpen(cause)} data-testid={testId}>
+    {quick(cause) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => openQuickDonate(cause)} data-testid={testId}>
       {entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" />
     </button> : <Link href={homeCauseHref(cause.id)} className={styles.primary} draggable={false}>{entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
   </div>;
   /** A whole row or card that opens Quick donate (an earlier cause: its page). */
   const opener = (cause: HomeCause, className: string, testId: string, body: ReactNode) => quick(cause)
-    ? <button type="button" className={className} aria-haspopup="dialog" onClick={() => setOpen(cause)} data-testid={testId}><span className="sr-only">{webCopy(locale, "Quick donate")}: </span>{body}</button>
+    ? <button type="button" className={className} aria-haspopup="dialog" onClick={() => openQuickDonate(cause)} data-testid={testId}><span className="sr-only">{webCopy(locale, "Quick donate")}: </span>{body}</button>
     : <Link href={homeCauseHref(cause.id)} className={className}>{body}</Link>;
+  const title = (cause: HomeCause) => <h2><Link href={homeCauseHref(cause.id)} prefetch={false}>{cause.title}</Link></h2>;
   const source = news ? showcaseOf(news)?.news[0] : undefined;
   const illustrated = <IllustrationChip copy={disasterVaultCopy(locale)} className={styles.illustration} />;
 
@@ -183,11 +186,11 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
         })}
       </div> : null}
       {/* A new tab starts at its first cause. */}
-      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null} paused={open !== null} priority={!picked && !covered} covered={covered}>{cause =>
+      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null} priority={!picked && !covered} covered={covered}>{cause =>
         <div className={styles.leadCopy}>
           {/* A div: the avatar draws a div, which a p may not hold. */}
           <div className={styles.leadBy} data-testid="web-hero-organizer">{organizer(cause, 64)}</div>
-          <div className={styles.leadRow}><h2>{cause.title}</h2>{actions(cause, "web-lead-donate")}</div>
+          <div className={styles.leadRow}>{title(cause)}{actions(cause, "web-lead-donate")}</div>
           <p className={styles.leadLine}><b data-trending={trending.has(cause.id) || undefined}>{tagLine(cause)}</b>
             <span>{[donorsLine(cause), daysLine(cause)].filter(Boolean).join(" · ")}</span></p>
           {progress(cause)}
@@ -237,11 +240,11 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
 
     {/* The disaster in the news, with its dated source: the outlet's name beside its own logo, a link to the article. */}
     {news && source ? <article className={styles.news} data-web-only data-testid="web-home-news">
-      <span className={styles.newsPhoto}><MediaImg className={styles.cover} src={news.coverSrc!} alt="" loading="lazy" sizes="720px" minWidth={828} />{illustrated}</span>
+      <WebCauseStory href={homeCauseHref(news.id)} photos={[news.coverSrc!]} className={styles.newsPhoto} sizes="720px" minWidth={828}>{illustrated}</WebCauseStory>
       <div className={styles.newsCopy}>
         <a className={styles.newsSource} href={source.url} target="_blank" rel="noopener noreferrer">
           <NewsMark news={source} size={20} /><b>{source.outlet}</b><span>· <NewsDay day={source.date} /></span><RiArrowRightUpLine size={14} aria-hidden="true" /></a>
-        <h2>{news.title}</h2>
+        {title(news)}
         <div className={styles.newsBy}>{organizer(news, 28)}</div>
         {progress(news)}
         {actions(news, "web-news-donate")}
@@ -255,16 +258,15 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
       <div><h2 id="web-start-title">{webCopy(locale, "Need help for something near you?")}</h2><p>{webCopy(locale, "A photo and your story are enough to begin.")}</p></div>
       <Link href="/create" data-tab-link=""><RiAddLine size={20} aria-hidden="true" />{homeCopy(locale, "Start a cause")}</Link>
     </section>
-
-    {open ? <WebQuickDonate key={open.id} cause={open} onClose={() => setOpen(null)} /> : null}
   </>;
 }
 
 /** One cause on show at a time, gliding sideways between them. Each plays its photos as a story (WebStory.tsx, as
- *  Quick donate's popup does, owner 16 Dec 2026): a tap, a drag or a trackpad swipe steps a photo, and past its last
- *  photo (on its own after 5 s too) the next cause starts at its first, before its first the previous one at its last,
- *  round the row's ends. The arrows, dots and arrow keys jump a whole cause and stop at the ends. Only the cause in view plays, and none while a popup is open. */
-function HeroCarousel({ causes, tab, paused, priority, covered, children }: { causes: HomeCause[]; tab: HomePickKind | null; paused: boolean;
+ *  Quick donate's popup does, owner 16 Dec 2026): the arrows at the photo's sides, a drag or a trackpad swipe step a photo,
+ *  and past its last photo (on its own after 5 s too) the next cause starts at its first, before its first the previous one
+ *  at its last, round the row's ends. A tap opens the cause (owner, 26 Dec 2026). The buttons at the top, the dots and the
+ *  arrow keys jump a whole cause and stop at the ends. Only the cause in view plays, and none while a popup is open. */
+function HeroCarousel({ causes, tab, priority, covered, children }: { causes: HomeCause[]; tab: HomePickKind | null;
   /** The first cause's cover is the page's main picture (no tab picked yet). */
   priority: boolean; covered: boolean; children: (cause: HomeCause) => ReactNode }) {
   const { locale } = useT();
@@ -285,8 +287,13 @@ function HeroCarousel({ causes, tab, paused, priority, covered, children }: { ca
   };
   // A story never stands still (owner check, 16 Dec 2026: a one-cause tab stopped on its last photo): past the row's
   // last photo it starts over at the first cause, before the first it goes round to the last cause's last photo, and a
-  // lone cause plays itself again.
-  const edge = (slide: number, by: 1 | -1) => show((slide + by + count) % count, by < 0);
+  // lone cause plays itself again (its story loops, so with one photo it has no arrows that would turn nothing).
+  const box = useRef<HTMLDivElement>(null);
+  const edge = (slide: number, by: 1 | -1) => {
+    // What had focus in this cause (the arrow just pressed) goes inert with it, as in onKeyDown.
+    if (document.activeElement?.closest("[data-hero-slide]")) box.current?.focus({ preventScroll: true });
+    show((slide + by + count) % count, by < 0);
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
@@ -296,11 +303,11 @@ function HeroCarousel({ causes, tab, paused, priority, covered, children }: { ca
   };
   const panel = tab ? { role: "tabpanel", id: "web-hero-panel", "aria-labelledby": `web-hero-tab-${tab}` } : { role: "group" };
 
-  return <div className={styles.heroCarousel} {...panel} aria-roledescription="carousel" tabIndex={-1} onKeyDown={onKeyDown} data-testid="web-hero">
+  return <div className={styles.heroCarousel} {...panel} aria-roledescription="carousel" tabIndex={-1} onKeyDown={onKeyDown} ref={box} data-testid="web-hero">
     {/* A transform, not a scroll: it lines up again at any width, and only the stories and the buttons move it. */}
     <div className={styles.heroTrack} style={{ transform: `translateX(${-at * 100}%)` }}>
-      {causes.map((cause, slide) => <HeroSlide key={cause.id} cause={cause} current={slide === at} paused={paused} near={!covered && Math.abs(slide - at) <= 1}
-        priority={priority && slide === 0} entry={arrival.to === slide ? arrival : null} onEdge={by => edge(slide, by)}>{children(cause)}</HeroSlide>)}
+      {causes.map((cause, slide) => <HeroSlide key={cause.id} cause={cause} current={slide === at} near={!covered && Math.abs(slide - at) <= 1}
+        priority={priority && slide === 0} entry={arrival.to === slide ? arrival : null} onEdge={count > 1 ? by => edge(slide, by) : undefined}>{children(cause)}</HeroSlide>)}
     </div>
     {count > 1 ? <div className={styles.heroNav}>
       <button type="button" aria-label={webCopy(locale, "Previous cause")} disabled={at === 0} onClick={() => go(at - 1)}><RiArrowLeftSLine size={22} aria-hidden="true" /></button>
@@ -316,15 +323,11 @@ function HeroCarousel({ causes, tab, paused, priority, covered, children }: { ca
 
 /** One cause in the hero: its photos as a story, playing while it is the one in view. The cause in view mounts its
  *  next photo ahead, and its neighbours their first, so neither a step nor a glide waits on a picture. */
-function HeroSlide({ cause, current, paused, near, priority, entry, onEdge, children }: { cause: HomeCause; current: boolean; paused: boolean;
-  near: boolean; priority: boolean; entry: { visit: number; last: boolean } | null; onEdge: (by: 1 | -1) => void; children: ReactNode }) {
-  const photos = causeStoryPhotos(cause);
-  const story = useWebStory(photos.length, { active: current && !paused, onEdge, entry });
+function HeroSlide({ cause, current, near, priority, entry, onEdge, children }: { cause: HomeCause; current: boolean; near: boolean;
+  priority: boolean; entry: { visit: number; last: boolean } | null; onEdge?: (by: 1 | -1) => void; children: ReactNode }) {
   return <div className={styles.heroSlide} role="group" aria-roledescription="slide" aria-label={cause.title} inert={!current} data-hero-slide>
-    <div className={`${styles.heroPhoto} ${story.frameClass}`} {...story.frame}>
-      <WebStoryPhotos story={story} photos={photos} sizes="840px" minWidth={828} loading={near ? "eager" : "lazy"} priority={priority}
-        ahead={current} barsClassName={styles.heroBars} />
-    </div>
+    <WebCauseStory href={homeCauseHref(cause.id)} photos={causeStoryPhotos(cause)} className={styles.heroPhoto} sizes="840px" minWidth={828} loading={near ? "eager" : "lazy"}
+      priority={priority} paused={!current} hints onEdge={onEdge} entry={entry} barsClassName={styles.heroBars} />
     {children}
   </div>;
 }

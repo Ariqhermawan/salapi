@@ -36,7 +36,7 @@ export const CAUSE_V5_GIVE_COPY = {
 
   // Thank you
   "Your {amount} tip went with it": ["Kasama ang {amount} na tip mo", "Tip {amount} kamu ikut terkirim", "Tip {amount} của bạn đã đi cùng"],
-  "@{name} gets it after posting photos of what the money bought.": ["Makukuha ito ni @{name} pagka-post ng photos ng nabili ng pera.", "@{name} menerimanya setelah mengunggah foto hasil belanjanya.", "@{name} nhận được sau khi đăng ảnh những gì đã mua."],
+  "@{name} gets {amount} after posting photos, Salapi {fee} (2%).": ["{amount} kay @{name} pagka-post ng photos, {fee} sa Salapi (2%).", "@{name} menerima {amount} setelah mengunggah foto, Salapi {fee} (2%).", "@{name} nhận {amount} sau khi đăng ảnh, Salapi {fee} (2%)."],
 
   // The fee stories (components/cause/DonorFeeInfo.tsx)
   "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 2% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.": [

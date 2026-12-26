@@ -222,16 +222,21 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
   const sheet = page.getByRole("dialog", { name: "Add an extra tip" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText("Tip @harness_org")).toBeVisible();
-  await expect(sheet.getByText("98% goes to the organizer, 2% to Salapi.")).toBeVisible();
+  // Both parts of the tip, Salapi's 2% too, follow the amount (owner, 26 Dec 2026).
+  const split = sheet.getByRole("group", { name: "98% goes to the organizer, 2% to Salapi." });
   await sheet.getByRole("button", { name: "$1", exact: true }).click();
+  await expect(split.getByRole("img", { name: "$0.98", exact: true })).toBeVisible();
+  await expect(split.getByRole("img", { name: "$0.02", exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Add $1 tip" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(pill).toHaveText("Extra tip $1");
   await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$11.00", exact: true })).toBeVisible();
   await expect(page.getByText("incl. $1 tip")).toBeVisible();
+  await expect(page.getByTestId("donate-tip-split")).toHaveText("$0.98 to @harness_org, $0.02 to Salapi (2%)");
   await readyDonate(page).click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   await expect(page.getByTestId("cause-v2-tip-status")).toHaveAttribute("data-state", "sent");
+  await expect(page.getByTestId("cause-v2-tip-status")).toHaveText("Tip sent$0.98 to @harness_org, $0.02 to Salapi (2%)");
   const names = calls.map(call => call.name).filter(name => /Donation|OrganizerTip$/.test(name) && name !== "causeV2CancelDonation");
   expect(names).toEqual(["causeV2PrepareDonation", "causeV2ConfirmDonation", "prepareOrganizerTip", "confirmOrganizerTip"]);
   expect(calls.find(call => call.name === "causeV2PrepareDonation")?.args).toEqual(["v3-90001", "10.00"]);

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
+import { catalogFreshQuery } from "@/lib/catalog-fresh";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import { openHomeCauses, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
@@ -12,40 +13,66 @@ import { quickDonateCauseId } from "@/lib/web-view";
 /** A computer, as the web version's CSS asks (app/globals.css). */
 const COMPUTER = "(min-width:1024px) and (pointer:fine)";
 
-let openCauses: Promise<HomeCause[]> | null = null;
-/** The open causes, read once per page load and again after a failed read (ponytail: no refresh; a cause that closed
- *  since then still opens Quick donate, whose own flow then says it no longer takes gifts). */
+/** How long the open causes are kept: as long as a catalog's warm copies (lib/catalog-fresh.ts). */
+const KEPT_MS = 120_000;
+let kept: { fresh: string; at: number; causes: Promise<HomeCause[]> } | null = null;
+/** The open causes, read again after a gift anywhere (the screens note it: `noteLiveGift`), after two minutes and after a
+ *  failed or short read. A cause that closed since then still opens Quick donate, whose own flow then says it no longer
+ *  takes gifts. */
 function readOpenCauses(): Promise<HomeCause[]> {
-  openCauses ??= readPublicHomeCauses(new AbortController().signal).then(catalog => {
-    if (catalog.partial) openCauses = null; // A short list is not kept.
+  const fresh = catalogFreshQuery();
+  if (kept && (!fresh || kept.fresh === fresh) && Date.now() - kept.at < KEPT_MS) return kept.causes;
+  const before = kept?.causes;
+  const read = { fresh, at: Date.now(), causes: readPublicHomeCauses(new AbortController().signal).then(catalog => {
+    if (catalog.partial && kept === read) kept = null; // A short list is not kept.
     return openHomeCauses(catalog);
-  }).catch(() => { openCauses = null; return []; });
-  return openCauses;
+  }).catch(() => { if (kept === read) kept = null; return before ?? []; }) };
+  kept = read;
+  return read.causes;
 }
 
-/** The open cause behind a link, or null. A Cause v5 is read by its id: no list has it while it is in preview. */
-const readOpenCause = (id: string): Promise<HomeCause | null> => causeV5RouteId(id) ? readWebCauseV5(id)
-  : readOpenCauses().then(causes => causes.find(item => item.id === id) ?? null);
+let held: readonly HomeCause[] = [];
+/** The causes Home or Donate is showing: their cards and links open Quick donate at once, with the very figures on the card. */
+export function useHeldCauses(causes: readonly HomeCause[]) {
+  useEffect(() => { held = causes; return () => { if (held === causes) held = []; }; }, [causes]);
+}
 
-let quickOpen = false;
+/** The open cause behind a link, or null. A Cause v5 the list lacks (one hidden from the lists, or a list that could not be
+ *  read) is asked for by its id. */
+async function readOpenCause(id: string): Promise<HomeCause | null> {
+  const has = (cause: HomeCause) => cause.id === id;
+  return held.find(has) ?? (await readOpenCauses()).find(has) ?? (causeV5RouteId(id) ? readWebCauseV5(id) : null);
+}
+
+/** The one Quick donate over the page, whichever door it was opened by: a cause's link (below) or Home's own buttons. */
+type Quick = { cause: HomeCause; /** On the full story. */ story?: boolean; /** The photo it opens on. */ photo?: number };
+let quick: Quick | null = null;
+/** Counts each open and close, and each click on a link: a read answered after a later one opens nothing. */
+let turn = 0;
 const quickListeners = new Set<() => void>();
 const watchQuick = (listener: () => void) => { quickListeners.add(listener); return () => { quickListeners.delete(listener); }; };
+function setQuick(next: Quick | null) {
+  turn += 1;
+  quick = next;
+  quickListeners.forEach(listener => listener());
+}
+export const openQuickDonate = (cause: HomeCause) => setQuick({ cause });
 /** Whether Quick donate is open over the page: the stories behind it hold still meanwhile (web Causes, Galeri v2.6). */
 export function useQuickDonateOpen(): boolean {
-  return useSyncExternalStore(watchQuick, () => quickOpen, () => false);
+  return useSyncExternalStore(watchQuick, () => quick !== null, () => false);
 }
 
 /**
  * Quick donate everywhere in the web version (owner, 16 Dec 2026: a cause opens in a popup, not on its page, for people
- * who just want to give). On a computer, a plain click on a link to a cause's page (Causes cards, profiles,
+ * who just want to give). On a computer, a plain click on a link to a cause's page (Home's and Causes' cards, profiles,
  * Activity) opens Quick donate over the screen instead, and so does a cause page's own Donate (marked
  * `data-quick-donate`; owner, 16 Dec 2026: as from Causes and Home). Read story on a Causes card (marked `data-quick-story`)
- * opens it on the full story (Galeri v2.6). Links marked `data-full-story`, the popup's own links, a click with a
+ * opens it on the full story (Galeri v2.6), and a card's photo (`data-story-open`, WebCauseStory) on that photo. Links marked `data-full-story`, the popup's own links, a click with a
  * modifier key and a cause no longer open still go to the page.
  */
 export default function WebCauseLinks() {
   const router = useRouter();
-  const [open, setOpen] = useState<{ cause: HomeCause; story: boolean } | null>(null);
+  const open = useSyncExternalStore(watchQuick, () => quick, () => null);
 
   useEffect(() => {
     const computer = window.matchMedia(COMPUTER);
@@ -55,12 +82,16 @@ export default function WebCauseLinks() {
       if (!link || (link.target && link.target !== "_self") || link.closest("[data-full-story], [data-testid=\"web-quick-donate\"]")) return;
       const id = quickDonateCauseId(link.href, window.location.href, link.hasAttribute("data-quick-donate"));
       if (!id) return;
-      const story = link.hasAttribute("data-quick-story");
+      const story = link.hasAttribute("data-quick-story"), photo = Number(link.dataset.storyOpen) || 0;
       // Before Next's Link (a capture listener on the document runs first): the page does not open.
       event.preventDefault();
       event.stopPropagation();
+      // A photo's link is hidden from a keyboard: closing the popup comes back to the card's title instead.
+      if (link.dataset.storyOpen !== undefined) link.closest("article, [data-hero-slide]")?.querySelector<HTMLElement>(":is(h2, h3) a")?.focus({ preventScroll: true });
+      const asked = turn += 1, from = window.location.pathname;
       void readOpenCause(id).then(cause => {
-        if (cause) setOpen({ cause, story });
+        if (turn !== asked || window.location.pathname !== from) return;
+        if (cause) setQuick({ cause, story, photo });
         else router.push(new URL(link.href).pathname);
       });
     };
@@ -82,10 +113,5 @@ export default function WebCauseLinks() {
     };
   }, [router]);
 
-  useEffect(() => {
-    quickOpen = open !== null;
-    quickListeners.forEach(listener => listener());
-  }, [open]);
-
-  return open ? <WebQuickDonate key={open.cause.id} cause={open.cause} story={open.story} onClose={() => setOpen(null)} /> : null;
+  return open ? <WebQuickDonate key={open.cause.id} {...open} onClose={() => setQuick(null)} /> : null;
 }

@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 249,
+    date: "2026-12-26",
+    items: {
+      en: ["Tap a cause's photo or title and its popup opens, on your phone and on a computer.", "On a computer, the arrows on the left and right of a cause's photo show its other photos.", "When you add a tip, you now see how much the organizer gets and the 2% that goes to Salapi."],
+      tl: ["I-tap ang larawan o pamagat ng isang fundraiser at bubukas ang popup nito, sa phone at sa computer.", "Sa computer, ipinapakita ng mga arrow sa kaliwa at kanan ng larawan ang iba pang larawan ng fundraiser.", "Kapag nagdagdag ka ng tip, makikita mo na kung magkano ang mapupunta sa organizer at ang 2% na para sa Salapi."],
+      id: ["Ketuk foto atau judul galang dana untuk membuka popup-nya, di HP maupun di komputer.", "Di komputer, panah di kiri dan kanan foto menampilkan foto lain dari galang dana itu.", "Saat menambah tip, kini terlihat berapa yang diterima penggalang dana dan 2% yang masuk ke Salapi."],
+      vi: ["Chạm vào ảnh hoặc tiêu đề của một mục đích để mở cửa sổ xem nhanh, trên điện thoại và máy tính.", "Trên máy tính, mũi tên ở bên trái và bên phải ảnh cho xem các ảnh khác của mục đích đó.", "Khi thêm tiền tip, bạn giờ thấy người tổ chức nhận bao nhiêu và 2% dành cho Salapi."],
+    },
+  },
+  {
     id: 248,
     date: "2026-12-25",
     items: {

@@ -96,6 +96,14 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(links, /link\.closest\("\[data-full-story\], \[data-testid=\\"web-quick-donate\\"\]"\)/);
   // Loaded only for the web version.
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebCauseLinks \/> : null\}/);
+  // One popup for both doors (26 Dec 2026: a title waiting for its read and Home's Donate opened one over the other), and
+  // Home and Causes hand over the causes on screen, so the popup never shows other figures than the card.
+  assert.equal(links.match(/<WebQuickDonate /g)?.length, 1);
+  const webHome = read("../components/web/WebHome.tsx");
+  assert.doesNotMatch(webHome, /WebQuickDonate"/);
+  assert.equal(webHome.match(/onClick=\{\(\) => openQuickDonate\(cause\)\}/g)?.length, 2);
+  assert.match(webHome, /useHeldCauses\(causes\);/);
+  assert.match(read("../components/web/WebCauses.tsx"), /useHeldCauses\(useMemo\(\(\) => causes\.flatMap\(cause => cause\.peek\?\.cause \?\? \[\]\), \[causes\]\)\);/);
   // Try the App's 390 px frame on a computer (owner, 18 Dec 2026): no view transition off a computer, so a tap draws the
   // next screen at once, as the phone app does, instead of painting the screen under the sheet and cross-fading it.
   const viewSource = read("../components/WebView.tsx");
@@ -309,16 +317,17 @@ test("web Causes cards: story photos, Quick donate and Read story, organizer lin
   assert.match(css, /\.rail \{ position: sticky; top: 24px; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.page \*, \.page \*::before, \.page \*::after \{ animation: none !important; transition: none !important; \}/);
   const parts = read("../components/web/WebCauseParts.tsx");
-  assert.match(parts, /useWebStory\(photos\.length, \{ active: seen && !popup, onEdge: edge, entry: edge \? \{ visit: 0, last: startLast \} : null \}\)/);
-  assert.match(parts, /<Link href=\{causeHref\(cause\.id, true\)\} className=\{styles\.reelOpen\} tabIndex=\{-1\} aria-hidden="true"/);
+  // The photo is the shared one (WebCauseStory; owner, 26 Dec 2026), linked as the title and Donate are.
+  assert.match(parts, /<WebCauseStory \{\.\.\.story\} href=\{causeHref\(cause\.id, true\)\} photos=\{photosOf\(cause\)\} barsClassName=\{styles\.reelBars\}>/);
+  assert.match(parts, /entry=\{\{ visit: 0, last: move\?\.edge === true && move\.dir < 0 \}\}/);
   // Read story opens Quick donate on the full story (Galeri v2.6, WebCauseLinks `data-quick-story`).
   assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\} title=\{webCopy\(locale, "Read story"\)\} aria-label=\{webCopy\(locale, "Read story"\)\}>/);
   assert.match(parts, /<Link href=\{`\/organizer\/\$\{handle\}`\} className=\{styles\.org\} prefetch=\{false\}>/);
   assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow \/><\/b>/);
   assert.match(parts, /if \(cause\.raised > seen && inDollars\(cause\)\) setGift\(\{ cents: cause\.raised - seen, at: cause\.raised \}\);/);
-  assert.match(parts, /onEdge=\{count > 1 \? by => go\(by, true\) : undefined\}/);
+  assert.match(parts, /onEdge=\{count > 1 && photosOf\(cause\)\.length \? by => go\(by, true\) : undefined\}/);
   assert.match(parts, /disabled=\{count < 2\}/);
-  assert.match(read("../components/web/WebCauseLinks.tsx"), /quickOpen = open !== null;/);
+  assert.match(read("../components/web/WebCauseLinks.tsx"), /useSyncExternalStore\(watchQuick, \(\) => quick !== null, \(\) => false\)/);
   // A USDC figure reads in dollars on every card (owner, 22 Dec 2026); only the web layout's goal names the asset.
   const screen = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(screen, /const figure = usdcAsDollars\(text\) \|\| text;/);
@@ -410,18 +419,18 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   // A tap on that box turns no photo; a swipe that starts on it still does.
   assert.match(parts, /className=\{`\$\{styles\.feed\}\$\{arrive\}`\} data-story-still=""/);
   assert.match(story, /return step\(dx < 0 \? 1 : -1\);\s+if \(from\.still \|\| /);
-  assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
+  assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\), photo = Number\(link\.dataset\.storyOpen\) \|\| 0;[\s\S]*if \(cause\) setQuick\(\{ cause, story, photo \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   // A hidden page plays nothing (19 Dec 2026): its timers stepped the story under no frame.
   assert.match(story, /const shown = useSyncExternalStore\(onVisibility, \(\) => !document\.hidden, \(\) => true\);/);
   // Reduced motion holds every story still, unless its caller plays it (the welcome's Play, Ariq 19 Dec 2026).
   assert.match(story, /const playing = movable && active && !held && \(!still \|\| playWhenStill\) && shown;/);
-  assert.match(story, /\{ active = true, onEdge, entry = null, start = 0, playWhenStill = false \}: StoryOptions = \{\}/);
-  for (const caller of ["../components/web/WebHome.tsx", "../components/web/WebCauseParts.tsx", "../components/web/WebQuickDonate.tsx", "../components/welcome/WelcomeSheet.tsx"]) {
+  assert.match(story, /\{ tap, active = true, onEdge, entry = null, start = 0, playWhenStill = false \}: StoryOptions = \{\}/);
+  for (const caller of ["../components/web/WebCauseStory.tsx", "../components/web/WebQuickDonate.tsx", "../components/welcome/WelcomeSheet.tsx"]) {
     assert.doesNotMatch(read(caller), /playWhenStill/, caller);
   }
   assert.match(story, /const timer = window\.setTimeout\(\(\) => stepRef\.current\(1\), STORY_MS\);/);
-  assert.match(story, /frame: movable \? \{ ref, onPointerDown, onPointerUp, onPointerCancel \} : null/);
+  assert.match(story, /frame: movable \|\| opens \? \{ ref, onPointerDown, onPointerMove, onPointerUp, onPointerCancel,/);
   assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
   assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
@@ -849,22 +858,46 @@ test("a rating still being read is never shown as No ratings yet, on any card", 
   assert.match(read("../components/welcome/Welcome.tsx"), /data-rating-unread=\{rating \? undefined : ""\}/);
 });
 
+// Owner, 26 Dec 2026: a click on Home's big cause turned its photo and nothing opened the cause, and the news card's photo
+// and title did nothing. A cause's photo on a page is WebCauseStory, whose link opens the cause; a tap that turns photos is
+// only for where the cause is open already. e2e/cause-cards-open-popup.spec.ts clicks every photo and title.
+test("a cause's photo opens the cause on every web card; a tap turns photos only inside its popup and the welcome", () => {
+  const files = ["components", "app"].flatMap(folder => readdirSync(new URL(`../${folder}`, import.meta.url), { recursive: true, encoding: "utf8" })
+    .filter(file => file.endsWith(".tsx")).map(file => `${folder}/${file.replaceAll("\\", "/")}`));
+  const using = (part: RegExp) => files.filter(file => part.test(read(`../${file}`))).sort();
+  // A new card draws WebCauseStory. Only a place where the cause is open already joins these lists.
+  assert.deepEqual(using(/\buseWebStory\((?!count: number)/), ["components/web/WebCauseStory.tsx", "components/web/WebQuickDonate.tsx", "components/welcome/Welcome.tsx", "components/welcome/WelcomeSheet.tsx"]);
+  assert.deepEqual(using(/<WebStoryPhotos\b/), ["components/web/WebCauseStory.tsx", "components/web/WebQuickDonate.tsx", "components/welcome/WelcomeSheet.tsx"]);
+  const card = read("../components/web/WebCauseStory.tsx");
+  assert.match(card, /useWebStory\(photos\.length, \{ tap: "opens", active: seen && !popup && !paused, onEdge, entry \}\);/);
+  assert.match(card, /<Link href=\{href\} className=\{styles\.reelOpen\} data-story-open=\{story\.at\} tabIndex=\{-1\} aria-hidden="true"/);
+  // Home's big cause and its news card: the photo, and the title as a link of its own.
+  const home = read("../components/web/WebHome.tsx");
+  assert.equal(home.match(/<WebCauseStory /g)?.length, 2);
+  assert.match(home, /<h2><Link href=\{homeCauseHref\(cause\.id\)\} prefetch=\{false\}>/);
+  assert.doesNotMatch(home, /<h2>\{/);
+  // The arrows show without a pointer over the photo where they are the hint, and where nothing can hover.
+  const css = read("../components/web/WebStory.module.css");
+  assert.match(css, /@media \(hover: none\) \{ \.reelArrow \{ opacity:1; \} \}/);
+  assert.match(css, /\.reelArrow:focus-visible, \.reel\[data-hints\] \.reelArrow \{ opacity:1; \}/);
+});
+
 // Owner, 16 Dec 2026 (16:57 WIB: "gambar yg nge slide sendiri kaya instagram story … orginizernya gaada pfp nya, dan
 // rating nya gaada … user juga bisa swipe foto yg didalam campaign tersebut tampa perlu klik yg muncul popup nya"): each
 // hero cause plays its photos as Quick donate's story does, its swipes step photos and then causes, and its organizer
 // line carries their photo and rating.
 test("web Home hero: each cause's photos play as the popup's story, on into the next cause, with the organizer's photo and rating", () => {
   const home = read("../components/web/WebHome.tsx");
-  // One story for both (no copy of the popup's in the hero).
-  assert.match(home, /const story = useWebStory\(photos\.length, \{ active: current && !paused, onEdge, entry \}\);/);
-  assert.match(home, /<WebStoryPhotos story=\{story\} photos=\{photos\} sizes="840px" minWidth=\{828\}/);
-  assert.match(home, /onEdge=\{by => edge\(slide, by\)\}/);
-  assert.match(home, /paused=\{open !== null\}/);
+  // One story for both (no copy of the popup's in the hero), drawn as on every card (WebCauseStory), its arrows always there.
+  assert.match(home, /<WebCauseStory href=\{homeCauseHref\(cause\.id\)\} photos=\{causeStoryPhotos\(cause\)\} className=\{styles\.heroPhoto\} sizes="840px" minWidth=\{828\}[\s\S]{0,120} paused=\{!current\} hints onEdge=\{onEdge\} entry=\{entry\}/);
+  assert.match(home, /onEdge=\{count > 1 \? by => edge\(slide, by\) : undefined\}/);
+  // Still under the popup too: every story reads that itself (useQuickDonateOpen), whichever door opened it.
+  assert.match(read("../components/web/WebCauseStory.tsx"), /active: seen && !popup && !paused,/);
   assert.doesNotMatch(home, /STORY_MS|setPointerCapture|data-drag|scrollTo\(/);
   // A story never stands still (owner check 16 Dec 2026: a one-cause tab stopped on its last photo): past the row's
   // last photo it goes round to the first cause, before the first to the last cause's last photo, a lone cause to itself.
   // The arrows, dots and keys still stop at the ends.
-  assert.match(home, /const edge = \(slide: number, by: 1 \| -1\) => show\(\(slide \+ by \+ count\) % count, by < 0\);/);
+  assert.match(home, /show\(\(slide \+ by \+ count\) % count, by < 0\);/);
   assert.match(home, /const target = Math\.max\(0, Math\.min\(count - 1, to\)\);\n\s*if \(target !== at\) show\(target, false\);/);
   assert.match(home, /disabled=\{at === 0\}/);
   // The organizer line: photo, @handle, rating (or No ratings yet once read; its place is kept until then), then the place.

@@ -1,0 +1,385 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { screenModules } from "./screen-modules";
+
+// Owner, 26 Dec 2026: "the desktop view and the app must work the same way", a tap on a cause's photo or title opens the
+// popup. On the phone's Home it did; on Donate, Saved causes and an organizer's page it left for the cause's page. The cards
+// are found on the page (every link to a cause in its lists), so a new card that opens nothing fails here. The computer's
+// half: cause-cards-open-popup.spec.ts.
+
+test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } });
+test.beforeEach(({ baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "Fixed public answers run only on development and CI servers");
+});
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
+const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
+const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
+const DAY = 86_400;
+/** `takes`: whether it takes gifts now, so whether its card opens the popup. v3-90001 is the harness cause, whose pages open. */
+type Row = { route: string; title: string; category: string; photo: string; days: number; raised: string; donors: number; state?: string; takes: boolean };
+const MEALS: Row = { route: "v3-90001", title: "Hot meals for families after the flood in Bekasi", category: "Care & meals", photo: "cause-jakarta-kitchen", days: 40, raised: "250000000", donors: 6, takes: true };
+const LAMPS: Row = { route: "v3-31", title: "Reading lamps for a night class", category: "Education", photo: "cause-learning-kits", days: 2, raised: "60000000", donors: 0, takes: true };
+const MURAL: Row = { route: "v3-32", title: "A mural for the lane", category: "Community", photo: "cause-mural", days: 30, raised: "820000000", donors: 1, takes: true };
+const LIBRARY: Row = { route: "v3-33", title: "New shelves and books for the island library that lost its roof in the typhoon", category: "Education", photo: "cause-bohol-library", days: 12, raised: "610000000", donors: 4, takes: true };
+const DELIVERED: Row = { route: "v3-34", title: "School kits already delivered", category: "Education", photo: "campaign-bantayan", days: 50, raised: "1000000000", donors: 0, state: "AwaitingProof", takes: false };
+const WATER: Row = { route: "v5-7", title: "Clean water point for a hillside school", category: "Clean water", photo: "cause-water-point", days: 5, raised: "1200000000", donors: 5, takes: true };
+const ROWS = [MEALS, LAMPS, MURAL, LIBRARY, DELIVERED, WATER];
+const routes = (rows: Row[]) => rows.map(row => row.route).sort();
+const OPEN = routes(ROWS.filter(row => row.takes));
+const photoOf = (row: Row) => `https://media.example/${row.photo}.jpg`;
+
+/** One list's public answer, as the contract stood at `now`. */
+const answer = (key: string, rows: Row[], now = Math.floor(Date.now() / 1000)) => ({ json: { ok: true, role: "current", listed: true,
+  page: { contractId, now: String(now), nextOffset: null, causes: rows.filter(row => row.route.startsWith(key)).map(row => ({ id: row.route.slice(3), title: row.title, category: row.category,
+    summary: `${row.title}.`, creatorWallet: wallet, creatorUsername: "readers_club", location: "Jakarta, ID", coverSrc: photoOf(row),
+    media: [{ url: photoOf(row), type: "image", sha256: "a".repeat(64), cover: true }], createdAt: String(now - row.days * DAY), fundingDeadline: String(now + 9 * DAY),
+    goal: "1000000000", goalUsdCents: null, total: row.raised, netTotal: row.raised, donorCount: 6, recentDonorCount: row.donors, state: row.state ?? "Funding", paused: false, recurring: false,
+    ratings: { count: 0, sum: 0 } })) } } });
+
+async function catalog(page: Page, base: string, rows = ROWS) {
+  await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: base })));
+  await page.route("https://media.example/**", route => route.fulfill({ contentType: "image/jpeg", body: readFileSync(`public/prototype-causes${new URL(route.request().url()).pathname}`) }));
+  await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await page.route("**/api/public/cause-campaign-*/recent-donations*", route => route.fulfill({ status: 503, json: { ok: false } }));
+  for (const key of ["v3", "v4", "v5"]) await page.route(`**/api/public/cause-campaign-${key}/catalog*`, route => route.fulfill(answer(key, rows)));
+}
+/** The list's first answer is minutes old, so the screen reads it once more (lib/catalog-fresh.ts): that answer, `rows`,
+ *  waits for `arrive`. */
+async function laterCatalog(page: Page, rows: Row[]) {
+  let arrive!: () => void;
+  const held = new Promise<void>(done => { arrive = done; });
+  for (const key of ["v3", "v4", "v5"]) await page.route(`**/api/public/cause-campaign-${key}/catalog*`, async route => {
+    if (!route.request().url().includes("fresh=")) return route.fulfill(answer(key, ROWS, Math.floor(Date.now() / 1000) - 600));
+    await held;
+    return route.fulfill(answer(key, rows));
+  });
+  return arrive;
+}
+
+const popup = (page: Page) => page.getByTestId("cause-peek");
+/** The title of the cause in view in the popup. */
+const inView = (page: Page) => popup(page).locator("section:not([inert]) h3");
+async function close(page: Page) {
+  await popup(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(popup(page)).toHaveCount(0);
+}
+/** Where the page and the card's own row stand. */
+const place = (card: Locator) => card.evaluate(link => [document.querySelector("#app-content")?.scrollTop, link.closest("ul")?.scrollLeft]);
+
+/** A finger on the middle of a card's photo, or of its title's first line. */
+async function tap(page: Page, card: Locator, part: "photo" | "title", title: string) {
+  const at = await card.evaluate((link, { part, title }) => {
+    link.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    let box = link.firstElementChild!.getBoundingClientRect();
+    if (part === "title") {
+      const words = document.createRange();
+      words.selectNodeContents([...link.querySelectorAll("*")].find(node => !node.childElementCount && node.textContent === title)!);
+      box = words.getClientRects()[0];
+    }
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    return { x, y, own: link.contains(document.elementFromPoint(x, y)), big: box.width >= 60 && box.height >= (part === "photo" ? 40 : 12) };
+  }, { part, title });
+  expect(at, `the ${part} of ${title} can be tapped`).toMatchObject({ own: true, big: true });
+  await page.touchscreen.tap(at.x, at.y);
+}
+
+/** Taps the photo and then the title of every open cause's card in `root`; answers the causes found. Nothing behind moves. */
+async function openEach(page: Page, root: string, rows = ROWS) {
+  const url = page.url(), found: string[] = [], cards = page.locator(`${root} a[href^="/cause/"]`).locator("visible=true");
+  await expect(cards.first()).toBeVisible({ timeout: 30_000 });
+  for (const card of await cards.all()) {
+    const href = await card.getAttribute("href"), { route, title, takes } = rows.find(row => `/cause/${row.route}` === href)!;
+    if (!takes) { await expect(card, `${title} takes no gifts: its card opens its page`).not.toHaveAttribute("aria-haspopup"); continue; }
+    for (const part of ["photo", "title"] as const) {
+      await tap(page, card, part, title);
+      await expect(inView(page), `a tap on the ${part} of ${title}`).toHaveText(title);
+      await expect(popup(page).getByRole("link", { name: "Full page", exact: true })).toHaveAttribute("href", `/cause/${route}`);
+      await expect(popup(page).getByTestId("cause-peek-donate")).toHaveAttribute("href", `/donate/${route}`);
+      const before = await place(card);
+      await close(page);
+      expect(await place(card), "the page and the row stay where they were").toEqual(before);
+      await expect(card).toBeFocused();
+      expect(page.url()).toBe(url);
+    }
+    found.push(route);
+  }
+  return found.sort();
+}
+
+test("Home: each pick's photo and title open the popup", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/app");
+  const picks = page.getByTestId("home-cause-pick");
+  await expect(picks).toHaveCount(3, { timeout: 30_000 });
+  for (const pick of await picks.all()) for (const part of ["photo", "title"] as const) {
+    const title = (await pick.locator("strong").textContent())!;
+    await tap(page, pick, part, title);
+    await expect(inView(page), `a tap on the ${part} of ${title}`).toHaveText(title);
+    await close(page);
+  }
+});
+
+test("Donate: every card in every tab and category row opens the popup, over the page where it was", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  const tabs = page.getByRole("tab"), seen = new Set<string>();
+  await expect(tabs).toHaveCount(3, { timeout: 30_000 });
+  for (const tab of await tabs.all()) {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    for (const route of await openEach(page, "[role=tabpanel]")) seen.add(route);
+  }
+  expect([...seen].sort()).toEqual(OPEN);
+  expect(await openEach(page, "[data-category-row]")).toEqual(OPEN);
+});
+
+test("Donate: the cards a search or a category finds open it too", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  await page.getByRole("searchbox").fill("water point");
+  expect(await openEach(page, "ul[aria-label=Causes]")).toEqual([WATER.route]);
+  await page.goto("/causes/education");
+  expect(await openEach(page, "ul[aria-label=Causes]")).toEqual(routes([LAMPS, LIBRARY]));
+});
+
+test("the popup swipes between the open causes of the row its card stands in", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  const card = page.locator(`[data-category-row=Education] a[href="/cause/${LAMPS.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await tap(page, card, "title", LAMPS.title);
+  await expect(popup(page)).toHaveAttribute("aria-label", "Education");
+  // The delivered one beside them takes no gifts, so it is not among them.
+  await expect(popup(page).locator("section")).toHaveCount(2);
+  await popup(page).locator("button[aria-current] ~ button, button:has(~ button[aria-current])").click();
+  await expect(inView(page)).toHaveText(LIBRARY.title);
+  await expect(popup(page).getByTestId("cause-peek-donate")).toHaveAttribute("href", `/donate/${LIBRARY.route}`);
+});
+
+for (const [path, root, row] of [["/causes", "[data-category-row=Education]", LAMPS], ["/app", "[data-testid=home-cause-pick]", MEALS]] as const) {
+  test(`the cause in view fills up while its popup is open (${path}): it stays, and so does what Donate gives to`, async ({ page, baseURL }) => {
+    await catalog(page, baseURL!);
+    const arrive = await laterCatalog(page, ROWS.map(each => each === row ? { ...each, state: "AwaitingProof" } : { ...each, raised: "990000000" }));
+    await page.goto(path);
+    const card = path === "/app" ? page.locator(root).filter({ hasText: row.title }).first() : page.locator(`${root} a[href="/cause/${row.route}"]`);
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await card.click();
+    await expect(inView(page)).toHaveText(row.title);
+    const slides = popup(page).locator("section"), count = await slides.count(), url = page.url();
+    arrive();
+    // The list behind has the new answer once that cause's card is gone from it, or opens its page.
+    if (path === "/app") await expect(page.locator(root).filter({ hasText: row.title })).toHaveCount(0);
+    else await expect(card).not.toHaveAttribute("aria-haspopup");
+    await page.waitForTimeout(300);
+    await expect(inView(page)).toHaveText(row.title);
+    await expect(slides).toHaveCount(count);
+    await expect(popup(page).getByTestId("cause-peek-donate")).toHaveAttribute("href", `/donate/${row.route}`);
+    expect(page.url()).toBe(url);
+    // A cause beside it takes its new figure.
+    if (path === "/causes") {
+      await popup(page).locator("button[aria-current] ~ button, button:has(~ button[aria-current])").click();
+      await expect(inView(page)).toHaveText(LIBRARY.title);
+      await expect(popup(page).locator("section:not([inert])")).toContainText("99%");
+    }
+    await close(page);
+  });
+}
+
+test("nothing in the popup changes while it closes", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  const card = page.locator(`[data-category-row=Education] a[href="/cause/${LAMPS.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.click();
+  await expect(popup(page).locator("section:not([inert])")).toContainText("9 days left");
+  const seen = await popup(page).evaluate(sheet => new Promise<string[]>(done => {
+    const seen = new Set<string>(), words = () => sheet.querySelector("section:not([inert])")!.textContent!;
+    const look = () => { seen.add(words()); if (sheet.isConnected) requestAnimationFrame(look); else done([...seen]); };
+    look();
+    sheet.querySelector<HTMLElement>("button[aria-label=Close]")!.click();
+  }));
+  expect(seen).toHaveLength(1);
+});
+
+test("Tab goes round inside the popup, and Close takes a whole fingertip", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  const card = page.locator(`[data-category-row=Education] a[href="/cause/${LAMPS.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.click();
+  await expect(inView(page)).toHaveText(LAMPS.title);
+  const stops = async (key: string) => {
+    const seen: string[] = [];
+    for (let n = 0; n < 14; n++) {
+      await page.keyboard.press(key);
+      seen.push(await page.evaluate(() => { const at = document.activeElement!; return at.closest("[data-testid=cause-peek]") ? at.getAttribute("aria-label") ?? at.textContent! : "outside"; }));
+    }
+    return seen;
+  };
+  const back = await stops("Shift+Tab"), on = await stops("Tab");
+  for (const seen of [back, on]) {
+    expect(seen).not.toContain("outside");
+    for (const name of ["Close", "Full page", "Donate"]) expect(seen).toContain(name);
+  }
+  const target = await popup(page).getByRole("button", { name: "Close", exact: true }).evaluate(button => {
+    const box = button.getBoundingClientRect(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+    return [[-21.5, 0], [21.5, 0], [0, -21.5], [0, 21.5]].map(([dx, dy]) => button.contains(document.elementFromPoint(x + dx, y + dy)));
+  });
+  expect(target, "44 px each way").toEqual([true, true, true, true]);
+});
+
+// Only the causes beside the one in view are drawn, so a far one must be there when it is reached, or opened first.
+test("a dot reaches a cause far down the row, and a card far down the row opens on itself", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!, Array.from({ length: 8 }, (_, i) => ({ ...MURAL, route: `v3-${40 + i}`, title: `Mural number ${i + 1}` })));
+  await page.goto("/causes");
+  const cards = page.locator('[data-category-row=Community] a[href^="/cause/"]'), slides = popup(page).locator("section");
+  await expect(cards).toHaveCount(8, { timeout: 30_000 });
+  await cards.first().click();
+  const last = await slides.last().getAttribute("aria-label");
+  await popup(page).locator("button[aria-current] ~ button").last().click();
+  await expect(inView(page)).toHaveText(last!);
+  await close(page);
+  await cards.last().click();
+  await expect(inView(page)).toHaveText(last!);
+  await expect(inView(page)).toBeInViewport();
+});
+
+test("a tap waits on no answer: the popup is there with every request held", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  const card = page.locator(`[data-category-row=Community] a[href="/cause/${MURAL.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await page.route("**/*", () => {});
+  await tap(page, card, "photo", MURAL.title);
+  await expect(inView(page)).toHaveText(MURAL.title, { timeout: 1_000 });
+  await expect(popup(page).getByTestId("cause-peek-donate")).toBeInViewport({ ratio: 1, timeout: 1_000 });
+});
+
+test("a cause that takes no gifts now opens its page, as before", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes/education");
+  const card = page.locator(`ul[aria-label=Causes] a[href="/cause/${DELIVERED.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await tap(page, card, "photo", DELIVERED.title);
+  await page.waitForURL(url => url.pathname === `/cause/${DELIVERED.route}`, { timeout: 60_000 });
+});
+
+// The iPhone's Back (its edge swipe) is a step in the history: CloseWatcher is taken away here, as Safari has none.
+for (const phone of ["iPhone", "Android"]) test(`${phone}: Back closes the popup; Full page and Donate open theirs, and Back from there finds the list where it was`, async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  type Watched = { CloseWatcher?: new () => EventTarget; watchers: { requestClose(): void }[] };
+  await page.addInitScript(phone => {
+    const own = window as unknown as Watched, Native = own.CloseWatcher;
+    own.watchers = [];
+    if (phone === "iPhone" || !Native) { delete own.CloseWatcher; return; }
+    own.CloseWatcher = class extends Native { constructor() { super(); own.watchers.push(this as unknown as { requestClose(): void }); } };
+  }, phone);
+  const back = () => phone === "iPhone" ? page.goBack() : page.evaluate(() => (window as unknown as Watched).watchers.at(-1)!.requestClose());
+  await catalog(page, baseURL!);
+  await page.goto("/app");
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Donate", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes$/, { timeout: 60_000 });
+  const card = page.locator(`[data-category-row="${MEALS.category}"] a[href="/cause/${MEALS.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  for (let time = 0; time < 2; time++) {
+    await tap(page, card, "photo", MEALS.title);
+    await expect(inView(page)).toHaveText(MEALS.title);
+    const before = await place(card);
+    expect(before[0]).toBeGreaterThan(100);
+    await back();
+    await expect(popup(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/causes$/);
+    expect(await place(card)).toEqual(before);
+  }
+  for (const [name, path] of [["Full page", `/cause/${MEALS.route}`], ["Donate", `/donate/${MEALS.route}`]]) {
+    await tap(page, card, "title", MEALS.title);
+    await expect(inView(page)).toHaveText(MEALS.title);
+    const before = await place(card);
+    await popup(page).getByRole("link", { name, exact: true }).click();
+    await page.waitForURL(url => url.pathname === path, { timeout: 60_000 });
+    await expect(popup(page)).toHaveCount(0);
+    await page.goBack();
+    await page.waitForURL(url => url.pathname === "/causes", { timeout: 30_000 });
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await expect(popup(page)).toHaveCount(0);
+    await expect.poll(() => place(card), "the list is where it was left").toEqual(before);
+  }
+});
+
+test("the bookmark on a card only saves", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  await page.getByRole("tabpanel").getByRole("button", { name: `Save ${MEALS.title}`, exact: true }).tap({ timeout: 30_000 });
+  // This server has no accounts: the save is refused, and said so.
+  await expect(page.getByText("Saved causes could not be updated. Try again.", { exact: true })).toBeVisible();
+  await expect(popup(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/causes$/);
+});
+
+test("an organizer's page: each running cause opens the popup, an earlier one its page", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await catalog(page, baseURL!);
+  const now = Math.floor(Date.now() / 1000), v1: Row = { ...LAMPS, route: "v1-4", title: "An earlier learning center", takes: false };
+  // An earlier cause (v1 or v2) opens its page, as on a computer.
+  const v2: Row = { ...LAMPS, route: "v2-4", title: "An earlier cause still open", takes: false };
+  const cause = (row: Row) => ({ id: row.route.slice(3), version: row.route.slice(0, 2), title: row.title, category: row.category, location: "Jakarta, ID", coverSrc: photoOf(row), createdAt: String(now - row.days * DAY),
+    paused: false, goal: "1000000000", goalUsdCents: null, fundingDeadline: String(now + 9 * DAY), donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: row.state ?? "Funding", netTotal: row.raised });
+  await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: { handle: "readers_club", rating: null, profile: { partial: false, now: String(now), reviews: [], activity: [],
+    causes: [...ROWS, v1, v2].map(cause) } } }));
+  await page.route(/\/api\/public\/campaigns\?creator=/, route => route.fulfill({ json: { ok: true, now: String(now), campaigns: [] } }));
+  await page.goto("/qa-cause-v1-detail?surface=organizer");
+  expect(await openEach(page, "[role=tabpanel] article", [...ROWS, v1, v2])).toEqual(OPEN);
+  // The organizer's name in the popup leads to the page behind it: it only closes the popup.
+  const card = page.locator(`[role=tabpanel] article a[href="/cause/${MURAL.route}"]`), opened: string[] = [];
+  await page.evaluate(() => history.replaceState(history.state, "", "/organizer/readers_club"));
+  page.on("request", request => { if (new URL(request.url()).pathname === "/organizer/readers_club") opened.push(request.url()); });
+  await tap(page, card, "title", MURAL.title);
+  await popup(page).locator("section:not([inert]) [data-testid=cause-peek-organizer] a").click();
+  await expect(popup(page)).toHaveCount(0);
+  await expect(card).toBeFocused();
+  await page.waitForTimeout(500);
+  expect(opened, "the page is not opened again").toEqual([]);
+  await tap(page, page.getByRole("tabpanel").getByRole("link", { name: v1.title }), "title", v1.title);
+  await page.waitForURL(url => url.pathname === "/cause/v1-4", { timeout: 60_000 });
+});
+
+// Saved needs an account, which no local server has: the real screen, its cards and the popup in an empty page, with the
+// account's saved ids, the prices and the packages stood in for.
+test("Saved causes: each card opens the popup, and the bookmark only takes it off the list", async ({ page }) => {
+  const now = Math.floor(Date.now() / 1000), css = { Causes: "components/screens/PrototypeCausesScreen.module.css", Peek: "components/CausePeek.module.css" };
+  const causes = ROWS.map(row => ({ id: row.route, title: row.title, category: row.category, image: photoOf(row), photos: [photoOf(row)], organizer: "@readers_club", place: "Jakarta, ID", raised: 600, target: 10_000, donors: 6,
+    daysLeft: 9, organizerFeeBps: 0, status: row.takes ? "Funding" : "Awaiting proof", ...(row.takes ? { peek: { now: String(now), cause: { id: row.route, title: row.title, category: row.category, coverSrc: photoOf(row),
+      createdAt: String(now - DAY), fundingDeadline: String(now + 9 * DAY), goal: "1000000000", netTotal: row.raised, recentDonorCount: 0 } } } : {}) }));
+  await page.route("https://saved.test/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><html><body><div class=frame><div id=app-content></div><div id=phone-layer></div></div></body></html>" }));
+  await page.route("https://media.example/**", route => route.fulfill({ contentType: "image/jpeg", body: readFileSync(`public/prototype-causes${new URL(route.request().url()).pathname}`) }));
+  await page.goto("https://saved.test/saved");
+  const styles = Object.entries(css).map(([name, file]) => readFileSync(file, "utf8").replace(/:global\(([^()]*)\)|\.([a-zA-Z][\w-]*)/g, (_, plain?: string, own?: string) => plain ?? `.${name}-${own}`)).join("\n");
+  await page.addStyleTag({ content: `*{box-sizing:border-box}body{margin:0}.frame,#phone-layer{position:absolute;inset:0;overflow:hidden}#phone-layer{pointer-events:none}#app-content{height:100%;overflow:auto}${styles}` });
+  await page.addScriptTag({ content: `${screenModules(["components/screens/PrototypeCausesScreen"], {
+    ...Object.fromEntries(Object.entries(css).map(([name, file]) => [file, `{__esModule:true,default:new Proxy({},{get:(_,key)=>'${name}-'+key})}`])),
+    "next/dynamic": "{__esModule:true,default:()=>()=>null}",
+    "next/navigation": "{useRouter:()=>({replace(){},push(){},prefetch(){}}),usePathname:()=>'/saved',useSearchParams:()=>new URLSearchParams()}",
+    "@radix-ui/react-popover": "{}",
+    "components/I18nProvider": "{useT:()=>({locale:'en',currency:'usd',t:text=>text})}",
+    "components/WebView": "{useWebView:()=>false,useWebLayoutShown:()=>false}",
+    "components/web/WebSavedCauses": "{}",
+    "components/HomeCausePicks": "{CategoryArt:()=>null,CategoryPicker:()=>null,daysLeftText:()=>'9 days left',PICKS:{trending:{},new:{},almost:{}}}",
+    "components/MarketPricesProvider": "{useMarketPrices:()=>({prices:null})}",
+    "components/XlmDisplayProvider": "{useCatalogDollarsOnly:()=>true}",
+    "components/cause/CauseScreens": "{loadDonateScreen(){}}",
+    "components/ui/MoneyFlow": "{__esModule:true,default:({value})=>value,MONEY_SLOT:'',MoneyLine:()=>null}",
+    "components/ui/CauseOrganizerRow": "{OrganizerRowView:()=>null}",
+    "lib/ui/usePublicAccountPhotos": "{usePublicAccountPhotos:()=>new Map()}",
+    "lib/ui/usePublicOrganizerRatings": "{usePublicOrganizerRatings:()=>new Map()}",
+    "lib/ui/useSavedCauses": "{useSavedCauses:()=>{const [ids,set]=require('react').useState(window.savedIds);return{ids,status:'ready',pending:null,retry(){},toggle:async id=>{set(ids.filter(each=>each!==id));return'removed'}}}}",
+  })}
+    window.savedIds=${JSON.stringify(ROWS.map(row => row.route))};const h=require('react').createElement;
+    require('react-dom/client').createRoot(document.getElementById('app-content')).render(h(require('@/components/screens/PrototypeCausesScreen').default,{initialSavedOnly:true,live:true,archiveLinks:false,causes:${JSON.stringify(causes)}}));` });
+  await expect(page.locator("article")).toHaveCount(ROWS.length);
+  expect(await openEach(page, "article")).toEqual(OPEN);
+  await page.getByRole("button", { name: `Remove ${MEALS.title} from saved causes` }).tap();
+  await expect(page.locator("article")).toHaveCount(ROWS.length - 1);
+  await expect(popup(page)).toHaveCount(0);
+});

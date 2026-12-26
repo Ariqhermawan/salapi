@@ -10,6 +10,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { useAppFrame } from "@/components/cause/CauseParts";
+import { tipSplitFigures } from "@/components/cause/DonateTipSheet";
 import ThanksBadge, { anonymousWords, useThanksFit } from "@/components/cause/ThanksBadge";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import MediaImg from "@/components/ui/MediaImg";
@@ -82,6 +83,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
   useThanksFit(section, true);
   const given = `${shortUsd(receipt.amountUnits)}`;
   const tip = receipt.tipUnits === "0" ? null : shortUsd(receipt.tipUnits);
+  const tipParts = tipSplitFigures(BigInt(receipt.tipOrganizerUnits), BigInt(receipt.tipUnits) - BigInt(receipt.tipOrganizerUnits));
   // K15 (Ariq, 20 Dec 2026): a gift given anonymously reads "Anonymous" here and on the poster, as everyone else sees it.
   // When this page cannot know (a reload in another tab) neither names the donor.
   const anonymous = named === false;
@@ -123,7 +125,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
     {tip && <div className={styles.tipStatus} data-testid="cause-v5-tip-status">
       <span className={styles.tipIcon} data-tone="done" aria-hidden="true"><RiCheckboxCircleFill size={20} /></span>
       <span className={styles.tipText}><strong>{v("Your {amount} tip went with it", { amount: tip })}</strong>
-        {organizer.handle && <small>{v("@{name} gets it after posting photos of what the money bought.", { name: organizer.handle })}</small>}</span>
+        {organizer.handle && <small>{v("@{name} gets {amount} after posting photos, Salapi {fee} (2%).", { name: organizer.handle, amount: tipParts.organizer, fee: tipParts.salapi })}</small>}</span>
     </div>}
     <div className={styles.successDoodle} aria-hidden="true" data-give="">
       {/* eslint-disable-next-line @next/next/no-img-element -- light art */}

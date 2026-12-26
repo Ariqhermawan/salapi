@@ -12,7 +12,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiHandHeartLine, RiHeartFill, RiHe
 import { myHandle } from "@/app/actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import { CauseSheet, CauseToast, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
-import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT } from "@/components/cause/DonateTipSheet";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT, TipSplitLine } from "@/components/cause/DonateTipSheet";
 import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import YouPay from "@/components/cause/YouPay";
@@ -494,12 +494,13 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
             </span>
             <strong className={styles.value}>{money(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
             {infoButton("organizer", t("What is the organizer fee?"))}
+            {tipDraft && cause.organizer && <TipSplitLine t={t} handle={cause.organizer} units={tipUnits} className={styles.tipSplit} />}
           </div>
           <div className={styles.row}>
             <span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
               <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
-            <span className={styles.rowMain}><strong>Salapi</strong><small>{t("Platform fee")}</small></span>
+            <span className={styles.rowMain}><strong>Salapi</strong><small>{tipDraft ? t("Platform fee on your donation") : t("Platform fee")}</small></span>
             <strong className={styles.value}>{money(split?.salapi ?? 0)}{shares && <small>{shares.salapi}</small>}</strong>
             {infoButton("platform", t("What is the platform fee?"))}
           </div>
