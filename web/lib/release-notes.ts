@@ -14,10 +14,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 253,
     date: "2026-12-26",
     items: {
-      en: ["On a computer, the tabs beside your Activity now show their whole names in Tagalog and Vietnamese."],
-      tl: ["Sa computer, buo nang nababasa sa Tagalog at Vietnamese ang mga tab sa tabi ng Activity mo."],
-      id: ["Di komputer, tab di samping Aktivitas kini menampilkan nama lengkapnya dalam bahasa Tagalog dan Vietnam."],
-      vi: ["Trên máy tính, các thẻ bên cạnh Hoạt động nay hiện đủ tên bằng tiếng Tagalog và tiếng Việt."],
+      en: ["On a computer, tab names and column headings in Activity are no longer cut off in Tagalog, Indonesian and Vietnamese."],
+      tl: ["Sa computer, buo nang nababasa ang mga tab at pamagat ng column sa Activity sa Tagalog, Indonesian at Vietnamese."],
+      id: ["Di komputer, nama tab dan judul kolom di Aktivitas tidak lagi terpotong dalam bahasa Tagalog, Indonesia, dan Vietnam."],
+      vi: ["Trên máy tính, tên thẻ và tiêu đề cột trong Hoạt động không còn bị cắt trong tiếng Tagalog, tiếng Indonesia và tiếng Việt."],
     },
   },
   {

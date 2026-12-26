@@ -77,7 +77,7 @@ const outfit = read("node_modules/@fontsource-variable/outfit/index.css").replac
 const tokens = read("app/globals.css").match(/^(:root, \[data-theme="light"\]|\[data-theme="dark"\]) \{[^}]+\}/gm)!.join("\n");
 const panelCss = `${outfit}${tokens}body{font-family:"Outfit Variable",system-ui,sans-serif;background:var(--sl-base)}button{font:inherit}${css}${read("components/web/WebActivity.module.css").replace(/:global\(([^()]*)\)/g, "$1")}`;
 
-for (const locale of ["en", "tl", "id", "vi"] as const) test(`web Activity: every tab of a cause's panel shows its whole name (${locale})`, async ({ page }) => {
+for (const locale of ["en", "tl", "id", "vi"] as const) test(`web Activity: every tab of a cause's panel, and every column heading, shows its whole name (${locale})`, async ({ page }) => {
   await mount(page, locale, panelModules, panelCss);
   const tabs = page.locator(".causeTabs").getByRole("tab");
   await expect(tabs).toHaveCount(3);
@@ -85,6 +85,8 @@ for (const locale of ["en", "tl", "id", "vi"] as const) test(`web Activity: ever
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; return document.fonts.ready; }, theme);
     for (const width of [1024, 1280, 1366, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
+      const cutHeadings = await page.locator(".webHead span").evaluateAll(heads => heads.filter(head => head.scrollWidth > head.clientWidth).map(head => head.textContent));
+      expect(cutHeadings, `${width} ${theme}: a column heading is cut`).toEqual([]);
       const at = await tabs.evaluateAll(buttons => buttons.map(button => {
         const words = document.createRange(), style = getComputedStyle(button), strip = button.parentElement!;
         words.selectNodeContents(button);
