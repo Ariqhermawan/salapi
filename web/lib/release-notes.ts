@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 259,
+    date: "2026-12-27",
+    items: {
+      en: ["If your USDC left but the payout failed, Withdraw now shows that order for 14 days. Open it to see what is known and to write to us."],
+      tl: ["Kung umalis ang USDC mo pero hindi natuloy ang payout, makikita na ang order sa Mag-withdraw sa loob ng 14 na araw. Buksan ito para makita ang alam na namin at para sumulat sa amin."],
+      id: ["Kalau USDC-mu sudah keluar tapi pencairannya gagal, pesanannya kini muncul di Tarik dana selama 14 hari. Buka untuk melihat kabarnya dan menghubungi kami."],
+      vi: ["Nếu USDC đã rời đi nhưng khoản chi không thành công, mục Rút tiền nay hiển thị đơn đó trong 14 ngày. Mở đơn để xem thông tin hiện có và viết cho chúng tôi."],
+    },
+  },
+  {
     id: 258,
     date: "2026-12-27",
     items: {
