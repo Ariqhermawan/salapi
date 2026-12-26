@@ -68,8 +68,9 @@ export const WEB_COPY = {
   "Values at the time from": ["Halaga noong panahong iyon mula sa", "Nilai saat itu dari", "Giá trị tại thời điểm đó từ"],
   "Previous cause": ["Naunang fundraiser", "Galang dana sebelumnya", "Mục đích trước"],
   "Next cause": ["Susunod na fundraiser", "Galang dana berikutnya", "Mục đích tiếp theo"],
-  "Your gifts": ["Mga regalo mo", "Donasimu", "Quà tặng của bạn"],
-  "Proof & news": ["Patunay at balita", "Bukti & kabar", "Bằng chứng & tin tức"],
+  // Two of the three tabs of the web Activity's 300 px panel: longer words are cut there (e2e/web-activity-title-fit.spec.ts).
+  "Your gifts": ["Regalo mo", "Donasimu", "Của bạn"],
+  "Proof & news": ["Patunay at balita", "Bukti & kabar", "Bằng chứng & tin"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type WebPhrase = keyof typeof WEB_COPY;
