@@ -136,7 +136,8 @@ export async function readSettlementEvents(contractId: string, id: bigint): Prom
   const { data, error } = await receipts(contractId, "action, hash:transaction_hash, at:receipt->closedAt")
     .or(`request->>campaignId.eq.${id},receipt->>campaignId.eq.${id}`).order("updated_at", { ascending: false }).limit(200);
   if (error) throw new Error("The campaign's receipts could not be read.");
-  return ((data ?? []) as unknown as SettlementEvent[])
+  // The receipts of 25 Dec 2026, the pilot's own two runs, keep the time as text; later ones as a number.
+  return ((data ?? []) as unknown as (Omit<SettlementEvent, "at"> & { at: number | string | null })[]).map(event => ({ ...event, at: Number(event.at) }))
     .filter(event => /^[a-f0-9]{64}$/.test(event.hash) && Number.isSafeInteger(event.at) && event.at > 0).sort((a, b) => a.at - b.at);
 }
 

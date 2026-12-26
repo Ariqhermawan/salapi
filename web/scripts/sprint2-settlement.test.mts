@@ -302,7 +302,8 @@ test("the receipts table ends up holding every status a receipt can reach, in th
   assert.deepEqual(statuses(read("20261225181000_sprint2_settlement_expired.sql")), [...RECEIPT_STATUSES].sort());
 });
 
-const MADE = { id: "1", action: "create", hash: "cd".repeat(32), at: 1000 };
+// As Production keeps the first receipts: the time is text.
+const MADE = { id: "1", action: "create", hash: "cd".repeat(32), at: "1000" };
 type PageProps = { viewer: SettlementViewer; content: SettlementContent; timeZone: string };
 /** The page as the server draws it for `account`, over the sample chain. `tables`: which tables it read, and with which columns. */
 async function page(account: Row, query: { id?: string; new?: string } = { id: "1" }, options: Options = {}, receipts: Row[] | null = [MADE]) {
@@ -349,7 +350,7 @@ test("what a guest is given of the receipts is the action, its hash and its time
   const { content, tables } = await page({ ok: false, code: "guest", ownerId: null }, { id: "1" }, { state: "Released", escrow: 0n },
     [{ ...receipt }, { action: "donate", hash: "not a hash", at: 1400 }, { action: "approve", hash: "cd".repeat(32), at: null }, MADE]);
   assert.deepEqual(tables, ["sprint2_settlement_receipts: action, hash:transaction_hash, at:receipt->closedAt"]);
-  assert.ok(content.kind === "campaign"); assert.deepEqual(content.events!.map(event => ({ ...event })), [MADE, receipt]);
+  assert.ok(content.kind === "campaign"); assert.deepEqual(content.events!.map(event => ({ ...event })), [{ ...MADE, at: 1000 }, receipt]);
   // Receipts that cannot be read take the times and links away, never the page.
   const without = (await page({ ok: false, code: "guest", ownerId: null }, { id: "1" }, {}, null)).content;
   assert.ok(without.kind === "campaign"); assert.equal(without.events, null);
