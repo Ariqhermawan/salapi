@@ -81,6 +81,10 @@ export const CONTRACTS = {
   /** The first tip router (13 to 25 Dec 2026): its tips paid 1% to disasterV4Usdc and 1% to Salapi. Read for those tips
    *  only (the Vault's feed); no new tip names it. */
   tipRouterUsdcV1: "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW",
+  /** Sprint 2 settlement pilot (contracts/sprint2-campaign, WASM e2079050…ba6f). Deployed 25 Dec 2026 in tx 84843727…10a4
+   *  (docs/operations/deployments.md). Pinned for the TTL keeper, which also runs without the app's settings; the page
+   *  itself opens by SPRINT2_SETTLEMENT_CONTRACT, which must name this id. */
+  settlementPilotUsdc: "CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB",
 } as const;
 
 // Cosmetic peso framing, testnet XLM has no value (crypto invisible UX).
