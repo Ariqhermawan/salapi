@@ -55,7 +55,7 @@ function panel() {
     }
     if (section === "causes") {
       if (request.method === "POST") { const form = new URLSearchParams(body); return response.writeHead(303, { location: causesHref(params, { contractId: form.get("contract")!, campaignId: form.get("campaign")! }, state.saves ? "updated" : "unavailable") }).end(); }
-      return page(200, "Cause", renderCausesPage(viewer(), { causes: CAUSES, partial: false, held: 0, reports: { open: 0, review: 0 }, log: [], admins: new Map(), problems: [], now: new Date("2026-12-26T05:00:00Z") }, params).body);
+      return page(200, "Cause", renderCausesPage(viewer(), { causes: CAUSES, partial: false, held: 0, reports: { open: 0, review: 0 }, log: [], gifts: { byCause: new Map(), since: "2026-12-08", readAt: "2026-12-26T04:59:00Z" }, admins: new Map(), problems: [], now: new Date("2026-12-26T05:00:00Z") }, params).body);
     }
     if (section === "gas-fee") return page(200, "Gas fee", new Safe(open(url.search, money([gas(real(1).wallet, 5_000_000n), gas(real(2).wallet, 4_000_000n)], {}, [real(1), real(2)])).body.value));
     if (request.method === "POST") return page(422, "Fee masuk", view.renderShell(viewer(), "fee-wallets", html`<h1>Ditolak</h1><input name="amount" value="${new URLSearchParams(body).get("amount")}">`));

@@ -1,5 +1,7 @@
 import "server-only";
 import type { AdminCause, AdminCausesData, AdminCauseState, ChainCause } from "@/lib/admin-causes";
+import { deskOf } from "@/lib/admin-money-desk";
+import { giftsByCause } from "@/lib/admin-overview";
 import { parseCauseV5Campaign, withdrawClosesAt } from "@/lib/cause-campaign-v5";
 import { causeControlsNow, controlKey } from "@/lib/cause-controls";
 import { causeReportCampaignId, causeReportDeployment } from "@/lib/cause-reports";
@@ -9,6 +11,7 @@ import { readAccounts } from "@/lib/server/accountSegments";
 import { causeDeploymentByContract, causeDeploymentRole, pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { readCauseControls, readControlRows } from "@/lib/server/causeControls";
 import { everyRow } from "@/lib/server/causeV5Withdrawals";
+import { loadFeeLedger } from "@/lib/server/feeLedger";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
 import { readContract, sc } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -115,12 +118,14 @@ export async function loadAdminCauses(): Promise<AdminCausesData> {
     finally { clearTimeout(timer); }
   };
   const deployments = pinnedCauseDeployments();
-  const [chains, accounts, covers, reports, controls] = await Promise.all([
+  const [chains, accounts, covers, reports, controls, ledger] = await Promise.all([
     Promise.all(deployments.map(({ key, contractId }) => part(() => readCauses(contractId!), `Cause di kontrak ${key} belum terbaca dari Stellar, jadi tidak ada di daftar ini.`))),
     part(readAccounts, "Akun belum terbaca, jadi nama penggalang dan siapa yang orang asli belum diketahui."),
     part(readCovers, "Foto cause belum terbaca."),
     part(readOpenReports, "Laporan belum terbaca. Itu bukan berarti tidak ada laporan."),
     part(readControlRows, "Status ditahan dan disembunyikan belum terbaca, jadi daftar ini belum tahu cause mana yang sedang ditahan."),
+    // What the table holds: the cron and the money pages keep it up to date, and this page does not wait for Horizon.
+    part(() => loadFeeLedger({ stored: true }), "Donasi orang asli belum terbaca, jadi jumlah dan grafiknya menunggu."),
   ]);
   chains.forEach((chain, i) => { if (chain?.unread) problems.push(`${chain.unread} cause di kontrak ${deployments[i].key} tidak bisa dibaca dan tidak ada di daftar ini.`); });
   const now = controls && causeControlsNow(controls), actors = new Set(controls?.map(row => row.actorId.toLowerCase()));
@@ -129,11 +134,13 @@ export async function loadAdminCauses(): Promise<AdminCausesData> {
     return { ...cause, photo: covers?.get(key) ?? null, organizer: { wallet: creator, username, userId, segment }, reports: reports && reportsOf({ creator, ...cause }, reports),
       control: now && (now.get(key) ?? { held: null, hidden: null }) };
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const desk = ledger && accounts && deskOf({ ledger, accounts, causes: new Map(), now: new Date() }, ledger, accounts);
   // A hold stands whatever Stellar answers, so one that is not on the list is named above it.
   const holds = now && [...now.values()].flatMap(({ held }) => held ?? []), lost = holds?.filter(hold => !causes.some(cause => cause.contractId === hold.contractId && cause.campaignId === hold.campaignId)) ?? [];
   if (lost.length) problems.push(`Masih ditahan, walau cause-nya belum terbaca: ${lost.map(hold => `${addressOf(hold)} (${hold.reason})`).join(", ")}.`);
   return { causes: chains.some(Boolean) ? causes : null, partial: chains.some(chain => !chain || chain.unread > 0), held: holds && holds.length, problems, now: new Date(),
     reports: reports && { open: reports.length, review: reports.filter(report => report.status === "under_review").length },
+    gifts: desk && { byCause: giftsByCause(desk), since: desk.rows.gas[0]?.day ?? null, readAt: desk.readAt },
     log: controls && controls.slice(-LOG_ROWS).reverse(),
     admins: new Map(accounts?.users.flatMap(({ id, wallet }) => actors.has(id.toLowerCase()) && wallet?.username ? [[id.toLowerCase(), wallet.username] as const] : [])) };
 }
