@@ -57,7 +57,7 @@ function causeOf(deployment: CauseDeployment, value: unknown): ChainCause {
   if (!state || !id || config.token !== tokenSac || typeof config.creator !== "string" || !Array.isArray(raw.stages)) throw new Error("Not a cause.");
   return { routeId: `${key}-${id}`, contractId: contractId!, campaignId: String(id), title: words(raw.title), category: words(raw.category), asset, creator: config.creator, unlisted: raw.unlisted === true,
     state: state !== "funding" ? state : causeDeploymentRole(deployment, null) === "archive" ? "archived" : raw.paused === true ? "paused" : state, goal: units(raw.goal), raised: units(raw.total),
-    withdrawn: raw.stages.map(record).reduce((total, stage) => stage.released === true ? total + units(stage.funded) : total, 0n),
+    withdrawn: raw.stages.map(record).reduce((total, stage) => stage.released === true ? total + units(stage.gross_funded) : total, 0n),
     donors: Number(raw.donor_count) || 0, organizerFeeBps: Number(config.organizer_fee_bps) || 0, createdAt: iso(units(raw.created_at)), deadline: iso(units(config.funding_deadline)),
     ...refundsOf(now, raw, config) };
 }
