@@ -132,9 +132,10 @@ export async function readSettlementCampaigns(deployment: SettlementDeployment):
 /** When each step of a campaign happened and in which transaction, oldest first, from the pilot's confirmed receipts. All of
  *  it is public on Stellar Testnet; whose receipt it is, the review and the envelope are never read here. */
 export async function readSettlementEvents(contractId: string, id: bigint): Promise<SettlementEvent[]> {
-  // ponytail: the newest 200 actions of one campaign; only the pilot's own accounts can add one.
+  // ponytail: 200 actions of one campaign; only the pilot's own accounts can add one. By name first, so that `approve` (three at
+  // most) and `create`, which says the campaign is Salapi's, are never the ones left out.
   const { data, error } = await receipts(contractId, "action, hash:transaction_hash, at:receipt->closedAt")
-    .or(`request->>campaignId.eq.${id},receipt->>campaignId.eq.${id}`).order("updated_at", { ascending: false }).limit(200);
+    .or(`request->>campaignId.eq.${id},receipt->>campaignId.eq.${id}`).order("action").order("updated_at", { ascending: false }).limit(200);
   if (error) throw new Error("The campaign's receipts could not be read.");
   // The receipts of 25 Dec 2026, the pilot's own two runs, keep the time as text; later ones as a number.
   return ((data ?? []) as unknown as (Omit<SettlementEvent, "at"> & { at: number | string | null })[]).map(event => ({ ...event, at: Number(event.at) }))

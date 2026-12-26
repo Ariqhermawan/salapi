@@ -351,14 +351,14 @@ test("what a guest is given of the receipts is the action, its hash and its time
     [{ ...receipt }, { action: "donate", hash: "not a hash", at: 1400 }, { action: "approve", hash: "cd".repeat(32), at: null }, MADE]);
   assert.deepEqual(tables, ["sprint2_settlement_receipts: action, hash:transaction_hash, at:receipt->closedAt"]);
   assert.ok(content.kind === "campaign"); assert.deepEqual(content.events!.map(event => ({ ...event })), [{ ...MADE, at: 1000 }, receipt]);
-  // Receipts that cannot be read take the times and links away, never the page.
-  const without = (await page({ ok: false, code: "guest", ownerId: null }, { id: "1" }, {}, null)).content;
+  // Receipts that cannot be read take the times and links away from the pilot's own accounts, never the page.
+  const without = (await page({ ok: true, ownerId: OWNER, address: donor }, { id: "1" }, {}, null)).content;
   assert.ok(without.kind === "campaign"); assert.equal(without.events, null);
 });
 
 test("a campaign a stranger made on the contract itself is never shown to a guest, by its number or in the list", async () => {
   const guest = { ok: false, code: "guest", ownerId: null }, reader = { ok: true, ownerId: "00000000-0000-4000-8000-000000000002", address: donor };
-  for (const account of [guest, reader]) assert.equal((await page(account, { id: "1" }, {}, [])).content.kind, "missing");
+  for (const account of [guest, reader]) assert.deepEqual([(await page(account, { id: "1" }, {}, [])).content.kind, (await page(account, { id: "1" }, {}, null)).content.kind], ["missing", "unreadable"]);
   assert.equal((await page({ ok: true, ownerId: OWNER, address: donor }, { id: "1" }, {}, [])).content.kind, "campaign");
   const listed = async (receipts: Row[] | null) => { const { content } = await page(guest, {}, {}, receipts); return content.kind === "list" ? content.campaigns.map(c => c.title) : content.kind; };
   assert.deepEqual([...await listed([MADE])], ["Fixture"]); assert.deepEqual([...await listed([])], []); assert.equal(await listed(null), "unreadable");

@@ -47,7 +47,7 @@ export default function SettlementScreen({ viewer, deployment, content, timeZone
         : viewer.kind === "guest" ? <Link href={signIn(id)} className={styles.signIn}>Sign in</Link> : null}
     </header>
     <SettlementHeader sub={id ? `Campaign #${id} · pilot contract on Stellar Testnet` : "Pilot contract on Stellar Testnet"} />
-    {content.kind === "unreadable" ? <Notice title="The pilot could not be read" line="Stellar Testnet did not answer, or the contract's settings are not the ones expected here." action="Try again" href={SETTLEMENT_PATH} />
+    {content.kind === "unreadable" ? <Notice title="The pilot could not be read" line="Stellar Testnet or Salapi's own records did not answer. Try again in a moment." action="Try again" href={SETTLEMENT_PATH} />
       : content.kind === "missing" ? <Notice title="This campaign could not be read" line="Its number may be wrong, or Stellar Testnet did not answer." action="See all campaigns" href={SETTLEMENT_PATH} />
       : <div className={styles.cols}>
         {acts ? <><Hero {...content} timeZone={timeZone} />

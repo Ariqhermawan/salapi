@@ -219,8 +219,8 @@ export function SettlementReceipts({ actions }: { actions: SettlementActions }) 
             const result = await actions.check(row.id).catch(lost);
             if (!result.ok) return setError(result.error);
             await refresh();
-            // This button goes with its answer.
-            card.current?.querySelector("summary")?.focus();
+            // This button goes with a final answer.
+            if (result.status !== "pending") card.current?.querySelector("summary")?.focus();
             router.refresh();
           }); }}>Check status</button> : null}
         </p>
