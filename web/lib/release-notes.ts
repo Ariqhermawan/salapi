@@ -24,10 +24,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 257,
     date: "2026-12-27",
     items: {
-      en: ["On your phone, Activity is now one tidy list, with a card for each day.", "A tip you give with a donation shows inside that donation, and the receipt says how much the tip was."],
-      tl: ["Sa phone mo, isang maayos na listahan na ang Aktibidad, may isang card bawat araw.", "Ang tip na kasama ng donasyon mo ay makikita sa loob ng donasyong iyon, at nasa receipt kung magkano ang tip."],
-      id: ["Di HP, Aktivitas sekarang jadi satu daftar yang rapi, dengan satu kartu per hari.", "Tip yang kamu beri bersama donasi tampil di dalam donasi itu, dan bukti transaksinya menyebut jumlah tipnya."],
-      vi: ["Trên điện thoại, Hoạt động giờ là một danh sách gọn gàng, mỗi ngày một thẻ.", "Tiền tip bạn gửi kèm khoản quyên góp hiện ngay trong khoản đó, và biên lai ghi rõ số tiền tip."],
+      en: ["On your phone, Activity is now one tidy list, with a card for each day.", "There, a tip you give with a donation shows inside that donation, and the receipt says how much the tip was."],
+      tl: ["Sa phone mo, isang maayos na listahan na ang Aktibidad, may isang card bawat araw.", "Doon, ang tip na kasama ng donasyon mo ay makikita sa loob ng donasyong iyon, at nasa receipt kung magkano ang tip."],
+      id: ["Di HP, Aktivitas sekarang jadi satu daftar yang rapi, dengan satu kartu per hari.", "Di sana, tip yang kamu beri bersama donasi tampil di dalam donasi itu, dan bukti transaksinya menyebut jumlah tipnya."],
+      vi: ["Trên điện thoại, Hoạt động giờ là một danh sách gọn gàng, mỗi ngày một thẻ.", "Ở đó, tiền tip bạn gửi kèm khoản quyên góp hiện ngay trong khoản đó, và biên lai ghi rõ số tiền tip."],
     },
   },
   {
