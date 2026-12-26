@@ -12,6 +12,7 @@ import {
   ArrowLeft, ArrowRight, BookmarkSimple, Copy, DotsThree, Flag, GearSix, Info, ShareNetwork,
   Star, X,
 } from "@phosphor-icons/react";
+import { causeRaisedUnits } from "@/lib/cause-deployment";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { CauseV1RatingReview } from "@/lib/cause-v1-rating-reviews";
 import { causeV1DetailPath, causeV1DonationPath } from "@/lib/cause-v1-route";
@@ -316,8 +317,8 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   const isFinished = causeV1IsFinished(campaign);
   const tabs: DetailTab[] = isFinished ? ["Story", "Activity", "Proof", "Reviews"] : ["Story", "Activity", "Proof"];
   const tab = tabs.includes(requestedTab) ? requestedTab : "Story";
-  const progress = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
-  const raisedUsd = usd(campaign.netTotal, xlmPriceUsd);
+  const progress = causeV1ProgressPercent(causeRaisedUnits(campaign), campaign.goal);
+  const raisedUsd = usd(causeRaisedUnits(campaign), xlmPriceUsd);
   const goalUsd = usd(campaign.goal, xlmPriceUsd);
   const deadline = Number(BigInt(campaign.config.fundingDeadline)) * 1000;
   const remainingMs = deadline - clockNow;
@@ -599,7 +600,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
 
       <section className={styles.card} aria-label="Cause funding">
         <div className={styles.fundingAmounts}>
-          <strong>{raisedUsd ? `≈${raisedUsd} raised` : dollarsOnly ? NO_VALUE : `${xlm(campaign.netTotal)} raised`}</strong>
+          <strong>{raisedUsd ? `≈${raisedUsd} raised` : dollarsOnly ? NO_VALUE : `${xlm(causeRaisedUnits(campaign))} raised`}</strong>
           {goalUsd ? <span>{`of ≈${goalUsd} USD`}</span> : dollarsOnly ? null : <span>{`of ${xlm(campaign.goal)}`}</span>}
         </div>
         <span className={styles.progress} role="img" aria-label={`${progress}% of goal`}><span style={{ width: `${progress}%` }} /></span>
@@ -836,7 +837,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <div className={styles.ratingContext}>
           <strong className="sl-cause-title">{campaign.title}</strong>
           <span>{dollarsOnly ? raisedUsd ? `${shortened(campaign.config.creator)} · ≈${raisedUsd} raised` : shortened(campaign.config.creator)
-            : `${shortened(campaign.config.creator)} · ${xlm(campaign.netTotal)} raised`}</span>
+            : `${shortened(campaign.config.creator)} · ${xlm(causeRaisedUnits(campaign))} raised`}</span>
           <p>{currentStage?.title || "Current payout"} · Your rating is recorded on chain and helps approve this proof.</p>
           {currentStage?.proofUri && <a className={styles.proofLink} href={currentStage.proofUri} target="_blank" rel="noreferrer">View submitted proof</a>}
         </div>

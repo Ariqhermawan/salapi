@@ -2,7 +2,8 @@ import { readOwnedCausePages } from "@/app/owned-causes-actions";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_HELD } from "@/lib/cause-controls";
-import { causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "@/lib/cause-deployment";
+import { causeGoalMetStillOpen, causeRaisedUnits, causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "@/lib/cause-deployment";
+import { causeV2FundingOpen } from "@/lib/cause-v2-view";
 import type { CauseV5HomeMoney, CauseV5HomeRow, CauseV5OwnedResult, CauseV5State } from "@/lib/cause-v5-view";
 import type { CauseStatusPhrase } from "@/lib/i18n/cause-status";
 import { seedCauseCover } from "@/lib/i18n/cause-seed-content";
@@ -37,8 +38,9 @@ export type OwnedCause = {
   createdAt: number;
   donorCount: number; status: OwnedCauseStatus; tone: OwnedCauseTone;
   asset: "USDC" | "XLM";
-  /** What donors gave, on Cause v5 (fees come off when it is withdrawn); what is left after the fees, on the earlier kinds. */
+  /** What donors gave, in full, on every kind (lib/cause-deployment.ts causeRaisedUnits). */
   raisedUnits: string; goalUnits: string;
+  /** Donors gave the whole goal and it still takes gifts, so its full bar says so. */ goalMet: boolean;
   /** The two balances of a Cause v5 (`feePercent`: the organizer's fee; `photosOver`: nothing locked opens any more;
    *  `onHold`: why the withdrawals wait, for a report under review or an admin's hold). Null for the earlier kinds, which pay
    *  out in stages. */
@@ -102,9 +104,11 @@ function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campai
   const step = earlierCauseStep(key, campaign, BigInt(Math.floor(nowMs / 1000)), reported ? reported.includes(routeId) : null, controls?.held.includes(routeId));
   // The contract still says "Awaiting proof", then "Refundable", of a cause nobody gave to or that is emptied: it is over.
   const status = step.done && campaign.state !== "Released" ? "Ended" : earlierCauseStatus(campaign);
+  const held = controls?.held.includes(routeId) === true;
+  const goalMet = !campaign.paused && !held && causeGoalMetStillOpen({ ...campaign, id: routeId }) && causeV2FundingOpen(campaign, String(Math.floor(nowMs / 1000)));
   return { routeId, title: campaign.title, category: campaign.category, photoUrl: seedCauseCover({ routeId }, campaign.title, photos?.[routeId] ?? null), createdAt: ledgerMs(BigInt(campaign.createdAt)),
     donorCount: campaign.donorCount, status, tone: TONE[status], asset: isUsdcCauseRouteKey(key) ? "USDC" : "XLM",
-    raisedUnits: campaign.netTotal, goalUnits: campaign.goal, money: null,
+    raisedUnits: causeRaisedUnits(campaign), goalUnits: campaign.goal, goalMet, money: null,
     past: key === "v1" ? null : (campaign as CauseV2Campaign).stages.some(stage => stage.released || stage.proofHash !== null),
     // As the profile leaves them out (lib/server/causeOrganizer.ts): hidden, or closed before anyone gave.
     onProfile: !campaign.unlisted && !controls?.hidden.includes(routeId) && !(campaign.state === "Closed" && campaign.total === "0"), step };
@@ -114,6 +118,7 @@ function v5Cause(row: CauseV5HomeRow, first: boolean): OwnedCause {
   const status = causeV5Status(row), held = causeV5Held(row);
   return { routeId: row.routeId, title: row.title, category: row.category, photoUrl: row.photoUrl, createdAt: row.createdAt, donorCount: row.donorCount,
     status, tone: TONE[status], asset: "USDC", raisedUnits: row.donatedUnits, goalUnits: row.goalUnits,
+    goalMet: row.state === "Open" && !held.paused && BigInt(row.goalUnits) > 0n && BigInt(row.donatedUnits) >= BigInt(row.goalUnits),
     money: { ...row.money, feePercent: row.organizerFeeBps / 100, photosOver: causeV5PhotosOver(row),
       onHold: held.paused ? CAUSE_HELD : held.withdraw ? "Salapi is checking a report. Withdrawals wait until this is done." : null }, past: row.withdrawnUnits !== "0", onProfile: row.onProfile, step: causeV5Step(row, first) };
 }

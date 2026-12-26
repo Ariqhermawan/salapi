@@ -37,8 +37,8 @@ function world() {
   const keyOf = (contractId: string) => Object.keys(pins).find(key => pins[key].contractId === contractId)!;
   const add = (key: string, row: Record<string, unknown>) => { (chain[key] ??= []).push(row); chain[key].sort((a, b) => Number((b.id as bigint) - (a.id as bigint))); };
   /** A cause of the contracts before v5, as they answer it. */
-  const old = (key: string, id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add(key, { id, title: `Old ${id}`, category: "Medical", state: ["Funding"], paused: false, unlisted: false, goal: 100n * USD, net_total: 40n * USD, escrow: 10n * USD, donor_count: 4, created_at: seconds(500),
-    stages: [{ funded: 30n * USD, released: true }, { funded: 10n * USD, released: false }], config: { creator: TESTER, token: pins[key].tokenSac, organizer_fee_bps: 300, funding_deadline: seconds(-500), ...config }, ...change });
+  const old = (key: string, id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add(key, { id, title: `Old ${id}`, category: "Medical", state: ["Funding"], paused: false, unlisted: false, goal: 100n * USD, net_total: 40n * USD, total: (change.net_total as bigint | undefined) ?? 40n * USD, escrow: 10n * USD, donor_count: 4, created_at: seconds(500),
+    stages: [{ funded: 28n * USD, gross_funded: 30n * USD, released: true }, { funded: 9n * USD, gross_funded: 10n * USD, released: false }], config: { creator: TESTER, token: pins[key].tokenSac, organizer_fee_bps: 300, funding_deadline: seconds(-500), ...config }, ...change });
   const v5 = (id: bigint, change: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => add("v5", { id, config: { creator: REAL, cause_wallet: CAUSE_WALLET, token: pins.v5.tokenSac, organizer_fee_bps: 300, goal: 100n * USD, deadline: seconds(-240), ...config },
     title: `Books ${id}`, category: "Education", summary: "New school books for sixty children in Barangay Malaya.", metadata_uri: "https://x.test/m", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: seconds(48), kyc_waived: true, state: ["Open"], donated: 50n * USD, donor_count: 2,
     tips: 0n, withdrawn: 0n, withdrawal_count: 0, forfeited: 0n, income_held: 0n, fee_held: 0n, fee_base: 0n, income_claimable: 0n, income_claimed: 0n, proof_count: 0, last_proof_at: null, refunded: 0n, swept_at: null, frozen_at: null, unlisted: false, ...change });
@@ -58,7 +58,7 @@ test("every cause of every contract is in the list: page after page, hidden, pau
   for (let id = 1n; id <= 45n; id++) w.old("v2", id, { unlisted: true });
   w.old("v3", 1n, { state: ["Released"] }); w.old("v3", 2n, { state: ["Refundable"] }); w.old("v3", 3n, { paused: true }); w.old("v3", 4n, {}, { creator: PASSKEY });
   // Text the contract never checked, and a proof link the app's strict reader refuses: a list to moderate from still shows it.
-  w.old("v3", 5n, { title: new TextEncoder().encode("Bytes"), stages: [{ funded: 1n, released: false, proof_uri: "not a link" }] });
+  w.old("v3", 5n, { title: new TextEncoder().encode("Bytes"), stages: [{ funded: 1n, gross_funded: 1n, released: false, proof_uri: "not a link" }] });
   w.v5(1n, { state: ["Paused"] }); w.v5(2n, { state: ["Ended"], donated: 10n * USD, withdrawn: 10n * USD }); w.v5(3n, { state: ["Frozen"], frozen_at: seconds(1) }); w.v5(4n, { state: ["Refunding"] }); w.v5(5n);
   const { causes, partial, problems } = await w.loadAdminCauses(), by = new Map(causes!.map(cause => [cause.routeId, cause]));
   assert.deepEqual([causes!.length, partial, problems], [55, false, []]);
@@ -108,7 +108,7 @@ test("a report counts for the cause it is about: a bare number is Cause v1, and 
 
 test("the money is what real people gave, also to a cause of a test account; every cause donors see counts, and the list says whose", async () => {
   const w = world();
-  w.v5(1n, { donated: 12_345_6789012n }); w.v5(2n, { category: "Medical" }); w.old("v3", 1n, { net_total: 999n * USD }); w.old("v2", 1n, { net_total: 7n * USD }, { creator: REAL });
+  w.v5(1n, { donated: 12_345_6789012n }); w.v5(2n, { category: "Medical" }); w.old("v3", 1n, { total: 1_020n * USD, net_total: 999n * USD }); w.old("v2", 1n, { net_total: 7n * USD }, { creator: REAL });
   w.gift("v3", 1, 2_000_0000001n); w.gift("v3", 1, 5n * USD, PASSKEY); w.gift("v5", 1, 3n * USD); w.gift("v5", 2, 1n); w.gift("v3", 1, 900n * USD, TESTER); w.gift("v3", 1, null); w.gift("v3", 99, 4n * USD);
   const { text } = await w.page();
   assert.deepEqual([tile(text, "aktif"), tile(text, "uang")], ["4", "2.008,00"]);
@@ -117,7 +117,7 @@ test("the money is what real people gave, also to a cause of a test account; eve
   assert.match(text, /hanya dari orang asli[^<]*\(sejak \d+ \w+ \d{4}\)/);
   const active = (await w.page("grafik=aktif")).text; assert.match(active, /data-tip="Kesehatan: 3 cause aktif"/); assert.match(active, /data-tip="Pendidikan: 1 cause aktif"/);
   const list = rows(text); assert.deepEqual([...list.keys()].sort(), ["v2-1", "v3-1", "v5-1", "v5-2"]);
-  assert.match(list.get("v5-1")!, /<b>12\.345,6789012<\/b> dari 100 USDC<\/p>[\s\S]*?<\/span>12\.345%<\/p>/); assert.match(list.get("v3-1")!, /@qa\.one<\/a> \(akun tes\)/);
+  assert.match(list.get("v5-1")!, /<b>12\.345,6789012<\/b> dari 100 USDC<\/p>[\s\S]*?<\/span>12\.345%<\/p>/); assert.match(list.get("v3-1")!, /<b>1\.020<\/b> dari 100 USDC<\/p>/, "every donation in full, as on every screen"); assert.match(list.get("v3-1")!, /@qa\.one<\/a> \(akun tes\)/);
   // Without the ledger, or without knowing who is real, no amount is said; the causes still count.
   for (const [what, note] of [["ledger", /3 milik orang asli/], ["accounts", /Pemiliknya belum terbaca/]] as const) { w.down.add(what); const { text: page } = await w.page(); w.down.clear();
     assert.deepEqual([tile(page, "aktif"), tile(page, "uang")], ["4", "?"], what); assert.match(page, note); assert.match(page, /Donasi orang asli belum terbaca|Akun belum terbaca/); assert.match(page, /data-tip="Kesehatan: 3 cause aktif"/); assert.doesNotMatch(page, /USDC dari orang asli/); }
@@ -160,7 +160,7 @@ test("a form sends exactly what the server reads, and its answer comes back at t
 
 test("a hold says when the contract lets donors take the money back, in the form, on the held cause, on the tile and to the digest", async () => {
   const w = world(), DAY = 24, day = (hoursAhead: number) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric" }).format(Date.now() + hoursAhead * HOUR).replace(/\.$/, "");
-  const approved = (daysAgo: number) => ({ state: ["Approved"], current_stage: 1, stages: [{ funded: 1n, released: true, approved_at: seconds(90 * DAY) }, { funded: 9n * USD, released: false, approved_at: seconds(daysAgo * DAY) }] });
+  const approved = (daysAgo: number) => ({ state: ["Approved"], current_stage: 1, stages: [{ funded: 1n, gross_funded: 1n, released: true, approved_at: seconds(90 * DAY) }, { funded: 9n * USD, released: false, approved_at: seconds(daysAgo * DAY) }] });
   w.old("v3", 1n, approved(25)); w.old("v3", 2n, approved(2)); w.old("v3", 3n, { ...approved(25), state: ["TestnetWaived"] }); w.old("v3", 4n);
   w.v5(1n, { pool: 50n * USD }); w.v5(2n, { donated: 10n * USD, withdrawn: 10n * USD }); w.v5(3n, { state: ["Refunding"], pool: 5n * USD });
   const at = Object.fromEntries((await w.loadAdminCauses()).causes!.map(cause => [cause.routeId, cause.refundsAt]));
@@ -184,7 +184,7 @@ test("a hold says when the contract lets donors take the money back, in the form
 
 test("a cause before v5 runs the clock of its state, as effective_state in contracts/cause-campaign-v2 and -v3 does, and none once that has passed", async () => {
   const w = world(), DAY = 24, inDays = (iso: string | null) => iso && Math.round((Date.parse(iso) - Date.now()) / (DAY * HOUR));
-  const stages = (current: Record<string, unknown>) => ({ current_stage: 1, stages: [{ funded: 1n, released: true, due_date: seconds(60 * DAY), approved_at: seconds(20 * DAY) }, { funded: 9n * USD, released: false, due_date: seconds(3 * DAY), approved_at: null, ...current }] });
+  const stages = (current: Record<string, unknown>) => ({ current_stage: 1, stages: [{ funded: 1n, gross_funded: 1n, released: true, due_date: seconds(60 * DAY), approved_at: seconds(20 * DAY) }, { funded: 9n * USD, released: false, due_date: seconds(3 * DAY), approved_at: null, ...current }] });
   const cases: [Record<string, unknown>, Record<string, unknown>, number | null, RegExp | null][] = [
     // Three ratings: 30 days for the identity check. Still Approved after them means the check was in time, for good.
     [{ state: ["Approved"], ...stages({ approved_at: seconds(29 * DAY) }) }, {}, 1, /kecuali cek identitas penerimanya sudah tercatat di kontrak/],

@@ -931,14 +931,14 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
   const published = goalMetadata({ asset: "USDC", units: "1000000000", usdCents: 10_000 }, { title: "One-time goal", amountUnits: "1000000000", dueDate: "0" });
   const intents: Array<Record<string, unknown>> = [];
   let prices = 0;
-  const run = (netTotal = "0") => load("../app/cause-v2-edit-actions.ts", {
+  const run = (total = "0", netTotal = total) => load("../app/cause-v2-edit-actions.ts", {
     "@/lib/cause-v2-edit": { checkCauseV2EditAllowed: () => undefined },
     "@/lib/supabase/admin": supabase(),
     "@/lib/server/confirmationIntent": { async getConfirmationWallet() { return { ownerId, address: wallet }; },
       async createConfirmationIntent(input: Record<string, unknown>) { intents.push(input); return { id: "intent-1", feeStroops: "100", expiresAt: "x" }; } },
     "@/lib/server/marketPrices": { async getMarketPrices() { prices += 1; return { status: "fresh" }; } },
     "@/lib/server/causeCampaignV2": { async readCauseV2Campaign(deployment: { contractId: string }) {
-      return { contractId: deployment.contractId, campaign: campaignFixture({ netTotal, metadataHash: "f".repeat(64),
+      return { contractId: deployment.contractId, campaign: campaignFixture({ total, netTotal, metadataHash: "f".repeat(64),
         metadataUri: published.metadataUri, title: published.title, summary: published.summary }), now: 1n }; },
     verifiedCauseDeployment: async (deployment: { contractId: string }) => deployment.contractId },
     "@/lib/server/causeV1Drafts": { async readOwnedPublishedCauseV1Metadata() {
@@ -956,7 +956,7 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
   assert.deepEqual(metadata.goal, { asset: "USDC", units: "300000000", usdCents: 3000 });
   assert.deepEqual((metadata.stages as unknown[])[0], { title: "One-time goal", amountUnits: "300000000", dueDate: "0" });
   // Never under what donors already gave (exact units).
-  assert.match(String((await run("300000001").causeV2PrepareGoalEdit("v3-5", "30.00")).error), /Donors already gave more than this goal\. Set a higher goal\./);
+  assert.match(String((await run("300000001", "294000001").causeV2PrepareGoalEdit("v3-5", "30.00")).error), /Donors already gave more than this goal\. Set a higher goal\./);
   // The saved review is checked against the USDC shape, and an XLM review never passes as USDC (or the other way round).
   const checked = load("../lib/server/causeV2Edit.ts", {});
   const check = checked.checkedCauseV2GoalEdit as (value: unknown, contractId: string, isAddress: (value: string) => boolean, asset?: string) => unknown;

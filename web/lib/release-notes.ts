@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 255,
+    date: "2026-12-27",
+    items: {
+      en: ["The raised amount now counts every donation in full, on older causes too. When a goal is met and the cause still takes donations, the app says so."],
+      tl: ["Buong donasyon na ang bilang sa nalikom, pati sa mga lumang fundraiser. Kung abot na ang goal pero bukas pa sa donasyon, sasabihin ito ng app."],
+      id: ["Angka terkumpul kini menghitung donasi penuh, juga di galang dana lama. Kalau target sudah tercapai tapi donasi masih dibuka, aplikasi memberi tahu."],
+      vi: ["Số tiền đã quyên góp nay tính đủ mọi khoản, kể cả ở các mục đích cũ. Nếu đã đủ mục tiêu mà vẫn nhận quyên góp, ứng dụng sẽ ghi rõ."],
+    },
+  },
+  {
     id: 254,
     date: "2026-12-26",
     items: {

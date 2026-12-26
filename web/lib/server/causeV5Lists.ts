@@ -154,7 +154,7 @@ export async function publicCauseV5Catalog(offset: number, browse: boolean): Pro
         const name = names.get(cause.creatorWallet), trend = trending && cause.state === "Funding" && !cause.paused
           ? causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, +trending.asOf) : null;
         return { ...cause, creatorUsername: typeof name === "string" && /^[a-z0-9_]{3,32}$/.test(name) ? name : null,
-          ...(trend ? { recentDonorCount: trend.donors7d, recentDonors72h: trend.donors72h, recentNetTotal: trend.net7d, recentDonorHeat: trend.heat } : {}) };
+          ...(trend ? { recentDonorCount: trend.donors7d, recentDonors72h: trend.donors72h, recentNetTotal: trend.raised7d, recentDonorHeat: trend.heat } : {}) };
       }) } };
   } catch { return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }; }
 }

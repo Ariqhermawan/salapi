@@ -61,13 +61,13 @@ test("Causes shows it beside the others", async ({ page, baseURL }) => {
 
 test.describe("on a computer", () => {
   test.use({ isMobile: false, hasTouch: false });
-  test("the web version's Home opens its Donate popup over the page, with the goal in USDC", async ({ page, baseURL }) => {
+  test("the web version's Home opens its Donate popup over the page, and says a goal that is met takes gifts still", async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await lists(page, baseURL!, { web: true });
     await page.goto("/app");
     const lead = page.locator("[data-web-lead]");
     await expect(lead).toContainText(V5, { timeout: 30_000 });
-    await expect(lead).toContainText("Goal 100.00 USDC");
+    await expect(lead).toContainText("Goal met, still open");
     await lead.getByTestId("web-lead-donate").click();
     await expect(page.getByTestId("web-quick-donate")).toContainText(V5);
     await expect(page).toHaveURL(/\/app$/);

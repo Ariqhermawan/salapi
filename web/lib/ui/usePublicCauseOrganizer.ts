@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { causeRaisedUnits } from "@/lib/cause-deployment";
 import type { PublicCauseOrganizer } from "@/lib/cause-organizer";
 import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { parseOrganizerSocials } from "@/lib/organizer-socials";
@@ -21,6 +22,8 @@ export function usePublicCauseOrganizer(wallet: string | null, scope: "summary" 
       .then(async response => {
         if (!response.ok) throw new Error("Organizer could not be loaded.");
         const organizer = await response.json() as PublicCauseOrganizer;
+        // An answer without what each cause raised is a failed read: no other figure stands in for it.
+        organizer.profile?.causes.forEach(causeRaisedUnits);
         // Only the exact public photo URL for this organizer's wallet is ever shown, and only well-formed social usernames.
         const answer = { ...organizer, photoUrl: publicAccountPhotoUrl(organizer.photoUrl, wallet),
           ...(organizer.socials === undefined ? {} : { socials: organizer.socials === null ? null : parseOrganizerSocials(organizer.socials) }) };

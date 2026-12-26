@@ -45,8 +45,9 @@ import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import type { CauseBudgetLine } from "@/lib/cause-budget";
 import type { CausePartner } from "@/lib/cause-partner";
-import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeApiNamespace, causeGoalMetStillOpen, causeRaisedUnits, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
@@ -270,7 +271,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const storyStart = causeStoryStart(story);
   const storyBody = !more && storyStart || story;
   const usdcCause = asset === "USDC";
-  const amounts = causeAmountDisplay({ netTotal: campaign.netTotal, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null,
+  const amounts = causeAmountDisplay({ total: campaign.total, goal: campaign.goal, goalUsdCents: display?.goalUsdCents ?? null,
     ...(usdcCause ? { asset: "USDC" as const } : {}) }, market);
   const usdc = useCallback((stroops: string) => {
     // USDC units are dollars exactly: the list figure ("10.00", "< 0.01"), with no quote.
@@ -290,7 +291,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   /** An amount in a line of text: "$400.82", or an XLM cause's estimate, "Value unavailable" or XLM. */
   const lineAmount = (stroops: string) => usdcCause ? formatUsdcList(stroops)
     : usdc(stroops) ? `${xlmHidden ? "≈ " : ""}$${usdc(stroops)}` : xlmHidden ? noValue : `${formatXlmDisplay(stroops)} XLM`;
-  const raisedFigure = usdc(campaign.netTotal);
+  const raisedUnits = causeRaisedUnits(campaign);
+  const raisedFigure = usdc(raisedUnits);
   // A USDC viewer's goal for an XLM cause with no USD goal of its own: the same market estimate as its raised figure.
   const goalFigure = xlmHidden && amounts.targetCents === 0 && BigInt(campaign.goal) > 0n ? amountWords(campaign.goal) : null;
   const progress = causeV2ProgressPercent(campaign);
@@ -485,16 +487,18 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   const go = (to: string) => { setOptions(false); router.push(to); };
   const link = typeof window === "undefined" ? `/cause/${savedId}` : `${window.location.origin}/cause/${savedId}`;
-  const reachNote = [reach.donors > 0 ? (reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") })) : t("No donors yet"),
+  const goalMet = canDonate && causeGoalMetStillOpen({ ...campaign, id: routeId });
+  // The picture has a full bar then too, so it says the cause is still open.
+  const reachNote = [goalMet ? causesCopy(locale, "Goal met, still open") : "", reach.donors > 0 ? (reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") })) : t("No donors yet"),
     reach.daysLeft && reach.daysLeft > 0 ? (reach.daysLeft === 1 ? t("1 day left") : t("{n} days left", { n: reach.daysLeft })) : ""].filter(Boolean).join(" · ");
   const drawPoster = useCallback(() => drawCausePoster({
     eyebrow: t("Organized by {name}", { name: organizerName }), cover: media.cover, title: campaign.title,
     lines: [story.slice(0, 160)].filter(Boolean),
     progress: BigInt(campaign.goal) > 0n ? { part: progress / 100,
-      text: t("{raised} raised of {goal}", { raised: raisedFigure ? `$${raisedFigure}` : amountWords(campaign.netTotal), goal: goalFigure ?? amounts.targetDisplay ?? "" }),
+      text: t("{raised} raised of {goal}", { raised: raisedFigure ? `$${raisedFigure}` : amountWords(raisedUnits), goal: goalFigure ?? amounts.targetDisplay ?? "" }),
       note: reachNote } : undefined,
     footer: t("Give on Salapi · Powered by Stellar"),
-  }), [t, organizerName, media.cover, campaign.title, campaign.goal, campaign.netTotal, story, progress, raisedFigure, amountWords, goalFigure, amounts.targetDisplay, reachNote]);
+  }), [t, organizerName, media.cover, campaign.title, campaign.goal, raisedUnits, story, progress, raisedFigure, amountWords, goalFigure, amounts.targetDisplay, reachNote]);
 
   const steps = causeV2PayoutSteps(campaign, now);
   const stageViews = causeV2StageViews(campaign);
@@ -663,7 +667,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <WebColumn className={styles.webAside}>
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
         <div className={styles.fundingAmounts}>
-          <p className={styles.raised}>{raisedFigure ? <>{usdcCause ? "" : "≈ "}<MoneyFlow value={raisedFigure} /> USDC</> : xlmHidden ? noValue : `${formatXlmDisplay(campaign.netTotal)} XLM`} <span>{t("raised")}</span></p>
+          <p className={styles.raised}>{raisedFigure ? <>{usdcCause ? "" : "≈ "}<MoneyFlow value={raisedFigure} /> USDC</> : xlmHidden ? noValue : `${formatXlmDisplay(raisedUnits)} XLM`} <span>{t("raised")}</span></p>
           {amounts.targetDisplay && goalFigure !== noValue && <p className={styles.goal}>{t("of {goal}", { goal: amounts.targetCents > 0
             ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : goalFigure ?? amounts.targetDisplay })}</p>}
         </div>
@@ -677,6 +681,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           <span aria-hidden="true">·</span>
           <span>{reach.donors > 0 ? reach.donors === 1 ? t("1 donor") : t("{n} donors", { n: reach.donors.toLocaleString("en-US") }) : t("No donors yet")}</span>
         </p>
+        {goalMet && <p className={styles.reach} data-testid="cause-goal-met">{t("The goal is reached, and you can still give.")}</p>}
         {!standing && staged && <p className={`${styles.reach}`}>{t("Paid out in {n} stages, each after donors rate its proof.", { n: campaign.stages.length })}</p>}
         {standing && <div className={styles.standing} role="status">
           <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>
@@ -703,12 +708,11 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       {tab === "Activity" && <ActivitySection only="User" donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden}
-        raisedNote={t(campaign.config.organizerFeeBps > 0 ? "The raised figure is after the 2% and organizer fees." : "The raised figure is after the 2% fee.")}
         outsideUrl={campaign.state === "Funding" ? undefined : `https://stellar.expert/explorer/testnet/contract/${contractId}`} />}
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>
-          {/* Confirmed is every settled donation in full, as escrow is; what the page calls raised is the line under it. */}
+          {/* Confirmed is every settled donation in full, as escrow and the raised figure are; the line under it is what is left after the fees. */}
           {([["confirmed", campaign.total], ["escrow", escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
             <p className={styles.statLabel}>{kind === "escrow" ? t("Held in escrow") : t("Confirmed contributions")}
               <button type="button" className={styles.info} aria-haspopup="dialog"
@@ -727,7 +731,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was donated", { n: escrowPart })}</p>}
           </div>)}
         </div>
-        {(BigInt(campaign.netTotal) > 0n || BigInt(escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
+        {(BigInt(raisedUnits) > 0n || BigInt(escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
       </section>}
 
       {tab === "Proof" && staged && <section className={`${styles.card} ${styles.mt3}`}>
@@ -809,7 +813,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     <CauseSheet open={rating} onClose={closeSheet} title={t("How did this cause do?")} closeLabel={t("Close")}>
       <div className={styles.rtCause}>
         <p className={styles.rtCauseTitle}>{campaign.title}</p>
-        <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}>{organizerName} · {t("{amount} raised", { amount: amountWords(campaign.netTotal) })}</p>
+        <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}>{organizerName} · {t("{amount} raised", { amount: amountWords(raisedUnits) })}</p>
       </div>
       {!commentRetry && !pendingRating && <p className={styles.sheetText} style={{ marginBottom: 12 }}>{t("You gave to this cause. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause.")}</p>}
       {commentRetry ? <>

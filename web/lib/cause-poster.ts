@@ -147,7 +147,8 @@ export async function drawCausePoster(p: CausePoster): Promise<Blob | null> {
       at += 54;
       c.fillStyle = soft;
       c.font = `400 34px ${FONT}`;
-      c.fillText(p.progress.note, tx, at);
+      // Never wider than the bar above it: "Goal met, still open", many donors and the days left are a long line in some languages.
+      c.fillText(p.progress.note, tx, at, inner);
     }
   }
 
