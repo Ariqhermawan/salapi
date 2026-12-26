@@ -104,10 +104,10 @@ test("a new cover replaces the old photo, and one that is not used is removed ag
   assert.deepEqual(covers(), [cover]);
 });
 
-test("limits are the contract's, in bytes, and a goal never goes under what donors gave", async () => {
+test("limits are those of Create, the title in bytes for the contract, and a goal never goes under what donors gave", async () => {
   const w = world();
   publish(w);
-  const wrong: unknown[] = [{ title: "ab" }, { title: "a".repeat(91) }, { title: "ế".repeat(31) }, { title: "bad\u0007title" }, { title: 7 }, { story: "short" }, { story: "a".repeat(1501) }, { story: "ế".repeat(501) },
+  const wrong: unknown[] = [{ title: "ab" }, { title: "a".repeat(91) }, { title: "ế".repeat(31) }, { title: "bad\u0007title" }, { title: 7 }, { story: "short" }, { story: "a".repeat(1501) },
     { goalUsd: "99.99" }, { goalUsd: "0.99" }, { goalUsd: "-5" }, { goalUsd: "1e9" }, { goalUsd: "100.005" }, { goalUsd: 500 }, { title: TITLE, goalUsd: "600" }, { category: "Health" }, {}, null, "title"];
   for (const input of wrong) assert.equal(await refused(w, input as CauseV5EditInput), "invalid_edit", JSON.stringify(input));
   for (const same of [{ title: "Books for Barangay Malaya" }, { story: STORY }, { goalUsd: "500" }]) assert.equal(await refused(w, same), "expired", "nothing to change");
@@ -115,7 +115,7 @@ test("limits are the contract's, in bytes, and a goal never goes under what dono
   assert.equal((await done(w, { goalUsd: "100" })).goalUnits, String(100n * USD), "exactly what was given is allowed");
   assert.equal((await done(w, { title: "ế".repeat(30) })).title, "ế".repeat(30));
   // The longest story, in letters of three bytes: its summary still fits the contract.
-  const long = "ế".repeat(500);
+  const long = "ế".repeat(1500);
   assert.equal((await done(w, { story: long })).settings.edit.story, long);
   // A donation that arrives between the review and Confirm counts too.
   const reviewed = await review(w, { goalUsd: "150" });

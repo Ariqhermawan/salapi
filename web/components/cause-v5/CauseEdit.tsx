@@ -73,7 +73,8 @@ export function EditForm({ field, view, c, t, busy, off, error, onSave, onCancel
     hint = c("{count} / {max} characters", { count: value.length, max: max.toLocaleString("en-US") });
     if (field === "title") problem = !value ? c("Add a title.") : value.length < 3 ? c("Use at least 3 characters.") : null;
     else if (value.length < CAUSE_V2_STORY_MIN) problem = c("Write at least {min} characters.", { min: CAUSE_V2_STORY_MIN });
-    if (textBytes(value) > max) problem = c(LONG);
+    // The contract keeps the title and counts it in bytes; a story is counted in characters, like in Create.
+    if (field === "title" ? textBytes(value) > max : value.length > max) problem = c(LONG);
     if (value !== saved) edit = field === "title" ? { input: { title: value }, done: c("Title updated"), holds: now => now.title === value }
       : { input: { story: value }, done: c("Story updated"), holds: ({ settings: { edit: { story } } }) => story === null ? null : story === value };
   }

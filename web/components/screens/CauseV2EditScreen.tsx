@@ -224,7 +224,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const problem = field === "title" ? value.length === 0 ? c("Add a title.") : value.length < 3 ? c("Use at least 3 characters.")
     : textBytes(value) > CAUSE_V2_TITLE_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null
     : field === "story" ? value.length < CAUSE_V2_STORY_MIN ? c("Write at least {min} characters.", { min: CAUSE_V2_STORY_MIN })
-      : textBytes(value) > CAUSE_V2_STORY_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null : null;
+      : value.length > CAUSE_V2_STORY_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null : null;
   const pendingLine = pendingHash && <p className={styles.reason} role="status">{known(pendingNote) || c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>;
 
   if (section === "goal") return <>
