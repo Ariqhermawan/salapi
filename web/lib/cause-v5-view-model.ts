@@ -1,7 +1,7 @@
 import { withdrawClosesAt, type CauseV5Campaign } from "./cause-campaign-v5.ts";
 import { REPORT_HOLD_SECONDS } from "./cause-v2-manage.ts";
 import { withdrawRule, type WithdrawRule } from "./cause-v5-money.ts";
-import { settingBlock } from "./cause-v5-settings.ts";
+import { editBlock, editClosesAt, settingBlock } from "./cause-v5-settings.ts";
 import type {
   CauseV5BlockReason, CauseV5Capability, CauseV5OrganizerView, CauseV5Page, CauseV5PublicGift, CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Withdrawal, CauseV5WithdrawRule,
 } from "./cause-v5-view.ts";
@@ -40,6 +40,8 @@ export type CauseV5Reports = {
 /** What the organizer screen needs beside the contract record. Null `rows`, `reports` or `held`: they could not be read. */
 export type CauseV5OrganizerInput = {
   photoUrl: string | null;
+  /** The published story; null when it could not be read or is not the text on Stellar. */
+  story: string | null;
   /** All of this organizer's saved withdrawals on the contract, newest first: an address is verified across causes. */
   rows: CauseV5WithdrawalRow[] | null;
   /** The wallet is signed by a passkey, so the server cannot sign a withdrawal for it. */
@@ -178,7 +180,8 @@ export function causeV5OrganizerView(campaign: CauseV5Campaign, input: CauseV5Or
     can: { withdraw: capability(withdrawBlock(campaign, input, destination)), send: capability(sendBlock(campaign, input)),
       proof: capability(proofBlock(campaign, input)), claim: capability(claimBlock(campaign, input)) },
     settings: { unlisted: campaign.unlisted, donations: capability(settingBlock(campaign, "donations", input.passkey)),
-      listing: capability(settingBlock(campaign, "listing", input.passkey)) },
+      listing: capability(settingBlock(campaign, "listing", input.passkey)),
+      edit: { can: capability(editBlock(campaign, input.nowSeconds, input.passkey)), closesAt: ledgerMs(editClosesAt(campaign)), story: input.story, photoCount: campaign.photoCount } },
     rule: rule(destination?.verified ?? false), firstRule: rule(false), destination, practiceDestination: input.practiceDestination,
     // A withdrawal that never left the cause is worth a word only while it is the latest thing that happened.
     withdrawals: own.filter((row, at) => row.status !== "not_withdrawn" || at === 0).map(withdrawalView),

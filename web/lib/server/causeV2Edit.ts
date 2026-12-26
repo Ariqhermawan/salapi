@@ -17,6 +17,8 @@ export function causeV2SummaryText(story: string) {
 export function checkedCauseV2Text(titleValue: unknown, storyValue: unknown) {
   if (typeof titleValue !== "string" || typeof storyValue !== "string") throw new Error("Cause edit details are invalid.");
   const title = titleValue.trim(), story = storyValue.trim();
+  // Create refuses these too (lib/server/causeV1Drafts.ts cleanText).
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(title + story)) throw new Error("Cause edit details are invalid.");
   if (title.length < 3 || Buffer.byteLength(title, "utf8") > CAUSE_V2_TITLE_MAX) throw new Error("Use a title between 3 and 90 characters.");
   if (story.length < CAUSE_V2_STORY_MIN || story.length > CAUSE_V2_STORY_MAX || Buffer.byteLength(story, "utf8") > CAUSE_V2_STORY_MAX)
     throw new Error("Use a story between 40 and 1,500 characters.");

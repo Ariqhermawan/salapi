@@ -1,4 +1,5 @@
 import type { CauseV5Campaign } from "./cause-campaign-v5.ts";
+import { CAUSE_V2_EDIT_WINDOW_SECONDS } from "./cause-v2-edit.ts";
 import type { CauseV5BlockReason, CauseV5State } from "./cause-v5-view.ts";
 
 // What an organizer can change about a Cause v5 after launch, for the server and the settings sheet. Client-safe.
@@ -20,6 +21,16 @@ export function settingBlock({ state, frozenAt }: Pick<CauseV5Campaign, "state" 
   if (frozenAt !== null) return "frozen";
   if (setting === "donations" && !donationsOpen(state)) return "ended";
   return passkey ? "passkey_wallet" : null;
+}
+
+/** When the title, goal, story and cover close, in the ledger's seconds: 15 minutes after launch, as on the older causes
+ *  (docs/product/plan-v42.md). The app's own rule, and this is its one place: the contract takes an edit until the cause ends. */
+export const editClosesAt = ({ createdAt }: Pick<CauseV5Campaign, "createdAt">): bigint => createdAt + CAUSE_V2_EDIT_WINDOW_SECONDS;
+
+/** Why the words, the goal and the cover cannot be changed now. A paused or hidden cause can still be edited. */
+export function editBlock(campaign: Pick<CauseV5Campaign, "state" | "frozenAt" | "createdAt">, nowSeconds: bigint, passkey: boolean): CauseV5BlockReason | null {
+  const block = settingBlock(campaign, "donations", passkey);
+  return (block === null || block === "passkey_wallet") && nowSeconds >= editClosesAt(campaign) ? "edit_closed" : block;
 }
 
 /** Whether the cause already stands as this change would leave it. */

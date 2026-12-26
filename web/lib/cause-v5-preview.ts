@@ -3,7 +3,7 @@
 // fee. The arithmetic is the real one (lib/cause-v5-money.ts), so a screen never shows a sum the contract would not give.
 import { grossForArrival, homeMoney, MIN_WITHDRAW, withdrawRule, withdrawSplit } from "./cause-v5-money.ts";
 import { FIRST_WITHDRAWAL_NOTE } from "./cause-v5-withdrawal.ts";
-import type { CauseV5SettingChange } from "./cause-v5-settings.ts";
+import { causeV2GoalCents } from "./cause-v2-edit.ts";
 import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5IncomeSend, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
@@ -16,12 +16,14 @@ export const PREVIEW_ADDRESS = "GD7QHLAJRABXX52DLMJU4QGQWDSSQL7UKZUTZZ4DAAAIICMZ
 export const PREVIEW_MEMO = "48217730";
 const HASH = "3f9d1c7a52e84b06a1d7c93e5f2b8a640d1e7f3c9b5a2846e0c7d1f3a9b8e52c";
 const STARTED = Date.UTC(2026, 11, 20, 7, 2);
+const PREVIEW_STORY = "Sitio Malinis has no power line yet. Each lamp lets a family cook, study and walk home after dark. The lamps are bought in Cebu and carried up by boat.";
 const usd = (dollars: number) => BigInt(Math.round(dollars * 100)) * 100_000n;
 
 type Books = {
   donated: bigint; feeBps: number; tips: bigint; network: CauseV5Network; withdrawals: CauseV5Withdrawal[]; provenUntil: number; proofs: number;
   moved: bigint; held: bigint; feeHeld: bigint; claimable: bigint; verified: boolean; flag: PreviewState;
   standing: "Open" | "Paused" | "Ended"; unlisted: boolean;
+  title: string; story: string; goal: bigint; photoUrl: string; editUntil: number;
   income: CauseV5IncomeSend | null; sentOn: bigint;
 };
 
@@ -55,7 +57,8 @@ function booksFor(state: PreviewState, network: CauseV5Network): Books {
   const hour = 3_600_000;
   const donated = state === "empty" ? 0n : state === "small" ? usd(12.4) : usd(120);
   const tips = state === "empty" ? 0n : usd(2.94);
-  const books: Books = { donated, feeBps: state === "no-fee" ? 0 : 500, tips, network, withdrawals: [], provenUntil: 0, proofs: 0, moved: 0n, held: tips, feeHeld: 0n, claimable: 0n, verified: false, flag: state, standing: "Open", unlisted: false, income: null, sentOn: 0n };
+  const books: Books = { donated, feeBps: state === "no-fee" ? 0 : 500, tips, network, withdrawals: [], provenUntil: 0, proofs: 0, moved: 0n, held: tips, feeHeld: 0n, claimable: 0n, verified: false, flag: state, standing: "Open", unlisted: false, income: null,
+    title: "Solar lamps for Sitio Malinis", story: PREVIEW_STORY, goal: usd(300), photoUrl: "/circles/generated/cebu-community-water.png", editUntil: Date.now() + 15 * 60_000, sentOn: 0n };
   const first = grossForArrival(MIN_WITHDRAW, books.feeBps), second = grossForArrival(usd(50), books.feeBps);
   if (["checking", "not-sent", "reviewing-held", "held-waits", "frozen-held", "failed", "sent", "income-unconfirmed"].includes(state)) withdraw(books, first, FIRST_WITHDRAWAL_NOTE, ["not-sent", "reviewing-held", "held-waits", "frozen-held"].includes(state) ? "not_sent" : state === "income-unconfirmed" ? "sent" : state as "checking", STARTED);
   if (["not-sent-more", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "held", "frozen"].includes(state) || state.startsWith("income-") && state !== "income-unconfirmed") {
@@ -88,9 +91,9 @@ function viewOf(books: Books): CauseV5OrganizerView {
   const unread = books.flag === "income-unread", again = reviewing ? no("under_review") : books.flag === "income-old-address" ? no("address_not_confirmed") : { allowed: true as const };
   const sending = books.income?.state === "checking" || books.income?.state === "not_sent";
   return {
-    routeId: "v5-1", title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", network: books.network,
+    routeId: "v5-1", title: books.title, photoUrl: books.photoUrl, network: books.network,
     state: frozen ? "Frozen" : closed ? "Refunding" : books.standing, kycWaived: books.network === "testnet", organizerFeeBps: books.feeBps,
-    donatedUnits: String(books.donated), goalUnits: String(usd(300)), poolUnits: String(pool), withdrawnUnits: String(taken),
+    donatedUnits: String(books.donated), goalUnits: String(books.goal), poolUnits: String(pool), withdrawnUnits: String(taken),
     withdrawClosesAt: Date.UTC(2027, 1, 28, 7), recordsAvailable: books.flag !== "no-records",
     steps: {
       // As the server answers them (lib/cause-v5-view-model.ts stepStates).
@@ -104,7 +107,10 @@ function viewOf(books: Books): CauseV5OrganizerView {
       claim: stopped ?? (books.claimable > 0n ? held ? no("held") : { allowed: true } : no("proof_needed")),
     },
     settings: { unlisted: books.unlisted, donations: frozen ? no("frozen") : closed || books.standing === "Ended" ? no("ended") : { allowed: true },
-      listing: frozen ? no("frozen") : { allowed: true } },
+      listing: frozen ? no("frozen") : { allowed: true },
+      // Only a cause nobody withdrew from yet is still in its first minutes here.
+      edit: { can: frozen ? no("frozen") : closed || books.standing === "Ended" ? no("ended") : last ? no("edit_closed") : { allowed: true },
+        closesAt: last ? STARTED : books.editUntil, story: books.flag === "no-records" ? null : books.story, photoCount: 3 } },
     rule: asRule(books, pool, books.verified), firstRule: asRule(books, pool, false),
     destination: row ? { exchange: row.exchange, address: row.address, memo: row.memo, verified: books.verified, practice: books.network === "testnet" } : null,
     practiceDestination: books.network === "testnet" ? { address: PREVIEW_ADDRESS, memo: PREVIEW_MEMO } : null,
@@ -153,9 +159,10 @@ export const PREVIEW_HOME_DONATIONS: HomeRecentDonations = new Map([
 /** Actions that change only this browser tab's sample. Nothing is sent anywhere. */
 export function previewActions(state: PreviewState, network: CauseV5Network): CauseV5OrganizerActions {
   const books = booksFor(state, network);
-  let setting: CauseV5SettingChange | null = null;
+  let apply = () => {};
   let intent: { gross: bigint; note: string; first: boolean; address: string; memo: string; exchange: CauseV5Withdrawal["exchange"] } | null = null;
   const later = <T,>(value: () => T) => new Promise<T>(resolve => setTimeout(() => resolve(value()), 500));
+  const reviewed = (change: () => void) => later(() => { apply = change; return { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000 }; });
   const answer = (change: () => void) => later((): CauseV5ViewResult => { change(); return { ok: true, view: viewOf(books) }; });
   const again = (id: string, amountUnits: string, { exchange, practice, address, memo }: Pick<CauseV5IncomeSend, "exchange" | "practice" | "address" | "memo">) =>
     later(() => ({ ok: true as const, intentId: id, expiresAt: Date.now() + 120_000, amountUnits, exchange, practice, address, memo }));
@@ -196,15 +203,17 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
     confirmProof: () => answer(() => prove(books, Date.now())),
     prepareShare: () => later(() => ({ ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, amountUnits: String(books.claimable) })),
     confirmShare: () => answer(() => { books.moved += books.claimable; books.claimable = 0n; }),
-    prepareSetting: (_, change) => later(() => { setting = change; return { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000 }; }),
+    prepareSetting: (_, change) => reviewed(() => {
+      if (change === "hide" || change === "show") books.unlisted = change === "hide";
+      else books.standing = change === "end" ? "Ended" : change === "pause" ? "Paused" : "Open";
+    }),
+    prepareEdit: (_, edit) => reviewed(() => {
+      if ("goalUsd" in edit) books.goal = BigInt(causeV2GoalCents(edit.goalUsd)) * 100_000n; else Object.assign(books, edit);
+    }),
+    prepareCover: () => reviewed(() => { books.photoUrl = "/circles/generated/barangay-library.png"; }),
     confirmSetting: () => {
-      const change = setting;
-      const land = () => {
-        if (change === "hide" || change === "show") books.unlisted = change === "hide";
-        else books.standing = change === "end" ? "Ended" : change === "pause" ? "Paused" : "Open";
-      };
-      if (state !== "lost") return answer(land);
-      setTimeout(land, 12_000); // As a lost withdrawal above.
+      if (state !== "lost") return answer(apply);
+      setTimeout(apply, 12_000); // As a lost withdrawal above.
       return Promise.reject(new Error("lost"));
     },
     checkSetting: () => answer(() => {}),

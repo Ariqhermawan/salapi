@@ -69,6 +69,7 @@ export type OrganizerCause = {
   /** An admin holds this cause; null when that could not be read. */
   held: boolean | null;
   photoUrl: string | null;
+  story: string | null;
 };
 
 /** The wallet's key is on the owner's passkey, so the server cannot sign for it. */
@@ -120,13 +121,14 @@ export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCau
   if (read.campaign.creator !== wallet.address) throw new CauseV5Refusal("not_owner");
   const [rows, income, passkey, stops, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).then(withStopped).catch(() => null),
     readIncomeSends(wallet.ownerId, read.contractId, route.id).catch(() => null), passkeyWallet(wallet.ownerId), readCauseV5Stops(read), causeV5Pages(read.contractId, [read.campaign])]);
-  return { wallet, ...read, rows, income, passkey, ...stops, photoUrl: pages.get(route.id)?.photos[0] ?? null };
+  const page = pages.get(route.id);
+  return { wallet, ...read, rows, income, passkey, ...stops, photoUrl: page?.photos[0] ?? null, story: page?.story ?? null };
 }
 
 export const nowSeconds = (): bigint => BigInt(Date.now()) / 1000n;
 
-export function organizerCauseV5View({ wallet, campaign, rows, income, passkey, reports, held, photoUrl }: OrganizerCause): CauseV5OrganizerView {
-  return { ...causeV5OrganizerView(campaign, { photoUrl, rows, passkey, reports, held,
+export function organizerCauseV5View({ wallet, campaign, rows, income, passkey, reports, held, photoUrl, story }: OrganizerCause): CauseV5OrganizerView {
+  return { ...causeV5OrganizerView(campaign, { photoUrl, story, rows, passkey, reports, held,
     practiceDestination: practiceExchange(wallet.ownerId), nowSeconds: nowSeconds() }),
   income: causeV5IncomeView(campaign, { rows, income, passkey, reports, held }) };
 }

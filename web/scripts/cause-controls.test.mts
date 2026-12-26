@@ -285,7 +285,7 @@ const GOES_ON = {
   "a rating": /^causeV[12](?:Prepare|Confirm)Rating$/,
   "photos and proof": /^causeV[25](?:Prepare|Confirm)Proof$/,
   "a launch: the cause is not there yet": /^causeV[12](?:Prepare|Confirm)Publish$|^causeV5(?:Prepare|Confirm)Create$/,
-  "the organizer's own settings and page": /^causeV[12](?:Prepare|Confirm)(?:ManageAction|MetadataEdit|GoalEdit)$|^causeV5(?:Prepare|Confirm)Setting$/,
+  "the organizer's own settings and page": /^causeV[12](?:Prepare|Confirm)(?:ManageAction|MetadataEdit|GoalEdit)$|^causeV5(?:Prepare|Confirm)Setting$|^causeV5Prepare(?:Edit|Cover)$/,
 };
 
 test("every action that sends something to Stellar for a cause asks whether an admin holds it, or is named here with its reason", () => {

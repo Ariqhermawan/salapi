@@ -83,6 +83,11 @@ export function world(setup: Setup = {}) {
   const chain = {
     creator: ORGANIZER.publicKey(), now: 1_800_000_000n, sequence: 41n, donated: setup.donated ?? 100n * USD, withdrawn: 0n, count: 0, state: "Open", frozenAt: null as bigint | null,
     unlisted: false, deadline: 1_900_000_000n,
+    /** What the organizer may edit, and when the cause was launched. Its text is one no saved page has, until `publish`. */
+    text: { title: "Books for Barangay Malaya", category: "Education", summary: "New school books for sixty children in Barangay Malaya.", metadata_uri: "https://salapi.app/x",
+      metadata_hash: new Uint8Array(32).fill(9), photo_count: 1 }, goal: 500n * USD, createdAt: LAUNCHED,
+    /** The text from before the last edit, while a node a ledger behind still answers with it (`staleText` more reads). */
+    before: null as Row | null, staleText: 0,
     transactions: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; value?: sdk.xdr.ScVal; order?: number }>(), exchangePayments: [] as Array<{ amount: string; memo: string; sequence: string; to: string }>,
     /** The organizer's fee and the tips: held until a proof, then claimable. `proven`: withdrawn when it was posted. */
     income: 0n, claimable: 0n, claimed: 0n, proven: 0n, proofs: [] as Array<{ hash: string; at: bigint }>, incomePayments: [] as bigint[],
@@ -208,15 +213,16 @@ export function world(setup: Setup = {}) {
     return next;
   }
   /** The photo store: path to bytes. */
-  const files = new Map<string, Uint8Array>();
+  const files = new Map<string, Uint8Array>(), types = new Map<string, string>();
   const storage = { from: (bucket: string) => {
     assert.ok(["cause-campaign-v2-proof", "cause-campaign-v1-media", "cause-campaign-v1-beneficiary-proof"].includes(bucket), bucket);
     return {
-      async upload(path: string, bytes: Uint8Array, options: { upsert?: boolean }) {
+      async upload(path: string, bytes: Uint8Array, options: { upsert?: boolean; contentType?: string }) {
         if (files.has(path) && !options.upsert) return { data: null, error: { message: "already there" } };
-        files.set(path, new Uint8Array(bytes)); return { data: { path }, error: null };
+        files.set(path, new Uint8Array(bytes)); types.set(path, options.contentType ?? ""); return { data: { path }, error: null };
       },
-      async download(path: string) { const bytes = files.get(path); return bytes ? { data: new Blob([bytes as BlobPart]), error: null } : { data: null, error: { message: "missing" } }; },
+      async download(path: string) { const bytes = files.get(path); return bytes ? { data: new Blob([bytes as BlobPart], { type: types.get(path) }), error: null } : { data: null, error: { message: "missing" } }; },
+      async remove(paths: string[]) { for (const path of paths) files.delete(path); return { data: [], error: null }; },
     };
   } };
   const from = (name: string) => {
@@ -300,9 +306,8 @@ export function world(setup: Setup = {}) {
 
   // ── Stellar ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const campaign = () => ({
-    id: 7n, config: { creator: chain.creator, cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: 500n * USD, deadline: chain.deadline },
-    title: "Books for Barangay Malaya", category: "Education", summary: "New school books for sixty children in Barangay Malaya.",
-    metadata_uri: "https://salapi.app/x", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: LAUNCHED, kyc_waived: true,
+    id: 7n, config: { creator: chain.creator, cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: chain.goal, deadline: chain.deadline },
+    ...(chain.staleText > 0 && chain.staleText-- ? chain.before : chain.text), created_at: chain.createdAt, kyc_waived: true,
     state: [chain.state], donated: chain.donated, donor_count: 4, tips: 0n, withdrawn: chain.withdrawn, withdrawal_count: chain.count, refunded: 0n, forfeited: 0n,
     income_held: chain.income, fee_held: chain.income, fee_base: chain.withdrawn - chain.proven, income_claimable: chain.claimable, income_claimed: chain.claimed,
     proof_count: chain.proofs.length, last_proof_at: chain.proofs.at(-1)?.at ?? null,
@@ -367,6 +372,15 @@ export function world(setup: Setup = {}) {
     assert.equal(permit.expires_at, chain.now + 300n);
     return { gross: sdk.scValToNative(gross) as bigint, index: chain.count, note: String(sdk.scValToNative(note)) };
   }
+  const validGoal = (goal: bigint) => assert.ok(goal > 0n && goal < 1n << 63n, "InvalidGoal");
+  /** The contract's `valid_metadata`, in bytes. */
+  function validMetadata([title, category, summary, uri, hash, photos]: [string, string, string, string, Uint8Array, number]) {
+    for (const [value, min, max] of [[title, 3, 90], [category, 1, 40], [summary, 40, 280], [uri, 1, 512]] as const) {
+      const size = Buffer.byteLength(value);
+      assert.ok(size >= min && size <= max, "InvalidMetadata");
+    }
+    assert.ok(photos >= 3 && photos <= 7 && hash.length === 32 && hash.some(Boolean), "InvalidMetadata");
+  }
   /** The checks of the contract's `create`, permit signature and byte limits included. The new cause, not saved yet. */
   function contractCreate(args: sdk.xdr.ScVal[]): Row {
     const [config, title, category, summary, uri, hash, photos] = args.slice(0, 7).map(arg => sdk.scValToNative(arg)) as [Row, string, string, string, string, Uint8Array, number];
@@ -384,12 +398,8 @@ export function world(setup: Setup = {}) {
     const deadline = config.deadline as bigint, goal = config.goal as bigint;
     assert.ok(deadline >= chain.now + 86_400n && deadline <= chain.now + 365n * 86_400n, "InvalidDeadline");
     assert.ok(config.token === IDS.usdcSac && Number(config.organizer_fee_bps) <= 500 && Number(config.organizer_fee_bps) % 50 === 0 && config.creator !== config.cause_wallet, "InvalidTerms");
-    assert.ok(goal > 0n && goal < 1n << 63n, "InvalidGoal");
-    for (const [value, min, max] of [[title, 3, 90], [category, 1, 40], [summary, 40, 280], [uri, 1, 512]] as const) {
-      const size = Buffer.byteLength(value);
-      assert.ok(size >= min && size <= max, "InvalidMetadata");
-    }
-    assert.ok(photos >= 3 && photos <= 7, "InvalidMetadata");
+    validGoal(goal);
+    validMetadata([title, category, summary, uri, hash, photos]);
     return { ...campaign(), id: 8n + BigInt(chain.launched.length), config, title, category, summary, metadata_uri: uri, metadata_hash: hash, photo_count: photos, kyc_waived: permit.testnet_waiver,
       state: ["Open"], donated: 0n, donor_count: 0, withdrawn: 0n, withdrawal_count: 0, income_held: 0n, fee_held: 0n, fee_base: 0n, income_claimable: 0n, income_claimed: 0n,
       proof_count: 0, last_proof_at: null, frozen_at: null, created_at: chain.now };
@@ -410,11 +420,18 @@ export function world(setup: Setup = {}) {
     const cut = frozen ? 0n : share / 100n;
     return { share, vault_fee: cut, salapi_fee: cut, income, payout: share - 2n * cut + income };
   }
-  /** `set_paused`, `set_unlisted` and `end`: what the contract refuses them for, and what they change. */
-  const SETTINGS = ["set_paused", "set_unlisted", "end"];
+  /** `set_paused`, `set_unlisted`, `end`, `edit_metadata` and `update_goal`: what the contract refuses them for, and what they change. */
+  const SETTINGS = ["set_paused", "set_unlisted", "end", "edit_metadata", "update_goal"];
   const settingRefused = (method: string) => method === "set_unlisted" ? chain.frozenAt !== null : !["Open", "Paused"].includes(chain.state);
-  function applySetting(method: string, value: unknown) {
-    if (method === "set_unlisted") chain.unlisted = value as boolean;
+  function applySetting(method: string, [, ...values]: unknown[]) {
+    const value = values[0];
+    if (method === "update_goal") { validGoal(value as bigint); chain.goal = value as bigint; }
+    else if (method === "edit_metadata") {
+      const text = values as [string, string, string, string, Uint8Array, number];
+      validMetadata(text);
+      chain.before = chain.text;
+      chain.text = { title: text[0], category: text[1], summary: text[2], metadata_uri: text[3], metadata_hash: new Uint8Array(text[4]), photo_count: text[5] };
+    } else if (method === "set_unlisted") chain.unlisted = value as boolean;
     else if (method === "set_paused") chain.state = value ? "Paused" : "Open";
     else Object.assign(chain, { deadline: chain.now, state: "Ended" });
   }
@@ -444,7 +461,7 @@ export function world(setup: Setup = {}) {
     if (lands && SETTINGS.includes(method) && settingRefused(method)) return submit("failed", hash, () => {});
     let value: unknown = null;
     const sent = submit(chain.step, hash, () => {
-      if (SETTINGS.includes(method)) return applySetting(method, args[1] && sdk.scValToNative(args[1]));
+      if (SETTINGS.includes(method)) return applySetting(method, args.map(arg => sdk.scValToNative(arg)));
       if (method === "claim_income") {
         const paid = chain.claimable;
         value = paid; chain.incomePayments.push(paid); chain.claimed += paid; chain.personal += paid; chain.claimable = 0n;
@@ -759,6 +776,24 @@ export function world(setup: Setup = {}) {
   return { load, manage, donorPage, donatePage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, campaign, landing, landLate, leave, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals, sends: () => tables.cause_v5_income_sends };
 }
 export type World = ReturnType<typeof world>;
+
+export const STORY = "Sixty children in Barangay Malaya share twelve books. We buy new ones in Manila and bring them over by boat.";
+/** The title, story and cover of cause 7 were published a minute ago, as `launchMetadata` writes them, so they can be edited. */
+export function publish(w: World): { covers: () => string[]; row: Row } {
+  const paths = [1, 2, 3].map(at => `public/${DRAFT}/${at}1111111-1111-4111-8111-111111111111.jpg`), row = w.tables.cause_campaign_v2_drafts[0];
+  const media = paths.map((path, at) => {
+    w.files.set(path, Buffer.from(`photo ${at}`));
+    return { url: `https://storage.isolated.invalid/storage/v1/object/public/cause-campaign-v1-media/${path}`, type: "image", mimeType: "image/jpeg", sizeBytes: 7, sha256: sha256(`photo ${at}`).toString("hex"), cover: at === 0 };
+  });
+  w.chain.text = { ...w.chain.text, summary: STORY, photo_count: 3 };
+  const { title, category, summary, metadata_uri } = w.chain.text;
+  const json = JSON.stringify({ version: 5, draftId: DRAFT, contractId: IDS.v5, metadataUri: metadata_uri, title, category, summary, story: STORY, organizer: { wallet: ORGANIZER.publicKey(), username: "books_for_malaya" },
+    causeWallet: CAUSE_WALLET.publicKey(), beneficiary: { kind: "Children", name: "Malaya school", location: "Quezon", about: "", links: "" }, goal: { asset: "USDC", units: w.chain.goal.toString(), usdCents: 50_000 }, media, beneficiaryProofs: [] });
+  Object.assign(row, { creator_wallet: ORGANIZER.publicKey(), metadata_json: json, metadata_hash: sha256(json).toString("hex"), public_media: media.map((item, at) => ({ ...item, path: paths[at] })) });
+  w.chain.text = { ...w.chain.text, metadata_hash: new Uint8Array(sha256(json)) };
+  w.chain.createdAt = w.chain.now - 60n;
+  return { row, covers: () => [...w.files.keys()].filter(path => path !== paths[1] && path !== paths[2]) };
+}
 
 /** Somebody reports a cause, now or `at` that second. The team moves it on by changing `status`. */
 export function report(w: World, status: "received" | "under_review" = "received", causeId = "v5-7", at = w.chain.now): Row {

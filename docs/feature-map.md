@@ -54,9 +54,9 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 8. Buat dan kelola galang dana
 - **Sebutan:** tombol plus, form Create, Manage. **Rute:** `/create`, `/create/live/[id]`, `/manage/[id]`. Daftarnya ada di Profil, tab Your causes (bagian 13); `/manage` mengalihkan ke sana.
-- **Berkas:** `components/screens/PrototypeCreateCauseScreen.tsx`, `components/screens/CauseV2ManageScreen.tsx`, `components/screens/CauseV2EditScreen.tsx`, `components/cause-v5/ManageScreen.tsx`, `components/cause-v5/IncomeSend.tsx` (fee dan tip ke exchange).
+- **Berkas:** `components/screens/PrototypeCreateCauseScreen.tsx`, `components/screens/CauseV2ManageScreen.tsx`, `components/screens/CauseV2EditScreen.tsx`, `components/cause-v5/ManageScreen.tsx`, `components/cause-v5/IncomeSend.tsx` (fee dan tip ke exchange), `components/cause-v5/CauseSettings.tsx` (tombol gerigi: jeda, sembunyikan, ubah, akhiri) dengan `components/cause-v5/CauseEdit.tsx`.
 - **Komputer:** pratinjau di samping form `components/web/WebCreatePreview.tsx`.
-- **Cek:** draf tidak hilang saat kembali, satu tombol Back, foto diperkecil di perangkat.
+- **Cek:** draf tidak hilang saat kembali, satu tombol Back, foto diperkecil di perangkat. Setelan v5: `e2e/cause-v5-settings.spec.ts`, `scripts/cause-v5-edit.test.mts`.
 - **Admin:** semua cause, uangnya, tahan atau sembunyikan, dan riwayat tindakan di `admin.salapi.app/?section=causes` (`lib/admin-causes-view.ts`, dibaca `lib/server/adminCauses.ts`, ditulis `lib/server/causeControls.ts`); laporan, ulasan, dan komentar di sebelahnya. `scripts/admin-causes.test.mts`.
 
 ## 9. Disaster Vault
