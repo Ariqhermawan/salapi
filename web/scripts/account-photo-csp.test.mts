@@ -22,7 +22,7 @@ function loadProxy(url: string, mode = "production", googleClientId = "", auth?:
 }
 const request = (path = "/settings", host?: string, cookies: Record<string, string> = {}) => ({
   nextUrl: { pathname: path }, headers: new Headers(host ? { host } : {}),
-  cookies: { get: (name: string) => name in cookies ? { name, value: cookies[name] } : undefined },
+  cookies: { get: (name: string) => name in cookies ? { name, value: cookies[name] } : undefined, set: (name: string, value: string) => { cookies = { ...cookies, [name]: value }; } },
 });
 
 test("avatar CSP permits only Google image domains and the configured storage origin", async () => {
@@ -201,6 +201,33 @@ test("the web version alone may frame the app's own pages (Quick donate); everyo
   assert.equal(directive((await proxy(request("/app", undefined, { salapi_view: "phone" }))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'none'");
   const google = loadProxy("https://project-id.supabase.co", "production", "123.apps.googleusercontent.com");
   assert.equal(directive((await google(request("/signin", undefined, web))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'self' https://accounts.google.com/gsi/");
+});
+
+// 26 Dec 2026: the admin host's Sign in was the phone's screen in a frame on a computer. Nothing sets the web version's
+// cookie there, so the proxy says it to the page: for that one page, on a computer, and never to the browser or the CSP.
+test("the admin host's Sign in is the web version on a computer and the phone's screen on a phone", async () => {
+  const { proxy } = appRequire({ globals: { process: { env: { NODE_ENV: "production" } } }, stubs: {
+    "next/server": { NextResponse },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://project-id.supabase.co", SUPABASE_ANON: "", supabaseConfigured: () => false },
+    "@/lib/local-preview": { isLocalPreview: true },
+    "@/lib/auth/google-identity": { googleWebClientId: () => "" },
+  } })<{ proxy(request: NextRequest): Promise<NextResponse> }>("@/proxy");
+  const computer = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0 Safari/537.36";
+  const page = async (url: string, agent: string) => {
+    const response = await proxy(new NextRequest(url, { headers: { host: new URL(url).host, "user-agent": agent } }));
+    assert.equal(response.cookies.get("salapi_view"), undefined, url);
+    assert.equal(directive(response.headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'none'", url);
+    return response.headers.get("x-middleware-request-cookie") ?? "";
+  };
+  assert.match(await page("https://admin.salapi.app/signin?next=%2F", computer), /salapi_view=web/);
+  assert.doesNotMatch(await page("https://admin.salapi.app/signin?next=%2F", "Mozilla/5.0 (Linux; Android 16) Chrome/143.0.0.0 Mobile Safari/537.36"), /salapi_view/);
+  assert.doesNotMatch(await page("https://admin.salapi.app/signin?next=%2F", "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Version/26.0 Mobile/15E148 Safari/604.1"), /salapi_view/);
+  assert.doesNotMatch(await page("https://admin.salapi.app/", computer), /salapi_view/);
+  assert.doesNotMatch(await page("https://salapi.app/signin?next=%2F", computer), /salapi_view/);
+  // A picture public/ does not have draws the app's "not found" page there, which must not run; the app host is as before.
+  const file = async (host: string) => (await proxy(new NextRequest(`https://${host}/illustrations/missing.png`, { headers: { host } }))).headers.get("Content-Security-Policy");
+  assert.equal(await file("admin.salapi.app"), "default-src 'none'; sandbox");
+  assert.equal(await file("salapi.app"), null);
 });
 
 // 22 Dec 2026: a shared cause link opened in English on every phone. The proxy gives a visitor who never chose a language

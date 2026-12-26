@@ -190,12 +190,16 @@ test("the panel is only reachable as / on the admin host, and /admin is 404 ever
     assert.equal(adminHostRoute(host, "/"), "admin");
     assert.equal(adminHostRoute(host, "/admin"), "not-found");
     for (const path of ["/signin", "/auth/callback", "/api/market-prices", "/_vercel/insights/script.js", "/sw.js", "/icon.svg", "/icon-192.png", "/icon-maskable-512.png",
-      "/apple-icon.png", "/stellar-white.png", "/manifest.webmanifest"])
+      "/apple-icon.png", "/stellar-white.png", "/manifest.webmanifest",
+      // Sign in's look and the guest reads behind it (e2e/signin-admin.spec.ts opens it).
+      "/salapi-mark-prototype.svg", "/landing/assets/outfit-latin.woff2", "/landing/assets/stellar.png", "/illustrations/page-pattern-light.webp",
+      "/disasters/tsunami-aceh-2004/photo-1.jpg", `/api/public/cause-organizers/${address}`, "/api/public/account-photos", "/api/public/cause-campaign-v5/catalog"])
       assert.equal(adminHostRoute(host, path), "pass", path);
     // The rest of the app, its APIs and public HTML never share the admin origin,
     // including dynamic routes whose segment merely looks like a file name.
     for (const path of ["/send", "/settings", "/api/account/activity", "/auth", "/auth/other", "/signin/x", "/docs", "/landing", "/landing/index.html",
-      "/pitch.html", "/tx/a.b", "/circles/x.png", "/learn/a.svg", "/_next/data/x.json", "/icon-999.png"])
+      "/pitch.html", "/tx/a.b", "/circles/x.png", "/learn/a.svg", "/_next/data/x.json", "/icon-999.png",
+      "/landing/landing.js", "/landing/assets/other.svg", "/disasters/tsunami-aceh-2004/video.mp4", "/api/public/cause-campaign-v5/campaigns", "/api/public/cause-organizers/x", "/cause/v5-1"])
       assert.equal(adminHostRoute(host, path), "not-found", path);
   }
 });

@@ -15,7 +15,6 @@ import { orReload } from "@/lib/ui/or-reload";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { authRedirectPath } from "@/lib/authRedirect";
 import { safeAppFallback } from "@/lib/ui/app-navigation";
-import { isAdminHost } from "@/lib/admin-host";
 import { isLocalPreview } from "@/lib/local-preview";
 import { initializeWallet } from "@/app/wallet-setup-actions";
 import { applySignInReferral } from "@/app/referral-actions";
@@ -51,11 +50,12 @@ function PhotoWall({ photos }: { photos: readonly string[] }) {
  *  (team and test accounts) are at `/signin?email=1`, left off the public screen to keep it short: that hides the form, it
  *  protects nothing. `photos` are the open causes' covers the server read; with too few the source's drawing stands in.
  *  In the web version on a computer this page is the guest welcome (Ariq, 23 Dec 2026: Welcome A v2, WebSignIn), told
- *  from `catalog`, the same causes; the email form, the admin host and a build without sign-in keep the card.
+ *  from `catalog`, the same causes; the email form and a build without sign-in keep the card.
+ *  The admin host looks the same (Ariq, 26 Dec 2026): `appUrl`, set only there, is the app's own address, where its links go.
  *  With NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID set, Google signs in on this page (GoogleSignIn) and the redirect
  *  flow below stays the fallback; unset, this screen is exactly the redirect flow. */
-export default function SignInScreen({ invitedBy = null, googleHarness = null, googleButton = "own", photos = [], catalog = null }: {
-  invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null; googleButton?: GoogleButton; photos?: readonly string[]; catalog?: HomeCauseCatalog | null;
+export default function SignInScreen({ invitedBy = null, googleHarness = null, googleButton = "own", photos = [], catalog = null, appUrl = "" }: {
+  invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null; googleButton?: GoogleButton; photos?: readonly string[]; catalog?: HomeCauseCatalog | null; appUrl?: string;
 }) {
   const router = useRouter();
   const { t, locale } = useT();
@@ -77,7 +77,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, g
   const [submitError, setSubmitError] = useState<string | null>(null);
   const configured = !isLocalPreview && supabaseConfigured();
   const rawNext = authRedirectPath(requestedNext);
-  const adminHost = typeof window !== "undefined" && isAdminHost(window.location.hostname);
+  const adminHost = appUrl !== "";
   // The public root is a marketing page with the live app embedded in its
   // phone frame. Preserve an explicit root destination for OAuth instead of
   // rewriting it to the standalone /app route.
@@ -130,7 +130,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, g
           skipBrowserRedirect: true,
           // The admin host always asks which Google account to use, so a
           // browser's default account never lands silently on "not an admin".
-          ...(isAdminHost(window.location.hostname) ? { queryParams: { prompt: "select_account" } } : {}),
+          ...(adminHost ? { queryParams: { prompt: "select_account" } } : {}),
         },
       });
       if (!error && data.url) {
@@ -162,9 +162,9 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, g
         return;
       }
       form.reset();
-      if (!isAdminHost(window.location.hostname)) markSignInPending(invitedBy);
+      if (!adminHost) markSignInPending(invitedBy);
       let destination = next;
-      if (!isAdminHost(window.location.hostname)) {
+      if (!adminHost) {
         destination = await applySignInReferral(next).catch(() => null) ?? signupReturnPath(next);
         const wallet = await initializeWallet().catch(() => null);
         if (!wallet?.ok) destination = `/wallet/setup?next=${encodeURIComponent(destination)}`;
@@ -197,7 +197,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, g
       <header className={styles.brand}>
         <Image src="/salapi-mark-prototype.svg" alt="" width={28} height={28} priority />
         <span className={styles.wordmark}>Salapi<span>.</span></span>
-        <button type="button" className={styles.notNow} disabled={working} onClick={adminHost ? () => router.replace("/") : cancel}>{e("Not now")}</button>
+        <button type="button" className={styles.notNow} disabled={working} onClick={adminHost ? () => window.location.replace("/") : cancel}>{e("Not now")}</button>
       </header>
 
       <main className={styles.middle}>
@@ -228,7 +228,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, g
         </form> : null}
 
         <p className={styles.legal}>
-          <a href="/terms">{e("Terms")}</a><span aria-hidden="true">·</span><a href="/privacy">{e("Privacy")}</a>
+          <a href={`${appUrl}/terms`}>{e("Terms")}</a><span aria-hidden="true">·</span><a href={`${appUrl}/privacy`}>{e("Privacy")}</a>
         </p>
         {!configured && !isLocalPreview ? <p className={styles.sandboxNote}>{t("signin.footerSandbox")}</p> : null}
       </main>
@@ -240,8 +240,9 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, g
   );
   // The web version on a computer: the guest welcome, which goes on to this page's `next`. Google's failures come back
   // here instead of opening /signin again, so the page never leads to itself.
-  if (web && !emailMode && !adminHost && (configured || googleHarness)) return <WebSignIn first={catalog} atSignIn={{
-    next, invitedBy, harness: googleHarness, busy: pending || busy, error: authError && moneyMessage(locale, authError), onGuest: cancel,
+  if (web && !emailMode && (configured || googleHarness)) return <WebSignIn first={catalog} atSignIn={{
+    next, invitedBy, harness: googleHarness, busy: pending || busy, error: authError && moneyMessage(locale, authError), appUrl,
+    onGuest: adminHost ? () => window.location.replace(`${appUrl}/app`) : cancel,
     redirect: to => void google(to), failed: to => stopped(to, t("signin.oauthError")),
   }} />;
   // There, the email form (and a build without sign-in) is a card on the welcome's stage (components/web/WebSignInStage).

@@ -42,6 +42,7 @@ import { googleWebClientId } from "@/lib/auth/google-identity";
 import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/config";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { hiddenVaultRoute, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "@/lib/vault-key";
+import { isWebView, WEB_VIEW_COOKIE } from "@/lib/web-view";
 
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
@@ -211,18 +212,23 @@ export async function proxy(request: NextRequest) {
   }
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
+  const adminHost = isAdminHost(hostHeaderName(request.headers.get("host")));
+  // Sign in on the admin host looks as the app's own does (Ariq, 26 Dec 2026): the web version on a computer, the phone's
+  // screen on a phone. Nobody opens /web there, so the browser says which. The look alone: its CSP below stays as it is.
+  if (adminHost && request.nextUrl.pathname === "/signin" && !/Android|Mobi/.test(request.headers.get("user-agent") ?? ""))
+    request.cookies.set(WEB_VIEW_COOKIE, "web");
   // A page opened by someone who never chose a language (a shared cause link) comes in their phone's language: set on the
   // request before its headers are copied below, so the first HTML is in it, and on the response (withCsp) for the browser,
   // readable by I18nProvider. A choice, the cookie or the one in localStorage, always wins. Not on the admin host.
-  const phoneLocale = wantsCsp && !isAdminHost(hostHeaderName(request.headers.get("host"))) && !isLocale(request.cookies?.get(LOCALE_COOKIE)?.value)
+  const phoneLocale = wantsCsp && !adminHost && !isLocale(request.cookies?.get(LOCALE_COOKIE)?.value)
     ? localeFromAcceptLanguage(request.headers.get("accept-language")) : null;
   if (phoneLocale) request.cookies.set(LOCALE_COOKIE, phoneLocale);
-  const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),
+  const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, adminHost,
     request.cookies?.get("salapi_e2e_google")?.value === "1");
   const nonce = wantsCsp
     ? Buffer.from(crypto.randomUUID()).toString("base64")
     : "";
-  const csp = wantsCsp ? buildCsp(nonce, googleSignIn, request.cookies?.get("salapi_view")?.value === "web") : "";
+  const csp = wantsCsp ? buildCsp(nonce, googleSignIn, !adminHost && isWebView(request.cookies?.get(WEB_VIEW_COOKIE)?.value)) : "";
 
   // Headers forwarded to the renderer. Carry the nonce + CSP so Next can stamp
   // the nonce onto its <script> tags during SSR.
@@ -241,6 +247,10 @@ export async function proxy(request: NextRequest) {
       res.headers.set("Permissions-Policy", /^\/manage\/v5-\d+\/withdraw$/.test(request.nextUrl.pathname)
         ? "camera=(self), microphone=(), geolocation=()" : "camera=(), microphone=(), geolocation=()");
     }
+    // A picture or font Sign in may use on the admin host (lib/admin-host.ts) that public/ does not have is answered by the
+    // app's own "not found" page. It must never run there: no scripts, no origin. A real file does not notice this header.
+    else if (adminHost && /\.(?:png|jpg|webp|svg|woff2)$/.test(request.nextUrl.pathname))
+      res.headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
     // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. The callback
     // of Salapi's own Google popup keeps it too: it holds a reusable ID token for a moment, so it must not share a
     // browsing context group with whoever opened Google. That cuts the popup off from Sign in, which hears it over
