@@ -50,8 +50,10 @@ async function harness(page: Page, baseURL: string, { locale, currency = "en", w
   });
 }
 
-// The screens' own class names, read from the page's style sheets.
-const CSS = ["screens/PrototypeDonationScreen", "cause/CauseSource", "cause/DonateTipSheet", "wallet/TypeInRow", "ui/MoneyFlow", "ui/AmountTapArea", "wallet/WalletKit", "AccountAvatar"];
+// The screens' own class names, found in the page's style sheets: one prefix for each file, "File-module__hash__" on a dev server
+// and "hash_" in a build, so a file is known by the names it holds.
+const CSS = ["screens/PrototypeDonationScreen", "cause/CauseSource", "cause/DonateTipSheet", "wallet/TypeInRow", "ui/MoneyFlow", "wallet/WalletKit"];
+const CLASSES = Object.fromEntries(CSS.map(path => [path.split("/").at(-1)!, [...new Set([...readFileSync(`components/${path}.module.css`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.([A-Za-z][\w-]*)/g)].map(([, name]) => name))]]));
 const v5 = () => screenModules(["components/cause-v5/DonateScreen", "lib/cause-v5-give-preview"], {
   ...Object.fromEntries(CSS.map(path => [`components/${path}.module.css`, `window.css(${JSON.stringify(path.split("/").at(-1))})`])),
   "@remixicon/react": "new Proxy({}, { get: () => ({ size = 24, className }) => require('react').createElement('svg', { width: size, height: size, className }) })",
@@ -76,10 +78,16 @@ async function drawV5(target: Frame, look: { locale: string; currency: string })
     return copy.outerHTML;
   });
   const script = `window.look = ${JSON.stringify({ ...look, prices: prices() })};
-    const names = {};
-    const read = rules => { for (const rule of rules) { if (rule.cssRules) read(rule.cssRules);
-      for (const [name, file, key] of (rule.selectorText ?? '').matchAll(/([\\w-]+?)-module__[\\w-]+?__([\\w-]+)/g)) (names[file] ??= {})[key] = name; } };
+    const all = new Set(), names = {};
+    const read = rules => { for (const rule of rules) { if (rule.cssRules) read(rule.cssRules); for (const [, name] of (rule.selectorText ?? '').matchAll(/\\.([\\w-]+)/g)) all.add(name); } };
     for (const sheet of document.styleSheets) read(sheet.cssRules);
+    for (const [file, keys] of Object.entries(${JSON.stringify(CLASSES)})) {
+      const prefixes = [...new Set([...all].flatMap(name => keys.filter(key => name.endsWith('_' + key)).map(key => name.slice(0, -key.length))))], has = prefix => keys.filter(key => all.has(prefix + key));
+      const best = prefixes.sort((a, b) => has(b).length - has(a).length)[0];
+      if (!best && file === 'PrototypeDonationScreen') throw new Error('no style sheet of ' + file);
+      if (!best) continue; // The popup's frame leaves the tip's own sheet to the page over it.
+      names[file] = Object.fromEntries(has(best).map(key => [key, best + key]));
+    }
     window.css = file => ({ __esModule: true, default: new Proxy({}, { get: (_, key) => names[file]?.[key] ?? key }) });
     ${v5()}
     const { createElement } = require('react'), sample = require('@/lib/cause-v5-give-preview'), view = sample.giveView('');
@@ -141,6 +149,9 @@ async function donateWithTip(page: Page, cause: "v2" | "v5", locale: Locale, cur
     .forEach(node => { node.textContent = `@${name}`; }), LONG_NAME);
   return target;
 }
+
+// A build has a service worker, and what it fetches passes by the pages drawn here.
+test.use({ serviceWorkers: "block" });
 
 for (const web of [false, true]) test.describe(web ? "in the web version's popup" : "on a phone", () => {
   if (web) test.use({ isMobile: false, hasTouch: false });
