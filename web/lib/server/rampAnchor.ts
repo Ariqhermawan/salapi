@@ -190,6 +190,10 @@ function figuresOf(row: Record<string, unknown>, kind: RampKind): PartnerFigures
 /** The payments back that the partner names (SEP-24, the `refunds` object). */
 const refundsOf = (row: Record<string, unknown>): unknown[] => object(row.refunds) && Array.isArray(row.refunds.payments) ? row.refunds.payments : [];
 
+/** Whether it says USDC went back, also when it names an amount and no payment. */
+const sentBack = (row: Record<string, unknown>) => refundsOf(row).length > 0
+  || object(row.refunds) && (usdcToUnitsExact(row.refunds.amount_refunded) ?? 0n) > 0n;
+
 /** The one Stellar payment that an order with USDC sent back names.
  *  ponytail: a return in several payments is left to the team; read every payment once a partner works that way. Today's test
  *  anchor never sends anything back. */
@@ -209,7 +213,7 @@ export async function readOrder(signer: RampSigner, kind: RampKind, id: string):
   if (row.status === "incomplete") return { state: "incomplete" };
   const figures = figuresOf(row, kind);
   // SEP-24 also ends an order as `completed` when it paid out a part and sent the rest back: never a plain payout.
-  if (kind === "withdraw" && (row.status === "refunded" || row.status === "completed" && refundsOf(row).length > 0)) return { state: "returned", figures: null, payment: returnOf(row) };
+  if (kind === "withdraw" && (row.status === "refunded" || row.status === "completed" && sentBack(row))) return { state: "returned", figures: null, payment: returnOf(row) };
   if (REFUSED.includes(row.status)) return { state: "refused", figures };
   if (row.status === "completed") {
     const hash = row.stellar_transaction_id;

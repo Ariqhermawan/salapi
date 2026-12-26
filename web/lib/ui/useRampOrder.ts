@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RampKind, RampOrder, RampResult } from "@/lib/ramp";
-import { isRampOpen, isRampUnsettled, rampOrderFrom, rampPollMs } from "@/lib/ramp-view";
+import { isRampOpen, isRampUnsettled, rampOrderFrom, rampPollMs, rampReturned } from "@/lib/ramp-view";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
 /** The order an action just answered with, so its status screen opens on it at once, and the local amount as it was typed.
@@ -103,5 +103,13 @@ export function useRampOrder(id: string) {
 export async function readOpenRampOrder(kind: RampKind, signal: AbortSignal): Promise<RampOrder | null> {
   const { body } = await ask("/api/ramp/orders", signal);
   if (!body) throw new Error("No orders in the answer.");
-  return [...(Array.isArray(body.open) ? body.open : []), body.lost].map(rampOrderFrom).find(order => order?.kind === kind) ?? null;
+  const mine = (value: unknown) => { const order = rampOrderFrom(value); return order?.kind === kind ? order : null; };
+  const open = (Array.isArray(body.open) ? body.open : []).map(mine).find(order => order !== null);
+  const lost = mine(body.lost);
+  if (open || !lost) return open ?? null;
+  // The list reads Salapi's own table, where it stays failed for good. Its page also asks the partner: one that was paid out
+  // after all, or whose USDC came back whole, has nothing left to lead back to.
+  const { body: page } = await ask(`/api/ramp/orders/${lost.id}`, signal).catch(error => { if (signal.aborted) throw error; return { body: null }; });
+  const now = mine(page?.order) ?? lost;
+  return now.stage === "failed" && !rampReturned(now)?.whole ? now : null;
 }

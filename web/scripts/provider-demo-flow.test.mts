@@ -190,6 +190,7 @@ test("USDC that came back is said only when it is shown, and never as a finished
   assert.match(unknown.call!.body, /cannot tell yet.*write to us/); assert.notDeepEqual(unknown, none);
   // Nor is what the partner did: only its own answer says that it did not pay out.
   assert.match(none.line, /did not finish the payout/); assert.match(unknown.line, /USDC left, but.*not confirmed/);
+  assert.equal(unknown.title, "We are checking this withdrawal"); assert.equal(none.title, "This order did not finish");
   assert.doesNotMatch(rampCopy("id")(unknown.line), /belum/i); assert.doesNotMatch(rampCopy("vi")(unknown.line), /chưa/i);
   assert.deepEqual([null, "unknown", returned].map(said => isRampUnsettled({ ...order, returned: said as RampOrder["returned"] })), [false, true, false]);
   // A part is never told as all of it, and the way to Salapi stays.
@@ -207,6 +208,13 @@ test("the way back to a withdrawal that lost its USDC comes after an open order,
   const leads = (body: object, kind: "deposit" | "withdraw") => appRequire({ globals: { window: globalThis, fetch: async () => Response.json({ ok: true, ...body }) } })<typeof import("../lib/ui/useRampOrder.ts")>("@/lib/ui/useRampOrder")
     .readOpenRampOrder(kind, new AbortController().signal).then(order => order?.id ?? null);
   assert.deepEqual([await leads({ open: [open], lost }, "withdraw"), await leads({ open: [], lost }, "withdraw"), await leads({ open: [], lost }, "deposit"), await leads({ open: [], lost: null }, "withdraw")], ["open", "lost", null, null]);
+  // Its own page knows more than the list: one that was paid out after all, or came back whole, needs no way back. A page that
+  // does not answer changes nothing.
+  const after = (page: () => Response) => appRequire({ globals: { window: globalThis, fetch: async (path: string) => path.endsWith("/lost") ? page() : Response.json({ ok: true, open: [], lost }) } })<typeof import("../lib/ui/useRampOrder.ts")>("@/lib/ui/useRampOrder")
+    .readOpenRampOrder("withdraw", new AbortController().signal).then(order => order?.id ?? null);
+  const says = (order: object) => () => Response.json({ ok: true, order: { ...lost, ...order } }), back = (units: string) => says({ returned: { units, transactionHash: "b".repeat(64) } });
+  assert.deepEqual([await after(says({ stage: "done", returned: undefined })), await after(back("25000000"))], [null, null]);
+  for (const page of [says({}), says({ returned: null }), back("10000000"), () => new Response("", { status: 503 }), () => { throw new Error("offline"); }]) assert.equal(await after(page), "lost");
   for (const locale of LOCALES) {
     const { OpenOrder } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) }, "next/navigation": { useRouter: () => ({}) } } })<typeof import("../components/ramp/RampParts.tsx")>("@/components/ramp/RampParts");
     const said = renderToStaticMarkup(React.createElement(OpenOrder, { order: lost })).replace(/<[^>]+>/g, " ");

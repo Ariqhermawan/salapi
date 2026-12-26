@@ -122,7 +122,7 @@ export function rampView(order: Pick<RampOrder, "kind" | "stage" | "transactionH
   if (back?.whole) return { look: "fail", steps, at: 2, title: "Your USDC came back", line: "The partner could not pay it out and sent it back.", call: null };
   if (back) return { look: "fail", steps, at: 2, title: "Only part of your USDC is back", line: "The partner sent back {back} of {sent} USDC.",
     call: { title: "What now?", body: "Salapi gets a daily report of orders like this. Keep the order number and write to us." } };
-  return { look: "fail", steps, at: paid ? 2 : deposit ? 1 : 0, title: ENDED[stage] ?? "This order did not finish",
+  return { look: "fail", steps, at: paid ? 2 : deposit ? 1 : 0, title: unknown ? "We are checking this withdrawal" : ENDED[stage] ?? "This order did not finish",
     line: unknown ? "The USDC left, but the payout is not confirmed."
       : paid ? "The USDC left your balance, but the partner did not finish the payout." : "Your balance has not changed.",
     call: unknown ? { title: "Did the USDC come back?", body: "We cannot tell yet. This page keeps checking, or you can write to us." }

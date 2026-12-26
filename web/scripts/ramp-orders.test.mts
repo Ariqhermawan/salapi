@@ -591,6 +591,8 @@ test("withdraw: a part that came back is that part, and a payout with a part sen
   assert.deepEqual([split.rows[0].status, split.rows[0].sent_at !== null, split.rows[0].partner_order_id], ["failed", true, unseen.partnerOrderId], "the team finds it by its number");
   split.shows();
   const part = await split.look(); assert.deepEqual([part.stage, part.returned], ["failed", { units: "1000000", transactionHash: split.back }]); assert.equal(rampView(part).title, "Only part of your USDC is back");
+  // It names an amount and no payment for it: still not a plain success.
+  for (const payments of [[], undefined]) { const vague = await paidOut(); vague.says("completed", { amount_refunded: "0.1000000", amount_fee: "0", payments } as Row); const now = await vague.look(); assert.deepEqual([now.stage, now.returned], ["failed", "unknown"]); }
   for (const refunds of [undefined, { amount_refunded: "0", amount_fee: "0", payments: [] }]) { const whole = await paidOut(); whole.says("completed", refunds); assert.equal((await whole.look()).stage, "done"); }
 });
 
@@ -601,7 +603,7 @@ test("withdraw: one the partner pays out after the app gave up reads as done, ne
   assert.deepEqual([paid.stage, "returned" in paid, w.rows[0].status], ["done", false, "failed"]);
   // While nobody can be asked, the page does not say what the partner did.
   w.partner.down = true; const silent = await w.look();
-  assert.equal(silent.returned, "unknown"); assert.doesNotMatch(rampView(silent).line, /did not finish/);
+  assert.equal(silent.returned, "unknown"); assert.doesNotMatch(rampView(silent).title + rampView(silent).line, /did not finish/);
 });
 
 test("withdraw: a wallet's key stays while its USDC may be coming back, for a day at most", async () => {
