@@ -19,7 +19,13 @@ export function useOnePageFit(ref: RefObject<HTMLElement | null>, on: boolean, k
       const over = scroller.scrollHeight - scroller.clientHeight;
       const height = panel.offsetHeight;
       const zoom = height > 0 ? Math.floor((height - over - 1) / height * 1000) / 1000 : 1;
-      if (over > 0 && zoom >= 0.8) panel.style.zoom = String(zoom);
+      if (over <= 0) return;
+      const top = scroller.scrollTop;
+      panel.style.zoom = String(Math.max(zoom, 0.8));
+      // Drawn smaller, its lines are longer and fewer of them wrap: at 80% the page itself says whether it fits, not the sum.
+      if (zoom >= 0.8 || scroller.scrollHeight <= scroller.clientHeight) return;
+      panel.style.removeProperty("zoom");
+      scroller.scrollTop = top; // the shorter page moved it up
     };
     fit();
     // The scroller for a new window size, the panel for a section that fills in after its read.

@@ -549,6 +549,9 @@ test("local money on: while an order runs and after it ended, a short phone show
       server.order = stage in back ? order(kind, "failed", { transactionHash, returned: back[stage as keyof typeof back] }) : order(kind, stage as RampOrder["stage"], { transactionHash });
       await page.goto(`/${kind === "deposit" ? "topup" : "withdraw"}/order/${id}`);
       await expect(number).toBeVisible();
+      // One more pixel and back: measured again with every line there, whatever came first, the page or the prices.
+      await page.setViewportSize({ width, height: height + 1 });
+      await page.setViewportSize({ width, height });
       await expect.poll(async () => ({ ...await wholePage(page), above: (await number.boundingBox())!.y + (await number.boundingBox())!.height <= (await page.locator("[data-wallet-cta]").boundingBox())!.y }),
         `${width}x${height} ${locale} ${kind} ${stage}`).toEqual({ over: 0, cut: [], above: true });
     }
