@@ -1,58 +1,53 @@
-/* The phone's Activity as a diary (owner pick "Geser", 23 Dec 2026; components/screens/ActivityDiary.tsx). */
-.monthHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+/* The phone's Activity as one tidy list (owner pick A, 26 Dec 2026; components/screens/ActivityDiary.tsx): a card per day,
+   and in it every movement in one shape, its amount on one right edge. */
+.monthHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 0 4px 12px; }
 .month + .month { margin-top: 8px; }
-.month h2 { margin: 0; color: var(--sl-ink); font-size: 24px; font-weight: 600; line-height: 30px; letter-spacing: -.02em; }
-.month .given { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-align: right; font-variant-numeric: tabular-nums; }
-.given b { color: var(--sl-ink); font-weight: 700; }
-.monthHead .given b { font-size: 16px; }
-.day { margin-bottom: 22px; }
-.dayHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.dayHead h3 { margin: 0; color: var(--sl-ink); font-size: 16px; font-weight: 600; line-height: 22px; letter-spacing: -.01em; }
-.day > ul + ul { margin-top: 12px; }
+.month h2 { margin: 0; color: var(--sl-ink); font-size: 20px; font-weight: 600; line-height: 26px; letter-spacing: -.02em; }
+.month .given { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.given b { color: var(--sl-ink); font-weight: 600; }
+.day { margin-bottom: 20px; }
+.day .dayHead, .dayHead { margin: 0 4px 8px; color: var(--sl-sub); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0; }
 
-.gifts { display: flex; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.gifts > * { flex: 0 0 calc(50% - 6px); min-width: 0; }
-.gift { display: flex; min-width: 0; width: 100%; flex-direction: column; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--sl-sub); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.photo { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 3 / 2; border-radius: 16px; color: var(--sl-primary); }
-.photo:not(:global(.sl-skel)) { background: var(--sl-tint); }
-.photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
-.text { position: relative; display: flex; min-width: 0; flex-direction: column; }
-/* The organizer's face stands on the photo's lower edge, the amount beside it. */
-.sum { display: flex; min-height: 34px; align-items: flex-end; gap: 8px; margin-top: -4px; }
-.sum[data-face] { margin: -8px 0 0 8px; }
-.sum [data-account-avatar] { box-shadow: 0 0 0 3px var(--sl-canvas); }
-.amount { display: grid; color: var(--sl-ink); font-size: 20px; font-weight: 700; line-height: 22px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.amount[data-unavailable], .amount [data-activity-value-unavailable] { font-size: 15px; letter-spacing: -.01em; }
-/* A viewer still on XLM: the token's own figure under its dollars. */
+.card { margin: 0; padding: 0 14px; overflow: hidden; border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); list-style: none; }
+.row { display: flex; width: 100%; min-height: 68px; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: var(--sl-sub); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+/* The line above a row starts after its picture; the card cuts off the first one. */
+.main { display: flex; min-width: 0; min-height: 68px; flex: 1; align-items: center; gap: 10px; box-shadow: 0 -1px var(--sl-line); }
+.words { min-width: 0; flex: 1; }
+.title { display: block; overflow: hidden; color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 22px; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+/* "Donation · 14:25 · incl. $2.00 tip". A part that does not fit takes the next line whole (one wider than the line, a long
+   name, ends in an ellipsis), and the dot before the first
+   part of a line lies outside the box, so no line starts with one. */
+.sub { display: block; overflow: hidden; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.sub > span { display: flex; flex-wrap: wrap; margin-left: -10px; }
+.sub > span > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub > span > *::before { display: inline-block; width: 10px; content: "·"; text-align: center; }
+.amount { display: grid; flex: none; justify-items: end; color: var(--sl-ink); font-size: 16px; font-weight: 600; line-height: 22px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount[data-in] { color: #14803c; }
+:global([data-theme="dark"]) .amount[data-in] { color: #7ee2a8; }
 .amount > strong { font: inherit; }
+/* "Value unavailable" takes two lines, so the words keep their room. */
+.amount [data-activity-value-unavailable] { max-width: 96px; color: var(--sl-sub); font-size: 13px; font-weight: 500; line-height: 18px; text-align: right; white-space: normal; }
+/* A viewer still on XLM: the token's own figure under its dollars. */
 .amount > strong + strong { color: var(--sl-sub); font-size: 13px; font-weight: 500; line-height: 18px; letter-spacing: 0; }
-.title { margin-top: 4px; color: var(--sl-ink); font-size: 15px; font-weight: 500; line-height: 19px; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: pretty; }
-.time { margin-top: 2px; color: var(--sl-sub); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
-/* A day with one gift: the photo on the left half, its words on the right. */
-.gifts[data-n="1"] > * { flex-basis: 100%; }
-.gifts[data-n="1"] .gift { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
-.gifts[data-n="1"] .text { padding-left: 12px; }
-.gifts[data-n="1"] .sum { min-height: 0; align-items: center; margin: 0; }
-.gifts[data-n="1"] .sum[data-face] { min-height: 36px; gap: 10px; margin-left: -30px; }
 
-.lines { margin: 0; padding: 0; list-style: none; }
-.lines > li + li, .line + .line { border-top: 1px solid var(--sl-line); }
-.line { display: flex; width: 100%; min-height: 60px; align-items: center; gap: 12px; padding: 8px 0; border: 0; background: none; color: var(--sl-sub); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.lineText { display: flex; min-width: 0; flex: 1; flex-direction: column; }
-.lineText .title, .lineText .time { margin-top: 0; }
-.line .amount { flex: none; justify-items: end; font-size: 17px; line-height: 22px; letter-spacing: -.01em; }
-.line .amount[data-in] { color: #14803c; }
-/* The movement's drawing, with the other person's photo on the drawing's empty corner: under the plane's nose when sent,
-   under its tail when received. */
-.mark { position: relative; display: grid; width: 88px; height: 64px; flex: none; place-items: center; }
+/* A row's picture: the cause's photo, the app's drawing of the movement, or an icon on the blue tint. */
+.mark { position: relative; display: grid; width: 44px; height: 44px; flex: none; place-items: center; }
+.pic { display: grid; width: 44px; height: 44px; flex: none; place-items: center; overflow: hidden; border-radius: 12px; color: var(--sl-primary-ink); }
+.pic:not(:global(.sl-skel)) { background: var(--sl-primary-10); }
+.pic[data-round] { border-radius: 50%; }
+.pic > img { width: 100%; height: 100%; object-fit: cover; }
 .art { width: 100%; height: 100%; background: no-repeat center / contain; }
-.mark [data-account-avatar], .wallet { position: absolute; right: -5px; bottom: -4px; box-shadow: 0 0 0 3px var(--sl-canvas); }
-.mark[data-art="received"] :is([data-account-avatar], .wallet) { right: auto; left: 0; }
-.wallet { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--sl-tint); color: var(--sl-primary); }
-.mark[data-tile] { height: 58px; overflow: hidden; border-radius: 12px; background: var(--sl-tint); color: var(--sl-primary); }
-.mark[data-tile] > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.badge { position: absolute; right: -5px; bottom: -5px; display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: var(--sl-primary); box-shadow: 0 0 0 2px var(--sl-surface); color: #fff; }
+.badge[data-in] { background: #e3f5e9; color: #14803c; }
+:global([data-theme="dark"]) .badge[data-in] { background: #173425; color: #7ee2a8; }
+/* Send and Receive keep the app's drawings and the other person's photo (owner, 26 Dec 2026). The photo stands on the
+   drawing's empty corner: under the plane's nose when sent, under its tail when received. */
+.mark:is([data-art="sent"], [data-art="received"]) > .art { background-position: top; }
+.mark [data-account-avatar], .wallet { position: absolute; right: -5px; bottom: -5px; box-shadow: 0 0 0 2px var(--sl-surface); }
+.mark[data-art="received"] :is([data-account-avatar], .wallet) { right: auto; left: -5px; }
+.wallet { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--sl-tint); color: var(--sl-primary); }
 /* A tip keeps its gold (owner pick, POV 7, 13 Dec 2026), here as the tile its jar stands on. */
-.mark[data-art="tip"] > .art { height: 58px; border-radius: 12px; background-color: #ffefc8; background-size: auto 52px; }
+.mark[data-art="tip"] > .art { border-radius: 12px; background-color: #ffefc8; background-size: auto 40px; }
 .mark[data-art="sent"] > .art { background-image: url("/activity-art/sent-light.webp"); }
 .mark[data-art="received"] > .art { background-image: url("/activity-art/received-light.webp"); }
 .mark[data-art="vault"] > .art { background-image: url("/activity-art/vault-light.webp"); }
@@ -63,29 +58,15 @@
 :global([data-theme="dark"]) .mark[data-art="vault"] > .art { background-image: url("/activity-art/vault-dark.webp"); }
 :global([data-theme="dark"]) .mark[data-art="grant"] > .art { background-image: url("/activity-art/grant-dark.webp"); }
 :global([data-theme="dark"]) .mark[data-art="tip"] > .art { background-image: url("/activity-art/tip-dark.webp"); background-color: #3a2d12; }
-:global([data-theme="dark"]) .line .amount[data-in] { color: #7ee2a8; }
-:is(.gift, .line):focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; border-radius: 12px; }
-/* The swipe row clips what leaves it: the ring stays on the card. */
-.gift:focus-visible { outline-offset: -2px; }
+.row:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: -2px; border-radius: 12px; }
 
-.bone { border-radius: 12px; }
-.boneLine { display: block; width: 62%; height: 12px; margin: 5px 0; border-radius: 6px; }
-.boneLine + .boneLine { width: 38%; }
-.dayHead > .boneLine { width: 34%; }
-.boneHead { display: block; width: 44%; height: 20px; margin: 5px 0; border-radius: 8px; }
-.text > .boneLine:first-child { margin-top: 12px; }
+.bone { display: block; width: 62%; height: 12px; margin: 5px 0; border-radius: 6px; }
+.bone[data-bone="month"] { width: 40%; height: 16px; }
+.bone[data-bone="day"] { width: 24%; height: 10px; }
+.bone[data-bone="sub"] { width: 38%; height: 10px; margin: 4px 0; }
+.bone[data-bone="amount"] { width: 48px; flex: none; }
 
-@media (max-width: 330px) {
-  .title { font-size: 14px; line-height: 18px; }
-  .amount { font-size: 18px; }
-  .sum[data-face] { gap: 6px; margin-left: 4px; }
-  .line { gap: 10px; }
-  .line .amount { font-size: 16px; }
-  .mark { width: 68px; height: 50px; }
-  .mark[data-tile], .mark[data-art="tip"] > .art { height: 46px; }
-  .mark[data-art="tip"] > .art { background-size: auto 42px; }
-}
 @media (prefers-reduced-motion: no-preference) {
-  :is(.gift, .line) { transition: opacity 150ms ease-out; }
-  :is(.gift, .line):active { opacity: .7; }
+  .row { transition: opacity 150ms ease-out; }
+  .row:active { opacity: .7; }
 }

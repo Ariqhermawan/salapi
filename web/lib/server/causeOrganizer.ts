@@ -71,8 +71,8 @@ function organizerCauseV5(raw: unknown, row: Publication, id: bigint, wallet: st
   if (campaign.id !== id || campaign.creator !== wallet || campaign.token !== deployment.tokenSac) return null;
   const card = publicCauseV5Card(campaign, row);
   if (!card) return null;
-  const { title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents, fundingDeadline, donorCount } = card;
-  return { version: "v5", asset: deployment.asset, id: card.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents,
+  const { title, category, location, coverSrc, createdAt, state, paused, total, netTotal, goal, goalUsdCents, fundingDeadline, donorCount } = card;
+  return { version: "v5", asset: deployment.asset, id: card.id, title, category, location, coverSrc, createdAt, state, paused, total, netTotal, goal, goalUsdCents,
     fundingDeadline, donorCount, ratings: { count: 0, sum: 0 }, proofDocumented: campaign.proofCount > 0 };
 }
 
@@ -100,9 +100,9 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
       const projected = v2 ? projectCauseV2CatalogCause(v2, row, contractId)
         : projectCauseV1CatalogCause(cause as ReturnType<typeof parseCauseV1Campaign>, row, contractId);
       if (!projected?.ratings) return null;
-      const { title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents, fundingDeadline, donorCount, ratings } = projected;
+      const { title, category, location, coverSrc, createdAt, state, paused, total, netTotal, goal, goalUsdCents, fundingDeadline, donorCount, ratings } = projected;
       return {
-        version, asset: deployment.asset, id: projected.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents,
+        version, asset: deployment.asset, id: projected.id, title, category, location, coverSrc, createdAt, state, paused, total, netTotal, goal, goalUsdCents,
         fundingDeadline, donorCount, ratings,
         proofDocumented: cause.stages.some(stage => !!stage.proofHash && (stage.approved || stage.released)),
         stageFunded: cause.stages.map(stage => stage.funded),

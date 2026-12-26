@@ -58,7 +58,7 @@ test("a Cause v2 Donate opens the donate flow, whose amount field fits the viewp
 test("Organizer shows verified public history in the prototype layout", async ({ page }) => {
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
     paused: false, goal: "100000000", goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5,
-    proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+    proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", total: "30000000", netTotal: "30000000" };
   // A cause reads in USDC on this profile exactly as it does in the catalog, so
   // the profile needs the same market quote the catalog uses. 1 XLM = $0.25 here.
   await page.route("**/api/market-prices", route => route.fulfill({ json: {
@@ -74,9 +74,9 @@ test("Organizer shows verified public history in the prototype layout", async ({
     profile: { partial: false, now, causes: [
       { ...base, id: "9", version: "v2", title: "A library for new readers" },
       { ...base, id: "4", version: "v1", title: "A neighborhood learning center" },
-      { ...base, id: "8", version: "v2", title: "School books delivered", state: "Released", netTotal: "50000000",
+      { ...base, id: "8", version: "v2", title: "School books delivered", state: "Released", total: "50000000", netTotal: "50000000",
         proofDocumented: true, ratings: { count: 3, sum: 14 } },
-      { ...base, id: "5", version: "v1", title: "Earlier books donated", state: "Released", netTotal: "70000000",
+      { ...base, id: "5", version: "v1", title: "Earlier books donated", state: "Released", total: "70000000", netTotal: "70000000",
         proofDocumented: true, ratings: { count: 2, sum: 9 } },
     ], reviews: [
       { id: "001", causeId: "5", by: "Anonymous", stars: 5, text: "Clear receipts", stage: 1, createdAt: "2026-11-28T00:00:00Z" },
@@ -226,7 +226,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
 test.describe("on a computer", () => {
   test.use({ isMobile: false, hasTouch: false });
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000", paused: false, goal: "100000000", goalUsdCents: 2_500,
-    fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000", asset: "USDC", version: "v3" };
+    fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", total: "30000000", netTotal: "30000000", asset: "USDC", version: "v3" };
   const titles = ["A library for new readers", "School books for Garut", "A reading corner by the market"];
   async function open(page: Page, baseURL: string, count: number, size: { width: number; height: number }) {
     await page.unrouteAll();
@@ -278,7 +278,7 @@ test.describe("on a computer", () => {
 
 test("Trust lists the money of each cause: withdrawals with their receipt, photos, and a failed read that can be tried again", async ({ page }) => {
   const cause = { category: "Community", location: "Garut", coverSrc: cover, createdAt: "1799991000", paused: false, goal: "2000000000", goalUsdCents: null, fundingDeadline: "1800086400",
-    donorCount: 3, proofDocumented: true, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "467000000", asset: "USDC" };
+    donorCount: 3, proofDocumented: true, ratings: { count: 0, sum: 0 }, state: "Funding", total: "467000000", netTotal: "467000000", asset: "USDC" };
   // The app gives no ratings on Cause v5: an organizer with only such causes is promised none.
   const profile = (causes: unknown[], rating: unknown = null) => ({ json: { handle: "readers_club", rating, profile: { partial: false, now, reviews: [], activity: [], causes } } });
   const seeds = { ...cause, id: "7", version: "v5", title: "Seed packets for a school garden" };
@@ -291,7 +291,7 @@ test("Trust lists the money of each cause: withdrawals with their receipt, photo
     await page.unrouteAll();
   }
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: { handle: "readers_club", rating: null, profile: { partial: false, now, reviews: [], activity: [], causes: [
-    { ...cause, id: "7", version: "v5", title: "Seed packets for a school garden" }, { ...cause, id: "2", version: "v4", title: "A roof for the reading room", netTotal: "0" },
+    { ...cause, id: "7", version: "v5", title: "Seed packets for a school garden" }, { ...cause, id: "2", version: "v4", title: "A roof for the reading room", total: "0", netTotal: "0" },
     { ...cause, id: "4", version: "v1", title: "An earlier cause", asset: "XLM" }] } } }));
   await page.route(/\/api\/public\/campaigns\?creator=/, route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
   let down = true, answer = () => {};
@@ -299,8 +299,8 @@ test("Trust lists the money of each cause: withdrawals with their receipt, photo
   await page.route("**/api/public/cause-history/*", async route => route.request().url().endsWith("/v4-2") ? route.fulfill({ json: { ok: true, history: [] } })
     : (await asked, down) ? route.fulfill({ status: 503, json: { ok: false, error: "down" } }) : route.fulfill({ json: { ok: true, history: [
       { id: "proof:0", kind: "proof", at: Date.UTC(2026, 11, 20, 9, 45), photos: [cover, `${cover}?2`] },
-      { id: "out:1", kind: "out", at: Date.UTC(2026, 11, 18, 2, 12), units: "317000000", note: "Seeds and trays", hash: "c".repeat(64) },
-      { id: "out:0", kind: "out", at: Date.UTC(2026, 11, 16, 2, 12), units: "150000000", note: "First small withdrawal to check the address", hash: "d".repeat(64) }] } }));
+      { id: "out:1", kind: "out", at: Date.UTC(2026, 11, 18, 2, 12), units: "317000000", fees: { salapi: "6817204", organizer: "17043010" }, note: "Seeds and trays", hash: "c".repeat(64) },
+      { id: "out:0", kind: "out", at: Date.UTC(2026, 11, 16, 2, 12), units: "150000000", fees: { salapi: "3225806", organizer: "8064516" }, note: "First small withdrawal to check the address", hash: "d".repeat(64) }] } }));
   await harness(page, "?surface=organizer&tab=trust");
   const money = page.getByTestId("organizer-money"), sheet = page.getByRole("dialog", { name: "Money and history" });
   await expect(money.getByRole("listitem")).toHaveCount(3);
@@ -324,6 +324,7 @@ test("Trust lists the money of each cause: withdrawals with their receipt, photo
   expect(await top()).toBe(before);
   await expect(rows.nth(1)).toContainText("$31.70 withdrawn");
   await expect(rows.nth(1)).toContainText("Seeds and trays");
+  await expect(rows.nth(1).getByTestId("withdrawal-fees")).toHaveText("Fees: Salapi 2% $0.68 · organizer $1.70");
   await expect(rows.nth(1).getByRole("link", { name: "Receipt: $31.70 withdrawn" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"c".repeat(64)}`);
   await expect(sheet.getByRole("link", { name: "Open cause" })).toHaveAttribute("href", "/cause/v5-7?tab=proof");
   // The photo opens over the sheet, and Escape closes one of them at a time.
@@ -369,7 +370,7 @@ test("the Giving card never moves an organizer's tabs, and stands under what the
     handle: "readers_club", rating: { count: 0, figure: null }, socials: { instagram: "readers.club" },
     profile: { partial: false, now, reviews: [], v2Reviews: [], activity: [], causes: [{ category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
       paused: false, goal: "250000000", goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 },
-      state: "Funding", netTotal: "50000000", id: "9", version: "v3", asset: "USDC", title: "A library for new readers" }] },
+      state: "Funding", total: "50000000", netTotal: "50000000", id: "9", version: "v3", asset: "USDC", title: "A library for new readers" }] },
     giving: { usdcUnits: "865000000", xlmStroops: "0", causes: 2, since: "2026-11-02T00:00:00.000Z", monthUsdcUnits: "120000000", tipsUsdcUnits: "30000000" },
   } }); });
   await harness(page, "?surface=organizer");
@@ -439,8 +440,8 @@ test("a v3 USDC cause joins the organizer's history, Total raised, and Reviews b
     handle: "readers_club", rating: { count: 3, figure: "4.7" },
     profile: { partial: false, now, reviews: [], v2Reviews: [], causes: [
       { ...base, id: "16", version: "v3", asset: "USDC", title: "Solar lamps for night classes", createdAt: "1799992000",
-        goal: "250000000", netTotal: "50000000", ratings: { count: 2, sum: 9 } },
-      { ...base, id: "16", version: "v2", title: "A library for new readers", goal: "100000000", netTotal: "30000000",
+        goal: "250000000", total: "50000000", netTotal: "50000000", ratings: { count: 2, sum: 9 } },
+      { ...base, id: "16", version: "v2", title: "A library for new readers", goal: "100000000", total: "30000000", netTotal: "30000000",
         ratings: { count: 1, sum: 5 } },
     ] },
   } }));
@@ -542,7 +543,7 @@ test("Cause v2 keeps the full story and prototype share, save, and report action
 test("a V2-only organizer profile keeps its report action", async ({ page }) => {
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
     paused: false, goal: "100000000", fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false,
-    ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000" };
+    ratings: { count: 0, sum: 0 }, state: "Funding", total: "30000000", netTotal: "30000000" };
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
     handle: "readers_club", rating: null,
     profile: { partial: false, now, causes: [{ ...base, id: "9", version: "v2", title: "A library for new readers" }], reviews: [] },

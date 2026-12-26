@@ -7,7 +7,7 @@
  */
 import type { CauseV2Campaign } from "./cause-campaign-v2";
 import type { CauseHistoryItem } from "./cause-history";
-import { homeMoney } from "./cause-v5-money";
+import { grossForArrival, homeMoney, withdrawSplit } from "./cause-v5-money";
 import type { CauseV5HomeRow } from "./cause-v5-view";
 import { addOwnedCauses, type OwnedCauses } from "./owned-causes";
 
@@ -57,23 +57,26 @@ const SETS: Record<string, [V5[], CauseV2Campaign[], CauseV2Campaign[]?]> = { mo
 export function previewOwnedCauses(name: string | null): OwnedCauses {
   const [mine, earlier, xlm = []] = SETS[name ?? "act"] ?? SETS.act;
   return addOwnedCauses(null, { v1: { ok: true, causes: [], nextBefore: null }, v2: { ok: true, causes: xlm, nextBefore: null }, v3: { ok: true, causes: [], nextBefore: null },
-    v4: { ok: true, causes: earlier, nextBefore: null }, v5: { ok: true, rows: mine.map(v5) }, photos: PHOTOS, reported: [] });
+    v4: { ok: true, causes: earlier, nextBefore: null }, v5: { ok: true, rows: mine.map(v5) }, photos: PHOTOS, reported: [], controls: { held: [], hidden: [] } });
 }
 
 export function previewHistory(routeId: string): CauseHistoryItem[] {
   const at = (days: number) => (NOW - days * DAY) * 1000, hash = "a".repeat(64);
-  const out = (index: number, dollars: number, days: number, note?: string): CauseHistoryItem => ({ id: `out:${index}`, kind: "out", at: at(days), units: String(usd(dollars)), note, hash });
+  const out = (percent: number, index: number, dollars: number, days: number, note?: string): CauseHistoryItem => {
+    const { vault, salapi, organizer } = withdrawSplit(grossForArrival(usd(dollars), percent * 100), percent * 100);
+    return { id: `out:${index}`, kind: "out", at: at(days), units: String(usd(dollars)), fees: { salapi: String(vault + salapi), organizer: String(organizer) }, note, hash };
+  };
   const proof = (index: number, days: number, ...names: string[]): CauseHistoryItem => ({ id: `proof:${index}`, kind: "proof", at: at(days), photos: names.map(photo) });
-  const first = out(0, 15, 5, "First small withdrawal to check the address");
+  const first = (percent: number, days = 5) => out(percent, 0, 15, days, "First small withdrawal to check the address");
   const fee = (index: number, dollars: number, days: number): CauseHistoryItem => ({ id: `fee:${index}`, kind: "moved", fee: true, at: at(days), units: String(usd(dollars)), hash });
   return ({
-    "v5-1": [proof(0, 1, "quezon-learning-corner", "bohol-reading-shelves"), out(1, 31.7, 3, "Seeds and trays from the Garut market"), first],
-    "v5-3": [out(1, 190, 3, "Tents and rope for 30 families"), first],
+    "v5-1": [proof(0, 1, "quezon-learning-corner", "bohol-reading-shelves"), out(5, 1, 31.7, 3, "Seeds and trays from the Garut market"), first(5)],
+    "v5-3": [out(3, 1, 190, 3, "Tents and rope for 30 families"), first(3)],
     "v5-4": [{ id: "moved:a", kind: "moved", at: at(1), units: String(usd(148.1)), hash }, proof(1, 2, "quezon-roof-repair", "quezon-family-roof"),
-      { ...out(2, 1400, 3, "Roof sheets and paint"), underway: true }, proof(0, 4, "quezon-roof-repair"), out(1, 1029, 6, "Cement, steel and the carpenter's first week"), { ...first, at: at(8) }],
-    "v4-1": [fee(0, 2.51, 4), out(0, 47.71, 5), { ...proof(0, 7, "quezon-learning-corner"), note: "Seeds, trays and soil for the school garden" }],
+      { ...out(4, 2, 1400, 3, "Roof sheets and paint"), underway: true }, proof(0, 4, "quezon-roof-repair"), out(4, 1, 1029, 6, "Cement, steel and the carpenter's first week"), first(4, 8)],
+    "v4-1": [fee(0, 2.7, 4), out(5, 0, 50.22, 5), { ...proof(0, 7, "quezon-learning-corner"), note: "Seeds, trays and soil for the school garden" }],
     "v4-7": [{ ...proof(0, 1, "bohol-reading-shelves"), note: "Two shelves and forty storybooks" }],
-    "v4-10": [out(0, 1309.5, 2), proof(0, 4, "dogs-rescue-care")],
-    "v2-61": [{ ...proof(1, 1, "cebu-community-water"), stage: 2 }, { ...fee(0, 14.05, 6), stage: 1 }, { ...out(0, 454.15, 6), stage: 1 }, { ...proof(0, 9, "cebu-community-water"), stage: 1 }],
+    "v4-10": [out(0, 0, 1350, 2), proof(0, 4, "dogs-rescue-care")],
+    "v2-61": [{ ...proof(1, 1, "cebu-community-water"), stage: 2 }, { ...fee(0, 14.79, 6), stage: 1 }, { ...out(3, 0, 468.2, 6), stage: 1 }, { ...proof(0, 9, "cebu-community-water"), stage: 1 }],
   } as Record<string, CauseHistoryItem[]>)[routeId] ?? [];
 }

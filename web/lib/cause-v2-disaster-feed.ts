@@ -39,13 +39,3 @@ export function causeV2DraftIdFromMetadataUri(value: string, expectedOrigin: str
     return match && UUID.test(match[2]) ? { namespace: match[1] as CauseV2MetadataRef["namespace"], draftId: match[2] } : null;
   } catch { return null; }
 }
-
-export function causeProgressPercent(raisedValue: string, goalValue: string) {
-  try {
-    const raised = BigInt(raisedValue);
-    const goal = BigInt(goalValue);
-    if (raised < 0n || goal <= 0n) return 0;
-    if (raised >= goal) return 100;
-    return Number((raised * 10_000n) / goal) / 100;
-  } catch { return 0; }
-}

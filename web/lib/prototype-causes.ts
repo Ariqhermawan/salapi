@@ -16,7 +16,7 @@ export type PrototypeCause = {
   organizerRatingCount?: number;
   /** The rating is still being read, or could not be: the card then says nothing about it, never "No ratings yet". */
   organizerRatingUnread?: boolean;
-  pick?: { createdAt: string; now: string; goal: string; netTotal: string; recentDonorCount: number | null;
+  pick?: { createdAt: string; now: string; goal: string; total: string; netTotal: string; recentDonorCount: number | null;
     /** Trending inputs and the deadline (Almost there's tie-break), from the verified catalog row. */
     recentDonors72h?: number | null; recentNetTotal?: string | null; recentDonorHeat?: number | null; fundingDeadline?: string };
   /** What a tap on its card opens in the popup (components/CausePeek.tsx), on that catalog's clock. Only a cause that takes
@@ -35,6 +35,8 @@ export type PrototypeCause = {
   /** An earlier XLM cause in a dollars-only list with no usable quote: its raised figure reads "Value unavailable". */
   raisedUnavailable?: boolean;
   targetDisplay?: string;
+  /** Donors gave the whole goal and it still takes gifts (lib/cause-deployment.ts causeGoalMetStillOpen): its full bar says so. */
+  goalMet?: boolean;
   progressPercentOverride?: number;
   donors: number;
   organizerFeeBps: number;

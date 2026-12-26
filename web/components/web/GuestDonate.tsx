@@ -6,6 +6,7 @@ import { useT } from "@/components/I18nProvider";
 import MediaImg from "@/components/ui/MediaImg";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import { sparkAt } from "@/components/ui/react-bits/spark";
+import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
 import { homeCauseProgress, type HomeCause } from "@/lib/home-campaigns";
 import { DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "@/lib/cause-v2-route";
 import { causePeekAmounts } from "@/lib/ui/cause-amounts";
@@ -75,7 +76,7 @@ export default function GuestDonate({ cause, onSignIn, mini = true, heading = tr
       {photo ? <MediaImg src={photo} alt="" sizes="80px" minWidth={128} /> : <span />}
       <div><b>{cause.title}</b>{cause.organizer?.handle ? <span>@{cause.organizer.handle}</span> : null}
         <span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, homeCauseProgress(cause))}%` }} /></span>
-        {raised && goal ? <span>{raised} {causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</span> : null}</div>
+        {raised && goal ? <span>{raised} {causeGoalMetStillOpen(cause) ? `${causesCopy(locale, "raised")} · ${causesCopy(locale, "Goal met, still open")}` : causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</span> : null}</div>
     </div> : null}
     <div className={styles.amount}>
       {/* Under $1 the field's own line says so, in Donate's error orange: the popup's column has no line to spare (C34). */}

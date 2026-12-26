@@ -16,7 +16,7 @@ import { useWebSides } from "@/components/web/WebMoneyPanel";
 import WebRampPanel, { useWebRampNav } from "@/components/web/WebRampPanel";
 import { rampCopy, rampMethodName, RAMP_PROBLEM_TEXT } from "@/lib/i18n/ramp";
 import { RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampKind, type RampOrder, type RampProblem, type RampResult } from "@/lib/ramp";
-import { RAMP_MOST_UNITS, RAMP_PRESETS, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampPresetFor, rampPresets, rampTyped } from "@/lib/ramp-view";
+import { isRampOpen, RAMP_MOST_UNITS, RAMP_PRESETS, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampPresetFor, rampPresets, rampTyped } from "@/lib/ramp-view";
 import { usdcSendDraft } from "@/lib/send-asset";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
@@ -51,7 +51,7 @@ export default function RampStart({ kind, currency: picked, next, need, initialS
   const unknown = withdraw ? <FindUnresolvedWithdrawal /> : null;
   /** The order of which nobody knows yet whether it was made or paid. Until that is known no other one starts. */
   const [lost, setLost] = useState<string | null>(null);
-  const standing = useOpenOrder(kind, currency);
+  const standing = useOpenOrder(kind, currency), going = standing && isRampOpen(standing.stage) ? standing : null;
   useOnePageFit(body, !short && !web, currency ?? "");
 
   return <div {...root} data-topup-screen={withdraw ? undefined : "true"} data-withdraw-screen={withdraw ? "true" : undefined}
@@ -70,8 +70,9 @@ export default function RampStart({ kind, currency: picked, next, need, initialS
     </div> : <>
       <RampCurrencies kind={kind} value={currency} onChange={nav.choose} onList={nav.toList} />
       <div ref={body} className={css.step}>
-        {unknown}
-        <Amount key={currency} kind={kind} currency={currency} next={nav.next} need={need} standing={standing} path={nav.at(currency)} balance={balance} web={web} lost={lost} onLost={setLost} onUsdc={() => nav.choose("USDC")} />
+        {/* A computer starts here, without the list where a phone shows a withdrawal that lost its USDC. */}
+        {unknown}{web && !going ? <OpenOrder order={standing} next={nav.next} /> : null}
+        <Amount key={currency} kind={kind} currency={currency} next={nav.next} need={need} standing={going} path={nav.at(currency)} balance={balance} web={web} lost={lost} onLost={setLost} onUsdc={() => nav.choose("USDC")} />
       </div>
     </>}
   </div>;

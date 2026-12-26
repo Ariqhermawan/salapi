@@ -38,7 +38,7 @@ test("the other photos are the still images after the cover, public and distinct
 test("Home keeps a catalog row's other photos for its picks, and none for a cause with only a cover", async () => {
   const { readHomeCausePages } = await import("../lib/home-campaigns.ts");
   const row = (id: string, media: unknown[]) => ({ id, title: `Cause ${id}`, category: "Medical", coverSrc: `https://cdn.example/${id}.jpg`,
-    media, createdAt: "1", fundingDeadline: "9999999999", goal: "100", netTotal: "1", recentDonorCount: 0 });
+    media, createdAt: "1", fundingDeadline: "9999999999", goal: "100", total: "1", netTotal: "1", recentDonorCount: 0 });
   const catalog = await readHomeCausePages(async () => ({ ok: true, page: { contractId: "C" + "A".repeat(55), now: "2", nextBefore: null,
     causes: [row("1", [{ url: "https://cdn.example/1.jpg", type: "image" }, { url: "https://cdn.example/1b.jpg", type: "image" }]), row("2", [])] } }));
   assert.deepEqual(catalog.causes.map(cause => cause.morePhotos), [["https://cdn.example/1b.jpg"], undefined]);

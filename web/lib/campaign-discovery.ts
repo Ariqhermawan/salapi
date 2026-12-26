@@ -18,6 +18,12 @@ export function isInternalD4Campaign(campaign: Pick<Campaign, "id" | "config">):
     && item.fundingDeadline === campaign.config.funding_deadline);
 }
 
+/** Whether a D4 cause's on-chain title is an internal label, which no screen shows: an internal test cause's, or the
+ *  "QA Circles: <slug>" of a catalog cause, whose own title comes only from its verified link. It says nothing about which. */
+export function isInternalD4Title(campaign: Pick<Campaign, "id" | "title" | "config">): boolean {
+  return campaign.title.startsWith("QA Circles: ") || isInternalD4Campaign(campaign);
+}
+
 export type CampaignDiscoveryView = "examples" | "testnet";
 export type D4CampaignLayout = "grid" | "list";
 export type D4CampaignStatusTone = "open" | "review" | "approved" | "refund" | "ready" | "released" | "closed";

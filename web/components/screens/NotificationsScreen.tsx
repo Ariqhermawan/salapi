@@ -164,7 +164,7 @@ function activitySubtitle(item: WalletActivityItem, copy: ReturnType<typeof acti
   const context = item.context;
   if (item.grant && !context) return receiptCopy(locale)("kindGrant");
   if (item.cashout || (item.topup && !context)) return RAMP_PARTNER_NAME;
-  if (item.tip && !context) return handle ? inboxCopy(locale, "Tip · @{name}", { name: handle }) : inboxCopy(locale, "Tip · Anonymous");
+  if (item.tip && !context) return handle ? inboxCopy(locale, "Tip · @{name}", { name: handle }) : anonymousTip(item) ? inboxCopy(locale, "Tip · Anonymous") : receiptCopy(locale)("kindTip");
   // The line under the title names the transaction (source Notifications12: "Sent · @jamamam").
   if (!context) return handle ? inboxCopy(locale, item.direction === "sent" ? "Sent · @{name}" : "Received · @{name}", { name: handle }) : labelsForLocale.recorded;
   if (context.title) return contextTitle(context, locale);

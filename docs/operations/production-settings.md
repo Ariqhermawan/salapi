@@ -52,7 +52,7 @@ USDC sudah aktif di Production sejak 7 Desember 2026: `SALAPI_USDC_ROLLOUT=defau
 
 Terapkan migrasi `20261224140000_ramp_orders` sebelum menyalakannya. Tanpa tabel itu app menganggap fiturnya `off`. Untuk mundur, ganti nilainya menjadi `off` lalu redeploy build terbaru: cron `/api/cron/transaction-receipts` (tiap 10 menit) tetap menyelesaikan order yang sudah terbuka dan tidak pernah mengirim uang. Selama `off` atau `preview`, pengguna lain tidak bisa membuka halaman order mereka, jadi tunggu dulu sampai tidak ada order terbuka di panel admin. Tabelnya jangan dihapus selama masih ada order terbuka. Batasnya ada di kode: 1 sampai 10 USDC per order, lalu 5 isi saldo dan 20 tarik dana (setiap kali rincian tarik dana dibuka dihitung satu) per orang dalam 24 jam. Akun tidak bisa dihapus selama ordernya masih berjalan.
 
-Pantau di `admin.salapi.app/?section=ramp`: order yang terbuka lebih dari 30 menit ditandai Macet dan muncul di digest harian, begitu juga yang gagal. Yang bertanda "Gagal sesudah USDC keluar" berarti USDC pengguna sudah di mitra tanpa pencairan; pengembaliannya belum otomatis.
+Pantau di `admin.salapi.app/?section=ramp`: order yang terbuka lebih dari 30 menit ditandai Macet dan muncul di digest harian, begitu juga yang gagal. Yang bertanda "Gagal sesudah USDC keluar" berarti USDC pengguna sudah di mitra tanpa pencairan; mitra uji tidak pernah mengembalikannya sendiri dan Salapi tidak menggantinya otomatis. Kalau mitra menyebut satu transaksi pengembalian dan Horizon menunjukkannya masuk ke wallet itu dengan memo order yang sama, halaman order pengguna menampilkan jumlah yang kembali (penuh atau sebagian), tetapi panel dan digest tetap menghitungnya gagal karena `ramp_orders` belum punya kolom untuk itu.
 
 ## Sponsor fee jaringan
 
@@ -64,7 +64,7 @@ Sejak 8 Desember 2026 sekitar 17:28 WIB, Production memakai `NETWORK_FEE_SPONSOR
 
 | Setelan | Arti |
 |---|---|
-| `SPRINT2_SETTLEMENT_CONTRACT` | ID kontrak (C...) dari deploy Testnet. |
+| `SPRINT2_SETTLEMENT_CONTRACT` | ID kontrak (C...) dari deploy Testnet. Harus sama dengan `CONTRACTS.settlementPilotUsdc` di `web/lib/server/stellar.ts`, yang dijaga penjaga TTL harian. |
 | `SPRINT2_SETTLEMENT_TREASURY` | Alamat treasury yang dikunci kontrak itu, yaitu wallet fee utama (`USDC_WITHDRAWAL_FEE_WALLET` di `web/lib/usdc.ts`). |
 | `SPRINT2_SETTLEMENT_PLATFORM_BPS` | Bagian Salapi, `200` (2%). |
 | `SPRINT2_SETTLEMENT_CAP_BPS` | Batas gabungan, `700` (7%). Bagian penggalang paling banyak adalah sisanya, 5%. |
@@ -85,7 +85,7 @@ Halaman Fee masuk di `admin.salapi.app/?section=fee-wallets` menampilkan fee yan
 | `SALAPI_FEE_WALLET_SECRET` | `USDC_WITHDRAWAL_FEE_WALLET` di `web/lib/usdc.ts` (utama) | Kunci wallet itu. Kosong atau kunci alamat lain: wallet hanya bisa dilihat. |
 | `SALAPI_FEE_WALLET_SECOND_SECRET` | `SALAPI_SECOND_FEE_WALLET` di `web/lib/usdc.ts` (kedua) | Sama, untuk wallet kedua. |
 
-- Isi hanya di environment Production, tidak pernah di Preview (ditolak di sana). Panel menyebut nama setelan yang kurang, tidak pernah isinya. Per 25 Desember 2026 keduanya belum dicek di Vercel.
+- Isi hanya di environment Production, tidak pernah di Preview (ditolak di sana). Panel menyebut nama setelan yang kurang, tidak pernah isinya. Kunci wallet utama terpasang sejak 26 Desember 2026: pemindahan 0,01 USDC dari wallet itu berhasil di Testnet dengan fee jaringan dibayar sponsor ([transaksi](https://stellar.expert/explorer/testnet/tx/e5498234aac7c49d1fdb41433ca91c0f20b62491d95ada4e4fdda323c9824242)). Wallet kedua belum pernah dipindahkan lewat panel, jadi kuncinya belum terbukti.
 - Wallet lama (`SALAPI_FORMER_FEE_WALLET`) milik anggota tim, jadi hanya bisa dilihat dan tidak punya setelan kunci.
 - Tabel `fee_wallet_moves` (migrasi `20261225100000_fee_wallet_moves.sql`) harus ada dulu. Tanpa tabel itu saldo dan fee tetap tampil, tetapi tidak ada yang bisa dipindahkan.
 - Pemindahan yang tetap "Belum jelas" diperiksa lagi dari hash yang sama setiap kali panel dibuka. Cara menutupnya dengan tangan ada di komentar migrasi itu.

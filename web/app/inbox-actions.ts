@@ -24,7 +24,7 @@ import { causeV2ProofDue, causeV2RefundsOpenedAt } from "@/lib/cause-v2-view";
  *  donors of every withdrawal and proof, and its organizer what is live and still needs photos (lib/server/causeV5News.ts).
  *  The result of an identity check is the one notice that is not from the chain (lib/server/diditKyc.ts). */
 export type InboxCauseNotice = CauseNotice;
-/** `complete`: false when a read of Cause v5 or of the identity checks failed, so "no refund", or no withdrawal, is not known. */
+/** `complete`: false when any of the reads failed, so "no refund", no proof due or no withdrawal is not known. */
 export type InboxCauseNoticesResult =
   | { ok: true; ownerId: string; notices: InboxCauseNotice[]; complete: boolean }
   | { ok: false; guest: boolean; complete: boolean };
@@ -39,10 +39,10 @@ const iso = (seconds: bigint) => new Date(Number(seconds) * 1000).toISOString();
 
 /** The cause route ids this wallet gave to, from its newest confirmed payments page (the first page Notifications shows),
  *  read here so the inbox no longer waits for /api/account/activity before asking (perf round 3). Fee receipts are not
- *  read: a donated id needs only each movement's direction and verified contract context. Unreadable means none. */
-async function donatedFromChain(address: string): Promise<string[]> {
+ *  read: a donated id needs only each movement's direction and verified contract context. Null when it cannot be read. */
+async function donatedFromChain(address: string): Promise<string[] | null> {
   const page = await readWalletActivityPage(address, null, { fees: false }).catch(() => null);
-  return page?.ok ? donatedCauseV2Ids(page.items) : [];
+  return page?.ok ? donatedCauseV2Ids(page.items) : null;
 }
 
 /** When this person's newest payment, or the result of their identity check, came: what lights the Home bell on a device that
@@ -56,8 +56,9 @@ export async function readInboxLatest(): Promise<{ ownerId: string; at: number }
   return at === null ? null : { ownerId: wallet.ownerId, at };
 }
 
-/** This wallet's own causes on one deployment. A page that cannot be read ends the walk with what was read before it. */
-async function ownedCauses(deployment: CauseDeployment, wallet: string): Promise<CauseV2Campaign[]> {
+/** This wallet's own causes on one deployment. A page that cannot be read ends the walk with what was read before it, and
+ *  the answer is not `complete`. */
+async function ownedCauses(deployment: CauseDeployment, wallet: string): Promise<{ causes: CauseV2Campaign[]; complete: boolean }> {
   const causes: CauseV2Campaign[] = [];
   try {
     const contractId = await verifiedCauseDeployment(deployment);
@@ -67,8 +68,8 @@ async function ownedCauses(deployment: CauseDeployment, wallet: string): Promise
       if (!read.nextBefore) break;
       before = read.nextBefore;
     }
-  } catch { /* The inbox shows its other notices. */ }
-  return causes;
+  } catch { return { causes, complete: false }; }
+  return { causes, complete: true };
 }
 
 /** `donatedIds` are the cause route ids (`v2-5`, `v3-7`) the inbox saw in this account's confirmed donations; a bare id
@@ -100,9 +101,12 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
   const refundsV5 = openRefunds(wallet, givenV5).catch(() => ({ refunds: [], complete: false }));
   const owned = Promise.all(pinnedCauseDeployments().flatMap(deployment => deployment.wasm === 2 && deployment.key !== "v1"
     && (deployment.key === live || deployment.asset === "USDC")
-    ? [ownedCauses(deployment, wallet.address).then(causes => ({ key: deployment.key as CauseV2RouteKey, causes }))] : []));
+    ? [ownedCauses(deployment, wallet.address).then(read => ({ key: deployment.key as CauseV2RouteKey, ...read }))] : []));
   const pairs = new Map<string, { key: CauseV2RouteKey; id: string }>();
-  for (const value of Array.isArray(donatedIds) ? donatedIds : await donatedFromChain(wallet.address)) {
+  const donated: unknown[] | null = Array.isArray(donatedIds) ? donatedIds : await donatedFromChain(wallet.address);
+  // Whether every read of the earlier causes (v2 to v4) was answered.
+  let earlier = donated !== null;
+  for (const value of donated ?? []) {
     const route = causeActionRouteId(value);
     if (route && !pairs.has(route.routeId) && pairs.size < MAX_DONATED) pairs.set(route.routeId, { key: route.key, id: route.id });
   }
@@ -140,7 +144,8 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
       stage: campaign.currentStage + 1, stages: campaign.stages.length };
   };
   try {
-    const [own, ...gave] = await Promise.all([owned, ...[...pairs.values()].map(pair => given(pair).catch(() => null))]);
+    const [own, ...gave] = await Promise.all([owned, ...[...pairs.values()].map(pair => given(pair).catch(() => "unread" as const))]);
+    if (own.some(({ complete }) => !complete) || gave.includes("unread")) earlier = false;
     for (const { key, causes } of own) for (const cause of causes) {
       if (key === live && !cause.unlisted && /^[1-9]\d{0,19}$/.test(cause.createdAt))
         notices.push({ kind: "live", deployment: key, campaignId: cause.id, title: cause.title, at: iso(BigInt(cause.createdAt)) });
@@ -148,11 +153,11 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
       if (due) notices.push({ kind: "proof", deployment: key, campaignId: cause.id, title: cause.title,
         at: iso(BigInt(due) - REVIEW_WINDOW_SECONDS), stage: cause.currentStage, due });
     }
-    for (const notice of gave) if (notice) notices.push(notice);
-  } catch { /* No Cause v2 deployment here: the inbox shows its other notices. */ }
+    for (const notice of gave) if (notice && notice !== "unread") notices.push(notice);
+  } catch { earlier = false; /* A record nobody can read: the inbox shows its other notices, and says some are missing. */ }
   const saved = [...await causesV5, await identity];
   for (const news of saved) notices.push(...news.notices);
   const { refunds, complete } = await refundsV5;
   for (const refund of refunds) notices.push({ kind: "refund", deployment: "v5", campaignId: refund.campaignId, title: refund.title, at: iso(refund.openedAt), amountUnits: refund.payoutUnits });
-  return { ok: true, ownerId: wallet.ownerId, notices, complete: complete && saved.every(news => news.complete) };
+  return { ok: true, ownerId: wallet.ownerId, notices, complete: earlier && complete && saved.every(news => news.complete) };
 }

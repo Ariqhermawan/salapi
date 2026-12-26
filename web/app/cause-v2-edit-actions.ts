@@ -12,6 +12,7 @@
 
 import { createHash } from "node:crypto";
 import { StrKey } from "@stellar/stellar-sdk";
+import { causeRaisedUnits } from "@/lib/cause-deployment";
 import { preparedMaxTime } from "@/lib/transaction-receipt";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
@@ -293,7 +294,7 @@ export async function causeV2PrepareGoalEdit(routeIdValue: unknown, goalValue: u
     const goal = marketUsdToStroops(`${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`, usdPerXlm);
     if (goal === null || goal <= 0n || goal > MAX_GOAL_STROOPS) throw new Error("The USD goal is outside the supported Testnet range.");
     // Source EditGoal32c: the goal can't go under what donors already gave (the contract would close funding).
-    if (goal < BigInt(campaign.netTotal))
+    if (goal < BigInt(causeRaisedUnits(campaign)))
       throw new Error("Donors already gave more than this goal at the current XLM/USD quote. Set a higher goal.");
     if (await pendingEdit(wallet, contractId, campaign.id)) throw new Error(EDIT_PENDING);
     const { metadata } = await verifiedMetadata(wallet.ownerId, campaign, contractId);
@@ -331,7 +332,7 @@ async function prepareUsdcGoalEdit(wallet: { ownerId: string; address: string },
   checkCauseV2EditAllowed(campaign, wallet.address, now, "update_goal");
   const goal = usdCentsToUsdcUnits(BigInt(cents));
   if (goal <= 0n || goal > MAX_GOAL_STROOPS) throw new Error("The USD goal is outside the supported Testnet range.");
-  if (goal < BigInt(campaign.netTotal)) throw new Error("Donors already gave more than this goal. Set a higher goal.");
+  if (goal < BigInt(causeRaisedUnits(campaign))) throw new Error("Donors already gave more than this goal. Set a higher goal.");
   if (await pendingEdit(wallet, contractId, campaign.id)) throw new Error(EDIT_PENDING);
   const { metadata } = await verifiedMetadata(wallet.ownerId, campaign, contractId);
   const currentGoal = record(metadata.goal) ? metadata.goal : null;

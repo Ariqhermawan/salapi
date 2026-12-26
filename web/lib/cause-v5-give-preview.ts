@@ -19,11 +19,11 @@ function taken(index: number, arrive: number, note: string, at: number, forwarde
 
 /** `new`, `goal`, `way`, `many`, `paused`, `held`, `ended`, `closed`, `frozen`, `unread`, `own`; anything else is a cause that is open.
  *  `closed` and `frozen` take a refund's own sample after a dash (`closed-guest`, see `refundStatus`). In a `frozen` one with
- *  a `back` sample the last withdrawal never reached the organizer. */
+ *  a `back` sample the last withdrawal never reached the organizer; in every `frozen` one it is newer than the last photos. */
 export function giveView(sample: string): CauseV5PublicView {
   const name = sample.replace(/^(closed|frozen)-.*/, "$1");
   const outs = name === "new" ? [] : [taken(1, 50, "20 lamp heads, first batch", GIVE_NOW - 2 * DAY + 18_000_000, name !== "way"), taken(0, 15, "First withdrawal", GIVE_NOW - 2 * DAY)];
-  if (backOf(sample)) outs[0] = { ...outs[0], forwarded: false, stopped: true };
+  if (name === "frozen") outs[0] = { ...outs[0], at: GIVE_NOW - DAY, feeReturned: true, ...(backOf(sample) ? { forwarded: false, stopped: true as const } : {}) };
   const more = name === "many" ? [taken(3, 12, "Cables", GIVE_NOW - DAY), taken(2, 20, "Poles", GIVE_NOW - DAY - 3_600_000)] : [];
   const withdrawals = [...more, ...outs], donated = name === "new" ? 0n : name === "goal" ? usd(312) : usd(120);
   const withdrawn = withdrawals.reduce((sum, row) => sum + BigInt(row.grossUnits), 0n);

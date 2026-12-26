@@ -48,7 +48,7 @@ function fixture(options: FixtureOptions = {}) {
 }
 type Decoder = { readArisanFundingReceipt(hash: string): Promise<sdk.rpc.Api.GetTransactionResponse | null>;
   verifyArisanFundingCreateReceipt(response: sdk.rpc.Api.GetTransactionResponse | null, hash: string, contract: string, owner: string): unknown };
-type Options = { receipt?: ReturnType<typeof fixture>; authenticated?: boolean; owner?: string; authSequence?: string[];
+type Options = { members?: string[]; receipt?: ReturnType<typeof fixture>; authenticated?: boolean; owner?: string; authSequence?: string[];
   rpcThrows?: boolean; nullReceipt?: boolean; preview?: boolean; configured?: string; token?: string;
   core?: Record<string, unknown>; roomReadThrows?: boolean; funding?: Record<string, unknown>; resolvedId?: unknown };
 function setup(options: Options = {}) {
@@ -80,7 +80,7 @@ function setup(options: Options = {}) {
         if (method === "room_by_code") return options.resolvedId ?? 1;
         if (method === "get_room") return { host: wallet, name: "Recovery room", code: "FAM234", member_target: 3, member_count: 1,
           share: 10_000_000n, cadence: ["Weekly"], first_kocok: 0, join_deadline: now + 86400, status: ["Open"], round: 0, ...options.core };
-        if (method === "get_members") return [wallet];
+        if (method === "get_members") return options.members ?? [wallet];
         if (method === "locked_of") return 0n;
         if (method === "funding_state") return { mode: ["Installments"], obligation: 30_000_000n, pooled: 0n,
           fully_funded_count: 0, deadline: now + 86400, ...options.funding };
@@ -167,7 +167,7 @@ test("pending, failed, absent receipt and RPC failure retain original recovery h
   }
 });
 test("recovery verifies current code mapping and every immutable room term, not only RPC SUCCESS", async () => {
-  for (const options of [{ roomReadThrows: true }, { resolvedId: 0 }, { core: { host: other } }, { core: { name: "Changed room" } },
+  for (const options of [{ roomReadThrows: true }, { resolvedId: 0 }, { core: { host: other } }, { core: { host: other, member_count: 2 }, members: [wallet, other] }, { core: { name: "Changed room" } },
     { core: { code: "FAM235" } }, { core: { member_target: 4 }, funding: { obligation: 40_000_000n } },
     { core: { share: 20_000_000n }, funding: { obligation: 60_000_000n } }, { core: { cadence: ["Monthly"] } },
     { core: { join_deadline: now + 1 }, funding: { deadline: now + 1 } }, { funding: { mode: ["LegacyFull"] } }]) {

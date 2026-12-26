@@ -191,6 +191,20 @@ test("Your causes names all six states of a Cause v5, with the tone its chip wea
   assert.deepEqual(standing({ state: "Frozen" }), ["Stopped", "refund"]);
 });
 
+test("Your causes says the goal is met and the cause still open only while it takes gifts", () => {
+  const { addOwnedCauses } = ownedList(), now = 1_800_000_000_000, config = { fundingDeadline: "1800086400" };
+  const met = (row: Record<string, unknown>, controls?: Record<string, unknown>) => addOwnedCauses(null, reads({ ...row, controls }), now).causes[0].goalMet;
+  // 101 given of 100, 98.98 after the fee: the contract still takes a gift.
+  const v3 = (change: Record<string, unknown> = {}) => ({ v3: { ...NONE, causes: [earlier(9, { config, state: "Funding", total: "1010000000", netTotal: "989800000", ...change })] } });
+  assert.equal(met(v3()), true);
+  for (const change of [{ total: "999999999", netTotal: "980000000" }, { netTotal: "1000000000" }, { paused: true }, { state: "AwaitingProof" }, { config: { fundingDeadline: "1800000000" } }])
+    assert.equal(met(v3(change)), false, JSON.stringify(change));
+  assert.equal(met(v3(), { held: ["v3-9"], hidden: [] }), false, "an admin holds it");
+  const v5 = (change: Record<string, unknown> = {}) => ({ v5: { ok: true, rows: [v5Row(7, { donatedUnits: "1000000000", ...change })] } });
+  assert.equal(met(v5()), true);
+  for (const change of [{ donatedUnits: "999999999" }, { state: "Ended" }, { state: "Paused" }, { held: { withdraw: false, proof: false, paused: true } }]) assert.equal(met(v5(change)), false, JSON.stringify(change));
+});
+
 test("Your causes lists every Cause v5 beside the earlier ones, newest first, each figure in its own money", async () => {
   const { loadOwnedCauses } = ownedList(reads({ v2: { ...NONE, causes: [earlier(3)] }, v4: { ...NONE, causes: [earlier(300)] },
     v5: { ok: true, rows: [5, 4, 3, 2, 1].map(id => v5Row(id, { donatedUnits: String(id * 10_000_000) })) } }));
@@ -198,9 +212,9 @@ test("Your causes lists every Cause v5 beside the earlier ones, newest first, ea
   assert.deepEqual(causes.map(cause => cause.routeId), ["v4-300", "v5-5", "v5-4", "v5-3", "v5-2", "v5-1", "v2-3"]);
   assert.equal(problem, false);
   const [v4, v5] = causes, xlm = causes.at(-1)!;
-  // What donors gave a v5 cause is whole: its fees come off when it is withdrawn. The earlier kinds show what is left after theirs.
+  // What donors gave a v5 cause is whole: its fees come off when it is withdrawn. The earlier kinds say raised the same way (owner, 26 Dec 2026).
   assert.deepEqual([v5.asset, v5.raisedUnits, v5.goalUnits, v5.donorCount, v5.category, v5.money?.feePercent], ["USDC", "50000000", "1000000000", 3, "Education", 3]);
-  assert.deepEqual([v4.asset, v4.raisedUnits, v4.money, xlm.asset, xlm.status], ["USDC", "50000000", null, "XLM", "Live"]);
+  assert.deepEqual([v4.asset, v4.raisedUnits, v4.money, xlm.asset, xlm.status], ["USDC", "60000000", null, "XLM", "Live"]);
 });
 
 test("every cause but a Cause v1 has a history, and the list says which hold something yet", () => {
@@ -318,10 +332,14 @@ test("what waits for the organizer comes first, then what goes on, then what is 
 
 test("a cause says whether the organizer's public profile lists it, and wears its photo when there is one", () => {
   const { addOwnedCauses } = ownedList();
-  const { causes } = addOwnedCauses(null, reads({ v4: { ...NONE, causes: [earlier(9), earlier(8, { unlisted: true }), earlier(7, { state: "Closed", total: "0" }), earlier(6, { state: "Closed" })] },
-    v5: { ok: true, rows: [v5Row(1, { onProfile: false })] }, photos: { "v4-9": "/a.png" } }));
+  const page = { v4: { ...NONE, causes: [earlier(9), earlier(8, { unlisted: true }), earlier(7, { state: "Closed", total: "0" }), earlier(6, { state: "Closed" })] },
+    v5: { ok: true as const, rows: [v5Row(1, { onProfile: false })] }, photos: { "v4-9": "/a.png" } };
+  const { causes } = addOwnedCauses(null, reads({ ...page, controls: { held: [], hidden: [] } }));
   assert.deepEqual(Object.fromEntries(causes.map(cause => [cause.routeId, [cause.onProfile, cause.photoUrl]])),
     { "v4-9": [true, "/a.png"], "v4-8": [false, null], "v4-7": [false, null], "v4-6": [true, null], "v5-1": [false, null] });
+  // Whether an admin hid it could not be read: only what is known either way is said.
+  assert.deepEqual(addOwnedCauses(null, reads(page)).causes.map(cause => [cause.routeId, cause.onProfile]),
+    [["v5-1", false], ["v4-9", null], ["v4-8", false], ["v4-7", false], ["v4-6", null]]);
 });
 
 test("older pages are added once, Cause v5 is not read again, and a failed page keeps its place", async () => {

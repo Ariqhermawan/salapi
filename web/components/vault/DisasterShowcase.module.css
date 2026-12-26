@@ -132,5 +132,5 @@
 
 /* A showcase cause's page in the web version (two columns, CauseSource.module.css): the clip fits its column, rounded. */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"] main[data-web-cause]) > .hero { height: clamp(180px, calc(100vh - 624px), 520px); margin: 0; overflow: hidden; border-radius: 28px; }
+  :global(html[data-view="web"] main[data-web-cause]) > .hero { height: var(--cause-cover); margin: 0; overflow: hidden; border-radius: 28px; }
 }

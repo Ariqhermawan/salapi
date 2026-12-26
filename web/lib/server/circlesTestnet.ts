@@ -44,8 +44,9 @@ function setupMissing(error: unknown): boolean {
 }
 
 /** Discovery metadata only: one bounded DB read, no additional ledger calls.
- * A missing/invalid mapping never hides a campaign by a title heuristic. */
-export async function readCircleDiscoveryMappings(): Promise<StoredCircleTestnetMapping[]> {
+ * A missing/invalid mapping never hides a campaign by a title heuristic.
+ * Null: the table could not be read, or holds a row that is not valid. Never "no cause is linked": the caller says so. */
+export async function readCircleDiscoveryMappings(): Promise<StoredCircleTestnetMapping[] | null> {
   const contractId = donationCampaignId();
   const db = !isLocalPreview && contractId && StrKey.isValidContract(contractId) ? admin(2_000) : null;
   if (!db || !contractId) return [];
@@ -53,12 +54,12 @@ export async function readCircleDiscoveryMappings(): Promise<StoredCircleTestnet
     const slugs = circleTestnetSlugs()!;
     const stored = await bounded(Promise.resolve(db.from(TABLE).select(COLUMNS).eq("network", "testnet")
       .eq("contract_id", contractId).is("archived_at", null).in("circle_slug", slugs).limit(slugs.length + 1)), 2_000);
-    if (stored.error || !Array.isArray(stored.data) || stored.data.length > slugs.length) return [];
+    if (stored.error || !Array.isArray(stored.data) || stored.data.length > slugs.length) return null;
     const mappings = stored.data.map(row => validatedCircleTestnetMapping(row, contractId, CONTRACTS.tokenXlmSac));
     if (mappings.some(mapping => !mapping) || new Set(mappings.map(mapping => mapping!.circleId)).size !== mappings.length
-      || new Set(mappings.map(mapping => mapping!.campaignId)).size !== mappings.length) return [];
+      || new Set(mappings.map(mapping => mapping!.campaignId)).size !== mappings.length) return null;
     return mappings as StoredCircleTestnetMapping[];
-  } catch { return []; }
+  } catch { return null; }
 }
 
 /** The public campaign page already validated version, token and the ledger

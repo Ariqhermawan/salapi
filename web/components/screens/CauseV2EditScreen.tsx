@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiArrowRightSLine } from "@remixicon/react";
-import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
+import { causeRaisedUnits, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_V2_EDIT_WINDOW_SECONDS, CAUSE_V2_STORY_MAX, CAUSE_V2_STORY_MIN, CAUSE_V2_TITLE_MAX } from "@/lib/cause-v2-edit";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -193,10 +193,10 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   }
 
   const goalCents = parseCents(goalText);
-  const raisedUsd = asset === "USDC" ? null : estimateUsdc(campaign.netTotal, prices);
+  const raisedUsd = asset === "USDC" ? null : estimateUsdc(causeRaisedUnits(campaign), prices);
   // USDC: the smallest whole-cent goal that is not under what donors gave (the server checks the exact units again).
-  const raisedCents = asset === "USDC" ? Number(usdcUnitsToCents(campaign.netTotal, "floor")
-    + (usdcUnitsToCentsExact(campaign.netTotal) === null ? 1n : 0n)) : raisedUsd === null ? null : Math.round(raisedUsd * 100);
+  const raisedCents = asset === "USDC" ? Number(usdcUnitsToCents(causeRaisedUnits(campaign), "floor")
+    + (usdcUnitsToCentsExact(causeRaisedUnits(campaign)) === null ? 1n : 0n)) : raisedUsd === null ? null : Math.round(raisedUsd * 100);
   const goalProblem = goalText === "" ? null
     : goalCents === null || goalCents < 100 ? c("Enter a goal of at least $1.")
       : raisedCents !== null && goalCents < raisedCents ? c("Donors already gave {amount}. Set the goal at or above that.", { amount: formatUsdCents(raisedCents) })

@@ -28,7 +28,8 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
   /** $100 of USDC, or these units ("none": USDC is not turned on). */ usdc?: boolean | string;
   /** Each Review's own id, or null when it cannot be prepared (the 2 minute refresh). */
   prepareId?: () => string | null;
-  /** What a Review that cannot be prepared says. */ refusal?: string } = {}) {
+  /** What a Review that cannot be prepared says. */ refusal?: string;
+  /** An earlier tip to this organizer whose result nobody knows. */ held?: { hash: string; receiptId: string } } = {}) {
   const mine = options.mine === undefined ? "reader" : options.mine;
   const calls = { prepare: [] as unknown[][], confirm: [] as unknown[][], cancel: 0, unexpected: [] as string[] };
   let hydrated!: () => void;
@@ -66,7 +67,7 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
       calls.prepare.push(args);
       const usdc = typeof args[1] === "object" && args[1]?.asset === "USDC";
       const id = options.prepareId ? options.prepareId() : intentId;
-      result = id === null ? { ok: false, error: options.refusal ?? "The network is busy. Try again." } : { ok: true, intentId: id, sender: tipper, username: args[0], recipient: args[2], feeStroops: "100",
+      result = options.held ? { ok: false, pending: true, ...options.held, error: "An earlier transfer is still being checked. Nothing new was sent." } : id === null ? { ok: false, error: options.refusal ?? "The network is busy. Try again." } : { ok: true, intentId: id, sender: tipper, username: args[0], recipient: args[2], feeStroops: "100",
         expiresAt: "2099-01-01T00:00:00.000Z", showUsername: args[3] === true && !!mine,
         ...(usdc ? { asset: "USDC", amountUnits: "50000000", routed: true } : { amountStroops: args[1] }) };
     } else if (name === "confirmOrganizerTip") {
@@ -316,6 +317,26 @@ test("a long word in an error never makes the Tip page wider than the phone", as
   await page.getByRole("button", { name: "Review tip", exact: true }).click();
   await expect(page.locator("#app-content").getByRole("alert")).toContainText(tipper);
   expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("#app-content")!.scrollWidth))).toBe(393);
+});
+
+// 26 Dec 2026: only this tab's own marker held a second tip, so another device or a new sign-in could pay the organizer twice.
+test("an earlier tip whose result nobody knows is checked before another one is reviewed", async ({ page }, testInfo) => {
+  const receiptId = "33333333-3333-4333-8333-333333333333";
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    const { calls, main, c } = await openTip(page, { usdc: true, locale, held: { hash, receiptId } });
+    await page.setViewportSize({ width: 360, height: 640 });
+    await main.locator("#tip-amount").fill("5");
+    await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
+    await expect(main.getByRole("button", { name: c("Check submitted tip"), exact: true })).toBeVisible();
+    await expect(main.locator("#tip-amount")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`tip-held-${locale}-360x640.png`) });
+    // Every label stays inside its button.
+    expect(await main.getByRole("button").evaluateAll(buttons => buttons.filter(button => button.scrollWidth > button.clientWidth).map(button => button.textContent))).toEqual([]);
+    await expect.poll(() => extraScroll(page), locale).toBe(0);
+    expect(calls.confirm).toEqual([]);
+    await page.evaluate(() => sessionStorage.clear());
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });
 
 test("a tip over the balance offers Add money on one page, and comes back as it was typed", async ({ page }) => {

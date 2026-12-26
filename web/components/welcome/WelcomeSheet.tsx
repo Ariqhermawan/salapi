@@ -9,9 +9,11 @@ import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import GuestDonate from "@/components/web/GuestDonate";
 import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickRecent } from "@/components/web/WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
+import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { homeCauseHref, homeCauseProgress, type HomeCause } from "@/lib/home-campaigns";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeOrganizerText } from "@/lib/i18n/cause-organizer";
 import { causeCopy } from "@/lib/i18n/cause-v42";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -125,7 +127,7 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
           <h2>{cause.title}</h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.fund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
-            <b>{webCopy(locale, "{n}% of goal", { n: progress })}</b></span>
+            <b>{causeGoalMetStillOpen(cause) ? causesCopy(locale, "Goal met, still open") : webCopy(locale, "{n}% of goal", { n: progress })}</b></span>
           <button type="button" className={styles.ghost} onClick={() => setMode("story")} data-testid="welcome-sheet-read-story">
             <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read full story")}</button>
         </div>

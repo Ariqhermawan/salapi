@@ -264,7 +264,7 @@ export function causeV2StageViews(campaign: CauseV2PayoutCampaign): CauseV2Stage
 
 /** The one line under the claim button that says what is still missing (source Manage33 `missing`). */
 export type CauseV2Missing =
-  | { key: "Proof opens after the goal is reached or the deadline passes." }
+  | { key: "Proof opens after donations close." }
   | { key: "Proof for stage {n} opens on {date}."; stage: number; due: string }
   | { key: "Upload your proof for stage {n} first."; stage: number }
   | { key: "Upload your proof of delivery first." }
@@ -280,7 +280,7 @@ export function causeV2ClaimMissing(campaign: CauseV2PayoutCampaign, kycOpen: bo
   const empty = causeV2EscrowEmpty(campaign);
   const turn = causeV2Turn(campaign);
   const staged = campaign.config.recurring && turn >= 0;
-  if (proof === "none" && campaign.state === "Funding" && !empty) return { key: "Proof opens after the goal is reached or the deadline passes." };
+  if (proof === "none" && campaign.state === "Funding" && !empty) return { key: "Proof opens after donations close." };
   if (proof === "none" && campaign.state === "Scheduled" && staged)
     return { key: "Proof for stage {n} opens on {date}.", stage: turn + 1, due: campaign.stages[turn].dueDate };
   if (proof === "none" && !empty) return staged ? { key: "Upload your proof for stage {n} first.", stage: turn + 1 } : { key: "Upload your proof of delivery first." };

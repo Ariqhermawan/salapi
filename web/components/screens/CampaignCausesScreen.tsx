@@ -58,7 +58,8 @@ function appendCampaignPage(previous: LoadedCampaignState, next: LoadedCampaignS
   const ids = new Set(previous.campaigns.map(campaign => campaign.id));
   const campaigns = [...previous.campaigns, ...next.campaigns.filter(campaign => !ids.has(campaign.id))];
   const circleLinks = { ...(previous.circleLinks ?? {}), ...(next.circleLinks ?? {}) };
-  return { ...next, campaigns, ...(Object.keys(circleLinks).length ? { circleLinks } : {}) };
+  // One page whose links could not be read leaves its causes without a category; the links of the others stay.
+  return { ...next, campaigns, ...(Object.keys(circleLinks).length ? { circleLinks } : {}), ...(previous.linksUnread || next.linksUnread ? { linksUnread: true as const } : {}) };
 }
 
 function categoryFor(campaign: Campaign, circleLinks: Record<string, string> | undefined): string {
@@ -306,6 +307,8 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false, donationsClosed }:
   const statusCampaigns = filterD4Campaigns(campaigns, statusFilter === ALL ? validStatus : statusFilter, query, state?.ok ? state.viewer : null, now);
   const visible = statusCampaigns.filter(campaign => !savedOnly || saved.includes(campaign.id))
     .filter(campaign => validCategory === ALL || categoryFor(campaign, circleLinks) === validCategory);
+  // Some causes' categories could not be read: under a category the list may then miss causes, so it never says "none match".
+  const categoriesUnread = validCategory !== ALL && !!state?.ok && !!state.linksUnread;
   const campaignPagesResolved = loadedCampaignPageCount >= restoreCampaignPageCount || olderError
     || state?.ok === false || !loading && nextCursor === "0";
   const featuredCampaign = donationsClosed ? undefined
@@ -455,7 +458,8 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false, donationsClosed }:
           {rest.map(cardCampaign)}
         </div>
       </>}
-      {visible.length === 0 && (!savedOnly || savedStatus !== "loading") && (!mineOnly || !!state.viewer) && <div className={styles.empty} role="status">
+      {categoriesUnread && <div className={styles.empty} role="alert"><h2>{copy("Causes could not load")}</h2><p>{copy("Causes could not load. Refresh to retry.")}</p><button type="button" onClick={() => void refresh()}>{copy("Try again")}</button></div>}
+      {!categoriesUnread && visible.length === 0 && (!savedOnly || savedStatus !== "loading") && (!mineOnly || !!state.viewer) && <div className={styles.empty} role="status">
         {savedOnly && <Image src="/illustrations/empty-causes.png" alt="" width={96} height={96} />}
         <h2>{savedOnly ? copy("No saved causes") : mineOnly ? copy("No causes yet") : query ? `${copy("No results for")} “${query.trim()}”` : copy("No causes match")}</h2>
         <p>{savedOnly ? copy("Tap the bookmark on a cause to keep it here.") : mineOnly ? "Create a cause with fixed recipients, deadlines, and reviewers." : copy("Try all causes, another category, or load older causes.")}</p>

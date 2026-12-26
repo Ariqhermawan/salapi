@@ -41,6 +41,16 @@ test("discovery mapping read starts beside the ledger page, without delaying led
   assert.deepEqual(started, ["ledger", "mapping"]); release([]);
   assert.equal((await response).status, 200);
 });
+test("catalog links that could not be read are said to be unread, and that answer is kept at no edge", async () => {
+  const get = (mappings: unknown) => route("../app/api/public/campaigns/route.ts", {
+    "@/app/campaign-actions": { publicCampaignState: async () => ({ ok: true, campaigns: [], now: "1", contractId: "fixed" }) },
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => mappings, circleDiscoveryLinks: () => ({}) },
+  })(new Request("https://fixture.invalid/api/public/campaigns"));
+  const unread = await get(null), read = await get([]);
+  assert.deepEqual(await unread.json(), { ok: true, campaigns: [], now: "1", contractId: "fixed", circleLinks: {}, linksUnread: true });
+  assert.equal(unread.headers.get("Vercel-CDN-Cache-Control"), null);
+  assert.equal("linksUnread" in await read.json(), false); assert.notEqual(read.headers.get("Vercel-CDN-Cache-Control"), null);
+});
 for (const query of ["?before=01", "?before=-1", "?before=18446744073709551616", "?before=0&before=1", "?viewer=private", "?contractId=foreign"]) {
   test(`discovery rejects selectors before network: ${query}`, async () => {
     const h = setup("campaigns"); assert.equal((await h.get(query)).status, 400); assert.equal(h.calls.length, 0);

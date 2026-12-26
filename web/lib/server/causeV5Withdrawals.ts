@@ -281,13 +281,19 @@ export async function landedWithdrawals(contractId: string, campaign: Pick<Cause
 }
 
 /** The withdrawals donors see, newest first, or null when they can't be read whole: the page then says so instead of showing
- *  a list that leaves money out. Money that waited in the cause wallet when the cause was stopped is the donors' again. */
+ *  a list that leaves money out. Money that waited in the cause wallet when the cause was stopped is the donors' again,
+ *  and so is every organizer fee since the last proof: the contract's `fee_held` is the sum of exactly those. */
 export async function publicCauseV5Withdrawals(contractId: string, campaign: CauseV5Campaign): Promise<CauseV5PublicWithdrawal[] | null> {
   if (campaign.withdrawalCount === 0) return [];
+  let unproven = campaign.frozenAt === null ? 0n : campaign.feeHeld;
   try {
-    return (await landedWithdrawals(contractId, campaign)).map(row => ({ index: row.index, grossUnits: row.gross.toString(), arriveUnits: row.arrive.toString(),
+    return (await landedWithdrawals(contractId, campaign)).map(row => {
+      const feeReturned = unproven > 0n && row.organizer > 0n;
+      if (feeReturned) unproven -= row.organizer;
+      return { index: row.index, grossUnits: row.gross.toString(), arriveUnits: row.arrive.toString(),
       vaultUnits: row.vault.toString(), salapiUnits: row.salapi.toString(), organizerUnits: row.organizer.toString(),
       note: row.note, at: row.at, hash: row.withdrawHash, forwarded: row.status === "forwarded",
-      ...(campaign.frozenAt !== null && row.status !== "forwarded" && row.status !== "forwarding" ? { stopped: true as const } : {}) }));
+      ...(campaign.frozenAt !== null && row.status !== "forwarded" && row.status !== "forwarding" ? { stopped: true as const } : {}), ...(feeReturned ? { feeReturned } : {}) };
+    });
   } catch { return null; }
 }

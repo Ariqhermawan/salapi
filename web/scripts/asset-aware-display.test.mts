@@ -1,28 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as stroopsDisplay from "../lib/format-stroops-display.ts";
-import * as marketPrices from "../lib/market-prices.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
 import {
   USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityStroopsToXlm, activityUsdcEquivalent,
   causeDonationSplit, signedAmountFigure, spokenAmountFigure, type WalletActivityItem,
 } from "../lib/wallet-activity.ts";
 import { sumStroops, vaultExactAmount, vaultRowAmount, vaultShareLabel } from "../lib/vault-activity-amounts.ts";
 import { transferShareAmount } from "../lib/transfer-share.ts";
+import { appRequire } from "./app-require.ts";
 
 // PR-07 (DESIGN §1.4, §2 PR-07, [C16], [C30]): every amount is written from its row's asset. With SALAPI_USDC_ROLLOUT
 // unset, XLM rows read exactly as they did before this change; USDC is exact "$N.NN", with no "≈", no market quote and
 // never an XLM figure in its place.
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-// cause-amounts.ts imports through the "@/" alias, so it is loaded the way the catalog suites load it.
-const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
-runInNewContext(ts.transpileModule(read("../lib/ui/cause-amounts.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: amounts, require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices
-    : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
+const amounts = appRequire()<typeof import("../lib/ui/cause-amounts.ts")>("@/lib/ui/cause-amounts");
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
 const at = Math.floor(Date.now() / 1000);
@@ -99,11 +91,11 @@ test("a USDC Cause donation splits with the contract's own math; other movements
 
 test("a cause with no asset (every cause today) or with XLM reads exactly as before", () => {
   const causes = [
-    { netTotal: "500000000", goal: "1000000000", goalUsdCents: 2_200_000 },
-    { netTotal: "500000000", goal: "1234567890000", goalUsdCents: null },
-    { netTotal: "431035000000", goal: "1000000000", goalUsdCents: 154_000 },
-    { netTotal: "0", goal: "1000000000", goalUsdCents: 90_000 },
-    { netTotal: "500000000", goal: "0", goalUsdCents: null },
+    { total: "500000000", goal: "1000000000", goalUsdCents: 2_200_000 },
+    { total: "500000000", goal: "1234567890000", goalUsdCents: null },
+    { total: "431035000000", goal: "1000000000", goalUsdCents: 154_000 },
+    { total: "0", goal: "1000000000", goalUsdCents: 90_000 },
+    { total: "500000000", goal: "0", goalUsdCents: null },
   ];
   for (const cause of causes) for (const prices of [fresh, stale, null] as const) {
     const same = (fn: "causeAmountDisplay" | "causeCardAmounts") =>
@@ -122,14 +114,14 @@ test("a cause with no asset (every cause today) or with XLM reads exactly as bef
 });
 
 test("held and raised USDC totals round toward zero: $99.995 raised is $99.99 and never a full $100.00 bar", () => {
-  const cause = { netTotal: "999950000", goal: "1000000000", goalUsdCents: 10_000, asset: "USDC" as const };
+  const cause = { total: "999950000", goal: "1000000000", goalUsdCents: 10_000, asset: "USDC" as const };
   const detail = plain(amounts.causeAmountDisplay(cause, null));
   assert.deepEqual(detail, { raisedCents: 9_999, targetCents: 10_000, raisedDisplay: "$99.99", targetDisplay: "$100.00" });
   assert.ok(detail.raisedCents < detail.targetCents, "the bar is not full");
   const card = plain(amounts.causeCardAmounts(cause, null));
   assert.equal(card.raisedDisplay, "99.99 USDC"); assert.equal(card.raisedCents, 9_999); assert.equal(card.targetDisplay, "100.00");
   // Exactly the goal is the goal.
-  assert.equal(amounts.causeAmountDisplay({ ...cause, netTotal: "1000000000" }, null).raisedCents, 10_000);
+  assert.equal(amounts.causeAmountDisplay({ ...cause, total: "1000000000" }, null).raisedCents, 10_000);
 });
 
 test("a sub-cent list figure takes no sign, and is spoken as \"less than $0.01\"", () => {
@@ -148,7 +140,7 @@ test("a sub-cent list figure takes no sign, and is spoken as \"less than $0.01\"
 });
 
 test("a USDC cause is exact dollars: no ≈, raisedEstimate false, never an XLM fallback, and the quote is never read", () => {
-  const cause = { netTotal: "8620700000", goal: "15400000000", goalUsdCents: 154_000, asset: "USDC" as const };
+  const cause = { total: "8620700000", goal: "15400000000", goalUsdCents: 154_000, asset: "USDC" as const };
   for (const prices of [fresh, stale, null, untouchable]) {
     const detail = plain(amounts.causeAmountDisplay(cause, prices as never));
     assert.deepEqual(detail, { raisedCents: 86_207, targetCents: 154_000, raisedDisplay: "$862.07", targetDisplay: "$1,540.00" });
@@ -161,8 +153,8 @@ test("a USDC cause is exact dollars: no ≈, raisedEstimate false, never an XLM 
     for (const figure of [detail.raisedDisplay, detail.targetDisplay, card.raisedDisplay, card.targetDisplay]) assert.doesNotMatch(String(figure), /≈|XLM/);
   }
   // Nothing raised, less than a cent, and the goal from the on-chain units (not a stored estimate).
-  assert.equal(amounts.causeCardAmounts({ ...cause, netTotal: "0" }, null).raisedDisplay, "0 USDC");
-  assert.equal(amounts.causeCardAmounts({ ...cause, netTotal: "1" }, null).raisedDisplay, "< 0.01 USDC");
+  assert.equal(amounts.causeCardAmounts({ ...cause, total: "0" }, null).raisedDisplay, "0 USDC");
+  assert.equal(amounts.causeCardAmounts({ ...cause, total: "1" }, null).raisedDisplay, "< 0.01 USDC");
   assert.equal(amounts.causeAmountDisplay({ ...cause, goalUsdCents: 1 }, null).targetDisplay, "$1,540.00");
   // No goal is no goal, never an XLM figure.
   const noGoal = amounts.causeCardAmounts({ ...cause, goal: "0", goalUsdCents: null }, null);
@@ -224,11 +216,11 @@ test("Activity, its receipts and the Inbox write amounts from the row's asset, w
 
 test("once the phase is `default`, an earlier XLM cause's card and Home peek show no XLM; `off` reads exactly as before", () => {
   const causes = [
-    { netTotal: "500000000", goal: "1000000000", goalUsdCents: 2_200_000 },
-    { netTotal: "500000000", goal: "1234567890000", goalUsdCents: null },
-    { netTotal: "431035000000", goal: "1000000000", goalUsdCents: 154_000 },
-    { netTotal: "0", goal: "1000000000", goalUsdCents: 90_000 },
-    { netTotal: "500000000", goal: "0", goalUsdCents: null },
+    { total: "500000000", goal: "1000000000", goalUsdCents: 2_200_000 },
+    { total: "500000000", goal: "1234567890000", goalUsdCents: null },
+    { total: "431035000000", goal: "1000000000", goalUsdCents: 154_000 },
+    { total: "0", goal: "1000000000", goalUsdCents: 90_000 },
+    { total: "500000000", goal: "0", goalUsdCents: null },
   ];
   for (const cause of causes) for (const prices of [fresh, stale, null] as const) {
     // `off` and a preview: the flag is false, so the card is the same object as before.
@@ -246,17 +238,17 @@ test("once the phase is `default`, an earlier XLM cause's card and Home peek sho
   assert.equal(amounts.causeCardAmounts(causes[1], null, true).targetDisplay, undefined);
   assert.equal(amounts.causeCardAmounts(causes[3], null, true).raisedDisplay, "0 USDC", "nothing raised is still known");
   // A USDC cause is unchanged by the flag.
-  const usdc = { netTotal: "8620700000", goal: "15400000000", goalUsdCents: 154_000, asset: "USDC" as const };
+  const usdc = { total: "8620700000", goal: "15400000000", goalUsdCents: 154_000, asset: "USDC" as const };
   assert.deepEqual(plain(amounts.causeCardAmounts(usdc, null, true)), plain(amounts.causeCardAmounts(usdc, null)));
 
   // The Home peek: v3 is exact dollars in every phase; XLM as before in `off`, dollars (or null) in `default`.
-  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v3-4", netTotal: "20000000", goal: "1000000000" }, null)),
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v3-4", total: "20000000", goal: "1000000000" }, null)),
     { unit: "USD", raised: "$2.00", goal: "$100.00" });
-  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", netTotal: "500000000", goal: "1000000000" }, fresh as never)),
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", total: "500000000", goal: "1000000000" }, fresh as never)),
     { unit: "XLM", raised: "50.00", goal: "100.00" });
-  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", netTotal: "500000000", goal: "1000000000" }, fresh as never, true)),
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", total: "500000000", goal: "1000000000" }, fresh as never, true)),
     { unit: "USD", raised: "≈ $10.00", goal: "≈ $20.00" });
-  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", netTotal: "0", goal: "1000000000" }, null, true)),
+  assert.deepEqual(plain(amounts.causePeekAmounts({ id: "v2-29", total: "0", goal: "1000000000" }, null, true)),
     { unit: "USD", raised: "$0.00", goal: null });
 });
 

@@ -14,7 +14,7 @@ import WebRampPanel from "@/components/web/WebRampPanel";
 import { rampCopy, rampMethodName } from "@/lib/i18n/ramp";
 import type { RampKind, RampOrder, RampProblem, RampResult, RampStage } from "@/lib/ramp";
 import { DELETE_ACCOUNT_EMAIL } from "@/lib/i18n/account-delete";
-import { isRampOpen, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampView } from "@/lib/ramp-view";
+import { isRampOpen, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampReturned, rampView } from "@/lib/ramp-view";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { useOnePageFit } from "@/lib/ui/useOnePageFit";
 import { useRampOrder } from "@/lib/ui/useRampOrder";
@@ -44,7 +44,7 @@ export default function RampOrderScreen({ kind, id, next }: { kind: RampKind; id
 
 function Order({ order, typed, at, slow, next, take, retry, nav }: { order: RampOrder; typed?: string; at: number; slow: boolean; next?: string; take: (order: RampOrder) => void; retry: () => void; nav: ReturnType<typeof useRampNav> }) {
   const { locale } = useT(), c = rampCopy(locale), { prices, loading } = useMarketPrices();
-  const { kind, currency, stage } = order, deposit = kind === "deposit", view = rampView(order), local = rampLocal(currency);
+  const { kind, currency, stage } = order, deposit = kind === "deposit", view = rampView(order), local = rampLocal(currency), back = rampReturned(order);
   const [busy, setBusy] = useState<"approve" | "cancel" | null>(null);
   const [failed, setFailed] = useState<{ problem: RampProblem; at: number; stage: RampStage } | null>(null);
   // It is about the stage it was said at. After a lost answer nothing can be approved until the order was asked about once more.
@@ -91,7 +91,7 @@ function Order({ order, typed, at, slow, next, take, retry, nav }: { order: Ramp
 
   return <>
     <div className={css.head}><h2 ref={head} tabIndex={-1}><BlurText key={view.title} text={c(view.title)} /></h2>
-      <p>{stage === "review" && minutes ? c("Approve it within {minutes} minutes, or it ends by itself.", { minutes }) : c(view.line)}</p></div>
+      <p>{stage === "review" && minutes ? c("Approve it within {minutes} minutes, or it ends by itself.", { minutes }) : c(view.line, back ? { back: rampExact(back.units), sent: rampExact(order.payUnits) } : undefined)}</p></div>
     {busy === "approve" ? <span hidden data-money-sending="" /> : null}
     <WebRampPanel kind={kind} look={view.look}><section ref={card} className={css.card} aria-label={c("Order")}><Track steps={view.steps} at={view.at} look={view.look} /><Pair from={from} to={to} rate={oneUsdc && `1 USDC ${oneUsdc}`} look={view.look} /></section></WebRampPanel>
     <div aria-live="polite">
@@ -99,9 +99,10 @@ function Order({ order, typed, at, slow, next, take, retry, nav }: { order: Ramp
         <p>{c(slow && view.look === "wait" ? "The connection is slow. We keep checking." : view.call.body)}</p></Call> : null}
     </div>
     {problem ? <Problem problem={problem} say={problem === "open_order" ? "You already approved this order, so it cannot be cancelled." : undefined} path={rampOrderPath(order, next)} next={next} onUsdc={() => nav.choose("USDC")} /> : null}
-    <div className={css.more} data-short={view.call ? "" : undefined}><Rows label={c("Details")}>
+    <div className={css.more} data-short={back && !back.whole ? "part" : view.call || back ? "" : undefined}><Rows label={c("Details")}>
       <CopyRow label={c("Order number")} shown={short(id)} text={id} copyLabel={c("Copy the order number")} copiedLabel={c("Copied")} failedLabel={c("Couldn’t copy")} />
       {order.transactionHash ? <ListRow label={c("Proof on Stellar")} value={<a className={css.act} href={`https://stellar.expert/explorer/testnet/tx/${order.transactionHash}`} target="_blank" rel="noopener noreferrer">{c("Open")}</a>} /> : null}
+      {back ? <ListRow label={c("Sent back to you")} value={<a className={css.act} href={`https://stellar.expert/explorer/testnet/tx/${back.transactionHash}`} target="_blank" rel="noopener noreferrer">{`${rampExact(back.units)} USDC`}</a>} /> : null}
       {local ? <ListRow label={c("In US dollars")} value={`$${rampExact(deposit ? order.payUnits : get)}`} /> : null}
       {order.feeUnits ? <ListRow label={c("Partner fee")} value={`$${rampExact(order.feeUnits)}`} /> : null}
     </Rows></div>
@@ -113,10 +114,10 @@ function Order({ order, typed, at, slow, next, take, retry, nav }: { order: Ramp
         <WalletButton busy={busy === "approve"} disabled={busy === "cancel" || problem === "unknown" || !order.getUnits}
           onClick={() => void run("approve", () => confirmRampWithdraw({ orderId: order.id, payUnits: order.payUnits, getUnits: order.getUnits! }))}>{c("Approve and send")}</WalletButton>
       </> : view.look === "wait" ? home
-        // The USDC left and nobody was paid: that is not a thing to do again.
-        : view.look === "fail" && !deposit && order.transactionHash ? <>{home}
+        // The USDC left, nobody was paid and not all of it is back: that is not a thing to do again.
+        : view.look === "fail" && !deposit && order.transactionHash && !back?.whole ? <>{home}
           <a className={`${kit.btn} ${kit.btnFull} ${kit.btnPrimary} ${css.mail}`} href={`mailto:${DELETE_ACCOUNT_EMAIL}?subject=${encodeURIComponent(`${c("Order number")}: ${id}`)}`}>{c("Contact support")}</a></>
-          : view.look === "fail" ? <WalletButton onClick={() => nav.choose(currency)}>{c("Start again")}</WalletButton>
+          : view.look === "fail" && !back ? <WalletButton onClick={() => nav.choose(currency)}>{c("Start again")}</WalletButton>
             : <WalletButton onClick={nav.home}>{c(next ? "Continue" : "See balance")}</WalletButton>}
     </CtaBar>
   </>;

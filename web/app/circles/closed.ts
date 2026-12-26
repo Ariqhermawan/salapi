@@ -14,22 +14,25 @@ export function closeCirclesOutsidePreview(): void {
 }
 
 /** Where a closed /circles/<slug> address goes: the D4 campaign its reviewed Testnet mapping names, so a
- *  donor with Testnet XLM in that escrow can still follow it and claim a refund; otherwise the live catalog. */
-export async function closedCirclePath(slug: unknown): Promise<string> {
+ *  donor with Testnet XLM in that escrow can still follow it and claim a refund; otherwise the live catalog. Null: the
+ *  mapping could not be read, so nobody knows yet which. */
+export async function closedCirclePath(slug: unknown): Promise<string | null> {
   const circleId = canonicalCircleTestnetSlug(slug);
   if (!circleId) return CAUSES_CATALOG_PATH;
   try {
     // One bounded DB read; every row is validated against the configured D4 contract and token.
-    const mapping = (await readCircleDiscoveryMappings()).find(row => row.circleId === circleId);
+    const mappings = await readCircleDiscoveryMappings();
+    if (!mappings) return null;
+    const mapping = mappings.find(row => row.circleId === circleId);
     return mapping && /^[1-9]\d{0,19}$/.test(mapping.campaignId) ? `/campaigns?id=${mapping.campaignId}` : CAUSES_CATALOG_PATH;
-  } catch {
-    return CAUSES_CATALOG_PATH;
-  }
+  } catch { return null; }
 }
 
-/** The /circles/[id] routes: outside local preview, redirect before any fictional cause is read. */
-export async function closeCircleSlugOutsidePreview(params: Promise<{ id: string }>): Promise<void> {
-  if (isLocalPreview) return;
-  const { id } = await params;
-  redirect(await closedCirclePath(id));
+/** The /circles/[id] routes: outside local preview, redirect before any fictional cause is read. True when the campaign
+ *  this address names could not be looked up: the page then says so (CauseUnread, with Try again) and draws nothing else. */
+export async function closeCircleSlugOutsidePreview(params: Promise<{ id: string }>): Promise<boolean> {
+  if (isLocalPreview) return false;
+  const path = await closedCirclePath((await params).id);
+  if (path === null) return true;
+  redirect(path);
 }

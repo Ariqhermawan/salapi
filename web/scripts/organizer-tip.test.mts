@@ -166,15 +166,16 @@ test("the tip context is exactly a kind, the organizer wallet and the display ch
   assert.equal(tip.sendContextMatches(tip.tipContext(tipper, false), reviewed, organizer), false);
 });
 
-type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; consumed: unknown[][]; saved: string[] };
+type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; receipts: string[]; consumed: unknown[][]; saved: string[] };
 function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown; ready?: boolean } = {}) {
-  const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], consumed: [], saved: [] };
+  const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], receipts: [], consumed: [], saved: [] };
   const api = appRequire({ stubs: {
     "@/app/actions": {
       async myHandle() { return options.handle === undefined ? "reader" : options.handle; },
       async prepareUsernameSend(...args: unknown[]) { calls.prepare.push(args); return { ok: true, intentId, recipient: organizer, amountStroops: "50000000", feeStroops: "100", sender: tipper }; },
       async confirmUsernameSend(...args: unknown[]) { calls.confirm.push(args); return options.confirm ?? { ok: true, to: organizer, hash, link: `https://x/${hash}`, amountStroops: "50000000", tipId: intentId }; },
       async checkSubmittedTransaction(value: string) { calls.status.push(value); return options.status ?? { ok: true, hash: value, link: `https://x/${value}` }; },
+      async checkSendReceipt(id: string) { calls.receipts.push(id); return { ok: true }; },
     },
     "@/lib/server/confirmationIntent": {
       async readConsumedConfirmationIntent(...args: unknown[]) { calls.consumed.push(args); return options.intent === undefined ? {
@@ -244,7 +245,7 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
   const { api, calls } = tipActions();
   const result = await api.checkSubmittedOrganizerTip(intentId, hash);
   assert.equal(result.ok, true); assert.equal(result.tipId, intentId);
-  assert.deepEqual(plain(calls.consumed), [[intentId, "username_send"]]);
+  assert.deepEqual(plain(calls.consumed), [[intentId, "username_send"]]); assert.deepEqual(calls.receipts, [intentId]);
   assert.deepEqual(plain(calls.record), [{ intentId, ownerId: owner, tipperWallet: tipper, organizerWallet: organizer, asset: "XLM", amountUnits: "50000000",
     organizerUnits: null, showUsername: false, transactionHash: hash }]);
   // Still pending, or failed: nothing recorded.
@@ -252,6 +253,8 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
     const h = tipActions({ status });
     assert.equal((await h.api.checkSubmittedOrganizerTip(intentId, hash)).ok, false);
     assert.deepEqual(h.calls.record, []); assert.deepEqual(h.calls.consumed, []);
+    // A known answer also settles the saved receipt, or the next tip to this organizer would wait for it.
+    assert.deepEqual(h.calls.receipts, "pending" in status ? [] : [intentId]);
   }
   // Confirmed, but not the saved review's own transaction, not a tip, or no saved review: nothing recorded.
   const plainSend = { id: intentId, ownerId: owner, walletAddress: tipper, transactionXdr: "saved-xdr", feeStroops: "100",
@@ -285,7 +288,7 @@ const TIP_SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const CAUSE_V5 = `C${"B".repeat(55)}`;
 const TIP_ROUTER = "CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2";
 type ServerOptions = { rows?: Row[]; totals?: Row[]; /** A tip recorded once the first page of totals is read. */ arriving?: Row; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
-  intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
+  intents?: Row[]; existing?: Row | null; /** null: the usernames can't be read. */ handles?: Map<string, string> | null; configured?: boolean;
   /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
   sponsored?: boolean; sponsorships?: Row[]; sponsorshipsError?: boolean;
   /** Cause v5: the causes the profile lists, their saved gifts and the donors who chose to be named; a table that can't be read. */
@@ -354,7 +357,7 @@ function tipServer(options: ServerOptions = {}) {
   };
   const api = appRequire({ stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => admin }, "@/lib/supabase/env": { supabaseAdminConfigured: () => options.configured ?? true },
-    "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); return options.handles ?? new Map([[tipper, "reader"]]); } },
+    "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); if (options.handles === null) throw Error("RPC down"); return options.handles ?? new Map([[tipper, "reader"]]); } },
     "@/lib/server/stellar": { networkFeeSponsored: () => options.sponsored ?? false },
     "@/lib/server/causeOrganizer": { async publicCauseOrganizer(wallet: string) { calls.profiles.push(wallet); return { profile: options.v5?.profile ?? null }; } },
     "@/lib/server/causeDeployments": { causeDeployment: () => ({ contractId: CAUSE_V5 }) },
@@ -362,7 +365,7 @@ function tipServer(options: ServerOptions = {}) {
     recordOrganizerTip(input: unknown): Promise<{ id: string } | null>;
     readOrganizerTipsPage(wallet: unknown, before?: string | null): Promise<tip.OrganizerTipsPage>;
     organizerTipsReady(): Promise<boolean>;
-    attachOrganizerTips(wallet: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string> }>;
+    attachOrganizerTips(wallet: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string>; unread: boolean }>;
     preparedTransactionHash(xdr: string): string | null;
     isSavedTransaction(xdr: string, networkHash: string): Promise<boolean>;
   }>("@/lib/server/organizerTips");
@@ -515,6 +518,12 @@ test("the public history names a tipper only by choice, and an Anonymous tip car
   // A tipper who chose to be shown but has no verified @username (or a deleted account) is Anonymous too.
   const unnamed = await tipServer({ rows: storedRows, handles: new Map() }).api.readOrganizerTipsPage(organizer);
   assert.ok(unnamed.ok && unnamed.tips.every(row => row.tipper === null && row.transactionHash === null));
+  // While the usernames can't be read, that tipper is not called Anonymous, and their wallet is not in the answer either.
+  const unread = await tipServer({ rows: storedRows, handles: null }).api.readOrganizerTipsPage(organizer);
+  assert.ok(unread.ok);
+  assert.deepEqual(unread.tips.map(row => [row.tipper, row.transactionHash, row.nameUnread]), [[null, null, true], [null, null, undefined]]);
+  assert.ok(!JSON.stringify(unread).includes(tipper) && !JSON.stringify(unread).includes(hash));
+  assert.deepEqual(tip.parseOrganizerTipsPage(plain(unread)), plain(unread));
   const deleted = await tipServer({ rows: [{ ...storedRows[0], tipper_owner_id: null }] }).api.readOrganizerTipsPage(organizer);
   assert.ok(deleted.ok && deleted.tips[0].tipper === null);
   // The client-side parser refuses an answer that carries a hash for an Anonymous tip.
@@ -666,6 +675,13 @@ test("an Anonymous tip row carries no tipper wallet or fee payer, even when the 
   assert.match(detail, /t\("anonymousTipNote"\)/);
   assert.match(read("../components/screens/ActivityReceiptSheet.tsx"), /const stellarHref = hiddenTipper \? null : explorerUrl\(receipt\.hash\);/);
   assert.match(read("../components/screens/NotificationsScreen.tsx"), /!item\.context && !anonymousTip\(item\) \? handles\.get/);
+});
+
+test("tips that could not be read are said to be unread, never taken for plain sends", async () => {
+  const sent = item({}), unread = async (options: ServerOptions, rows = [sent]) => (await tipServer(options).api.attachOrganizerTips(tipper, rows, owner)).unread;
+  assert.equal(await unread({ rows: [] }), false);
+  assert.equal(await unread({ error: true }, []), false, "nothing to read");
+  for (const options of [{ error: true }, { tipsError: true }, { intentsError: true }]) assert.equal(await unread(options), true, JSON.stringify(options));
 });
 
 test("migration missing: the saved review alone keeps an Anonymous tip anonymous, and nothing is written", async () => {

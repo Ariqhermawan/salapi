@@ -192,7 +192,7 @@ function WhyLine({ kind, cause, mark }: { kind: HighlightKind; cause: PrototypeC
   const weekText = webCausesCopy(locale, week === 1 ? "{n} donor this week" : "{n} donors this week", { n: week.toLocaleString("en-US") });
   const toGo = inDollars(cause) && cause.target > cause.raised
     ? <MoneyLine line={webCausesCopy(locale, "{amount} to go", { amount: MONEY_SLOT })} value={dollars(cause.target - cause.raised)} />
-    : webCopy(locale, "{n}% of goal", { n: percent(cause) });
+    : cause.goalMet ? causesCopy(locale, "Goal met, still open") : webCopy(locale, "{n}% of goal", { n: percent(cause) });
   const spot = kind === "spot";
   if (kind === "trending" || (spot && mark === "trending")) return <p className={styles.why} data-kind="trending">
     <RiFireFill size={16} aria-hidden="true" /><span>{spot ? <>{causesCopy(locale, "Trending")} · {weekText}</> : weekText}</span></p>;

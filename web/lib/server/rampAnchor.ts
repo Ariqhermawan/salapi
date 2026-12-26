@@ -162,13 +162,18 @@ export async function completeOrder(form: string, order: { kind: RampKind; cents
   if (typeof sent.body?.sessionId !== "string") throw new RampPartnerError(true, "form");
 }
 
-/** What the partner says about an order. `waiting`: it has not said anything a person needs to act on. */
+/** What the partner says about an order. `waiting`: it has not said anything a person needs to act on. `unusable`: it asks
+ *  for the USDC of a withdrawal in a way nobody should pay. `returned`: it says it sent that USDC back, with the payment it
+ *  names; that is its word only, and Stellar has to show it (lib/server/rampOrders.ts). */
 export type PartnerAnswer =
   | { state: "incomplete" }
   | { state: "waiting" | "refused"; figures: PartnerFigures | null }
+  | { state: "unusable"; figures: null }
+  | { state: "returned"; figures: null; payment: PartnerReturn | null }
   | { state: "payable"; figures: PartnerFigures; account: string; memo: string }
-  | { state: "completed"; figures: PartnerFigures | null; hash: string | null };
+  | { state: "completed"; figures: PartnerFigures | null; hash: string | null; partlyReturned: boolean };
 export type PartnerFigures = { payUnits: bigint; feeUnits: bigint; getUnits: bigint };
+export type PartnerReturn = { hash: string; units: bigint };
 
 const REFUSED = ["error", "expired", "refunded", "no_market", "too_small", "too_large"];
 
@@ -182,6 +187,20 @@ function figuresOf(row: Record<string, unknown>, kind: RampKind): PartnerFigures
   return { payUnits, feeUnits, getUnits };
 }
 
+/** The payments back that the partner names (SEP-24, the `refunds` object). */
+const refundsOf = (row: Record<string, unknown>): unknown[] => object(row.refunds) && Array.isArray(row.refunds.payments) ? row.refunds.payments : [];
+
+/** The one Stellar payment a `refunded` order names. An order of which only a part came back can also end as `completed`
+ *  (SEP-24): it counts as paid out, and the team is told.
+ *  ponytail: a return in several payments is left to the team; read every payment once a partner works that way. Today's test
+ *  anchor never sends anything back. */
+function returnOf(row: Record<string, unknown>): PartnerReturn | null {
+  const payments = refundsOf(row);
+  if (payments.length !== 1 || !object(payments[0])) return null;
+  const { id, amount } = payments[0], units = usdcToUnitsExact(amount);
+  return typeof id === "string" && HASH.test(id) && units !== null && units > 0n ? { hash: id, units } : null;
+}
+
 /** Reads one order as this wallet. Null when the partner does not know it, or answers something this app cannot read. */
 export async function readOrder(signer: RampSigner, kind: RampKind, id: string): Promise<PartnerAnswer | null> {
   if (!ORDER_ID.test(id)) return null;
@@ -190,16 +209,18 @@ export async function readOrder(signer: RampSigner, kind: RampKind, id: string):
   if (!object(row) || row.id !== id || row.kind !== (kind === "deposit" ? "deposit" : "withdrawal") || typeof row.status !== "string") return null;
   if (row.status === "incomplete") return { state: "incomplete" };
   const figures = figuresOf(row, kind);
+  if (kind === "withdraw" && row.status === "refunded") return { state: "returned", figures: null, payment: returnOf(row) };
   if (REFUSED.includes(row.status)) return { state: "refused", figures };
   if (row.status === "completed") {
     const hash = row.stellar_transaction_id;
-    return { state: "completed", figures, hash: typeof hash === "string" && HASH.test(hash) ? hash : null };
+    return { state: "completed", figures, hash: typeof hash === "string" && HASH.test(hash) ? hash : null,
+      partlyReturned: kind === "withdraw" && refundsOf(row).length > 0 };
   }
   if (kind === "deposit" || row.status !== "pending_user_transfer_start") return { state: "waiting", figures };
   const { withdraw_anchor_account: account, withdraw_memo: memo, withdraw_memo_type: memoType } = row;
   if (account === undefined && memo === undefined) return { state: "waiting", figures };
   // Money goes only where this partner can match it: a plain account, a numeric memo and figures that add up.
   if (figures === null || typeof account !== "string" || !StrKey.isValidEd25519PublicKey(account) || account === signer.address
-    || memoType !== "id" || typeof memo !== "string" || !MEMO_ID.test(memo) || BigInt(memo) > MAX_U64) return { state: "refused", figures: null };
+    || memoType !== "id" || typeof memo !== "string" || !MEMO_ID.test(memo) || BigInt(memo) > MAX_U64) return { state: "unusable", figures: null };
   return { state: "payable", figures, account, memo };
 }

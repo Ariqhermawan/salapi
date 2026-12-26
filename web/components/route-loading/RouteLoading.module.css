@@ -10,7 +10,7 @@
 /* Each shimmer sits in its text line's height (CauseOrganizerRow's name and place), so the row is the page's height. */
 .organizerText > * { display: flex; align-items: center; height: 1lh; }
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) main[data-web-cause] .cover { height: clamp(180px, calc(100vh - 624px), 520px); }
+  :global(html[data-view="web"]) main[data-web-cause] .cover { height: var(--cause-cover); }
 }
 .organizerIdentity { padding-bottom: 16px; }
 .avatar { display: block; width: 72px; height: 72px; flex: none; border-radius: 50%; }

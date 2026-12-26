@@ -24,13 +24,14 @@ function setup() {
       return {
         // The review limit's count (scripts/saved-row-limits.test.mts), or the rows that match.
         select: () => {
-          const wanted: [string, unknown][] = [];
-          const query = { eq(column: string, value: unknown) { wanted.push([column, value]); return query; },
-            async gt(column: string, value: string) {
-              if (failing) return { data: null, count: null, error: { message: "Isolated store outage" } };
-              const found = [...rows.values()].filter(row => wanted.every(([name, is]) => row[name] === is));
-              return { count: rows.size, data: found.filter(row => Date.parse(String(row[column])) > Date.parse(value)), error: null };
-            } };
+          let found = [...rows.values()];
+          const keep = (match: (row: Record<string, unknown>) => boolean) => { found = found.filter(match); return query; };
+          const answer = (data: unknown) => failing ? { data: null, count: null, error: { message: "Isolated store outage" } } : { data, count: rows.size, error: null };
+          const query = { eq: (column: string, value: unknown) => keep(row => row[column] === value),
+            not: (column: string, _is: string, value: unknown) => keep(row => row[column] !== value),
+            gt: (column: string, value: string) => keep(row => Date.parse(String(row[column])) > Date.parse(value)),
+            order: () => query, limit: () => query, maybeSingle: async () => answer(found[0] ?? null),
+            then: (resolve: (value: unknown) => void) => resolve(answer(found)) };
           return query;
         },
         insert(values: Record<string, unknown>) {
@@ -110,6 +111,31 @@ test("intent consumption binds the current user, action, expiry and single use",
   const consumed = await env.service.consumeConfirmationIntent(created.id, "username_send") as { transactionXdr: string };
   assert.equal(consumed.transactionXdr, "unsigned-xdr");
   await assert.rejects(env.service.consumeConfirmationIntent(created.id, "username_send"), /expired or was already used/);
+});
+
+test("a review is made, used, closed and read back only by its own account and its own wallet", async () => {
+  const mine = { ok: true as const, ownerId: owner, address: wallet };
+  // Each differs from the reviewer in ONE way, so neither check hides behind the other.
+  for (const change of [{ ownerId: otherOwner }, { address: otherWallet }]) {
+    const env = setup(), who = Object.keys(change)[0];
+    const make = (expectedWallet: unknown = { ownerId: owner, address: wallet }) => env.service.createConfirmationIntent({ action: "username_send", payload: { amount: "100" },
+      transactionXdr: "xdr", feeStroops: "100", expectedWallet }) as Promise<{ id: string }>;
+    await assert.rejects(make({ ownerId: owner, address: wallet, ...change }), /account wallet changed/, `a transaction prepared for another ${who}`);
+    assert.equal(env.rows.size, 0, "and no review is saved");
+
+    const { id: review } = await make();
+    const read = async () => [await env.service.liveConfirmationIntent("username_send", 10_000),
+      (await env.service.unsettledConfirmationIntents("username_send") as unknown[]).length, (await env.service.readConsumedConfirmationIntent(review, "username_send") as { id: string } | null)?.id ?? null];
+    env.setIdentity({ ...mine, ...change });
+    await assert.rejects(env.service.consumeConfirmationIntent(review, "username_send"), /expired or was already used/, who);
+    assert.equal(await env.service.cancelConfirmationIntent(review, "username_send"), false, who);
+    assert.equal(env.rows.get(review)!.consumed_at, null, `another ${who} leaves the review open`);
+    env.setIdentity(mine);
+    await env.service.consumeConfirmationIntent(review, "username_send");
+    assert.deepEqual(await read(), [true, 1, review]);
+    env.setIdentity({ ...mine, ...change });
+    assert.deepEqual(await read(), [false, 0, null], `another ${who} reads nothing of it`);
+  }
 });
 
 test("expired and cancelled intents cannot be consumed", async () => {

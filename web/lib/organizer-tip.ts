@@ -95,6 +95,8 @@ export function sendContextMatches(saved: unknown, reviewed: unknown, recipient:
 export type OrganizerTipRow = {
   id: string;
   tipper: { username: string; wallet: string } | null;
+  /** The tipper chose to be named, but no name could be read: neither Anonymous nor by the wallet. */
+  nameUnread?: true;
   asset: TipAsset;
   /** What the tipper gave. */
   amountUnits: string;
@@ -135,22 +137,23 @@ export function tipOrder(row: { at: unknown; id: unknown }, other: { at: unknown
 const tipCause = (value: unknown): value is { routeId: string; title: string } => record(value) && typeof value.routeId === "string" && /^v5-[1-9]\d{0,19}$/.test(value.routeId)
   && typeof value.title === "string" && value.title.length > 0 && value.title.length <= 200;
 
-/** A row the server stored, as the public sees it. A named tip needs a verified @username for its wallet. */
-export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string>): OrganizerTipRow | null {
+/** A row the server stored, as the public sees it. A named tip needs a verified @username for its wallet. `handles` is null
+ *  when the usernames could not be read. */
+export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string> | null): OrganizerTipRow | null {
   if (!record(row) || typeof row.id !== "string" || !UUID.test(row.id) || !tipWallet(row.tipper_wallet)
     || (row.asset !== "XLM" && row.asset !== "USDC") || typeof row.amount_units !== "string" || !UNITS.test(row.amount_units)
     || typeof row.confirmed_at !== "string" || !TIMESTAMP.test(row.confirmed_at) || typeof row.show_username !== "boolean"
     || !tipHash(row.transaction_hash)) return null;
   const organizerUnits = organizerUnitsOf(row.organizer_units, row.amount_units);
   if (organizerUnits === undefined) return null;
-  const handle = handles.get(row.tipper_wallet);
+  const chosen = row.show_username === true && row.tipper_owner_id !== null, handle = handles?.get(row.tipper_wallet);
   // Shown only when the tipper chose it AND the account still has a verified @username; otherwise Anonymous, with
   // nothing that identifies the tipper or the transaction.
-  const named = row.show_username === true && row.tipper_owner_id !== null && typeof handle === "string" && USERNAME.test(handle);
+  const named = chosen && typeof handle === "string" && USERNAME.test(handle);
   return {
     id: row.id, asset: row.asset, amountUnits: row.amount_units, organizerUnits, confirmedAt: new Date(row.confirmed_at).toISOString(),
     tipper: named ? { username: handle, wallet: row.tipper_wallet } : null,
-    transactionHash: named ? row.transaction_hash : null,
+    transactionHash: named ? row.transaction_hash : null, ...(chosen && !handles ? { nameUnread: true as const } : {}),
     ...(tipCause(row.cause) ? { cause: { routeId: row.cause.routeId, title: row.cause.title } } : {}),
   };
 }
@@ -195,7 +198,7 @@ export function parseOrganizerTipsPage(value: unknown): OrganizerTipsPage {
     if (!(tip.transactionHash === null || (tipper && tipHash(tip.transactionHash)))) return unavailable;
     if (tip.cause !== undefined && !tipCause(tip.cause)) return unavailable;
     tips.push({ id: tip.id, tipper, asset: tip.asset, amountUnits: tip.amountUnits, organizerUnits, confirmedAt: tip.confirmedAt,
-      transactionHash: tip.transactionHash as string | null, ...(tip.cause ? { cause: { routeId: tip.cause.routeId, title: tip.cause.title } } : {}) });
+      transactionHash: tip.transactionHash as string | null, ...(!tipper && tip.nameUnread === true ? { nameUnread: true as const } : {}), ...(tip.cause ? { cause: { routeId: tip.cause.routeId, title: tip.cause.title } } : {}) });
   }
   return { ok: true, tips, totals: { count: totals.count, xlmStroops: totals.xlmStroops, usdcUnits: totals.usdcUnits, partial: totals.partial },
     nextCursor: value.nextCursor as string | null, ...(value.incomplete === true ? { incomplete: true as const } : {}) };

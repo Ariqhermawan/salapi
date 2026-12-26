@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { causeHeldFeeStroops, type CauseV2Campaign } from "../lib/cause-campaign-v2.ts";
 import { campaignSplit } from "../lib/campaign-money.ts";
 import { formatCauseDate } from "../lib/cause-date.ts";
+import { causeGoalMetStillOpen, causeHasRoom, causeRaisedUnits } from "../lib/cause-deployment.ts";
 import { causeUnitsPercent } from "../lib/cause-trending.ts";
 import { causeV1ProgressPercent } from "../lib/cause-v1-detail.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
-import { causeProgressPercent } from "../lib/cause-v2-disaster-feed.ts";
 import { causeV2DonateAmount, causeV2DonatePath, causeV2DonateTyped, donateAmountCents } from "../lib/cause-v2-route.ts";
 import { causeDaysLeft, causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
   causeV2StatusWord, preparedDonationMatches } from "../lib/cause-v2-view.ts";
+import { homeCauseProgress, homeCausesClosestFirst, type HomeCause } from "../lib/home-campaigns.ts";
 import { gasFeeWindowStart } from "../lib/admin-gas-fee.ts";
 import { wibDay, wibMonth } from "../lib/admin-users.ts";
 import { activityDayLabel } from "../lib/i18n/wallet-activity.ts";
@@ -42,6 +44,7 @@ import { amountField } from "./local-amount-stubs.mts";
  */
 
 const DAY = 86_400_000;
+const WEB = new URL("../", import.meta.url);
 const LOCALES = ["en", "tl", "id", "vi"] as const;
 
 /** A small seeded generator (mulberry32) and the draws the rules need. */
@@ -395,9 +398,68 @@ rule("a cause's bar is full only when the goal is reached, and every screen's ba
   const goal = draw.amount(16), raised = draw.chance(50) ? goal - BigInt(draw.int(-2, 2)) : draw.amount(16), net = (raised < 0n ? 0n : raised).toString();
   const percent = causeUnitsPercent(net, goal.toString());
   assert.equal(percent === 100, BigInt(net) >= goal, `${net} of ${goal} reads ${percent}%`);
-  assert.deepEqual([causeV2ProgressPercent({ netTotal: net, goal: goal.toString() }), causeV1ProgressPercent(net, goal.toString()),
-    causeProgressPercent(net, goal.toString())], [percent, percent, percent]);
+  assert.deepEqual([causeV2ProgressPercent({ total: net, goal: goal.toString() }), causeV1ProgressPercent(net, goal.toString())], [percent, percent]);
   assert.ok(causeUnitsPercent((BigInt(net) + draw.amount(12)).toString(), goal.toString()) >= percent);
+});
+
+/** A cause as its contract counts it: each gift in full in `total`, and less its fees in `netTotal`. */
+function givenCause(draw: Draws) {
+  const fee = BigInt(draw.pick([0, 100, 300, 500, 1_000])), gifts = Array.from({ length: draw.int(0, 6) }, () => draw.amount(11));
+  const total = gifts.reduce((sum, gift) => sum + gift, 0n);
+  const netTotal = gifts.reduce((sum, gift) => sum + gift - gift * 200n / 10_000n - gift * fee / 10_000n, 0n);
+  const goal = draw.chance(60) && netTotal > 2n ? draw.pick([netTotal, netTotal + 1n, netTotal - 1n, total, total + 1n]) : draw.amount(12);
+  return { total: total.toString(), netTotal: netTotal.toString(), goal: goal.toString() };
+}
+
+rule("raised is every gift in full on each screen, and never says there is room, or none, against the contract", 4_000, draw => {
+  const cause = givenCause(draw), key = draw.pick(["v3", "v4"]), id = `${key}-7`;
+  const row = (id: string, change: Partial<HomeCause>): HomeCause => ({ id, title: id, category: "Medical", coverSrc: null, createdAt: "1", fundingDeadline: "9", recentDonorCount: 0, ...cause, ...change });
+  assert.equal(causeRaisedUnits(cause), cause.total);
+  const percent = causeUnitsPercent(cause.total, cause.goal);
+  assert.deepEqual([causeV2ProgressPercent(cause), homeCauseProgress(row(id, {}))], [percent, percent]);
+  // `donate` refuses once the goal is reached after the fees: by then the bar has been full for a while.
+  const room = causeHasRoom(id, cause.netTotal, cause.goal);
+  if (!room) assert.equal(percent, 100, "the contract refuses a gift and the bar still shows room");
+  // A full bar on a cause that still takes gifts always says so.
+  assert.equal(causeGoalMetStillOpen({ ...cause, id }), percent === 100 && room);
+  assert.equal(causeGoalMetStillOpen({ ...cause, id: "v5-7" }), percent === 100);
+  assert.equal(causeGoalMetStillOpen({ ...cause, id: "v2-7" }), false, "a cause that takes no gift in the app");
+  // Two causes with the same donations stand level, whatever their fees: the newest is first.
+  const level = homeCausesClosestFirst([row("v3-1", { netTotal: cause.total }), row("v3-2", { createdAt: "2" })]).map(item => item.id);
+  assert.deepEqual(level, homeCausesClosestFirst([row("v3-1", {}), row("v3-2", { createdAt: "2", netTotal: cause.total })]).map(item => item.id));
+});
+
+test("donations that could not be read are an error, never the figure after the fees", () => {
+  for (const total of [undefined, null, "", "-1", "1.5", 5]) assert.throws(() => causeRaisedUnits({ total, netTotal: "5" } as never));
+});
+
+/** Where the figure after the fees may be read. Anything else on a screen or in a list shows it as raised, which it is not. */
+const AFTER_FEES: readonly RegExp[] = [
+  /netTotal: (?:[\w.]+(?:\(\))?|"\d+"|String\([^;]*?\)\))(?=[,; }])/g, // carried along under its own name
+  /"netTotal"/g, /(?<=\btotal, )netTotal(?=,)/g,
+  /causeHasRoom\([^;]*?netTotal/g, // the contract's closing rule
+  /(?:unsigned|amount)\(value\.netTotal\)/g, /cause\.netTotal(?=\]\.every\(digits\))/g, // checks of an answer's shape
+];
+const AFTER_FEES_IN: Record<string, readonly RegExp[]> = {
+  "lib/cause-campaign-v1.ts": [/netTotal: amount\(raw\.net_total, "net donations"\)/g, /BigInt\(result\.netTotal\) > BigInt\(result\.total\)/g], // the contract's answer
+  "lib/cause-v2-edit.ts": [/BigInt\(campaign\.netTotal\) < BigInt\(campaign\.goal\)/g], // still open, as the contract has it
+  "lib/cause-v2-view.ts": [/BigInt\(campaign\.netTotal\) >= BigInt\(campaign\.goal\)/g],
+  // "After the 2% fee · …" and the organizer's fee, under Confirmed contributions
+  "components/screens/CauseV1DetailScreen.tsx": [/BigInt\(campaign\.netTotal\) > 0n/g, /amount: usd\(campaign\.netTotal, xlmPriceUsd\) \?\? \(dollarsOnly \? NO_VALUE : xlm\(campaign\.netTotal\)\)/g],
+  "components/screens/CauseV2DetailScreen.tsx": [/BigInt\(campaign\.netTotal\) > 0n/g, /amount: lineAmount\(campaign\.netTotal\)/g],
+};
+
+test("no screen, list or answer reads the figure after the fees as raised", () => {
+  const files = ["app", "lib", "components"].flatMap(folder => readdirSync(new URL(folder, WEB), { recursive: true, encoding: "utf8" })
+    .map(path => `${folder}/${path.replaceAll("\\", "/")}`)).filter(path => /\.tsx?$/.test(path));
+  assert.ok(files.length > 500);
+  for (const path of files) {
+    const source = readFileSync(new URL(path, WEB), "utf8");
+    if (!/netTotal|net_total/.test(source)) continue;
+    const left = [...AFTER_FEES, ...AFTER_FEES_IN[path] ?? []].reduce((text, allowed) => text.replace(allowed, ""), source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""));
+    const wrong = left.split("\n").filter(line => /\bnetTotal\b|net_total/.test(line)).map(line => line.trim());
+    assert.deepEqual(wrong, [], `${path} reads netTotal: what a cause raised is causeRaisedUnits(cause) (lib/cause-deployment.ts)`);
+  }
 });
 
 /* ---------- 3. A date never shifts with the zone of the machine that reads it ---------- */

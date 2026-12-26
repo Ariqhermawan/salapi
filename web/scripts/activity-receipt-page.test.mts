@@ -15,6 +15,7 @@ import * as transferShare from "../lib/transfer-share.ts";
 import * as causeView from "../lib/cause-v2-view.ts";
 import * as causeCopy from "../lib/i18n/cause-v42.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
+import { appRequire } from "./app-require.ts";
 
 // The app adds the year to a date from another year, so these 2026 dates read longer from 2027 on.
 const YEAR = new Date().getFullYear() === 2026 ? "" : " 2026,";
@@ -33,7 +34,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-c
 
 type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
   assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices; timeZone?: string; web?: boolean; onDone?: () => void } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices; timeZone?: string; web?: boolean; tip?: walletActivity.GiftTip | null; onDone?: () => void } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -70,7 +71,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
     throw Error(`Unexpected receipt dependency ${name}`);
   } });
-  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false, timeZone: options.timeZone, onDone: options.onDone }));
+  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false, timeZone: options.timeZone, tip: options.tip, onDone: options.onDone }));
 }
 
 const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({
@@ -351,21 +352,32 @@ test("a Disaster Vault receipt shows the vault's piggy bank in its To card, as o
   assert.doesNotMatch(html, /RiSafe2Line/);
 });
 
+/** A Cause v3 gift of $3 and the $2 tip sent to its organizer ten seconds later, with their receipts' ids. */
+function giftAndTip() {
+  const usdc = { asset: walletActivity.USDC_ACTIVITY_ASSET, direction: "sent" as const };
+  const gift = base({ ...usdc, amountStroops: "30000000", createdAt: "2026-12-26T07:25:00Z",
+    context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 3, organizerFeeBps: 500, organizer: counterparty } });
+  const tip = base({ ...usdc, id: "25791987282128999:sac-0", hash: "b".repeat(64), amountStroops: "20000000", createdAt: "2026-12-26T07:25:10Z", counterparty,
+    tip: { anonymous: false, vaultUnits: "0", salapiUnits: "400000" } });
+  const [giftId, tipId] = [gift, tip].map(item => walletActivity.walletActivityDetailHref(item)!.slice("/activity/".length));
+  return { gift, tip, giftId, tipId };
+}
+
 test("a receipt opened from an Activity row is drawn from that row at once; any other waits in its frame", () => {
   const loading = ts.transpileModule(readFileSync(new URL("../app/activity/[id]/loading.tsx", import.meta.url), "utf8"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const row = base();
   const id = walletActivity.walletActivityDetailHref(row)!.slice("/activity/".length);
   const page = { ok: true, ownerId: "owner-a", address, items: [row], nextCursor: null, identities: [] };
-  function draw(kept: unknown, owner: string | null, routeId = id) {
+  function draw(kept: unknown, owner: string | null, routeId = id, search = "") {
     const exports = {} as { default: React.ComponentType };
     runInNewContext(loading, { exports, require(name: string) {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "next/navigation") return { useParams: () => ({ id: routeId }) };
+      if (name === "next/navigation") return { useParams: () => ({ id: routeId }), useSearchParams: () => new URLSearchParams(search) };
       if (name === "@/components/route-loading/ActivityReceiptLoading") return { default: () => React.createElement("i", { "data-frame": "" }) };
-      if (name === "@/components/screens/TransferActivityDetail") return { default: (props: { receipt: WalletActivityItem; address: string; fromRow?: boolean }) =>
-        React.createElement("b", { "data-receipt": props.receipt.id, "data-address": props.address, "data-from-row": String(props.fromRow) }) };
+      if (name === "@/components/screens/TransferActivityDetail") return { default: (props: { receipt: WalletActivityItem; address: string; fromRow?: boolean; tip: walletActivity.GiftTip | null }) =>
+        React.createElement("b", { "data-receipt": props.receipt.id, "data-address": props.address, "data-from-row": String(props.fromRow), "data-tip": props.tip ? `${props.tip.href} ${props.tip.units}` : undefined }) };
       if (name === "@/lib/ui/private-cache") return { PRIVATE_KEYS: { activity: "/api/account/activity" }, knownOwner: () => owner,
         readCached: (asked: string, key: string) => kept && asked === owner && key === "/api/account/activity" ? { value: kept } : null };
       if (name === "@/lib/wallet-activity") return walletActivity;
@@ -374,10 +386,56 @@ test("a receipt opened from an Activity row is drawn from that row at once; any 
     return renderToStaticMarkup(React.createElement(exports.default));
   }
   assert.equal(draw(page, "owner-a"), `<b data-receipt="${row.id}" data-address="${address}" data-from-row="true"></b>`);
+  const { gift, tip, giftId, tipId } = giftAndTip(), both = { ...page, items: [tip, gift] };
+  assert.ok(draw(both, "owner-a", giftId, `tip=${tipId}`).includes(`data-tip="/activity/${tipId} 20000000"`), "the tip's amount and receipt are there from the first frame");
+  assert.ok(draw({ ...page, items: [gift] }, "owner-a", giftId, `tip=${tipId}`).includes(`data-tip="/activity/${tipId} null"`), "a tip the kept rows lack: no amount yet");
+  assert.doesNotMatch(draw(both, "owner-a", giftId), /data-tip/);
+  assert.doesNotMatch(draw(both, "owner-a", giftId, "tip=//evil.example"), /data-tip/);
+  assert.doesNotMatch(draw({ ...page, items: [{ ...tip, counterparty: address }, gift] }, "owner-a", giftId, `tip=${tipId}`), /data-tip/, "a tip to someone else");
   assert.match(draw(page, null), /data-frame/, "a page load knows no account yet");
   assert.match(draw({ ...page, ownerId: "owner-b" }, "owner-a"), /data-frame/, "never another account's list");
   assert.match(draw({ ...page, ok: false }, "owner-a"), /data-frame/);
   assert.match(draw(page, "owner-a", `${"b".repeat(64)}.25791987282128897.sac-0`), /data-frame/, "a receipt the kept page does not hold");
+});
+
+test("a gift opened from the row that holds its tip says the tip's amount and links its own receipt; any other gift's receipt is as before", () => {
+  const { gift } = giftAndTip();
+  const href = `/activity/${"b".repeat(64)}.25791987282128999.sac-0`;
+  assert.ok(render(gift, { tip: { href, units: "20000000" } }).includes(`<a href="${href}" class="row">Tip, sent separately<span class="linkEnd">$2.00<svg`));
+  assert.ok(render(gift, { tip: { href, units: null } }).includes(`<a href="${href}" class="row">Tip, sent separately<span class="linkEnd"><svg`), "an unread amount is not written");
+  assert.equal(render(gift, { tip: null }), render(gift));
+  assert.doesNotMatch(render(gift), /sent separately/);
+});
+
+test("a Cause v5 gift's receipt says the donation and the tip inside its one payment", () => {
+  const gift = (tipUnits?: string) => base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "30000000", context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 5, tipUnits } });
+  const parts = (html: string) => [...html.matchAll(/data-receipt-split="(\w+)".*?<strong>([^<]+)<\/strong>.*?<strong class="value">([^<]+)</g)].map(match => match.slice(1));
+  assert.deepEqual(parts(render(gift("10000000"))), [["gift", "Donation", "$2.00"], ["tip", "Tip", "$1.00"]]);
+  assert.deepEqual(parts(render(gift("10000000"), { locale: "vi" })), [["gift", "Quyên góp", "$2.00"], ["tip", "Tiền tip", "$1.00"]]);
+  // No tip, or one that was not read, writes nothing; the computer's Activity panel stays as it was.
+  for (const html of [render(gift("0")), render(gift()), render(gift("10000000"), { web: true, onDone: () => {} })]) assert.deepEqual(parts(html), []);
+});
+
+test("the server's own draw of a gift keeps its tip, read as this wallet's own movement", async () => {
+  const { gift, tip, giftId, tipId } = giftAndTip();
+  const open = async (search: string | string[] | undefined, tipAnswer: unknown = { ok: true, ownerId: "owner-a", address, items: [tip], nextCursor: null }) => {
+    const reads: unknown[] = [];
+    const page = appRequire({ stubs: {
+      "next/headers": { cookies: async () => ({ get: () => undefined }) },
+      "@/components/screens/TransferActivityDetail": { default: () => null },
+      "@/components/screens/PrototypeActivityDetailScreen": { default: () => null },
+      "@/lib/server/walletActivity": { currentWalletActivity: async (_: null, detail: { itemId: string }) => { reads.push(detail.itemId);
+        return detail.itemId === gift.id ? { ok: true, ownerId: "owner-a", address, items: [gift], nextCursor: null } : tipAnswer; } },
+    } })<{ default(props: unknown): Promise<React.ReactElement<{ receipt: unknown; tip: unknown }>> }>("@/app/activity/[id]/page").default;
+    const drawn = await page({ params: Promise.resolve({ id: giftId }), searchParams: Promise.resolve({ tip: search }) });
+    assert.equal(drawn.props.receipt, gift);
+    return { tip: drawn.props.tip as unknown, reads: reads.length };
+  };
+  const href = `/activity/${tipId}`;
+  assert.equal(JSON.stringify(await open(tipId)), JSON.stringify({ tip: { href, units: "20000000" }, reads: 2 }));
+  assert.equal(JSON.stringify(await open(tipId, { ok: false, code: "unavailable" })), JSON.stringify({ tip: { href, units: null }, reads: 2 }), "a failed read keeps the link and says no amount");
+  assert.equal((await open(tipId, { ok: true, ownerId: "owner-a", address, items: [], nextCursor: null })).tip, null, "not this wallet's movement");
+  for (const search of [undefined, "//evil.example", [tipId]]) assert.deepEqual({ ...await open(search) }, { tip: null, reads: 1 });
 });
 
 test("the server writes the receipt's day and time in the viewer's zone, as the phone does (React #418, 11 Dec 2026)", () => {

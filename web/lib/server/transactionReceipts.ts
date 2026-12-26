@@ -228,8 +228,9 @@ export async function recordSendSubmitResult(row: Pick<SendReceiptRow, "intent_i
   const { data } = await createSupabaseAdmin().from(SEND_RECEIPTS).update(update)
     .eq("intent_id", row.intent_id).eq("owner_id", row.owner_id).eq("transaction_hash", row.transaction_hash)
     .eq("status", "submitting").select("intent_id").maybeSingle();
+  // A result the submission itself read is kept on the trail: that transfer is no longer unknown (latestUnresolvedSendReceipt).
   if (data) await recordReceiptEvent({ source: "send", intentId: row.intent_id, ownerId: row.owner_id,
-    hash: row.transaction_hash, from: "submitting", to, rpcStatus: sent ? null : "ERROR" });
+    hash: row.transaction_hash, from: "submitting", to, rpcStatus: !sent ? "ERROR" : result.ok ? "SUCCESS" : result.pending ? null : "FAILED" });
 }
 
 /** Null is "no such receipt"; a read that failed throws, so it is never taken for "nothing was sent". */
@@ -240,14 +241,24 @@ export async function readSendReceipt(intentId: string, ownerId: string, wallet:
   return data ? data as SendReceiptRow : null;
 }
 
-/** The newest unresolved Send of this wallet, so Send restores it after refresh, sign-out or another device. Throws when it
- *  cannot be read: then nobody may say there is none. */
-export async function latestUnresolvedSendReceipt(ownerId: string, wallet: string): Promise<SendReceiptRow | null> {
-  const { data, error } = await createSupabaseAdmin().from(SEND_RECEIPTS).select(SEND_FIELDS)
-    .eq("owner_id", ownerId).eq("wallet_address", wallet).in("status", [...UNRESOLVED])
-    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+/** The newest Send of this wallet whose result nobody knows, so Send restores it after refresh, sign-out or another device.
+ *  One a ledger already answered for (SUCCESS or FAILED on its trail) only waits for its receipt to be verified: it can never
+ *  land again, so it holds nothing. `tipTo` asks for tips to that organizer only, `except` leaves one review out. Throws when
+ *  it cannot be read: then nobody may say there is none.
+ *  ponytail: the newest 20 only; a wallet with more of them open at once is already held by one of these. */
+export async function latestUnresolvedSendReceipt(ownerId: string, wallet: string, { tipTo, except }: { tipTo?: string; except?: string } = {}): Promise<SendReceiptRow | null> {
+  const db = createSupabaseAdmin();
+  const { data, error } = await db.from(SEND_RECEIPTS).select(SEND_FIELDS)
+    .match({ owner_id: ownerId, wallet_address: wallet, ...(tipTo ? { method: "tip", recipient: tipTo } : {}) }).in("status", [...UNRESOLVED])
+    .order("created_at", { ascending: false }).limit(20);
   if (error) throw new Error("The transfer receipts could not be read.");
-  return data ? data as SendReceiptRow : null;
+  const rows = (data as SendReceiptRow[]).filter(row => row.intent_id !== except);
+  if (!rows.length) return null;
+  const answered = await db.from(EVENTS).select("intent_id").eq("source", "send").in("intent_id", rows.map(row => row.intent_id))
+    .in("rpc_status", ["SUCCESS", "FAILED"]);
+  if (answered.error) throw new Error("The transfer receipts could not be read.");
+  const known = new Set((answered.data as { intent_id: string }[]).map(event => event.intent_id));
+  return rows.find(row => !known.has(row.intent_id)) ?? null;
 }
 
 /** Scheduled reconcile of the oldest unresolved Send receipts. */

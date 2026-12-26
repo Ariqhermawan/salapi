@@ -12,7 +12,7 @@ import { CurrencyChoice, walletStyles as kit } from "@/components/wallet/WalletK
 import { RAMP_CURRENCY_NAME, RAMP_PARTNER, RAMP_PROBLEM_TEXT, rampCopy, rampMethodName, type RampText } from "@/lib/i18n/ramp";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { RAMP_CURRENCIES, RAMP_METHODS, type RampCurrency, type RampKind, type RampOrder, type RampProblem } from "@/lib/ramp";
-import { rampCurrencyOrder, rampOrderPath, rampView, type RampLook } from "@/lib/ramp-view";
+import { isRampOpen, rampCurrencyOrder, rampOrderPath, rampView, type RampLook } from "@/lib/ramp-view";
 import { readOpenRampOrder } from "@/lib/ui/useRampOrder";
 import { wasChosen } from "./useRampNav";
 import css from "./Ramp.module.css";
@@ -128,7 +128,7 @@ export function OpenCard({ of, label, title, onView, refused, ref }: { of: "orde
   </section>;
 }
 
-/** The order of this kind that is still going on, asked when the currencies or an amount open. */
+/** The order of this kind to lead back to (readOpenRampOrder), asked when the currencies or an amount open. */
 export function useOpenOrder(kind: RampKind, currency: RampCurrency | null): RampOrder | null {
   const [order, setOrder] = useState<RampOrder | null>(null);
   useEffect(() => {
@@ -140,11 +140,12 @@ export function useOpenOrder(kind: RampKind, currency: RampCurrency | null): Ram
   return order;
 }
 
-/** That order as a small card that leads to it. `refused`: a new one was asked for, and this one has to end first. */
+/** That order as a small card that leads to it, going on or failed after its USDC left. `refused`: a new one was asked for,
+ *  and this one has to end first. */
 export function OpenOrder({ order, next, refused, ref }: { order: RampOrder | null; next?: string; refused?: boolean; ref?: RefObject<HTMLDivElement | null> }) {
   const router = useRouter(), c = rampCopy(useT().locale);
   if (!order) return null;
-  return <OpenCard of="order" label={c("Order")} title={c(refused ? RAMP_PROBLEM_TEXT.open_order : order.stage === "review" ? "Waiting for your approval" : rampView(order).title)}
+  return <OpenCard of="order" label={c("Order")} title={c(refused ? RAMP_PROBLEM_TEXT.open_order : order.stage === "review" ? "Waiting for your approval" : isRampOpen(order.stage) ? rampView(order).title : "Your last withdrawal did not finish")}
     refused={refused} ref={ref} onView={() => router.replace(rampOrderPath(order, next))} />;
 }
 

@@ -13,6 +13,7 @@ import { causeHistoryCopy } from "@/lib/i18n/cause-history";
 import { withdrawalNoteText } from "@/lib/i18n/cause-v5-note";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { CauseGallery, useClientReady } from "./CauseParts";
+import WithdrawalFees, { type FeeAmount } from "./WithdrawalFees";
 import source from "./CauseSource.module.css";
 import styles from "./CauseHistory.module.css";
 
@@ -21,13 +22,15 @@ const SHOWN = 4;
 /** A Cause v5 proof photo has a small copy for this list, made by its own route; the gallery opens the photo itself. */
 const thumb = (src: string) => src.startsWith("/api/public/cause-campaign-v5/") ? `${src}?w=256` : src;
 
-export default function CauseHistory({ items, none, onRetry, amount = item => formatUsdcList(item.units ?? "0"), network = "testnet" }: {
+export default function CauseHistory({ items, none, onRetry, amount = item => formatUsdcList(item.units ?? "0"), feeAmount, network = "testnet" }: {
   /** Undefined while it is being read, null when it could not be. */
   items: readonly CauseHistoryItem[] | null | undefined;
   /** What an empty history says. */
   none: string; onRetry?: () => void;
   /** A row's money, when its cause does not hold USDC. */
-  amount?: (item: CauseHistoryItem) => string; network?: "testnet" | "mainnet";
+  amount?: (item: CauseHistoryItem) => string;
+  /** The same for the fees of a row. */
+  feeAmount?: (item: CauseHistoryItem, ...fee: Parameters<FeeAmount>) => string | null; network?: "testnet" | "mainnet";
 }) {
   const { locale } = useT();
   const c = causeHistoryCopy(locale), ready = useClientReady();
@@ -52,6 +55,7 @@ export default function CauseHistory({ items, none, onRetry, amount = item => fo
             aria-label={c("Open photo {n} of {total}", { n: at + 1, total: photos.length })}><MediaImg src={thumb(src)} alt="" loading="lazy" sizes="72px" maxWidth={256} /></button>)}</div> : null}</div>
         {item.hash ? <a href={`https://stellar.expert/explorer/${network === "mainnet" ? "public" : "testnet"}/tx/${item.hash}`} target="_blank" rel="noopener noreferrer"
           aria-label={`${c("Receipt")}: ${what}`}>{c("Receipt")}</a> : null}
+        {item.kind === "out" ? <WithdrawalFees units={item.units ?? "0"} fees={item.fees} amount={feeAmount && ((...fee) => feeAmount(item, ...fee))} /> : null}
       </li>;
     })}</ul>
     {!all && items.length > SHOWN ? <button type="button" className={`${source.btn} ${source.btnSecondary} ${source.btnFull} ${source.mt3}`} onClick={() => setAll(true)}>{c("Show all {n}", { n: items.length })}</button> : null}

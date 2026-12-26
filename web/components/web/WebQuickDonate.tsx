@@ -9,9 +9,10 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { noteLiveGift } from "@/lib/catalog-fresh";
 import { homeCauseHref, homeCauseProgress, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
-import { causeV5RouteId } from "@/lib/cause-deployment";
+import { causeGoalMetStillOpen, causeV5RouteId } from "@/lib/cause-deployment";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { readWebCauseV5 } from "@/lib/web-cause-v5";
+import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
@@ -255,7 +256,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
           <h2><Link href={homeCauseHref(cause.id)} onClick={openPage} data-testid="web-quick-title">{cause.title}</Link></h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.quickFund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
-            <b>{webCopy(locale, "{n}% of goal", { n: progress })}</b></span>
+            <b>{causeGoalMetStillOpen(cause) ? causesCopy(locale, "Goal met, still open") : webCopy(locale, "{n}% of goal", { n: progress })}</b></span>
           <span className={styles.quickActions}>
             <button ref={readButton} type="button" className={styles.ghost} onClick={() => turn("story")} data-testid="web-quick-read-story">
               <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read full story")}</button>
