@@ -36,7 +36,11 @@ export default function PwaRegister() {
     // A page the worker already controls registers at once (the update check, as before). On a first visit the
     // install downloads the offline drawings: it waits until the screen's own reads and photos are in
     // (lib/ui/screen-settled.ts), and at most 30 s, so it never competes with the first screen.
-    if (navigator.serviceWorker.controller) { register(); return; }
+    // On a controlled page the worker fetches, after that same wait, any offline picture its install could not get.
+    if (navigator.serviceWorker.controller) {
+      register();
+      return whenScreenSettled(() => navigator.serviceWorker.controller?.postMessage("save-missing"));
+    }
     const cancel = whenScreenSettled(register);
     const latest = window.setTimeout(register, 30_000);
     return () => { cancel(); window.clearTimeout(latest); };

@@ -247,7 +247,8 @@ test("the page's mesh is the shell's pattern over its mirror image, so its tile 
 
 test("a first visit installs the service worker only after the screen settles; a controlled page registers at once", () => {
   const pwa = source("../components/PwaRegister.tsx");
-  assert.match(pwa, /if \(navigator\.serviceWorker\.controller\) \{ register\(\); return; \}/);
+  assert.match(pwa, /if \(navigator\.serviceWorker\.controller\) \{\s+register\(\);\s+return whenScreenSettled\(\(\) => navigator\.serviceWorker\.controller\?\.postMessage\("save-missing"\)\);/,
+    "and asks for the offline pictures still missing once the screen settles");
   assert.match(pwa, /const cancel = whenScreenSettled\(register\);/);
   assert.match(pwa, /window\.setTimeout\(register, 30_000\)/, "never later than 30 s");
   assert.match(pwa, /if \(done\) return;/, "registers once");
