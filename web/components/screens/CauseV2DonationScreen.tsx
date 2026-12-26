@@ -1007,7 +1007,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
           {/* K1: the tip is its own payment, so it has its own line. A tip that was not sent may be sent alone; one that is
               still confirming is only checked; one whose answer was lost offers nothing. The donation is never sent again. */}
-          {tip.state !== "none" && <div className={styles.tipStatus} data-testid="cause-v2-tip-status" data-state={tip.state} role="status"
+          {tip.state !== "none" && <Guarded step={tip.state} className={styles.tipStatus} data-testid="cause-v2-tip-status" data-state={tip.state} role="status"
             data-tip-sending={tip.state === "sending" || tipBusy ? "" : undefined}>
             <span className={styles.tipIcon} data-tone={tip.state === "sent" ? "done" : tip.state === "sending" ? "busy" : "wait"} aria-hidden="true">
               {tip.state === "sent" ? <RiCheckboxCircleFill size={20} /> : tip.state === "sending" ? <RiLoader4Line size={20} className="sl-spin" />
@@ -1026,7 +1026,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               onClick={() => void sendTip(tip.usd, openPasskeyApproval())}>{t("Send tip")}</button>}
             {tip.state === "pending" && <button type="button" className={styles.tipAction} data-testid="cause-v2-tip-check" disabled={tipBusy}
               aria-busy={tipBusy || undefined} onClick={() => void checkTip()}>{tipBusy ? t("Checking…") : t("Check tip")}</button>}
-          </div>}
+          </Guarded>}
           {/* Sharing with many people (Gemini doodle, owner 9 Dec 2026), centred in the room between the link and the bar. */}
           <div className={styles.successDoodle} aria-hidden="true" data-give="">
             {/* eslint-disable-next-line @next/next/no-img-element -- light art */}

@@ -18,6 +18,7 @@ import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { causeV1DetailPath, causeV1DonationPath, type CauseV1DonationStep } from "@/lib/cause-v1-route";
 import PrototypeFeeStory, { donorStoryStart, type FeeStorySlide } from "./PrototypeFeeStory";
 import styles from "./PrototypeDonationScreen.module.css";
+import { Guarded } from "@/components/PressGuard";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { VAULT_HIDDEN } from "@/lib/vault-key";
 import { useT } from "@/components/I18nProvider";
@@ -544,7 +545,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
       </section>}
     </div>
 
-    {layer && createPortal(<div className={styles.actionBar}>
+    {layer && createPortal(<Guarded className={styles.actionBar} step={step}>
       {step === "amount" ? walletBelowMinimum ? <button type="button" className={styles.primaryButton} onClick={addMoney}>Add money<span>›</span></button>
         : <button type="button" className={styles.primaryButton} data-testid="cause-v1-review-donation"
         disabled={!cents || cents < 100 || !!amountError || amountExceedsBalance || busy || recovery !== "ready" || auth === "checking" || auth === "unavailable"
@@ -562,7 +563,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
           : auth !== "signedIn" ? <button type="button" className={styles.primaryButton} disabled={auth === "checking"} onClick={() => void retrySignInCheck()}>Retry sign-in check</button>
             : !tx ? <Link className={styles.primaryButton} href={detailPath}>Back to cause</Link>
               : <button type="button" className={styles.primaryButton} disabled={busy} onClick={() => void checkStatus()}>{busy ? "Checking…" : "Check status"}</button>}
-    </div>, layer)}
+    </Guarded>, layer)}
 
     {portalHost && (story || vaultInfo) && createPortal(<div className={styles.sheetBackdrop} role="presentation" onClick={closeOverlays}>
       {story && <section className={styles.storySheet} role="dialog" aria-modal="true" aria-label="Where your donation goes" onClick={event => event.stopPropagation()}>

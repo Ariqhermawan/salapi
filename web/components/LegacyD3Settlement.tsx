@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { disasterApprove, disasterExecute, disasterLegacyProposals, disasterPropose, disasterState } from "@/app/disaster-actions";
 import { useT } from "@/components/I18nProvider";
+import { Guarded } from "@/components/PressGuard";
 import { CURRENCY } from "@/lib/ui/currency";
 import { moneyInputToStroops } from "@/lib/money";
 import { formatStroops } from "@/lib/format-stroops";
@@ -88,14 +89,14 @@ export default function LegacyD3Settlement({ pool, proposals, viewer, dollarsOnl
         : t("Pause payouts on the original D3 contract. Two different D3 signers must approve.") })}>{currentPool.status.paused ? t("Propose D3 unpause") : t("Propose D3 pause")}</button>
     </form>}
     {currentPool.ok && !member && <p style={{ color: "var(--sl-sub)", fontSize: 14 }}>{t("Sign in with a configured D3 signer wallet to settle open proposals or use the original D3 controls.")}</p>}
-    {review && <div role="group" aria-label={t("Review D3 settlement")} style={{ border: "1px solid #b8c8ff", borderRadius: 14, padding: 14, marginTop: 12 }}>
+    {review && <Guarded step={review.summary} role="group" aria-label={t("Review D3 settlement")} style={{ border: "1px solid #b8c8ff", borderRadius: 14, padding: 14, marginTop: 12 }}>
       <strong>{review.method === "propose" ? t("Review new D3 request") : review.method === "approve"
         ? t("Confirm D3 approve · proposal #{id}", { id: review.id }) : t("Confirm D3 execute · proposal #{id}", { id: review.id })}</strong>
       <p style={{ color: "var(--sl-sub)", fontSize: 14 }}>{review.summary} {t("This action is sent to the original D3 contract.")}</p>
       <button type="button" disabled={saving || !member} onClick={() => void confirm()}>{review.method === "propose" ? t("Confirm propose")
         : review.method === "approve" ? t("Confirm approve") : t("Confirm execute")}</button>{" "}
       <button type="button" disabled={saving} onClick={() => setReview(null)}>{t("Cancel")}</button>
-    </div>}
+    </Guarded>}
     {error && <p role="alert" style={{ color: "var(--sl-danger)" }}>{error}</p>}
     {receipt && <p role="status">{t("Transaction confirmed.")} <a href={receipt} target="_blank" rel="noopener noreferrer">{t("View the D3 receipt ↗")}</a></p>}
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 14 }}>

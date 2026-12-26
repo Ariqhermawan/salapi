@@ -125,7 +125,90 @@ const unreadAsEmpty = problem({
   };
 });
 
+/** An action that sends what a review showed is called confirm…, as in Prepare → Confirm → Reconcile. An edit is saved by the
+ *  form that shows it, so nothing stood where its button is; confirmOpen and confirmText are what a screen shows. */
+const CONFIRMS = /^(?:on)?[cC]onfirm(?:$|[A-Z])|V\dConfirm[A-Z]/;
+const SENDS_NOTHING = /Edit(?:$|[A-Z])|(?:Open|Text|Label|Title|Copy|Error)$/;
+/** A second tap on Review landed on Confirm, which had just taken its place, and sent money (11 fixes, 23 to 26 Dec 2026). */
+const unguardedConfirm = problem({
+  tap: "This button sends as soon as it is tapped, and it can appear right under a finger that is still tapping: a double tap would approve what nobody has read. Hold it in <Guarded step={…}>, <WalletSheet> or <CtaBar approves={…}> (components/wallet/WalletKit.tsx).",
+  name: "This hands a confirm… action on under a name that does not say so, and then nothing checks the button it ends up on. Call it confirm… here too.",
+}, context => {
+  const variable = node => {
+    for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) if (scope.set.has(node.name)) return scope.set.get(node.name);
+  };
+  const said = node => node?.type === "Identifier" || node?.type === "JSXIdentifier" ? node.name : node?.type === "Literal" ? String(node.value) : "";
+  const confirms = name => CONFIRMS.test(name) && !SENDS_NOTHING.test(name);
+  /** The variable a function is kept in: function f() {}, const f = () => {}, const f = useCallback(() => {}). */
+  const kept = fn => {
+    if (fn.id) return context.sourceCode.getDeclaredVariables(fn)[0];
+    const holder = fn.parent.type === "CallExpression" && /^use(?:Callback|EffectEvent)$/.test(said(fn.parent.callee)) ? fn.parent.parent : fn.parent;
+    return holder.type === "VariableDeclarator" && holder.id.type === "Identifier" ? context.sourceCode.getDeclaredVariables(holder)[0] : undefined;
+  };
+  const uses = found => found.references.filter(ref => ref.isRead()).map(ref => ref.identifier);
+  /** <Guarded>, <WalletSheet>, <CtaBar approves={…}> or an element with {...usePressGuard(…)}. */
+  const guards = ({ openingElement: { name, attributes } }) => ["Guarded", "WalletSheet"].includes(said(name))
+    || said(name) === "CtaBar" && attributes.some(item => said(item.name) === "approves")
+    || attributes.some(item => item.type === "JSXSpreadAttribute" && [item.argument, ...item.argument.type === "Identifier" ? variable(item.argument)?.defs.map(def => def.node.init) ?? [] : []]
+      .some(from => said(from?.callee) === "usePressGuard"));
+  /** Whether every place this is drawn lies in a guard: also a button kept in a variable, or drawn by a function of this file. */
+  const guarded = (node, trail = new Set()) => {
+    if (trail.has(node)) return true;
+    trail.add(node);
+    for (let at = node; at; at = at.parent) {
+      if (at.type === "JSXElement" && guards(at)) return true;
+      const found = at.type === "VariableDeclarator" && at.id.type === "Identifier" ? context.sourceCode.getDeclaredVariables(at)[0]
+        : at.type === "AssignmentExpression" && at.left.type === "Identifier" ? variable(at.left) : FUNCTION.test(at.type) ? kept(at) : undefined;
+      if (found) return uses(found).length > 0 && uses(found).every(use => guarded(use, trail));
+    }
+    return false;
+  };
+  const followed = new Set(), told = new Set();
+  const tell = (node, messageId) => { if (!told.has(node)) { told.add(node); context.report({ node, messageId }); } };
+  /** From the action up to the button that runs it, through the functions of this file that call it. */
+  const follow = start => {
+    for (let at = start; at.parent; at = at.parent) {
+      const { parent } = at;
+      // Handed on by name: the file that calls it is checked in its turn.
+      if (parent.type === "Property" && parent.value === at) { if (!confirms(said(parent.key))) tell(parent, "name"); return; }
+      if (parent.type === "JSXAttribute") {
+        const name = said(parent.name);
+        if (confirms(name)) return;
+        if (!/^(?:on[A-Z]|action$|formAction$)/.test(name)) {
+          // title={copy.confirm} is a word, not an action.
+          if (at.expression !== start || start.type === "Identifier" || /actions?$/i.test(said(start.object))) tell(parent, "name");
+          return;
+        }
+        // A switch shows what it is set to, and one more tap sets it back.
+        const isSwitch = parent.parent.attributes.some(item => said(item.name) === "role" && said(item.value) === "switch");
+        if (!isSwitch && !guarded(parent.parent.parent)) tell(parent, "tap");
+        return;
+      }
+      // What runs by itself is under no finger.
+      if (parent.type === "CallExpression" && /^use(?:Layout)?Effect$/.test(said(parent.callee)) && parent.arguments[0] === at) return;
+      const found = FUNCTION.test(parent.type) ? kept(parent) : undefined;
+      if (!found) continue;
+      if (!followed.has(found)) { followed.add(found); uses(found).forEach(follow); }
+      return;
+    }
+  };
+  return {
+    // actions.confirmGift
+    MemberExpression(node) { if (!node.computed && confirms(said(node.property)) && said(node.object) !== "window") follow(node); },
+    // An imported action, one given to this component, or a function of this file: a review drawn from what the screen holds
+    // sends with an action that is not called confirm… (components/DisasterPartnersV4.tsx).
+    Identifier(node) {
+      if (!confirms(node.name) || node.parent.type === "MemberExpression" && node.parent.property === node) return;
+      const found = variable(node);
+      if (!found?.references.some(ref => ref.identifier === node && !ref.init)) return;
+      if (found.defs.some(def => def.type === "ImportBinding" ? /actions?$/.test(def.parent.source.value) : ["Parameter", "FunctionName"].includes(def.type) || FUNCTION.test(def.node.init?.type)
+        || said(def.node.init?.callee) === "useCallback" || def.node.id?.type === "ObjectPattern" && /actions?$/i.test(said(def.node.init) || said(def.node.init?.property)))) follow(node);
+    },
+  };
+});
+
 const salapi = {
-  rules: { "setting-owner": settingOwner, "raw-error-text": rawErrorText, "untranslated-text": untranslatedText, "date-time-zone": dateTimeZone, "unread-as-empty": unreadAsEmpty },
+  rules: { "setting-owner": settingOwner, "raw-error-text": rawErrorText, "untranslated-text": untranslatedText, "date-time-zone": dateTimeZone, "unread-as-empty": unreadAsEmpty,
+    "unguarded-confirm": unguardedConfirm },
 };
 export default salapi;

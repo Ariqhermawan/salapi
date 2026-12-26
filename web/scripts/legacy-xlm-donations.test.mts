@@ -484,6 +484,7 @@ function campaignScreenRequire(state: ReturnType<typeof hooks>, locale: Locale, 
       if (name === "@/app/campaign-actions") return new Proxy({}, { get: () => forbidden("action") });
       if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord: forbidden("action") };
       if (name === "@/app/campaign-saved-actions") return { readAccountSavedCampaigns: forbidden("action"), setAccountSavedCampaign: forbidden("action") };
+      if (name === "@/components/PressGuard") return { Guarded: "div" };
       if (name.endsWith(".module.css")) return { default: {} };
       throw new Error(`Unexpected CampaignScreen dependency ${name}`);
   };
@@ -640,6 +641,7 @@ function d5Screen(campaign: RecurringCampaign, options: { donationsClosed: boole
     if (name === "react") return state.react;
     if (name === "next/link") return { default: "Link" };
     if (name === "@/components/ui/kit") return { Ico: new Proxy({}, { get: () => () => null }), T: {}, Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };
+    if (name === "@/components/PressGuard") return { Guarded: "div" };
     if (name === "@/components/ui/SubmissionStatusPanel") return { default: "SubmissionStatusPanel" };
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
     if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, run: forbidden("submission") }) };

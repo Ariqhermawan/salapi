@@ -362,6 +362,7 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "@/components/CampaignDonorActivity") return { default: "CampaignDonorActivity" };
       if (name === "@/components/OrganizerProfileLink") return { default: "OrganizerProfileLink" };
       if (name === "@/components/CampaignUpdateSubscription") return { default: "CampaignUpdateSubscription" };
+      if (name === "@/components/PressGuard") return { Guarded: "div" };
       if (name === "@/components/CampaignOrganizerUpdates") return { default: "CampaignOrganizerUpdates" };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/components/ui/kit") return { Ico: new Proxy({}, { get: () => () => null }), T: {}, Btn: "Btn", Card: "Card", PoweredByStellar: "PoweredByStellar" };

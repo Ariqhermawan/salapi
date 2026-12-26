@@ -272,6 +272,11 @@
       "count": 6
     }
   },
+  "components/screens/CirclesDonateScreen.tsx": {
+    "salapi/unguarded-confirm": {
+      "count": 1
+    }
+  },
   "components/screens/CirclesOrganizerScreen.tsx": {
     "salapi/untranslated-text": {
       "count": 35
@@ -292,6 +297,11 @@
   },
   "components/screens/OrganizerProfileScreen.tsx": {
     "salapi/setting-owner": {
+      "count": 1
+    }
+  },
+  "components/screens/PaluwaganScreen.tsx": {
+    "salapi/unguarded-confirm": {
       "count": 1
     }
   },
@@ -352,6 +362,9 @@
     "salapi/setting-owner": {
       "count": 2
     },
+    "salapi/unguarded-confirm": {
+      "count": 1
+    },
     "salapi/untranslated-text": {
       "count": 57
     }
@@ -391,6 +404,9 @@
     }
   },
   "components/screens/SavingsScreen.tsx": {
+    "salapi/unguarded-confirm": {
+      "count": 1
+    },
     "salapi/untranslated-text": {
       "count": 2
     }

@@ -17,6 +17,7 @@ import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { xlmNowFigure } from "@/lib/xlm-dollars";
 import styles from "./DisasterPartnersV4.module.css";
+import { Guarded } from "@/components/PressGuard";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Assignment = { first: string; second: string; first_accepted: boolean; second_accepted: boolean };
@@ -256,10 +257,10 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
         <p>{copy("Review the on-chain proposal before either guardian approval.")}</p>
       </>
         : <p>{copy("Your authenticated Testnet wallet will accept the assignment for")} <b>{review.releaseId}</b>. {copy("The contract checks that this wallet matches one of the two assigned addresses.")}</p>}
-      <div className={styles.reviewActions}>
+      <Guarded className={styles.reviewActions} step={review.kind}>
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => setReview(null)}>{copy("Back")}</button>
         <button type="button" className={styles.primary} disabled={busy} onClick={() => void confirm()}>{busy ? copy("Submitting…") : copy("Confirm on Testnet")}</button>
-      </div>
+      </Guarded>
     </div>}
     {error && <p className={styles.error} role="alert">{error}</p>}
     {receipt && <p className={styles.receipt} role="status">{copy("Transaction confirmed.")} <a href={receipt} target="_blank" rel="noopener noreferrer">{copy("View on Stellar Expert")}</a></p>}

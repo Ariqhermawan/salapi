@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { readyBar } from "./helpers";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase";
 import { VAULT_HIDDEN } from "../lib/vault-key";
 
@@ -217,7 +218,7 @@ test("phase `default`: a guardian's control on /vault names usdc-v4", async ({ p
   const controls = page.getByRole("region", { name: "Disaster Vault controls" });
   await expect(controls.getByText("$8.0307692", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Propose unpause", exact: true }).click();
-  await page.getByRole("button", { name: "Confirm control", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Confirm control", exact: true }).click();
   await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
   expect(calls.filter(call => call.name === "disasterV4Control").map(call => call.args)).toEqual([["Unpause", "usdc-v4"]]);
 });
@@ -248,7 +249,7 @@ test("phase `default`: /vault/legacy-v4 is CB76's archive in dollars only, takes
   await expect(page).toHaveURL(/\/vault\/legacy-v4\?tab=progress$/);
   await page.getByText("On-chain approvals and guardian controls", { exact: true }).click();
   await page.getByRole("button", { name: "Propose unpause", exact: true }).click();
-  await page.getByRole("button", { name: "Confirm control", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Confirm control", exact: true }).click();
   await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
   expect(calls.filter(call => call.name === "disasterV4Control").map(call => call.args)).toEqual([["Unpause", "legacy-v4"]]);
 });

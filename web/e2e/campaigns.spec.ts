@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { readyBar } from "./helpers";
 
 const wallets = [
   "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y",
@@ -179,12 +180,12 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(review.getByRole("checkbox", { name: /Show my available/ })).toBeDisabled();
     await expect(review.getByRole("button", { name: "Confirm Testnet donation", exact: true })).toBeEnabled();
     expect(writes).toHaveLength(0);
-    await review.getByRole("button", { name: "Change amount", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Change amount", exact: true }).click();
     await expect(page.getByLabel("Amount · USD", { exact: true })).toBeFocused();
     await expect(page.getByLabel("Amount · USD", { exact: true })).toHaveValue("6.50");
     expect(writes).toHaveLength(0);
     await continueDonationReview(page);
-    await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
     const receipt = page.getByTestId("d4-donation-receipt");
     await expect(receipt).toBeVisible();
     await expect(receipt.getByRole("heading", { name: "Test a donation" })).toBeFocused();
@@ -211,7 +212,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await fixture(page, { viewer: wallets[2], donationHash: "local-fixture-without-a-stellar-hash" });
     await openDonationAmount(page, "5");
     await continueDonationReview(page);
-    await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm Testnet donation", exact: true }).click();
     await expect(page.getByTestId("d4-donation-receipt")).toHaveCount(0);
     await expect(page.getByTestId("d4-donation-amount").getByRole("alert")
       .filter({ hasText: "did not include a verifiable Stellar Testnet transaction hash" })).toBeVisible();
@@ -236,7 +237,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(page.getByRole("heading", { name: "Local preview donation fixture" })).toBeVisible();
     await openDonationAmount(page, "5");
     await continueDonationReview(page);
-    await page.getByTestId("d4-donation-review").getByRole("button", { name: "Confirm local example", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm local example", exact: true }).click();
     const receipt = page.getByTestId("d4-donation-receipt");
     await expect(receipt).toBeVisible();
     await expect(receipt).toContainText("Local simulation only. No wallet was called, no tokens moved, and no on-chain transaction exists.");
@@ -260,7 +261,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
       const card = stage.getByTestId("d4-donation-review-card");
       const actions = stage.getByTestId("d4-donation-review-actions");
       const confirm = actions.getByRole("button", { name: "Confirm Testnet donation", exact: true });
-      const change = actions.getByRole("button", { name: "Change amount", exact: true });
+      const change = readyBar(page).getByRole("button", { name: "Change amount", exact: true });
       await expect(card.getByRole("heading", { name: "Review before sending" })).toBeInViewport();
       await expect(card).toContainText("UI fixture cause");
       await expect(card).toContainText("178.4615385 Testnet XLM");
@@ -378,7 +379,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(page.getByRole("dialog")).toContainText("cannot be changed"); expect(writes).toHaveLength(0);
     expect(preparations).toHaveLength(1);
     expect(preparations[0]).toMatchObject({ kind: "create", input: { title: "Test release", creatorCut: "5.25", beneficiary: wallets[1], approvers: wallets } });
-    await page.getByRole("button", { name: "Confirm transaction", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm transaction", exact: true }).click();
     await expect(page.getByRole("link", { name: "Open created cause #2" })).toBeVisible();
     expect(writes).toEqual([{ name: "campaignCreate", args: ["11111111-1111-4111-8111-111111111111"] }]);
   });
@@ -439,7 +440,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await page.getByRole("tab", { name: "Proof", exact: true }).click();
     await page.getByRole("button", { name: "Claim full refund" }).click();
     await expect(page.getByRole("dialog")).toContainText("30 Testnet XLM");
-    await page.getByRole("button", { name: "Confirm transaction", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Confirm transaction", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Testnet transaction confirmed" })).toBeVisible();
     expect(preparations).toMatchObject([{ kind: "refund", campaignId: "1" }]);
     expect(writes).toEqual([{ name: "campaignRefund", args: ["11111111-1111-4111-8111-111111111111"] }]);

@@ -28,6 +28,7 @@ import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { causeStoryStart } from "@/lib/cause-v2-view";
 import { failureSentence } from "@/lib/spend-check";
 import styles from "./CauseV1DetailSource.module.css";
+import { Guarded } from "@/components/PressGuard";
 
 type DetailTab = "Story" | "Activity" | "Proof" | "Reviews";
 type Metadata = {
@@ -827,8 +828,10 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <p>{`Network fee · ${ratingPreview.feeStroops} stroops`}</p>
         {ratingPreview.comment && <p>{ratingPreview.comment}</p>}
         {ratingError && <p role="alert">{balanceMessage(locale, ratingError)}</p>}
-        <button type="button" className={`${styles.sheetButton} ${styles.sheetPrimary} ${styles.sheetWide}`} disabled={ratingBusy} onClick={() => void confirmRating()}>{ratingBusy ? "Confirming…" : "Confirm rating"}</button>
-        <button type="button" className={`${styles.sheetButton} ${styles.sheetWide}`} onClick={() => void closeRating()}>Go back</button>
+        <Guarded className={styles.sheetActions}>
+          <button type="button" className={`${styles.sheetButton} ${styles.sheetPrimary} ${styles.sheetWide}`} disabled={ratingBusy} onClick={() => void confirmRating()}>{ratingBusy ? "Confirming…" : "Confirm rating"}</button>
+          <button type="button" className={`${styles.sheetButton} ${styles.sheetWide}`} onClick={() => void closeRating()}>Go back</button>
+        </Guarded>
       </> : <>
         <div className={styles.ratingContext}>
           <strong className="sl-cause-title">{campaign.title}</strong>

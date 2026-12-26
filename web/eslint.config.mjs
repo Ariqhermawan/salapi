@@ -37,6 +37,8 @@ const eslintConfig = defineConfig([
     rules: { "salapi/setting-owner": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.ts"], ignores: teamOnly, plugins: { salapi },
     rules: { "salapi/raw-error-text": "error", "salapi/date-time-zone": "error", "salapi/unread-as-empty": "error" } },
+  // Also on the team's pages: Sprint 2 settlement sends real Testnet USDC.
+  { files: ["app/**/*.tsx", "components/**/*.tsx"], plugins: { salapi }, rules: { "salapi/unguarded-confirm": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"], ignores: teamOnly, rules: {
     "no-restricted-globals": ["error", ...windowScroll.map(name => ({ name, message: scrollMessage }))],
     "no-restricted-properties": ["error", ...windowScroll.map(property => ({ object: "window", property, message: scrollMessage }))],
