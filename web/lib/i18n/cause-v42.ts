@@ -453,6 +453,10 @@ export const CAUSE_V42_COPY = {
   "The tip could not be prepared. Nothing was sent.": ["Hindi maihanda ang tip. Walang na-send.", "Tip gagal disiapkan. Tidak ada yang dikirim.", "Chưa chuẩn bị được tip. Chưa có gì được gửi."],
   "Tips are unavailable right now. Nothing was prepared.": ["Hindi available ang tip ngayon. Walang inihanda.", "Tip sedang tidak tersedia. Belum ada yang disiapkan.", "Hiện chưa thể tặng tip. Chưa có gì được chuẩn bị."],
   "Check tip": ["I-check ang tip", "Cek tip", "Kiểm tra tip"],
+  "An earlier tip is still being checked. This {amount} tip was not sent.": ["Chine-check pa ang naunang tip. Hindi na-send ang {amount} tip na ito.", "Tip sebelumnya masih dicek. Tip {amount} ini belum terkirim.", "Tip trước vẫn đang được kiểm tra. Tip {amount} này chưa được gửi."],
+  "Check earlier tip": ["I-check ang nauna", "Cek tip sebelumnya", "Kiểm tra tip trước"],
+  "Your earlier tip went through. This {amount} tip was not sent.": ["Na-send na ang naunang tip mo. Hindi na-send ang {amount} tip na ito.", "Tip sebelumnya sudah terkirim. Tip {amount} ini belum terkirim.", "Tip trước của bạn đã được gửi. Tip {amount} này chưa được gửi."],
+  "Your earlier tip was not sent. This {amount} tip was not sent either.": ["Hindi na-send ang naunang tip mo. Hindi rin na-send ang {amount} tip na ito.", "Tip sebelumnya tidak terkirim. Tip {amount} ini juga belum terkirim.", "Tip trước của bạn chưa được gửi. Tip {amount} này cũng chưa được gửi."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type CauseCopyKey = keyof typeof CAUSE_V42_COPY;

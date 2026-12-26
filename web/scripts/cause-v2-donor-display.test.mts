@@ -67,6 +67,7 @@ const PREVIEW = { ok: true, campaignId: "4", intentId: INTENT, title: "Roofs for
 const expiry = () => new Date(Date.now() + 120_000).toISOString();
 const ORGANIZER = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
 const TIP_TX = "d".repeat(64);
+const OTHER_TX = "e".repeat(64);
 /** A USDC cause's prepared donation: the contract's exact split of the typed dollars (lib/cause-v2-view.ts). */
 function usdcPreview(amountUsd: string, organizerFeeBps: number) {
   const split = causeV2View.causeDonateScreenSplit(Math.round(Number(amountUsd) * 100), organizerFeeBps)!;
@@ -75,7 +76,7 @@ function usdcPreview(amountUsd: string, organizerFeeBps: number) {
 }
 /** The tip actions (app/organizer-tip-actions.ts) as a test sets them; unset parts answer like a working Testnet. */
 type Tips = { available?: boolean; prepare?: (usd: string, showUsername: boolean) => unknown; confirm?: (intentId: string) => unknown;
-  check?: () => unknown };
+  check?: (intentId: string, hash: string) => unknown };
 
 const TX = "c".repeat(64);
 /** The tab's sessionStorage, shared by the donate steps and the cause page opened after them. */
@@ -204,7 +205,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
         calls.tipConfirms.push([intentId, asset, wallet, showUsername]); calls.order.push(`tip ${intentId}`);
         return tips.confirm ? tips.confirm(intentId) : { ok: true, hash: TIP_TX, tipId: "tip-row-1", routed: true };
       },
-      async checkSubmittedOrganizerTip() { calls.tipChecks++; return tips.check ? tips.check() : { ok: true }; },
+      async checkSubmittedOrganizerTip(intentId: string, hash: string) { calls.tipChecks++; return tips.check ? tips.check(intentId, hash) : { ok: true }; },
     },
     "@/components/cause/DonateTipSheet": { default: stubs.DonateTipBody, TipSplitLine },
     "@/components/UsernameOnboarding": { default: stubs.UsernameOnboarding },
@@ -730,6 +731,48 @@ test("a tip whose status could not be read (pending, no hash) is unknown: no Sen
   assert.equal(all.find(node => node.props["data-testid"] === "cause-v2-tip-retry"), undefined, "no Send tip while it may have gone");
   assert.equal(ui.calls.tipChecks, 0);
   assert.notEqual(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined, "the marker blocks another tip");
+});
+
+test("a submitted tip that never landed reads as not sent once Stellar says so, and may be sent again", async () => {
+  let checks = 0;
+  const ui = review({ usdc: true, handle: "rina_p", tips: { confirm: () => ({ ok: false, pending: true, hash: TIP_TX, error: "Still settling." }),
+    check: () => checks++ === 0 ? { ok: false, pending: true, hash: TIP_TX, error: "Still settling." }
+      : { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." } } });
+  await ui.addTip("1");
+  await ui.confirm();
+  let all = await ui.settle();
+  assert.equal(ui.tipStatus(all)?.props["data-state"], "pending");
+  (all.find(node => node.props["data-testid"] === "cause-v2-tip-check")!.props.onClick as () => void)();
+  all = await ui.settle();
+  assert.equal(text(ui.tipStatus(all)), "Tip not sentThis transaction expired before it reached Testnet. Nothing was sent.Send tip");
+  assert.equal(ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER)), undefined);
+});
+
+// 26 Dec 2026: Review refuses a new tip while an earlier one to the same organizer has no known result. The screen said only
+// "failed" with Send tip, which was refused again each time.
+test("an earlier tip whose result nobody knows is checked here first, and its result is never the new tip's", async () => {
+  const receiptId = "33333333-3333-4333-8333-333333333333", held = { ok: false, pending: true, hash: OTHER_TX, receiptId, error: "An earlier transfer is still being checked. Nothing new was sent." };
+  const tipTx = { ok: true, hash: OTHER_TX }, expired = { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." };
+  for (const [answer, said] of [[tipTx, "Your earlier tip went through. This $1 tip was not sent."], [expired, "Your earlier tip was not sent. This $1 tip was not sent either."]] as const) {
+    let known = false;
+    const ui = review({ usdc: true, handle: "rina_p", tips: { check: (...asked) => { assert.deepEqual(asked, [receiptId, OTHER_TX]); return known ? answer : { ok: false, pending: true, hash: OTHER_TX, error: "Unknown" }; },
+      prepare: (_usd, showUsername) => known ? { ok: true, intentId: "tip-new", asset: "USDC", amountUnits: "10000000", recipient: ORGANIZER, showUsername, sender: "GDONORWALLET" } : held } });
+    const marker = () => ui.session.map.get(organizerTip.unresolvedTipKey(OWNER, ORGANIZER));
+    const press = async (id: string) => { (nodes(ui.tipStatus(await ui.settle()) as React.ReactElement).find(node => node.props["data-testid"] === id)!.props.onClick as () => void)(); return ui.settle(); };
+    await ui.addTip("1");
+    await ui.confirm();
+    const waiting = "Tip not sentAn earlier tip is still being checked. This $1 tip was not sent.Check earlier tip";
+    assert.equal(text(ui.tipStatus(await ui.settle())), waiting);
+    assert.deepEqual(plain(JSON.parse(marker()!)), { intentId: receiptId, hash: OTHER_TX }, "the organizer's profile offers the same check");
+    // Still unknown: nothing changes, and there is no Send tip.
+    assert.equal(text(ui.tipStatus(await press("cause-v2-tip-check"))), waiting);
+    known = true;
+    assert.equal(text(ui.tipStatus(await press("cause-v2-tip-check"))), `Tip not sent${said}Send tip`);
+    assert.equal(marker(), undefined);
+    assert.deepEqual(ui.calls.tipConfirms, [], "nothing was sent for the new tip yet");
+    assert.equal(ui.tipStatus(await press("cause-v2-tip-retry"))?.props["data-state"], "sent");
+    assert.deepEqual(plain(ui.calls.tipConfirms.map(args => args[0])), ["tip-new"]);
+  }
 });
 
 test("a prepared tip that is not the one chosen is given up and never confirmed", async () => {

@@ -24,5 +24,5 @@ export default function WithdrawalFees({ units, fees, amount }: { units: string;
     : organizer === null ? null : c(fees.returned ? "Fees: Salapi 2% {salapi} · {organizer} back to donors" : "Fees: Salapi 2% {salapi} · organizer {organizer}", { salapi, organizer });
   // A large amount wraps between the two fees, never inside one.
   return <p className={styles.fees} data-testid="withdrawal-fees">{text?.split(" · ").map((part, index) => <Fragment key={index}>{index ? " · " : null}<span>{part}</span></Fragment>)
-    ?? c("The fees of this withdrawal can't be shown right now.")}</p>;
+    ?? c("These fees can't be shown right now.")}</p>;
 }

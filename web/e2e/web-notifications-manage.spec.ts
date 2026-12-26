@@ -154,8 +154,8 @@ test("the fees of a withdrawal take one line on a small phone in every language,
   const row = { kind: "out", at: Date.UTC(2026, 11, 20, 8), note: "Tents and rope", hash: "a".repeat(64) }, usual = { units: "14000000000", fees: { salapi: "297900000", organizer: "595700000" } };
   await answerHistory(page, () => [{ ...row, id: "out:3", ...usual }, { ...row, id: "out:2", ...usual, returned: true, fees: { ...usual.fees, returned: true } }, { ...row, id: "out:1", units: usual.units },
     { ...row, id: "out:0", units: "1234567890000", fees: { salapi: "26266340000", organizer: "52532680000" } }]);
-  // `card`: the list's width inside the card of a cause's own page. `inset`: from the row's text to the fees.
-  for (const { width, card, inset, web } of [{ width: 360, inset: -48 }, { width: 360, card: 286, inset: -48 }, { width: 390, inset: 0 }, { width: 1366, inset: 0, web: true }]) {
+  // `card`: the list's width inside the card of a cause's own page (286px), less 10px: letters are a little wider on Linux and phones than on Windows. `inset`: from the row's text to the fees.
+  for (const { width, card, inset, web } of [{ width: 360, inset: -48 }, { width: 360, card: 276, inset: -48 }, { width: 390, inset: 0 }, { width: 1366, inset: 0, web: true }]) {
     if (web) await webOn(page, baseURL!);
     await page.setViewportSize({ width, height: 768 });
     for (const locale of ["en", "tl", "id", "vi"]) {

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { causeCopy } from "../lib/i18n/cause-v42";
 import { openDonate, readyDonate, tapThrough } from "./helpers";
 
 // DESIGN.md PR-09: donating to a USDC cause on the real `/donate/v3-90001` routes (the dev/CI harness twin [C21]). The
@@ -299,6 +300,64 @@ test("USDC cause: a tip whose Confirm answers with an earlier submission is chec
     await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
     await page.evaluate(() => sessionStorage.clear());
   }
+});
+
+// 26 Dec 2026: while an earlier tip to this organizer has no known result, the new one is not sent. The screen offered only
+// Send tip, refused again each time; it now offers the earlier tip's check, whose result is never taken for the new tip's.
+for (const locale of ["en", "tl", "id", "vi"] as const) test(`USDC cause: an earlier tip nobody knows about is checked first, then the new tip can be sent (${locale})`, async ({ page, baseURL }, testInfo) => {
+  const t = causeCopy(locale), organizer = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY", amount = "$1";
+  const earlier = "33333333-3333-4333-8333-333333333333", earlierHash = "e".repeat(64);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await wallet(page, baseURL, "500000000");
+  await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+  const replies: Record<string, unknown> = { ...answers, organizerTipsAvailable: true, causeDonorCommentState: { ok: true, status: "open", own: [] },
+    prepareOrganizerTip: { ok: false, pending: true, hash: earlierHash, receiptId: earlier, error: "An earlier transfer is still being checked. Nothing new was sent." },
+    checkSubmittedOrganizerTip: { ok: false, expired: true, error: "This transaction expired before it reached Testnet. Nothing was sent." },
+    confirmOrganizerTip: { ok: true, hash: "f".repeat(64), tipId: "tip-row-1", routed: true } };
+  const calls = await mockActions(page, replies);
+  await openDonate(page, "/donate/v3-90001");
+  await page.getByTestId("cause-v2-donation-amount").fill("10");
+  await page.getByTestId("cause-v2-tip-pill").click();
+  await page.getByTestId("cause-v2-tip-amount").fill("1");
+  await page.getByTestId("cause-v2-tip-add").click();
+  await readyDonate(page).click();
+  // The card's buttons, from when a press on them counts (components/PressGuard.tsx).
+  const status = page.getByTestId("cause-v2-tip-status"), ready = page.locator('[data-ready][data-testid="cause-v2-tip-status"]');
+  const check = ready.getByTestId("cause-v2-tip-check"), send = ready.getByTestId("cause-v2-tip-retry");
+  /** Every word inside the card and the card inside the screen, which does not scroll, on a short and a usual phone. */
+  const fits = async (name: string) => {
+    await page.locator('[data-testid="cause-v2-donation-status"] figure > div').evaluate(photo => photo.removeAttribute("data-bare"));
+    for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => status.evaluate(card => {
+        const box = card.getBoundingClientRect(), main = document.getElementById("app-content")!;
+        return [...card.querySelectorAll<HTMLElement>("strong, small, button")].every(part => { const at = part.getBoundingClientRect();
+          return at.top >= box.top && at.bottom <= box.bottom && at.left >= box.left && at.right <= box.right; })
+          && box.left >= 0 && box.right <= innerWidth && main.scrollHeight <= main.clientHeight;
+      }), `${name} ${size.width}`).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`tip-${name}-${locale}-${size.width}x${size.height}.png`) });
+    }
+  };
+  await expect(status).toHaveText(t("Tip not sent") + t("An earlier tip is still being checked. This {amount} tip was not sent.", { amount }) + t("Check earlier tip"));
+  await expect(status.getByTestId("cause-v2-tip-retry")).toHaveCount(0);
+  await fits("earlier");
+  await check.click();
+  await expect(status).toHaveText(t("Tip not sent") + t("Your earlier tip was not sent. This {amount} tip was not sent either.", { amount }) + t("Send tip"));
+  await fits("earlier-gone");
+  // Refused once more, and this time the earlier one went through: the new amount still reads as not sent, until it is.
+  await send.click();
+  await expect(check).toBeVisible();
+  replies.checkSubmittedOrganizerTip = { ok: true, hash: earlierHash, link, tipId: null };
+  await check.click();
+  await expect(status).toHaveText(t("Tip not sent") + t("Your earlier tip went through. This {amount} tip was not sent.", { amount }) + t("Send tip"));
+  await fits("earlier-sent");
+  expect(calls.filter(call => call.name === "checkSubmittedOrganizerTip").map(call => call.args)).toEqual([[earlier, earlierHash], [earlier, earlierHash]]);
+  expect(calls.filter(call => call.name === "confirmOrganizerTip")).toEqual([]);
+  replies.prepareOrganizerTip = { ok: true, intentId: "tip-new", asset: "USDC", amountUnits: "10000000", recipient: organizer, showUsername: true, sender: "GDONOR" };
+  await send.click();
+  await expect(status).toHaveAttribute("data-state", "sent");
+  expect(calls.filter(call => call.name === "confirmOrganizerTip").map(call => call.args)).toEqual([["tip-new", "USDC", organizer, true]]);
+  expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
 });
 
 // Ariq, 20 Dec 2026 ("gambar 2 dan 3 itu masi bisa di scroll harus nya engga"): Thank you with a tip line and the comment
