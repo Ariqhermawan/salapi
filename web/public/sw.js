@@ -56,13 +56,13 @@ const offlinePage = () => new Response(OFFLINE_HTML, {
 });
 // With signal but no working data (a finished data package) a page request neither answers nor fails. After this long
 // without an answer the offline page comes, with its Try again. Only the wait for the answer counts, not the page itself.
+// The request is let go then: the browser holds the next one for the same address behind one that is still open, so Try
+// again met 15 more seconds of silence from a server that was well again.
 const PAGE_WAIT_MS = 15_000;
 const openPage = (request) => {
-  let wait;
-  return Promise.race([
-    fetch(request),
-    new Promise((_, giveUp) => { wait = setTimeout(giveUp, PAGE_WAIT_MS); }),
-  ]).catch(offlinePage).finally(() => clearTimeout(wait));
+  const stop = new AbortController();
+  const wait = setTimeout(() => stop.abort(), PAGE_WAIT_MS);
+  return fetch(request, { signal: stop.signal }).catch(offlinePage).finally(() => clearTimeout(wait));
 };
 
 // Cold start of the app on an Android phone (owner, 27 Dec 2026: about 3 s of a still logo before Home). /app is answered

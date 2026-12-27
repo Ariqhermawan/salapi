@@ -33,6 +33,7 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
   const asked: unknown[] = [];
   const writes: { cache: string; url: string }[] = [];
   const deleted: string[] = [];
+  const letGo: string[] = []; // requests given up on, so the next one for that address is not held behind them
   const lifecycle: string[] = [];
   const handlers = {} as Record<string, (event: FetchEvent & LifecycleEvent) => void>;
   const key = (value: string | { url: string }) => new URL(typeof value === "string" ? value : value.url, ORIGIN).href;
@@ -41,7 +42,7 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
     return stores.get(name)!;
   };
   runInNewContext(source, {
-    URL, Response, Headers,
+    URL, Response, Headers, AbortController,
     Request: class { url: string; cache?: string; constructor(path: string, init?: { cache?: string }) { this.url = key(path); this.cache = init?.cache; } },
     setTimeout(run: () => void, ms: number) { timers.set(++timerId, { run, ms }); return timerId; },
     Date: { now: () => clock.now },
@@ -62,13 +63,14 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
         async get(id: string) { return windows.has(id) ? { id, visibilityState: windows.get(id) } : undefined; },
       },
     },
-    fetch: async (request: { url: string }, init?: { cache?: string }) => {
+    fetch: async (request: { url: string }, init?: { cache?: string; signal?: AbortSignal }) => {
       fetches.push({ url: request.url, cache: init?.cache });
       asked.push(request);
       // A network never answers, or fails, before the browser has named its windows.
       await new Promise(setImmediate);
       if (offline) throw new Error("network unavailable");
-      if (silent) return new Promise<Response>(() => {});
+      init?.signal?.throwIfAborted(); // a real one says so at once, too
+      if (silent) return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => { letGo.push(request.url); reject(init.signal!.reason); }));
       const response = options.answer?.() ?? new Response("fresh public response", { status: options.status ?? 200 });
       answers.push(response);
       return response;
@@ -126,7 +128,7 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
     await pending;
   }
   return {
-    stores, missing, fetches, asked, answers, writes, deleted, lifecycle, timers, windows, clock, kept, fetchEvent, runLifecycle,
+    stores, missing, fetches, asked, answers, writes, deleted, letGo, lifecycle, timers, windows, clock, kept, fetchEvent, runLifecycle,
     setSilent(value: boolean) { silent = value; },
     setOffline(value: boolean) { offline = value; },
     seed(name: string, path: string, body: string) { storeFor(name).set(key(path), new Response(body)); },
@@ -302,8 +304,11 @@ test("a page request that is never answered ends in the reconnect shell after 15
   const page = sw.fetchEvent("/app", { mode: "navigate" });
   const [timer] = sw.timers.values();
   assert.equal(timer?.ms, 15_000, "without a timer the start screen waits for good");
+  await new Promise(setImmediate);
+  assert.deepEqual(sw.letGo, []);
   timer.run();
   assert.match(await (await page)!.text(), /You're offline/);
+  assert.deepEqual(sw.letGo, [ORIGIN + "/app"], "Try again waits behind a request that is still open");
   assert.deepEqual(sw.writes, []);
 });
 
