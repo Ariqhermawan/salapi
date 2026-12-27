@@ -172,6 +172,8 @@ button.row:disabled { cursor: default; opacity: .6; }
 /* Without room for the four headings they are for screen readers only, and the cards stay apart by 8 px. */
 @container (max-height: 640px) { .tiles[data-panel] { --heads: 4 * 8px; } .tiles[data-panel] .sectionTitle { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } .tiles[data-panel] .sheet { margin-top: 8px; } }
 @media (max-height: 780px) { .tiles:not([data-panel]) { --heads: 4 * 8px; } .tiles:not([data-panel]) .sectionTitle { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } .tiles:not([data-panel]) .sheet { margin-top: 8px; } }
+/* The page of its own, over the tab bar: on a short phone the room under its last card is the bar's alone. */
+@media (max-height: 660px) { .tiles:not([data-panel]) { padding-bottom: 2px; } }
 
 
 /* You in the web version on a computer (owner, board C, 16 Dec 2026): the blue card and Your giving in a column on the
