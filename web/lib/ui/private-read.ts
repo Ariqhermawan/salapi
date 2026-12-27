@@ -5,7 +5,7 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
-import { clearPrivateCache, freshHeaders, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
+import { clearPrivateCache, freshHeaders, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, refreshMoneyReads, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 
 /** How long after a write that names no transaction the balances it dropped are read again behind the screen: a ledger, so
@@ -14,12 +14,13 @@ const READ_AFTER_WRITE_MS = 5_000;
 let readAfterWrite: ReturnType<typeof setTimeout> | undefined;
 /** A money write drops every balance (lib/ui/private-cache.ts). Whatever screen is open, they are read again once the last
  *  write has settled, so going back to Home finds the new balance there, never an empty card (owner's recording, 27 Dec
- *  2026: 1.4 s of it after a gift and its tip). Home reads its own again when it is what is open. */
+ *  2026: 1.4 s of it after a gift and its tip). Home reads its own again when it is what is open. Never Activity: whether a list
+ *  read now has the write in it is not known here (keepActivityAfterWrite looks). */
 function readDroppedBalances(event: Event) {
   const keys = (event as CustomEvent<unknown>).detail;
   if (!Array.isArray(keys) || !keys.includes(PRIVATE_KEYS.homeWallet)) return;
   clearTimeout(readAfterWrite);
-  readAfterWrite = setTimeout(() => { if (document.visibilityState === "visible") void warmPrivateReads().catch(() => {}); }, READ_AFTER_WRITE_MS);
+  readAfterWrite = setTimeout(() => { if (document.visibilityState === "visible") void warmPrivateReads({ activity: false }).catch(() => {}); }, READ_AFTER_WRITE_MS);
 }
 
 let watching = false;
@@ -109,33 +110,34 @@ export async function readForYou(owner: string): Promise<ForYouRead | null> {
 /** The part of Home's wallet card (homeWalletOverview) that is looked at here. */
 type HomeWallet = { ownerId?: string | null; organizer?: true; wallet: { ok?: boolean } };
 /** What Home opens with, read behind another screen: the wallet card, then an organizer's own causes. */
-async function warmHome(owner: string): Promise<void> {
-  const card = readCached<HomeWallet>(owner, PRIVATE_KEYS.homeWallet)?.value
+async function warmHome(owner: string, again: boolean): Promise<void> {
+  const card = (again ? null : readCached<HomeWallet>(owner, PRIVATE_KEYS.homeWallet)?.value)
     ?? await revalidateCached(owner, PRIVATE_KEYS.homeWallet, fresh => readOwnedJson("/api/account/home", fresh) as Promise<HomeWallet>,
       value => value.ownerId === owner && !!value.wallet && value.wallet.ok !== false);
-  if (card.ownerId === owner && card.organizer && !readCached(owner, PRIVATE_KEYS.ownCauses)) await readOwnCauses(owner);
+  if (card.ownerId === owner && card.organizer && (again || !readCached(owner, PRIVATE_KEYS.ownCauses))) await readOwnCauses(owner);
 }
 
 /**
  * Once Home has settled, and after a money write: read what the next tap opens (Home's own card, Activity, the spendable
  * balance, Receive, Profile's card and For you) in the background, as plain GETs (never the Server Action queue), so each opens with the
- * account's real data. Reads that are already kept are skipped; a failure leaves nothing behind and the screen reads as before.
+ * account's real data. Reads that are already kept are skipped, unless `again`; a failure leaves what is kept as it was and the
+ * screen reads as before.
  */
-export async function warmPrivateReads(): Promise<void> {
+export async function warmPrivateReads({ again = false, activity = true } = {}): Promise<void> {
   const owner = await privateCacheOwner();
   if (!owner) return;
-  const keep = ownedBy(owner);
+  const keep = ownedBy(owner), wanted = (key: string) => again || !readCached(owner, key);
   const pending: Promise<unknown>[] = [];
-  if (!readCached(owner, PRIVATE_KEYS.activity))
+  if (activity && wanted(PRIVATE_KEYS.activity))
     pending.push(revalidateCached(owner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh), keep));
-  if (!readCached(owner, PRIVATE_KEYS.spending))
+  if (wanted(PRIVATE_KEYS.spending))
     pending.push(revalidateCached(owner, PRIVATE_KEYS.spending, fresh => readOwnedJson(PRIVATE_KEYS.spending, fresh), keep));
-  if (!readCached(owner, PRIVATE_KEYS.receive))
+  if (wanted(PRIVATE_KEYS.receive))
     pending.push(revalidateCached(owner, PRIVATE_KEYS.receive, fresh => readReceiveState(owner, fresh), keep));
-  if (!readCached(owner, PRIVATE_KEYS.you))
+  if (wanted(PRIVATE_KEYS.you))
     pending.push(revalidateCached(owner, PRIVATE_KEYS.you, fresh => readOwnedJson("/api/account/you", fresh), keep));
-  if (!keptForYou(owner)) pending.push(readForYou(owner));
-  pending.push(warmHome(owner));
+  if (again || !keptForYou(owner)) pending.push(readForYou(owner));
+  pending.push(warmHome(owner, again));
   await Promise.allSettled(pending);
 }
 
@@ -147,8 +149,8 @@ const ACTIVITY_RETRY_MS = 2_500;
  * After a write the network confirmed (`hash`, as the confirm returned it): read Activity again in the background and keep
  * it only once it lists that transaction, so opening Activity next shows it at once. A list from before the write is
  * never kept (the screen then reads as before). Always a fresh read: the server's few-second cache may hold the old list.
- * Then the balances the write dropped are read too, without the wait above: the history service that lists the write is
- * the one that tells the balance. For you's gifts gained one.
+ * Then every balance is read again, also one kept since the write: the history service that lists the write is the one that
+ * tells the balance, so only now is an answer sure to have it. Profile's card and For you gained a gift too.
  */
 export async function keepActivityAfterWrite(hash: unknown): Promise<void> {
   if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return;
@@ -162,7 +164,8 @@ export async function keepActivityAfterWrite(hash: unknown): Promise<void> {
     // writeCached refuses an answer read before a later drop of the key (another write, here or in another tab).
     if (result.items.some(item => item.hash === hash)) {
       writeCached(owner, PRIVATE_KEYS.activity, result, { since });
-      await Promise.allSettled([warmPrivateReads(), readForYou(owner)]);
+      refreshMoneyReads();
+      await warmPrivateReads({ again: true, activity: false });
       return;
     }
   }

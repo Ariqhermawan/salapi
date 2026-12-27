@@ -312,8 +312,12 @@ function PeekPhotos({ cause, next, page, onOpenPage }: { cause: HomeCause; next:
     nudged = true;
     strip.dataset.nudge = "";
   };
+  // For whoever has no swipe (a keyboard, a mouse, a switch): round again after the last. Nothing glides under reduced motion.
+  const strip = useRef<HTMLDivElement>(null);
+  const turn = () => strip.current?.scrollTo({ left: ((at + 1) % total) * strip.current.clientWidth,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   return <div className={styles.photos} data-peek-photo="" data-photo={photos.length ? undefined : "none"}>
-    <div className={styles.strip} tabIndex={-1} data-peek-strip="" onScroll={total > 1 ? onScroll : undefined}>
+    <div ref={strip} className={styles.strip} tabIndex={-1} data-peek-strip="" onScroll={total > 1 ? onScroll : undefined}>
       {!photos.length && <Link {...link} aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {art ? <img className={styles.art} src={art} alt="" /> : null}
@@ -330,7 +334,7 @@ function PeekPhotos({ cause, next, page, onOpenPage }: { cause: HomeCause; next:
       </Link>}
     </div>
     <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
-    {total > 1 && <span className={styles.nth} aria-hidden="true" data-testid="cause-peek-nth">{at + 1}/{total}</span>}
+    {total > 1 && <button type="button" className={styles.nth} aria-label={`${entryCopy(locale, "Next photo")}, ${at + 1}/${total}`} onClick={turn} data-testid="cause-peek-nth">{at + 1}/{total}</button>}
   </div>;
 }
 

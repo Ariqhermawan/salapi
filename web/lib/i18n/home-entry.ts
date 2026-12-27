@@ -129,6 +129,7 @@ export const ENTRY_COPY = {
   "Full page": ["Buong page", "Halaman lengkap", "Trang đầy đủ"],
   "Close": ["Isara", "Tutup", "Đóng"],
   "{n} of {count}": ["{n} sa {count}", "{n} dari {count}", "{n} trên {count}"],
+  "Next photo": ["Susunod na photo", "Foto berikutnya", "Ảnh tiếp theo"],
   "Photo {n} of {total}": ["Photo {n} sa {total}", "Foto {n} dari {total}", "Ảnh {n}/{total}"],
   "Video, {n} of {total}": ["Video, {n} sa {total}", "Video, {n} dari {total}", "Video, {n}/{total}"],
   "{amount} XLM raised": ["{amount} XLM ang nalikom", "{amount} XLM terkumpul", "Đã quyên góp {amount} XLM"],

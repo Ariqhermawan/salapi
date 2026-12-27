@@ -59,9 +59,11 @@ async function causePage(page: Page, baseURL: string, path: string, locale = "en
 
 /** Where Donate's parts stand on the screen, to the pixel. */
 const places = (page: Page) => page.evaluate(() => {
+  // A production build's class names keep only the last part of a development one's: "x_slot", "Screen-module__x__slot".
+  const named = (part: Element, name: string) => [...part.classList].some(each => each.endsWith(`_${name}`));
   const screen = document.querySelector("[data-donate]")!, parts: Record<string, Element | null> = { title: screen.querySelector("header h1") };
-  [...screen.querySelectorAll("section, section button")].filter(part => !part.closest("[class$='__slot']")).forEach((part, i) => { parts[`${i} ${part.tagName}`] = part; });
-  [...screen.querySelectorAll("section [class$='__row']")].forEach((part, i) => { parts[`row ${i}`] = part; });
+  [...screen.querySelectorAll("section, section button")].filter(part => !part.parentElement || !named(part.parentElement, "slot")).forEach((part, i) => { parts[`${i} ${part.tagName}`] = part; });
+  [...screen.querySelectorAll("section *")].filter(part => named(part, "row")).forEach((part, i) => { parts[`row ${i}`] = part; });
   parts.anonymous = screen.querySelector("input[type=checkbox]");
   parts.pay = document.querySelector("[data-pay]");
   parts.button = document.querySelector("[data-pay] > button");
@@ -86,6 +88,7 @@ for (const [locale, width, height] of [["en", 360, 728], ["id", 320, 568], ["tl"
     await expect(frame.getByText("@harness_org")).toBeVisible();
     await page.evaluate(() => Promise.all(document.getAnimations().filter(each => each.effect?.getTiming().iterations !== Infinity).map(each => each.finished.catch(() => {}))));
     const before = await places(page);
+    expect(Object.keys(before), "its rows are measured").toEqual(expect.arrayContaining(["title", "row 0", "row 1", "pay", "button"]));
     await land();
     await expect(page.getByTestId("cause-v2-donation-amount")).toBeVisible();
     await expect(page.getByTestId("cause-v2-balance")).toContainText("$");
@@ -151,7 +154,7 @@ for (const [locale, width, height] of [["en", 360, 728], ["id", 320, 568], ["tl"
     await page.evaluate(path => (window as unknown as { next: { router: { push: (path: string) => void } } }).next.router.push(path), CAUSE);
     const parts = (id: string) => page.evaluate(id => {
       const screen = document.querySelector(`[data-testid="${id}"]`)!, shown = new Map<string, Element | null>();
-      for (const name of ["hero", "title", "organizer", "fee", "funding", "fundingAmounts", "progress", "reach", "story", "cardTitle"]) shown.set(name, screen.querySelector(`[class*="__${name}"]`));
+      for (const name of ["hero", "title", "organizer", "fee", "funding", "fundingAmounts", "progress", "reach", "story", "cardTitle"]) shown.set(name, [...screen.querySelectorAll("*")].find(part => [...part.classList].some(each => each.endsWith(`_${name}`))) ?? null);
       const bar = document.querySelector("[data-cause][class*='ctaBar']");
       [bar, ...bar?.children ?? []].forEach((part, i) => shown.set(`bar ${i}`, part));
       return Object.fromEntries([...shown].map(([name, part]) => {
@@ -166,6 +169,7 @@ for (const [locale, width, height] of [["en", 360, 728], ["id", 320, 568], ["tl"
     await expect(page.locator("[data-cause][class*='ctaBar']")).toHaveCount(1);
     await page.evaluate(() => Promise.all(document.getAnimations().filter(each => each.effect?.getTiming().iterations !== Infinity).map(each => each.finished.catch(() => {}))));
     const before = await parts("cause-detail-loading");
+    expect(Object.values(before).filter(Boolean).length, "its parts are measured").toBeGreaterThan(9);
     await land();
     await expect(page.getByTestId("cause-v2-detail")).toBeVisible();
     await expect(frame).toHaveCount(0);
@@ -191,7 +195,7 @@ for (const from of ["its page", "somewhere else"] as const) {
     const campaign = JSON.parse(body.slice(start, end)) as Record<string, unknown>, contractId = /"contractId":"(C[A-Z0-9]{55})"/.exec(body)![1];
     let reads = 0;
     await page.route("**/api/public/cause-campaign-v3/90001", route => { reads++; return route.fulfill({ json: { ok: true, contractId, campaign: { ...campaign, total: "400000000", netTotal: "372000000", escrow: "372000000", donorCount: 1 } } }); });
-    const fetched = page.waitForRequest(request => new URL(request.url()).pathname === CAUSE && !!request.headers().rsc && request.headers()["next-router-prefetch"] !== "1", { timeout: 15_000 }).then(async request => { await request.response(); return true; }, () => false);
+    const fetched = page.waitForRequest(request => new URL(request.url()).pathname === CAUSE && !!request.headers().rsc && request.headers()["next-router-prefetch"] !== "1", { timeout: 15_000 }).then(async request => { await request.response(); return true; }).catch(() => false);
     if (from === "its page") {
       await page.goto(CAUSE);
       await streamedIn(page);
@@ -210,7 +214,7 @@ for (const from of ["its page", "somewhere else"] as const) {
     await page.evaluate(() => {
       const seen = (window as unknown as { seen: string[] }).seen = [] as string[];
       const look = () => {
-        const now = document.querySelector('[data-testid="cause-detail-loading"]') ? "loading" : document.querySelector('[data-testid="cause-v2-detail"] [class*="__progress"]')?.getAttribute("aria-label");
+        const now = document.querySelector('[data-testid="cause-detail-loading"]') ? "loading" : document.querySelector('[data-testid="cause-v2-detail"] [role="img"][aria-label$="of goal"]')?.getAttribute("aria-label");
         if (now && seen.at(-1) !== now) seen.push(now);
         requestAnimationFrame(look);
       };

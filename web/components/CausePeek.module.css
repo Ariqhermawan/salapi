@@ -81,6 +81,8 @@
 .play { position: absolute; inset: 0; display: grid; width: 48px; height: 48px; margin: auto; place-items: center; border-radius: 999px; background: rgb(14 18 27 / 0.6); color: #fff; }
 /* Which photo of how many, across from the category. */
 .nth { position: absolute; right: 12px; bottom: 12px; min-width: 24px; padding: 2px 9px; border-radius: 999px; background: rgb(14 18 27 / 0.6); color: #fff; font: 500 12px/18px var(--font); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; animation: arrive 180ms ease-out 300ms backwards; }
+/* A finger swipes the photos, and what it touches here is the photo under it; a mouse has no swipe. */
+@media (hover: hover) and (pointer: fine) { .nth { cursor: pointer; pointer-events: auto; } .nth::before { position: absolute; inset: -12px; content: ""; } }
 .chip { animation: arrive 180ms ease-out 300ms backwards; position: absolute; bottom: 12px; left: 16px; max-width: calc(100% - 92px); overflow: hidden; padding: 2px 10px; pointer-events: none; border-radius: 999px; background: #f87525; color: #371c0d; font: 500 12px/18px var(--font); text-overflow: ellipsis; white-space: nowrap; }
 .causeTitle { margin: 16px 0; padding: 0 4px; font: 500 24px/32px var(--font); text-wrap: wrap; }
 /* The whole row opens the page, and a one line title is a 48 px target; the words stay where they were. */

@@ -37,7 +37,8 @@ export const PRIVATE_KEYS = {
   activity: "/api/account/activity",
   spending: "/api/account/spending",
   receive: "/api/account/receive",
-  /** You's @username, wallet address, email and cause counts: nothing a money write changes, so it stays after one. */
+  /** You's @username, wallet address, email, cause counts, and the totals it gave: never a balance, so it stays after a money
+   *  write while the read behind replaces it (lib/ui/private-read.ts keepActivityAfterWrite). */
   you: "you-overview",
   /** You's Your causes tab (lib/owned-causes.ts): what each raised, and what can still be withdrawn. */
   yourCauses: "your-causes",

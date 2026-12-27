@@ -2,7 +2,7 @@
 // (lib/ui/useOwnedAccountRead.ts) and the server's few-second copy of public chain reads (lib/server/shortReadCache.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1064,9 +1064,36 @@ test("after a gift the way back to Home has the new balance: read once the write
   assert.equal(gift.asked.length, before);
 });
 
+test("a balance read before the write was listed never outlives it", async () => {
+  // The history service trails: the read 5 s after the write still answers the balance from before the gift.
+  const answers: Record<string, unknown> = { ...ANSWERS, "/api/account/home": { ...ANSWERS["/api/account/home"], wallet: { usdcUnits: "993400000" } }, "/api/account/you": { ...ANSWERS["/api/account/you"], gifts: 1 } };
+  const listed = deferred<unknown>();
+  const gift = afterWriteRead([() => listed.promise], ownerA, answers);
+  await gift.api.privateCacheOwner();
+  gift.cache.invalidateMoneyReads();
+  const keeping = gift.keep(written);
+  await gift.run();
+  assert.equal(gift.balance(), "993400000");
+  assert.deepEqual([gift.calls.length, gift.kept()], [1, undefined], "a list without the gift is never read ahead, nor kept");
+  // Now it is listed: every figure kept meanwhile is read again, and stays on screen until the new one is here.
+  Object.assign(answers, { "/api/account/home": { ...ANSWERS["/api/account/home"], wallet: { usdcUnits: "953400000" } }, "/api/account/you": { ...ANSWERS["/api/account/you"], gifts: 2 } });
+  gift.asked.length = 0;
+  listed.resolve(page(written));
+  await keeping;
+  assert.equal(gift.balance(), "953400000");
+  assert.equal((gift.cache.readCached(ownerA, "you-overview")?.value as { gifts: number }).gifts, 2, "Profile's totals have the gift");
+  assert.deepEqual(gift.asked.toSorted(), Object.keys(ANSWERS).toSorted(), "one read each");
+  assert.deepEqual(gift.kept(), page(written));
+  // The read that follows finds all of it kept: it ends there.
+  await gift.run();
+  assert.equal(gift.asked.length, 6);
+  assert.equal(gift.waiting(), false);
+});
+
 test("Home's card and For you as GETs name the account the server verified, and stay private", async () => {
   const asked: unknown[] = [];
-  const routes = { home: { "@/app/home-read-actions": { homeWalletOverview: async (fresh: unknown) => { asked.push(fresh); return { ownerId: ownerA }; } } },
+  let card: () => unknown = () => ({ ownerId: ownerA });
+  const routes = { home: { "@/lib/server/homeFirstReads": { homeCard: async (fresh: unknown) => { asked.push(fresh); return card(); } } },
     "for-you": { "@/lib/server/forYou": { readForYouSignals: async () => ({ ok: true, ownerId: ownerA }) } } };
   for (const [name, stubs] of Object.entries(routes)) {
     const { GET } = appRequire({ stubs })<{ GET(request: Request): Promise<Response> }>(`@/app/api/account/${name}/route`);
@@ -1077,25 +1104,44 @@ test("Home's card and For you as GETs name the account the server verified, and 
     assert.equal((await GET(new Request(`https://salapi.app/api/account/${name}?owner=1`))).status, 400);
   }
   assert.deepEqual(asked, [true], "a read after a write skips the server's short copy");
+  // No active wallet yet, or a part that could not be read: no answer, so nothing is kept.
+  for (const none of [() => null, () => { throw Error("Horizon is down"); }]) {
+    card = none;
+    const { GET } = appRequire({ stubs: routes.home })<{ GET(request: Request): Promise<Response> }>("@/app/api/account/home/route");
+    assert.equal((await GET(new Request("https://salapi.app/api/account/home"))).status, 503);
+  }
+});
+
+// Next hands an action the open page does not carry to the first route that does. A GET route that imports a "use server" file
+// carries all its actions and answers every one with nothing (27 Dec 2026: /api/account/home did, for 69 of them).
+test("a GET route reads through lib/server, never through a file of Server Actions", () => {
+  const root = new URL("../", import.meta.url), source = (path: string) => readFileSync(new URL(path, root), "utf8");
+  // From before the rule; their actions are called on pages that carry them.
+  const known = ["app/api/account/causes/route.ts", "app/api/account/receive/route.ts", "app/api/public/campaigns/route.ts", "app/api/vault/partner-assignment/route.ts"];
+  const carrying = readdirSync(new URL("app", root), { recursive: true, encoding: "utf8" }).map(path => `app/${path.replaceAll("\\", "/")}`).filter(path => /\/route\.tsx?$/.test(path))
+    .filter(path => [...source(path).matchAll(/^import (?!type )[^;]*? from "@\/(app\/[^"]+)"/gm)].some(([, file]) => /^["']use server["']/.test(source(`${file}.ts`))));
+  assert.deepEqual(carrying.toSorted(), known);
 });
 
 test("Profile's card as a GET is the copy Profile keeps, whole and of one account, or nothing", async () => {
   const user = { id: ownerA, email: " ariq@example.test ", created_at: "2026-06-01T00:00:00Z" }, counts = { ownerId: ownerA, causes: 2, saved: 1 }, profile = { ownerId: ownerA, gifts: [] };
   const get = async (parts: Record<string, unknown> = {}, who: object | null = user, url = "https://salapi.app/api/account/you") => {
-    const read = { handle: { ok: true, handle: "ariq" }, wallet: { address: "GA" }, counts, profile, ...parts };
+    const read: Record<string, unknown> = { handle: "ariq", address: "GA", causes: 2, saved: { ok: true, causeIds: ["v3-1"] }, profile, ...parts };
+    const answer = (part: string) => async (...asked: unknown[]) => { if (part !== "profile") assert.ok([ownerA, "GA"].includes(asked[0] as string)); if (read[part] instanceof Error) throw read[part]; return read[part]; };
     const { GET } = appRequire({ stubs: {
-      "@/lib/server/youProfile": { signedInUser: async () => who },
-      // Its tabs read Stellar, so they are never asked for here.
-      "@/app/you-read-actions": { youOverview: async (options?: unknown) => { assert.equal(options, undefined);
-        return Object.fromEntries(Object.entries(read).map(([part, value]) => [part, Promise.resolve(value)])); } },
+      "@/lib/server/youProfile": { signedInUser: async () => who, readYouProfile: answer("profile") },
+      "@/lib/server/userWallet": { storedWalletPublicKey: answer("address") }, "@/lib/server/walletUsername": { walletHandle: answer("handle") },
+      "@/lib/server/ownedCauseCount": { readOwnedCauseCount: answer("causes") }, "@/lib/server/savedCauses": { readSavedCauses: answer("saved") },
     } })<{ GET(request: Request): Promise<Response> }>("@/app/api/account/you/route");
     const response = await GET(new Request(url));
     assert.equal(response.headers.get("Cache-Control"), "private, no-store");
     return [response.status, await response.json()];
   };
   assert.deepEqual(await get(), [200, { ok: true, ownerId: ownerA, handle: "ariq", address: "GA", email: "ariq@example.test", joinedAt: user.created_at, counts, profile }]);
-  for (const part of [{ handle: { ok: false } }, { wallet: { ok: false, error: "x" } }, { counts: { ...counts, ownerId: ownerB } }, { profile: null }])
+  for (const part of [{ handle: Error("RPC") }, { address: null }, { address: Error("down") }, { profile: { ...profile, ownerId: ownerB } }, { profile: null }])
     assert.deepEqual(await get(part), [503, { ok: false, code: "unavailable" }], JSON.stringify(part));
+  // A count that could not be read is not known, never a wrong number.
+  assert.deepEqual((await get({ causes: null, saved: { ok: false, error: "x" } }))[1].counts, { ownerId: ownerA, causes: null, saved: null });
   assert.deepEqual(await get({}, null), [200, { ok: false, code: "signed_out" }]);
   assert.equal((await get({}, user, "https://salapi.app/api/account/you?owner=1"))[0], 400);
   // The parts Profile looks for before it draws a kept copy.

@@ -81,6 +81,7 @@ test("the page's balance is the one Home's action answers, from reads that never
         "@/lib/server/marketPrices": { getMarketPrices: async () => { throw new Error("CoinGecko is down"); } },
         "@/lib/server/userWallet": { walletBalanceSnapshot: async () => ({ publicKey: address, ownerId: ownerA, nativeBalance: 125_000_000n, account }) },
         "@/lib/server/stellar": { networkFeeSponsored: () => sponsored },
+        "@/lib/server/walletUsername": { walletHandle: async (of: string, fresh: boolean) => { assert.deepEqual([of, fresh], [address, true]); return "edwin"; } },
       },
     });
     const reads = load<{ homeFirstReads(): Record<string, Promise<{ ownerId: string; organizer: string | null; wallet: unknown } | null>> }>("@/lib/server/homeFirstReads").homeFirstReads();
@@ -89,6 +90,8 @@ test("the page's balance is the one Home's action answers, from reads that never
     delete answered.pesoLabel;
     assert.deepEqual(json(drawn!.wallet), answered, `${phase}: the same figures, so the action's answer changes nothing on screen`);
     assert.deepEqual([drawn!.ownerId, drawn!.organizer], [ownerA, ownerA]);
+    // The same card read behind another screen (app/api/account/home): whole, and as read-only.
+    assert.deepEqual(json(await load<{ homeCard(fresh: boolean): Promise<unknown> }>("@/lib/server/homeFirstReads").homeCard(true)), { ownerId: ownerA, wallet: answered, handle: "edwin", organizer: true });
     assert.deepEqual(json(await reads.causes), { first: null, organizer: ownerA });
     assert.deepEqual(json(await reads.own), { ownerId: ownerA, rows: [{ routeId: "v5-7", owner: ownerA, wallet: address }] }, "their own causes start here too, for the account the server verified");
     assert.equal(await reads.prices, null, "a failed quote is no quote");
@@ -100,7 +103,7 @@ test("no wallet, one that is not active yet, a guest and an outage are no balanc
   for (const [account, status] of [[{ ok: false, code: "guest" }, 200], [{ ok: false, code: "no_wallet", ownerId: ownerA }, 200], [{ ok: false, code: "unavailable" }, 200],
     [{ ok: true, ownerId: ownerA, address }, 404], [{ ok: true, ownerId: ownerA, address }, 503]] as const) {
     const asked: string[] = [], organizers: string[] = [];
-    const reads = appRequire({
+    const load = appRequire({
       globals: { process: { env: {} }, fetch: async (url: string) => { asked.push(url); return new Response("{}", { status }); } },
       stubs: {
         "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
@@ -109,8 +112,13 @@ test("no wallet, one that is not active yet, a guest and an outage are no balanc
         "@/lib/server/causeV5Launch": { homeListsOwnCauses: async (id: string) => { organizers.push(id); return false; } },
         "@/lib/server/causeV5Lists": { ownedCausesV5: async () => { throw new Error("Only an organizer has a list."); } },
         "@/lib/server/marketPrices": { getMarketPrices: async () => null },
+        "@/lib/server/walletUsername": { walletHandle: async () => null },
       },
-    })<{ homeFirstReads(): Record<string, Promise<unknown>> }>("@/lib/server/homeFirstReads").homeFirstReads();
+    });
+    const { homeFirstReads, homeCard } = load<{ homeFirstReads(): Record<string, Promise<unknown>>; homeCard(fresh: boolean): Promise<unknown> }>("@/lib/server/homeFirstReads");
+    assert.equal(await homeCard(false).catch(() => null), null, "nor a card");
+    organizers.length = 0;
+    const reads = homeFirstReads();
     assert.deepEqual([await reads.wallet, await reads.own], [null, null], `${JSON.stringify(account)} ${status}`);
     assert.deepEqual(organizers, "ownerId" in account ? [ownerA] : [], "only for a verified account");
     assert.ok(asked.every(url => url.startsWith("https://horizon-testnet.stellar.org/accounts/")), "never the faucet");

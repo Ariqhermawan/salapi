@@ -103,11 +103,15 @@ test("in Dark the moving page is dark, and with Reduce motion only its light bre
   // The same style lies over the real page.
   expect(await page.evaluate(() => {
     document.documentElement.setAttribute("data-boot", "");
-    const { animationName: cover } = getComputedStyle(document.querySelector(".sl-boot")!);
+    const boot = document.querySelector(".sl-boot")!, { animationName: cover } = getComputedStyle(boot);
+    // Never let go by a script: it goes by itself, and a tap on what shows through as it does is the page's.
+    const [hold] = boot.getAnimations().filter(each => (each as CSSAnimation).animationName === cover);
+    hold.pause();
+    const taps = [1_400, 1_600].map(at => { hold.currentTime = at; return getComputedStyle(boot).pointerEvents; });
     const moving = [...document.querySelectorAll(".sl-boot-pic *")].map(part => getComputedStyle(part)).filter(({ animationName, display }) => animationName !== "none" && display !== "none").map(({ animationName }) => animationName);
     document.documentElement.removeAttribute("data-boot");
-    return [cover, ...moving];
-  })).toEqual(["sl-boot-hold", "sl-boot-breathe"]);
+    return [cover, ...moving, ...taps];
+  })).toEqual(["sl-boot-hold", "sl-boot-breathe", "auto", "none"]);
 });
 
 test("opened without a connection it ends at the offline page, and Home comes once the connection is back", async ({ context, baseURL }) => {

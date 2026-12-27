@@ -517,6 +517,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
           showConfirmed(confirmed);
           // A donation this tab submitted while it was still settling counts once it confirms (lib/analytics).
           trackExpected(tx, "donate", donationParams(confirmed));
+          // Confirmed only now: what was kept while it was still settling is from before it. Confirm's own answer does this itself.
+          if (!quiet) void keepActivityAfterWrite(tx);
           // K15: a reload or another tab learns the stored choice here (Confirm in this tab already set it).
           if ("shown" in result && typeof result.shown === "boolean") { const shown = result.shown; setGaveAnonymously(current => current ?? !shown); }
         }
@@ -677,6 +679,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       if (result.ok) {
         markTip(null);
         setTip({ state: "sent", usd: draft.usd, hash: result.hash });
+        void keepActivityAfterWrite(result.hash);
         // Listed on the organizer's profile at once for this account, as the tipper chose to appear (lib/organizer-tip.ts).
         if (owner.current) rememberOrganizerTip(window.sessionStorage, { intentId: prepared.intentId, ownerId: owner.current, organizerWallet,
           transactionHash: result.hash, tipId: result.tipId, tipper: prepared.showUsername && handle ? { username: handle, wallet: prepared.sender } : null,

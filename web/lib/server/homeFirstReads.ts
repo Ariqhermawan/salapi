@@ -11,6 +11,7 @@ import { inTime } from "@/lib/server/early-read";
 import { homeUsdcFields, networkBaseReserve, viewerUsdcPhase, type HomeUsdcFields } from "@/lib/server/homeUsdcBalance";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { networkFeeSponsored, stroopsToPesos } from "@/lib/server/stellar";
+import { walletHandle } from "@/lib/server/walletUsername";
 import { accountRead } from "@/lib/server/walletReadiness";
 
 type HomeBalance = { ownerId: string; wallet: { address: string; pesos: number; nativeStroops: string } & HomeUsdcFields };
@@ -34,6 +35,15 @@ async function homeBalance(account: ReturnType<typeof readAccountWallet>): Promi
   if (!held) return null;
   const usdc = await homeUsdcFields({ publicKey: read.address, ownerId: read.ownerId, account: held.account }, phase, baseReserve);
   return { ownerId: read.ownerId, wallet: { address: read.address, pesos: stroopsToPesos(held.nativeStroops), nativeStroops: held.nativeStroops.toString(), ...usdc } };
+}
+
+/** Home's whole wallet card (app/home-read-actions.ts homeWalletOverview) for the read behind another screen, read-only as
+ *  above. Null: an account without an active wallet, which Home itself sets up. Throws when a part cannot be read. */
+export async function homeCard(fresh: boolean) {
+  const account = readAccountWallet(), read = await account;
+  if (!read.ok) return null;
+  const [balance, handle, organizer] = await Promise.all([homeBalance(account), walletHandle(read.address, fresh), homeListsOwnCauses(read.ownerId)]);
+  return balance && { ownerId: read.ownerId, wallet: balance.wallet, handle, ...(organizer ? { organizer: true as const } : {}) };
 }
 
 /** The page's answer stays open until these are in, so none may hang: Auth has no time limit of its own. */

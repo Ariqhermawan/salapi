@@ -110,7 +110,7 @@ button.row:disabled { cursor: default; opacity: .6; }
 .short { display: none; }
 .tiles { --heads: 4 * 28px; --used: 268px; --line: clamp(44px, (100cqh - var(--used) - var(--heads)) / 9, 58px); display: flex; min-height: 100%; flex-direction: column; padding: 12px 12px 16px; }
 .tiles[data-panel] { --used: 150px; padding: 4px 12px 8px; }
-.tiles .long, .tiles .rowSub[data-hint] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tiles .long, .tiles .rowSub[data-hint], .tiles .row:has(.textAction) .rowSub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tiles .short { display: inline-flex; align-items: center; gap: 3px; }
 
 .tiles .profile { display: grid; grid-template: "photo name name" auto "photo wallet marks" 18px "photo joined marks" 16px / 48px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 0; align-content: center; flex: none; min-height: 72px; padding: 8px 14px 8px 12px; border-radius: 20px; }
@@ -149,8 +149,6 @@ button.row:disabled { cursor: default; opacity: .6; }
 .tiles .rowTrailing { justify-content: flex-start; max-width: none; }
 .tiles .rowTrailing > svg { display: none; }
 .tiles .textAction { font-size: 13px; line-height: 15px; }
-/* An update is ready: the word to tap says it, the version is left to screen readers. */
-.tiles .row:has(.textAction) .rowSub { display: none; }
 
 .tiles .support { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; padding: 0; }
 .tiles :is(.signOutRow, .deleteAccountRow) { min-height: 44px; padding: 0; }

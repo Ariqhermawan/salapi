@@ -253,6 +253,13 @@ test("Tab goes round inside the popup, and Close takes a whole fingertip", async
   expect(target, "44 px each way").toEqual([true, true, true, true]);
 });
 
+test("without a swipe the photo counter turns the photos, round again after the last", async ({ page, baseURL }) => {
+  const { nth } = await openWall(page, baseURL!);
+  await expect(nth).toHaveAccessibleName("Next photo, 1/3");
+  await nth.focus();
+  for (const seen of ["2/3", "3/3", "1/3"]) { await page.keyboard.press("Enter"); await expect(nth).toHaveText(seen); }
+});
+
 // Ariq, 27 Dec 2026: "ketika buka popup itu gambar nya gabisa di slide alias gambar si causes nya".
 const WALLS: Row[] = [1, 2, 3].map(n => ({ ...MURAL, route: `v3-${40 + n}`, title: `Mural number ${n}`, more: ["cause-water-point", "cause-learning-kits"] }));
 /** Opens the second of three causes with three photos each; `swipe` draws a finger across the photo, or under it. */

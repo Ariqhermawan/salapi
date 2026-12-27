@@ -910,7 +910,8 @@ html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::af
 html[data-boot] .sl-boot { display:block; position:fixed; z-index:2147483647; inset:0; background:var(--sl-canvas); opacity:0; visibility:hidden; animation:sl-boot-hold 1740ms linear !important; }
 html[data-boot="out"] .sl-boot { pointer-events:none; animation:sl-boot-out 240ms ease-out !important; }
 html[data-boot="out"] .sl-boot-pic { scale:1.08; transition:scale 240ms ease-out; }
-@keyframes sl-boot-hold { 0%, 86.2% { opacity:1; visibility:visible; } 100% { opacity:0; visibility:visible; } }
+/* A tap on the page showing through as it goes is the page's. */
+@keyframes sl-boot-hold { 0%, 86.2% { opacity:1; visibility:visible; pointer-events:auto; } 86.3% { pointer-events:none; } 100% { opacity:0; visibility:visible; pointer-events:none; } }
 @keyframes sl-boot-out { from { opacity:1; visibility:visible; } to { opacity:0; visibility:visible; } }
 /* boot picture */
 .sl-boot-pic { position:absolute; inset:0; width:210px; height:210px; margin:auto; color:#1d4ed8; }

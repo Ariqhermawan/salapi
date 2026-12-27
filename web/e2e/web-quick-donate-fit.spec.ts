@@ -280,7 +280,8 @@ for (const [width, height, currency, long] of [[1440, 900, "id", "10000000"], [1
     await donateFrame(page, frame);
     const donate = page.frameLocator("iframe[data-fit]");
     const amount = donate.getByTestId("cause-v2-donation-amount");
-    await expect(donate.getByTestId("type-in-row")).toBeVisible();
+    // In the form itself: its loading frame draws the same row, and goes as the form comes.
+    await expect(donate.getByTestId("cause-v2-donate-amount").getByTestId("type-in-row")).toBeVisible();
     await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeVisible();
     for (const [state, text] of [["a long amount", long], ["under the minimum", currency === "tl" ? "50" : "5000"], ["over the balance", "9000000"]] as const) {
       await amount.fill(text);
