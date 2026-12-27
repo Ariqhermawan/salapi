@@ -135,9 +135,12 @@ breach of Salapi's servers would not expose wallet keys.
    the transaction inside, so this needs no access to the user's key.
 5. **Stellar records it.**
 
-- **Moving a wallet keeps its address.** The passkey's key is added to the same
-  Stellar account, then the key on Salapi's server loses its right to sign.
-  Anyone can check both steps on chain.
+- **Mainnet wallets will be new.** An address comes from its key. Each user will start
+  on Mainnet with a new key that Salapi's server has never held, and so with a new
+  address. Testnet money, which has no value, does not move with them.
+- **On Testnet, moving a wallet keeps its address.** The passkey's key is added to
+  the same Stellar account, then the key on Salapi's server loses its right to
+  sign. Anyone can check both steps on chain.
 - **Still a `G` address.** Each wallet stays a classic Stellar account, so a user
   could send USDC to an exchange that supports USDC on Stellar and serves their
   country.
