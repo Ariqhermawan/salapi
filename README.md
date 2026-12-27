@@ -118,25 +118,25 @@ platforms.
 
 ## Who holds the keys
 
-<a href="docs/how-it-works.md#wallets-on-mainnet"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-key-still.webp"><img src="docs/readme/highlight-key.webp" width="400" align="right" alt="A drawing of the plan. For now, Salapi keeps your key. Before Mainnet the switch Turnkey wallets goes on, the key moves to its owner, and she approves a 5 dollar payment with her fingerprint. Salapi pays the network fee."></picture></a>
+<a href="docs/how-it-works.md#wallets-on-mainnet"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-key-still.webp"><img src="docs/readme/highlight-key.webp" width="400" align="right" alt="A drawing of the plan. For now, Salapi keeps your key. Before Mainnet, Turnkey wallets are switched on, control of the key moves to its owner, and she approves a 5 dollar payment with her fingerprint. Salapi pays the network fee."></picture></a>
 
 Today, on Testnet, Salapi's server holds your wallet key. It signs a payment after
 you confirm it in the app.
 
 **Before Mainnet, we will switch on wallets that only you can sign with.** They are
-built with [Turnkey](https://www.turnkey.com). You approve each payment with your
-fingerprint, your face or your screen lock. Your address stays the same, and Salapi
-still pays the XLM.
+built with [Turnkey](https://www.turnkey.com). You approve each payment with a passkey:
+your fingerprint, your face or your screen lock. Your address stays the same, and
+Salapi still pays the XLM.
 
-The code for sending, donating and withdrawing USDC is ready ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
+The code for sending, donating and withdrawing USDC is built ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
 [#583](https://github.com/Ariqhermawan/salapi/pull/583), [#740](https://github.com/Ariqhermawan/salapi/pull/740)).
-It is not open to users yet.
+It still needs a test on real phones, and it is not open to users yet.
 
 <br clear="all">
 
 | | Today, on Testnet | The plan for Mainnet |
 |---|---|---|
-| Your wallet key | On Salapi's server, encrypted | In Turnkey's secure hardware |
+| Your wallet key | On Salapi's server, encrypted | In Turnkey's secure hardware, used only when you approve |
 | Who can sign | Salapi's server. The app asks you to confirm each payment | Only you, with a passkey |
 | Who pays the XLM | Salapi | Still Salapi |
 | Your address | Starts with `G` | Still starts with `G`, so you can send to an exchange that takes USDC on Stellar |
@@ -156,8 +156,10 @@ flowchart TD
 The fee bump wraps a transaction you have already signed. It pays the fee and
 cannot change what is inside, so Salapi can cover the XLM without holding your key.
 
-**Not covered yet:** running a cause. Salapi would also still hold the key that approves
-cause payouts. [The details](docs/how-it-works.md#wallets-on-mainnet).
+**Not covered yet:** running a cause, and adding or withdrawing money in a local currency.
+Salapi would also still hold the key that approves cause payouts. If you lose every copy of
+your passkey, Salapi cannot recover the wallet. Other ways to recover it are still to be
+designed. [The details](docs/how-it-works.md#wallets-on-mainnet).
 
 ## See it in the app
 
@@ -233,7 +235,7 @@ Salapi existed before this hackathon: sending USDC by `@username`, network fees 
 | A real ID and selfie check for organizers, with Didit | [#557](https://github.com/Ariqhermawan/salapi/pull/557), [#739](https://github.com/Ariqhermawan/salapi/pull/739) |
 | Donate on one screen, each fee explained, amounts in local currency | [#584](https://github.com/Ariqhermawan/salapi/pull/584), [#585](https://github.com/Ariqhermawan/salapi/pull/585), [#684](https://github.com/Ariqhermawan/salapi/pull/684) |
 | Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
-| A calmer phone app: a cause opens in a popup with all its photos, Activity is one list with each tip inside its gift, people can be tapped to see their profile, and Back is quick | [#777](https://github.com/Ariqhermawan/salapi/pull/777), [#785](https://github.com/Ariqhermawan/salapi/pull/785), [#786](https://github.com/Ariqhermawan/salapi/pull/786), [#788](https://github.com/Ariqhermawan/salapi/pull/788) |
+| A calmer phone app: a cause opens in a popup with all its photos, Activity is one list with each tip inside its gift, people can be tapped to see their profile, and Back is quick | [#759](https://github.com/Ariqhermawan/salapi/pull/759), [#777](https://github.com/Ariqhermawan/salapi/pull/777), [#785](https://github.com/Ariqhermawan/salapi/pull/785), [#786](https://github.com/Ariqhermawan/salapi/pull/786), [#788](https://github.com/Ariqhermawan/salapi/pull/788) |
 | Clearer when something fails: a transfer with an unknown result is not paid a second time, data that could not be read is not shown as empty, and a withdrawal that failed after the USDC left stays in sight | [#778](https://github.com/Ariqhermawan/salapi/pull/778), [#779](https://github.com/Ariqhermawan/salapi/pull/779) |
 | Checks that stop repeated mistakes and leaked secrets | [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
@@ -252,7 +254,7 @@ The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 
 1. Connect real local cash in and out through a licensed partner, in place of the Stellar test anchor.
 2. Get an independent security review of the contracts.
-3. Switch on [the wallet only you can sign with](#who-holds-the-keys) for everyone.
+3. Switch on [the wallet only you can sign with](#who-holds-the-keys).
 4. Run a small Mainnet pilot, once lawyers confirm what it needs in Indonesia and the Philippines.
 
 ## Run it locally
