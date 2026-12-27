@@ -67,10 +67,12 @@ const places = (page: Page) => page.evaluate(() => {
   parts.anonymous = screen.querySelector("input[type=checkbox]");
   parts.pay = document.querySelector("[data-pay]");
   parts.button = document.querySelector("[data-pay] > button");
-  return Object.fromEntries(Object.entries(parts).filter(([, part]) => part).map(([name, part]) => {
+  // How the amount is drawn moves its line by a pixel on Linux only: compared as such, so every computer sees it.
+  const amount = getComputedStyle([...screen.querySelectorAll("section *")].find(part => named(part, "amountInput"))!);
+  return { drawn: `${amount.textRendering} ${amount.fontSize} ${amount.lineHeight}`, ...Object.fromEntries(Object.entries(parts).filter(([, part]) => part).map(([name, part]) => {
     const { top, left, width, height } = part!.getBoundingClientRect();
     return [name, [top, left, width, height].map(Math.round).join(" ")];
-  }));
+  })) };
 });
 
 for (const [locale, width, height] of [["en", 360, 728], ["id", 320, 568], ["tl", 390, 844], ["vi", 360, 728]] as const) {

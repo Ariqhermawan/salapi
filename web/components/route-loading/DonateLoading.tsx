@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type CSSProperties } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { RiArrowLeftSLine, RiHandHeartLine, RiHeartLine, RiInformationFill, RiWallet3Line } from "@remixicon/react";
@@ -14,6 +14,7 @@ import { useLocalAmount } from "@/lib/ui/useLocalAmount";
 import { useT } from "@/components/I18nProvider";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
+import { amountInput } from "@/lib/ui/amount-input";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useWebLayoutShown } from "@/components/WebView";
 import { WebDonatePhoto } from "@/components/web/WebDonateCause";
@@ -46,6 +47,8 @@ export default function DonateLoading() {
   const appFrame = useAppFrame();
   // The currency the field will be typed in, and its quick amounts, as the form has them: neither is read from the cause.
   const field = useLocalAmount(!id.startsWith("v2-"));
+  // The form's own row, with how its text is drawn: that alone moves the line by a pixel on Linux.
+  const { row } = amountInput("", field.local, () => {});
   const filled = !!useSearchParams()?.get("amount");
   // An organizer without a name takes no tip, nor does your own cause: their row is the shorter one.
   const tip = !id.startsWith("v2-") && (!card || card.organizer.startsWith("@") && card.organizer !== `@${ownHandle()}`);
@@ -67,7 +70,7 @@ export default function DonateLoading() {
     <div role="status" aria-busy="true" className="sr-only">{common("common.loading")}</div>
     <section {...STILL} className={donate.amountCard}>
       <label>{t("Amount · USD").replace("USD", field.code)}</label>
-      <div className={donate.amountInput} data-local={field.local ?? undefined} style={{ "--n": 1 } as CSSProperties}><span>{field.symbol}</span>
+      <div className={donate.amountInput} {...row}><span>{field.symbol}</span>
         {filled ? <SkeletonLine width={72} height={36} /> : <div className={donate.field}><div className={donate.roll} data-empty="" style={{ position: "static" }}>0</div></div>}</div>
       <p />
       <TypeInRow typed={field} units={null} disabled onFlip={() => {}} />
