@@ -137,6 +137,17 @@ test("Cause v5: a hold that comes after Confirm asked, while the payment is save
   }
 });
 
+test("Cause v5: a hold that comes as a withdrawal's row turns to forwarding still stops its payment to the exchange", async () => {
+  for (const stop of [(w: World) => { control(w, "hold"); }, unread]) {
+    const w = await waiting(), id = await intentOf(w.actions.causeV5PrepareSendAgain(lastRow(w))), row = w.rows()[0], was = out(w);
+    let status = row.status;
+    Object.defineProperty(row, "status", { enumerable: true, get: () => status, set: next => { status = next; if (next === "forwarding") stop(w); } });
+    await w.actions.causeV5ConfirmSendAgain(id);
+    assert.deepEqual(out(w), was, "nothing was sent");
+    assert.deepEqual([row.status, row.forward_attempts], ["forwarding", 2], "though the payment was saved");
+  }
+});
+
 test("Cause v5: a second Confirm whose first is on its way is never told that the hold stopped it", async () => {
   const w = await open(), id = await intentOf(w.actions.causeV5PrepareShare(ROUTE));
   // The first Confirm took the review and has not saved its step yet.
