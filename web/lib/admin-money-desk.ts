@@ -4,7 +4,7 @@ import { FEE_WALLETS, type FeeMoveForm, type FeeMoveProblem, type FeeWalletsData
 import type { SponsorLimits } from "./admin-gas-fee.ts";
 import { html, type SafeHtml } from "./admin-html.ts";
 import type { Accounts, FeeLedger, Person, Segment } from "./admin-money.ts";
-import { onlyReal as realOf, SEGMENT_WORDS, wibDay, type Real } from "./admin-users.ts";
+import { onlyCounted as countedOf, SEGMENT_WORDS, wibDay, type Counted } from "./admin-users.ts";
 
 export type MoneyData = {
   /** null, either of them: it could not be read, so no figure is shown and the answer is a 503. */
@@ -24,9 +24,9 @@ export type MoneyData = {
   asked?: { problem?: FeeMoveProblem; form?: FeeMoveForm };
 };
 
-// ---------- real accounts only ----------
-/** Every headline, flow, chart and list of people takes Real rows, and only onlyReal() makes them. */
-export const onlyReal = <T extends { segment: Segment }>(rows: readonly T[]): Real<T>[] => realOf(rows, row => row.segment);
+// ---------- who counts ----------
+/** Every headline, flow, chart and list of people takes Counted rows, and only onlyCounted() makes them. */
+export const onlyCounted = <T extends { segment: Segment }>(rows: readonly T[]): Counted<T>[] => countedOf(rows, row => row.segment);
 
 // ---------- words ----------
 export type FlowKey = "fees" | "gas";
@@ -72,7 +72,7 @@ export const FLOWS: Record<FlowKey, Flow> = {
 /** The acts the gas drawing names. The others share one line: a dozen thin streams say less than their sum. */
 export const GAS_NAMED = ["donate", "claim_username", "vault_gift"];
 export const FEE_ENDS: Record<string, End> = Object.fromEntries(FEE_WALLETS.map(({ id, label, address, about, owner }) => [id, { label, address, about, owner }]));
-/** How a row that is not counted is named. Real accounts carry no label. */
+/** How an account that is not simply a person is named. */
 export const SEGMENT: Record<Segment, string> = { ...SEGMENT_WORDS, salapi: "Salapi", unknown: "tanpa akun" };
 export const SEGMENT_HEAD: Record<Segment, string> = { real: "Orang asli", team: "Tim", qa: "Akun tes", simulation: "Simulasi", load_test: "Uji beban", salapi: "Salapi", unknown: "Tanpa akun" };
 /** Acts that move no money. */
@@ -166,7 +166,7 @@ export type MoneyRow = {
   /** The other half of this fee went to the Disaster Vault. */
   vault: boolean;
 };
-export type RealRow = Real<MoneyRow>;
+export type CountedRow = Counted<MoneyRow>;
 /** `gap`: null when the live balance could not be read. `other`: what is in the wallet and is no fee. */
 export type Held = { held: bigint | null; gap: bigint | null; other: bigint; moved: boolean };
 export type Desk = {
@@ -193,7 +193,7 @@ export function deskOf(data: MoneyData, ledger: FeeLedger, accounts: Accounts): 
   for (const { row } of sorted) if (row.kind !== "other") halves.set(row.hash, (halves.get(row.hash) ?? 0) + (feeEnd.has(row.account) ? 1 : 0));
   const rowOf = ({ row, at }: (typeof sorted)[number]): MoneyRow => {
     const gas = row.kind === "network_fee", kind = !gas ? row.kind : row.action && Object.hasOwn(FLOWS.gas.kinds, row.action) ? row.action : "other";
-    // A row whose payer is not known is nobody's: never real.
+    // A row whose payer is not known is nobody's: never counted.
     const person: Person = row.payerWallet ? personOf(row.payerWallet) : { wallet: "", userId: null, username: null, segment: "unknown" }, pid = person.userId ?? person.wallet;
     people.set(pid, people.get(pid) ?? person);
     const gift = kind === "gift_tip";
@@ -248,4 +248,4 @@ export function tally<K>(rows: readonly MoneyRow[], keyOf: (row: MoneyRow) => K)
   return [...map].sort(([, a], [, b]) => a.u < b.u ? 1 : a.u > b.u ? -1 : 0);
 }
 export const count = (rows: readonly MoneyRow[]) => new Set(rows.map(row => row.hash)).size;
-export const people = (rows: readonly RealRow[]) => new Set(rows.map(row => row.pid)).size;
+export const people = (rows: readonly CountedRow[]) => new Set(rows.map(row => row.pid)).size;

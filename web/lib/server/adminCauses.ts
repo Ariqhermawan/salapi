@@ -120,12 +120,12 @@ export async function loadAdminCauses(): Promise<AdminCausesData> {
   const deployments = pinnedCauseDeployments();
   const [chains, accounts, covers, reports, controls, ledger] = await Promise.all([
     Promise.all(deployments.map(({ key, contractId }) => part(() => readCauses(contractId!), `Cause di kontrak ${key} belum terbaca dari Stellar, jadi tidak ada di daftar ini.`))),
-    part(readAccounts, "Akun belum terbaca, jadi nama penggalang dan siapa yang orang asli belum diketahui."),
+    part(readAccounts, "Akun belum terbaca, jadi nama penggalang dan siapa yang dihitung belum diketahui."),
     part(readCovers, "Foto cause belum terbaca."),
     part(readOpenReports, "Laporan belum terbaca. Itu bukan berarti tidak ada laporan."),
     part(readControlRows, "Status ditahan dan disembunyikan belum terbaca, jadi daftar ini belum tahu cause mana yang sedang ditahan."),
     // What the table holds: the cron and the money pages keep it up to date, and this page does not wait for Horizon.
-    part(() => loadFeeLedger({ stored: true }), "Donasi orang asli belum terbaca, jadi jumlah dan grafiknya menunggu."),
+    part(() => loadFeeLedger({ stored: true }), "Donasi belum terbaca, jadi jumlah dan grafiknya menunggu."),
   ]);
   chains.forEach((chain, i) => { if (chain?.unread) problems.push(`${chain.unread} cause di kontrak ${deployments[i].key} tidak bisa dibaca dan tidak ada di daftar ini.`); });
   const now = controls && causeControlsNow(controls), actors = new Set(controls?.map(row => row.actorId.toLowerCase()));

@@ -5,7 +5,7 @@ import { html, type SafeHtml } from "./admin-html.ts";
 import {
   CHECK_LABEL, CHECK_STATUSES, CHECK_TONE, KIND_LABEL, type CheckKind, type CheckMode, type CheckStatus, type IdentityCheck,
 } from "./admin-identity.ts";
-import { onlyReal, SEGMENT_LABEL, type AdminSegment, type Real } from "./admin-users.ts";
+import { onlyCounted, SEGMENT_LABEL, type AdminSegment, type Counted } from "./admin-users.ts";
 import { leftOutLine, renderShell, type AdminViewer } from "./admin-view.ts";
 
 /** `segment`: null when the account is gone. */
@@ -20,11 +20,11 @@ export interface VerificationsData {
   /** Every check in both modes, newest change first; null when they could not be read. */
   checks: readonly IdentityCheck[] | null;
   names: ReadonlyMap<string, AccountName>;
-  /** False: the accounts could not be read, so nobody can say whose check is a real person's. */
+  /** False: the accounts could not be read, so nobody can say whose check counts. */
   accounts: boolean;
   /** Checks that did not open in the last 7 days; null when the error log could not be read. */
   refused: number | null;
-  /** Real organizers with a published cause, and how many of them passed a check in this mode. */
+  /** Organizers that count, with a published cause, and how many of them passed a check in this mode. */
   organizers: { launched: number; verified: number } | null;
 }
 export interface VerificationsFilter { mode?: CheckMode; status?: CheckStatus; q?: string; offset?: number }
@@ -80,7 +80,7 @@ function account(id: string, name: AccountName | undefined): SafeHtml {
 
 const bar = (label: string, count: number, total: number) => html`<li><span class="dev-label">${label}</span><span class="dev-bar" aria-hidden="true"><i style="width:${(total ? count / total * 100 : 0).toFixed(1)}%"></i></span><b>${number(count)}</b><small>${total ? Math.round(count / total * 100) : 0}%</small></li>`;
 
-function totals(kind: CheckKind, checks: readonly Real<IdentityCheck>[]): SafeHtml {
+function totals(kind: CheckKind, checks: readonly Counted<IdentityCheck>[]): SafeHtml {
   const own = checks.filter(check => check.kind === kind);
   return html`<div class="dev-card"><span class="eyebrow">${KIND_LABEL[kind]} · ${number(own.length)}</span>
     <ul>${CHECK_STATUSES.map(status => bar(CHECK_LABEL[status], own.filter(check => check.status === status).length, own.length))}</ul></div>`;
@@ -105,7 +105,7 @@ function health(data: VerificationsData): SafeHtml {
 export function renderVerificationsPanel(viewer: AdminViewer, data: VerificationsData, filter: VerificationsFilter = {}): SafeHtml {
   const mode = filter.mode ?? data.mode, other: CheckMode = data.mode === "live" ? "sandbox" : "live";
   const all = data.checks ?? [], inMode = all.filter(check => check.mode === mode);
-  const segmentOf = (check: IdentityCheck) => data.names.get(check.ownerId)?.segment ?? null, real = onlyReal(inMode, check => segmentOf(check) ?? "");
+  const segmentOf = (check: IdentityCheck) => data.names.get(check.ownerId)?.segment ?? null, counted = onlyCounted(inMode, check => segmentOf(check) ?? "");
   const elsewhere = all.filter(check => check.mode === other).length;
   const needle = (filter.q ?? "").toLowerCase().replace(/^@/, "");
   const found = inMode.filter(check => {
@@ -127,11 +127,11 @@ export function renderVerificationsPanel(viewer: AdminViewer, data: Verification
     ${health(data)}
     ${!data.checks ? html`<section class="panel"><p class="empty" role="status">Data verifikasi gagal dimuat. Muat ulang dan coba lagi.</p></section>` : html`
     <section class="panel" aria-labelledby="totals-title">
-      <div class="panel-title"><div><span class="eyebrow">RINGKASAN · MODE ${mode}</span><h2 id="totals-title">Hasil cek orang asli</h2></div>${data.accounts ? html`<span class="tag">${number(real.length)} cek</span>` : ""}</div>
-      <div class="dev-grid">${data.accounts ? html`${totals("individual", real)}${totals("company", real)}` : html`<p class="warn">Data akun gagal dimuat, jadi cek orang asli tidak bisa dipisahkan dan tidak dihitung.</p>`}
-        <div class="dev-card"><span class="eyebrow">Penggalang asli${data.organizers ? ` · ${number(data.organizers.launched)}` : ""}</span>${data.organizers
+      <div class="panel-title"><div><span class="eyebrow">RINGKASAN · MODE ${mode}</span><h2 id="totals-title">Hasil cek</h2></div>${data.accounts ? html`<span class="tag">${number(counted.length)} cek</span>` : ""}</div>
+      <div class="dev-grid">${data.accounts ? html`${totals("individual", counted)}${totals("company", counted)}` : html`<p class="warn">Data akun gagal dimuat, jadi cek akun tes tidak bisa dipisahkan dan belum ada yang dihitung.</p>`}
+        <div class="dev-card"><span class="eyebrow">Penggalang${data.organizers ? ` · ${number(data.organizers.launched)}` : ""}</span>${data.organizers
           ? html`<ul>${bar("Terverifikasi", data.organizers.verified, data.organizers.launched)}${bar("Belum", data.organizers.launched - data.organizers.verified, data.organizers.launched)}</ul>
-            <p class="note">Akun asli yang pernah meluncurkan cause, terverifikasi di mode ${data.mode}. Cause lama dibuat sebelum cek identitas wajib.</p>`
+            <p class="note">Orang asli dan akun tim yang pernah meluncurkan cause, terverifikasi di mode ${data.mode}. Cause lama dibuat sebelum cek identitas wajib.</p>`
           : html`<p class="warn">Gagal dimuat</p>`}</div></div>
       ${data.accounts ? leftOutLine(inMode.map(segmentOf), "cek") : ""}
     </section>

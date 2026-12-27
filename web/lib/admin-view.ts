@@ -5,7 +5,7 @@ import { KIT_STYLES, bars, choices, explorer, fig, foldCard, periodDays, scrollR
 import { ADMIN_SCRIPT } from "./admin-script.ts";
 import { DEVICE_KIND_LABEL, browserLabel, lastSeen, osLabel, parseUserAgent, summarizeDevices, type DeviceShare, type UserDevice } from "./admin-devices.ts";
 import { CHECK_LABEL, CHECK_PILL, CHECK_TONE, SETUP_STAGES, STAGE_LABEL, type DirectoryIdentity } from "./admin-identity.ts";
-import { ACTIVE_TABS, ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, NEW_TABS, SEGMENT_FILTERS, SEGMENT_LABEL, SEGMENT_WORDS, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, matchesUser, monthlySignups, onlyReal, signupMonths, storedRows, transactedBy, wibDay, wibMonth, withCheck, type ActivationFunnel, type ActiveTab, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegment, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type MonthlySignups, type NewTab, type RealUser, type SnapshotState } from "./admin-users.ts";
+import { ACTIVE_TABS, ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, NEW_TABS, SEGMENT_FILTERS, SEGMENT_LABEL, SEGMENT_WORDS, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, inSegment, isCounted, matchesUser, monthlySignups, onlyCounted, signupMonths, storedRows, transactedBy, wibDay, wibMonth, withCheck, type ActivationFunnel, type ActiveTab, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegment, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type MonthlySignups, type NewTab, type CountedUser, type SnapshotState } from "./admin-users.ts";
 
 export interface AdminPanelData extends AdminViewer {
   users: readonly AdminAuthUser[];
@@ -69,25 +69,26 @@ export function renderAdminGate(gate: AdminGate, appUrl: string): SafeHtml {
     <a class="button" href="/">Coba lagi</a>`);
 }
 
-/** Pengguna. Every figure and chart above the directory is of real people; the directory's tabs, and the accounts seen in the
+/** Pengguna. Every figure and chart above the directory is of people and the team (isCounted); the directory's tabs, and the accounts seen in the
  *  last 48 hours, hold everyone else. */
 export function renderAdminPanel(data: AdminPanelData): SafeHtml {
-  const { query, snapshot, now } = data, real = onlyReal(data.users, accountSegment), wallets = real.every(user => user.wallet !== undefined) ? real.filter(user => user.wallet) : null;
-  const months = monthlySignups(real, now), days = dailySignups(real, now), funnel = activationFunnel(real, snapshot ?? null, now), before = months.at(-2);
-  const left = SEGMENT_FILTERS.map(segment => ({ segment, count: data.users.filter(user => accountSegment(user) === segment).length })).filter(({ segment, count }) => segment !== "real" && count);
+  const { query, snapshot, now } = data, counted = onlyCounted(data.users, accountSegment), wallets = counted.every(user => user.wallet !== undefined) ? counted.filter(user => user.wallet) : null;
+  const months = monthlySignups(counted, now), days = dailySignups(counted, now), funnel = activationFunnel(counted, snapshot ?? null, now), before = months.at(-2);
+  const kinds = SEGMENT_FILTERS.map(segment => ({ segment, count: data.users.filter(user => accountSegment(user) === segment).length })).filter(({ count }) => count);
+  const say = (list: typeof kinds) => list.map(({ segment, count }, i) => html`${i ? ", " : ""}<a href="${view(query, { segment })}">${number(count)} ${SAID[segment]}</a>`), left = kinds.filter(({ segment }) => !isCounted(segment));
   return renderShell(data, "users", html`<style>${new SafeHtml(USERS_STYLES)}</style>
     <header class="head" id="overview" tabindex="-1">
       <div><h1>Pengguna</h1><p>${LONG.format(now)} · ${TIME.format(now)} WIB · Stellar Testnet</p></div>
       <div class="title-actions"><a class="button ghost" href="#users">Daftar akun ↓</a><a class="button" href="${adminHref(query, data.page, "")}">↻ Baca ulang</a></div>
     </header>
-    ${tiles("Pendaftaran orang asli", [
+    ${tiles("Pendaftaran", [
       { key: "daftar-hari", label: "Pendaftaran hari ini", text: number(days.at(-1)!.count), tone: "blue", href: adminHref({ ...query, baru: undefined }, 1, "#baru"), note: `Sejak 00.00 WIB · ${number(total(days.slice(-7)))} dalam 7 hari` },
       { key: "daftar-kemarin", label: "Kemarin", text: number(days.at(-2)!.count), href: adminHref({ ...query, baru: "kemarin" }, 1, "#baru"), note: dayName(days.at(-2)!.day) },
       { key: "daftar-bulan", label: "Bulan ini", text: number(months.at(-1)?.count ?? 0), tone: "green", href: view(query, { month: wibMonth(now.toISOString()) }), note: before ? `${monthLabel(before.month)}: ${number(before.count)}` : monthLabel(wibMonth(now.toISOString())) },
-      { key: "asli", label: "Total orang asli", text: number(real.length), href: view(query, {}), note: `${wallets ? `${number(wallets.length)} punya wallet` : "Wallet gagal dimuat"} · ${snapshot ? `${number(funnel.transacted)} pernah bertransaksi` : SNAPSHOT_GONE(snapshot)}` },
+      { key: "total", label: "Total pengguna", text: number(counted.length), href: view(query, {}), note: `${wallets ? `${number(wallets.length)} punya wallet` : "Wallet gagal dimuat"} · ${snapshot ? `${number(funnel.transacted)} pernah bertransaksi` : SNAPSHOT_GONE(snapshot)}` },
     ])}
-    <p class="quiet">Angka dan grafik di halaman ini hanya orang asli, kecuali yang menyebut akun lain.${left.length ? html` Tidak ikut: ${left.map(({ segment, count }, i) => html`${i ? ", " : ""}<a href="${view(query, { segment })}">${number(count)} ${LEFT_OUT[segment]}</a>`)}.` : ""}</p>
-    ${renderNew(data, real)}
+    <p class="quiet">Angka dan grafik di halaman ini menghitung orang asli dan akun tim, termasuk admin${counted.length > 0 && html`: ${say(kinds.filter(({ segment }) => isCounted(segment)))}`}.${left.length > 0 && html` Tidak ikut: ${say(left)}.`}</p>
+    ${renderNew(data, counted)}
     ${renderActive(data)}
     ${renderMonths(data, months, days)}
     ${renderActivation(data, funnel)}
@@ -99,14 +100,14 @@ export function renderAdminPanel(data: AdminPanelData): SafeHtml {
 const SNAPSHOT_GONE = (snapshot: null | undefined) => snapshot === null ? "belum ada catatan harian" : "catatan harian gagal dimuat";
 const total = (list: readonly { count: number }[]) => list.reduce((sum, item) => sum + item.count, 0);
 
-/** What no headline or chart counts, in words. */
-const LEFT_OUT: Record<AdminSegmentFilter, string> = { ...SEGMENT_WORDS, all: "" };
+/** The kinds of account in a sentence. */
+const SAID: Record<AdminSegmentFilter, string> = { ...SEGMENT_WORDS, all: "", counted: "" };
 
 /** The quiet line of a page whose list holds everyone but whose figures don't. `segments`: whose each `what` is, null for an
  *  account that is gone. */
 export function leftOutLine(segments: readonly (AdminSegment | null)[], what: string): SafeHtml {
-  const left = [...SEGMENT_FILTERS, null].flatMap(segment => { const count = segments.filter(own => own === segment).length; return segment === "real" || !count ? [] : [`${number(count)} ${what} dari ${segment ? LEFT_OUT[segment] : "akun yang sudah dihapus"}`]; });
-  return html`<p class="quiet">Angka ringkasan hanya orang asli.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semuanya.` : ""}</p>`;
+  const left = [...SEGMENT_FILTERS, null].flatMap(segment => { const count = segments.filter(own => own === segment).length; return segment && isCounted(segment) || !count ? [] : [`${number(count)} ${what} dari ${segment ? SAID[segment] : "akun yang sudah dihapus"}`]; });
+  return html`<p class="quiet">Angka ringkasan menghitung orang asli dan akun tim, termasuk admin.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semuanya.` : ""}</p>`;
 }
 
 /** `folded`: the cards this admin minimised (lib/server/adminFolds.ts). */
@@ -138,7 +139,7 @@ export function renderShell(viewer: AdminViewer, current: AdminMenu, main: SafeH
 </div>`;
 }
 
-/** Directory link for a filter, starting from the default view (real users, page 1). The two cards above keep their tabs. */
+/** Directory link for a filter, starting from the default view (whoever counts, page 1). The two cards above keep their tabs. */
 function view({ baru, aktif, cari }: AdminQuery, filter: Partial<AdminQuery>, at = "#users"): string {
   return adminHref({ segment: DEFAULT_SEGMENT, q: "", month: "", page: 1, sort: "daftar", baru, aktif, cari, ...filter }, 1, at);
 }
@@ -165,9 +166,9 @@ const MOST = 100;
 const how = (id: string, text: SafeHtml) => html`<details class="how" id="${id}"><summary>Dari mana angkanya</summary><p>${text}</p></details>`;
 
 const NEW_LABEL: Record<NewTab, [tab: string, words: string]> = { "hari-ini": ["Hari ini", "hari ini"], kemarin: ["Kemarin", "kemarin"], "7-hari": ["7 hari", "dalam 7 hari terakhir"] };
-/** Who signed up today, yesterday or this week: real people, the newest first. */
-function renderNew({ query, snapshot, devices, now, folded }: AdminPanelData, real: readonly RealUser[]): SafeHtml {
-  const tab = query.baru ?? NEW_TABS[0], today = wibDay(now.toISOString()), newest = filterUsers(real, { segment: "real", q: "", page: 1, month: "", sort: "daftar" });
+/** Who signed up today, yesterday or this week, the newest first. */
+function renderNew({ query, snapshot, devices, now, folded }: AdminPanelData, counts: readonly CountedUser[]): SafeHtml {
+  const tab = query.baru ?? NEW_TABS[0], today = wibDay(now.toISOString()), newest = filterUsers(counts, { segment: "all", q: "", page: 1, month: "", sort: "daftar" });
   const lists = new Map(NEW_TABS.map(id => [id, inPeriod(newest, { month: "", ...periodDays(id, today) })])), list = lists.get(tab)!, last = newest.find(user => valid(user.created_at));
   // Whoever signed up after the last daily count is not in it yet: when that is everyone here, nothing is asked of it.
   const newcomers = list.slice(0, MOST), counted = newcomers.some(user => transactedBy(user, snapshot) !== null);
@@ -182,21 +183,21 @@ function renderNew({ query, snapshot, devices, now, folded }: AdminPanelData, re
   return foldCard(folded, { id: "baru", title: "Pengguna baru", aside: shut(number(lists.get("hari-ini")!.length), "hari ini") }, html`
     <div class="tools">${choices("Periode pengguna baru", NEW_TABS.map(id => ({ label: NEW_LABEL[id][0], href: adminHref({ ...query, baru: id }, 1, ""), on: id === tab, count: number(lists.get(id)!.length) })))}
       ${list.length > 0 && html`<a class="more" href="${view(query, periodDays(tab, today))}">${list.length > MOST ? `${MOST} terbaru, lihat semua di daftar akun` : "Lihat di daftar akun"} →</a>`}</div>
-    ${rows.length ? html`${scrollRows({ id: "baru-daftar", label: "Pengguna baru", rows })}<p class="quiet">${rows.length > 5 && `Gulir untuk ${number(rows.length - 5)} lainnya. `}${snapshot ? `Transaksi pertama dibaca dari catatan harian ${stamp(snapshot.capturedAt)}. ${counted ? "Akun yang lebih baru ikut di catatan berikutnya." : "Semua akun ini lebih baru, jadi ikut di catatan berikutnya."}` : `Transaksi pertama belum diketahui: ${SNAPSHOT_GONE(snapshot)}.`}</p>` : html`<p class="empty">Belum ada orang asli yang mendaftar ${NEW_LABEL[tab][1]}.${last && html` Yang terakhir ${stamp(last.created_at)}, ${ago(Date.parse(last.created_at), now)}.`}</p>`}`);
+    ${rows.length ? html`${scrollRows({ id: "baru-daftar", label: "Pengguna baru", rows })}<p class="quiet">${rows.length > 5 && `Gulir untuk ${number(rows.length - 5)} lainnya. `}${snapshot ? `Transaksi pertama dibaca dari catatan harian ${stamp(snapshot.capturedAt)}. ${counted ? "Akun yang lebih baru ikut di catatan berikutnya." : "Semua akun ini lebih baru, jadi ikut di catatan berikutnya."}` : `Transaksi pertama belum diketahui: ${SNAPSHOT_GONE(snapshot)}.`}</p>` : html`<p class="empty">Belum ada yang mendaftar ${NEW_LABEL[tab][1]}.${last && html` Yang terakhir ${stamp(last.created_at)}, ${ago(Date.parse(last.created_at), now)}.`}</p>`}`);
 }
 
-const ACTIVE_LABEL: Record<ActiveTab, string> = { semua: "Semua akun", asli: "Orang asli", lain: "Tim dan tes" };
+const ACTIVE_LABEL: Record<ActiveTab, string> = { semua: "Semua akun", dihitung: "Orang asli dan tim", lain: "Tes dan simulasi" };
 /** Every account that was seen in the last 48 hours, the latest first, by what the page has read already: its last sign-in and
  *  the sessions Supabase Auth renewed (lib/admin-devices.ts lastSeen). */
 function renderActive({ users, query, snapshot, devices, now, folded, adminIds }: AdminPanelData): SafeHtml {
   const own = (user: AdminAuthUser) => devices?.get(user.id.toLowerCase());
   const active = users.map(user => ({ user, at: lastSeen(user.last_sign_in_at, own(user)) })).filter((item): item is { user: AdminAuthUser; at: number } => item.at !== null && now.getTime() - item.at <= 48 * 3_600_000).sort((a, b) => b.at - a.at);
-  const real = active.filter(item => accountSegment(item.user) === "real"), groups: Record<ActiveTab, typeof active> = { semua: active, asli: real, lain: active.filter(item => !real.includes(item)) };
+  const counted = active.filter(item => inSegment(item.user, "counted")), groups: Record<ActiveTab, typeof active> = { semua: active, dihitung: counted, lain: active.filter(item => !counted.includes(item)) };
   const tab = query.aktif ?? ACTIVE_TABS[0], typed = query.cari ?? "", found = groups[tab].filter(item => matchesUser(item.user, typed)), rows = storedRows(found.slice(0, MOST).map(item => item.user), snapshot);
-  const figure = (key: string, id: ActiveTab, words: string) => html`<div${id === "asli" && html` class="lead"`}>${fig(key, number(groups[id].length))}<span>${words}</span></div>`;
-  return foldCard(folded, { id: "aktif", title: "Aktif dalam 48 jam", aside: shut(number(real.length), "orang asli") }, html`
-    <div class="trio few">${figure("aktif-semua", "semua", "Semua akun aktif")}${figure("aktif-asli", "asli", "Orang asli")}${figure("aktif-lain", "lain", "Akun tim dan tes")}</div>
-    <div class="tools">${choices("Kelompok akun aktif", (["semua", "asli", "lain"] as const).map(id => ({ label: ACTIVE_LABEL[id], href: adminHref({ ...query, aktif: id }, 1, ""), on: id === tab })))}
+  const figure = (key: string, id: ActiveTab, words: string) => html`<div${id === "dihitung" && html` class="lead"`}>${fig(key, number(groups[id].length))}<span>${words}</span></div>`;
+  return foldCard(folded, { id: "aktif", title: "Aktif dalam 48 jam", aside: shut(number(counted.length), "orang asli dan tim") }, html`
+    <div class="trio few">${figure("aktif-semua", "semua", "Semua akun aktif")}${figure("aktif-dihitung", "dihitung", "Orang asli dan akun tim")}${figure("aktif-lain", "lain", "Akun tes dan simulasi")}</div>
+    <div class="tools">${choices("Kelompok akun aktif", (["semua", "dihitung", "lain"] as const).map(id => ({ label: ACTIVE_LABEL[id], href: adminHref({ ...query, aktif: id }, 1, ""), on: id === tab })))}
       <form class="find" method="get" action="/" data-now role="search" aria-label="Cari akun aktif" autocomplete="off">${carried(query, ["cari"])}<input type="search" name="cari" value="${typed}" maxlength="100" placeholder="Cari email atau username" aria-label="Cari akun aktif"><button class="button ghost small" type="submit">Cari</button></form></div>
     ${rows.length ? html`<div class="table-wrap tall" style="--tall:372px"${rows.length > 5 && html` tabindex="0" role="region" aria-label="Akun aktif dalam 48 jam"`}><table class="users seen">
       <thead><tr><th>Pengguna</th><th>Status akun</th><th>Aktivitas terakhir</th><th class="num">Transaksi terkirim</th>${devices !== undefined && html`<th>Perangkat</th>`}</tr></thead>
@@ -205,30 +206,30 @@ function renderActive({ users, query, snapshot, devices, now, folded, adminIds }
         <td data-label="Status akun">${pills(user, adminIds)}</td>
         <td data-label="Aktivitas terakhir"><span class="strong">${ago(at, now)}</span><small>${dayName(wibDay(new Date(at).toISOString()))}, ${TIME.format(at)} WIB</small></td>
         <td class="num" data-label="Transaksi terkirim">${sentCell(sentTx)}</td>${devices !== undefined && renderDeviceCell(latest, devices)}</tr>`; })}</tbody></table></div>`
-      : html`<p class="empty">${typed && groups[tab].length ? html`Tidak ada akun aktif yang cocok dengan "${typed}". <a href="${adminHref({ ...query, cari: undefined }, 1, "")}">Hapus pencarian</a>` : `Belum ada ${{ semua: "akun", asli: "orang asli", lain: "akun tim atau tes" }[tab]} yang aktif dalam 48 jam terakhir.`}</p>`}
+      : html`<p class="empty">${typed && groups[tab].length ? html`Tidak ada akun aktif yang cocok dengan "${typed}". <a href="${adminHref({ ...query, cari: undefined }, 1, "")}">Hapus pencarian</a>` : `Belum ada ${{ semua: "akun", dihitung: "orang asli atau akun tim", lain: "akun tes atau simulasi" }[tab]} yang aktif dalam 48 jam terakhir.`}</p>`}
     <p class="quiet">${devices ? "Aktivitas terakhir adalah kali terakhir masuk atau sesinya diperpanjang di Supabase Auth. Sesi disalin setiap kali panel ini dibuka dan sekali sehari, jadi yang paling baru bisa menyusul." : devices === undefined ? "Aktivitas terakhir adalah kali terakhir masuk, dari Supabase Auth." : html`<span class="warn">Data perangkat gagal dimuat,</span> jadi aktivitas terakhir hanya kali terakhir masuk. Membuka aplikasi tanpa masuk lagi tidak terlihat di sini.`}${found.length > MOST && ` Yang tampil ${MOST} terbaru dari ${number(found.length)}.`}</p>`);
 }
 
-/** Real sign-ups a month and a day: a click lists those accounts. */
+/** Sign-ups a month and a day: a click lists those accounts. */
 function renderMonths({ query, now, folded }: AdminPanelData, months: readonly MonthlySignups[], days: readonly DailySignups[]): SafeHtml {
-  const current = months.at(-1), busiest = days.reduce((top, day) => day.count > top.count ? day : top), say = (name: string, count: number) => ({ name, value: BigInt(count), show: number(count), tip: `${name}: ${number(count)} orang asli`, parts: [{ hue: "user", value: BigInt(count) }] });
-  return foldCard(folded, { id: "pendaftaran", title: "Pendaftaran", aside: shut(number(current?.count ?? 0), `bulan ini, ${monthLabel(current?.month ?? wibMonth(now.toISOString()))}`) }, !current ? html`<p class="empty">Belum ada orang asli yang mendaftar.</p>` : html`
+  const current = months.at(-1), busiest = days.reduce((top, day) => day.count > top.count ? day : top), say = (name: string, count: number) => ({ name, value: BigInt(count), show: number(count), tip: `${name}: ${number(count)} pendaftar`, parts: [{ hue: "user", value: BigInt(count) }] });
+  return foldCard(folded, { id: "pendaftaran", title: "Pendaftaran", aside: shut(number(current?.count ?? 0), `bulan ini, ${monthLabel(current?.month ?? wibMonth(now.toISOString()))}`) }, !current ? html`<p class="empty">Belum ada yang mendaftar.</p>` : html`
     <div class="duo">
       <section><div class="ch"><h3>Per bulan</h3><span>${months.length > 1 ? `${monthLabel(months[0].month)} sampai ${monthLabel(current.month)}` : monthLabel(current.month)}</span></div>
         ${bars({ id: "per-bulan", label: "Pendaftaran per bulan", list: months.map(({ month, count }) => ({ ...say(monthLabel(month), count), label: monthLabel(month).split(" ")[0], href: view(query, { month }), on: query.month === month })) })}</section>
-      <section><div class="ch"><h3>30 hari terakhir</h3><span>${number(total(days))} orang asli${busiest.count > 0 && `, tersibuk ${dayName(busiest.day)}`}</span></div>
-        ${bars({ id: "per-hari", label: `Pendaftaran harian 30 hari terakhir: ${number(total(days))} orang asli`, list: days.map(({ day, count }) => ({ ...say(dayName(day), count), label: String(Number(day.slice(8))), href: view(query, { from: day, to: day }), on: query.from === day && query.to === day })) })}</section>
+      <section><div class="ch"><h3>30 hari terakhir</h3><span>${number(total(days))} pendaftar${busiest.count > 0 && `, tersibuk ${dayName(busiest.day)}`}</span></div>
+        ${bars({ id: "per-hari", label: `Pendaftaran harian 30 hari terakhir: ${number(total(days))} pendaftar`, list: days.map(({ day, count }) => ({ ...say(dayName(day), count), label: String(Number(day.slice(8))), href: view(query, { from: day, to: day }), on: query.from === day && query.to === day })) })}</section>
     </div>`);
 }
 
-/** Real accounts from sign-up to repeat use. */
+/** Accounts from sign-up to repeat use. */
 function renderActivation({ snapshot, folded }: AdminPanelData, funnel: ActivationFunnel): SafeHtml {
   const base = Math.max(1, funnel.registered);
   const pct = (value: number, of = base) => `${Math.round(value / Math.max(1, of) * 100)}%`;
   const unread = snapshot === undefined ? failed : "Belum ada", status = snapshot === undefined ? "Catatan harian gagal dimuat" : snapshot === null ? "Belum ada catatan harian"
     : `Catatan harian ${stamp(snapshot.capturedAt)}`;
   const steps: { label: string; hint: string; value: number | null }[] = [
-    { label: "Terdaftar", hint: "Akun asli", value: funnel.registered },
+    { label: "Terdaftar", hint: "Orang asli dan akun tim", value: funnel.registered },
     { label: "Punya username", hint: "Sudah klaim @username", value: snapshot ? funnel.username : null },
     { label: "Pernah bertransaksi", hint: "≥1 transaksi selain klaim username", value: snapshot ? funnel.transacted : null },
     { label: "Rutin", hint: "≥3 transaksi selain klaim username", value: snapshot ? funnel.regular : null },
@@ -248,12 +249,12 @@ function renderActivation({ snapshot, folded }: AdminPanelData, funnel: Activati
       <div>${fig("login-30", number(funnel.signedIn30))}<span>Login 30 hari</span></div>
       <div>${funnel.transacting7 === null ? html`<span class="fig">${unread}</span>` : fig("transaksi-7", number(funnel.transacting7))}<span>${funnel.transacting7 === null || !snapshot?.weekAgoAt ? `Bertransaksi 7 hari${snapshot === undefined ? "" : " (butuh 7 hari catatan harian)"}` : `Bertransaksi 7 hari, antara catatan ${stamp(snapshot.weekAgoAt)} dan ${stamp(snapshot.capturedAt)}`}</span></div>
     </div>
-    ${snapshot && funnel.covered < funnel.registered ? html`<p class="quiet">${number(funnel.registered - funnel.covered)} akun asli belum ada di catatan harian (daftar setelahnya atau gagal dibaca) dan akan ikut di catatan berikutnya.</p>` : ""}
+    ${snapshot && funnel.covered < funnel.registered ? html`<p class="quiet">${number(funnel.registered - funnel.covered)} akun belum ada di catatan harian (daftar setelahnya atau gagal dibaca) dan akan ikut di catatan berikutnya.</p>` : ""}
     ${how("aktivasi-asal", html`${status}. Langkah on-chain diambil dari catatan harian terakhir. Klaim username juga dihitung satu transaksi, jadi "bertransaksi" hanya menghitung transaksi di luar itu. Angka ini perkiraan karena percobaan yang gagal di ledger ikut terhitung. Login adalah kali terakhir akun itu masuk, dari Supabase Auth, dan masuk pertama saat mendaftar ikut dihitung; membuka aplikasi tanpa masuk lagi tidak tercatat.`)}`);
 }
 
-/** Who holds the key of each real person's wallet, and how far each move to a passkey got. */
-function renderWallets({ folded }: AdminPanelData, wallets: readonly RealUser[] | null, { passkeys, setups, allowlist }: DirectoryIdentity): SafeHtml {
+/** Who holds the key of each wallet that counts, and how far each move to a passkey got. */
+function renderWallets({ folded }: AdminPanelData, wallets: readonly CountedUser[] | null, { passkeys, setups, allowlist }: DirectoryIdentity): SafeHtml {
   const own = wallets && passkeys ? wallets.filter(user => passkeys.has(user.id.toLowerCase())).length : null;
   return foldCard(folded, { id: "wallet", title: "Siapa yang memegang kunci wallet", aside: own === null ? failed : shut(number(own), "dengan passkey") }, html`
     <div class="trio">
@@ -275,12 +276,9 @@ function renderUsers(data: AdminPanelData): SafeHtml {
   const today = wibDay(data.now.toISOString());
   const filtered = Boolean(query.month || query.from || query.to);
   const range = dayRange(query);
-  const segments = new Map<AdminSegmentFilter, number>(SEGMENT_FILTERS.map(segment => [segment, 0]));
-  for (const user of scoped) segments.set(accountSegment(user), (segments.get(accountSegment(user)) ?? 0) + 1);
-  segments.set("all", scoped.length);
   // One-click "this month" list for the active segment, next to the segment tabs.
   const thisMonth = wibMonth(data.now.toISOString());
-  const thisMonthCount = withCheck(inMonth(data.users, thisMonth), query.check).filter(user => query.segment === "all" || accountSegment(user) === query.segment).length;
+  const thisMonthCount = withCheck(inMonth(data.users, thisMonth), query.check).filter(user => inSegment(user, query.segment)).length;
   const onThisMonth = query.month === thisMonth && !query.from && !query.to;
   const anyPeriod = !query.month && !query.from && !query.to;
   // Period filters ride along in the URL (tabs, bookmarks, "Baca ulang"), so they must
@@ -288,7 +286,7 @@ function renderUsers(data: AdminPanelData): SafeHtml {
   const allTimeQuery = { ...query, month: "", from: "", to: "" };
   // What "Tampilkan semua waktu" would list (same segment and search), newest first.
   const allTimeMatches = filterUsers(data.users, { ...allTimeQuery, sort: "daftar" }).filter(user => valid(user.created_at));
-  const segmentCount = data.users.filter(user => query.segment === "all" || accountSegment(user) === query.segment).length;
+  const segmentCount = data.users.filter(user => inSegment(user, query.segment)).length;
   const segmentName = query.segment === "all" ? "" : ` ${SEGMENT_LABEL[query.segment].toLowerCase()}`;
   const overlaps = !query.month || ((!query.to || query.to >= `${query.month}-01`) && (!query.from || query.from <= `${query.month}-31`));
   // "YYYY-MM-31" sorts after every real day of that month, so it works as the month's end.
@@ -311,9 +309,9 @@ function renderUsers(data: AdminPanelData): SafeHtml {
   const first = matches ? (page - 1) * ADMIN_PAGE_SIZE + 1 : 0;
   return html`<section class="panel" id="users" aria-labelledby="users-title" tabindex="-1">
     <div class="panel-title"><h2 id="users-title">Daftar akun</h2>
-      <div class="title-actions"><span class="tag">${number(matches)} akun</span><a class="button ghost small" href="${adminExportHref(query)}" download>⬇ Unduh akun asli (Excel${filtered ? ", sesuai filter" : ""})</a></div></div>
+      <div class="title-actions"><span class="tag">${number(matches)} akun</span><a class="button ghost small" href="${adminExportHref(query)}" download>⬇ Unduh akun asli dan tim (Excel${filtered ? ", sesuai filter" : ""})</a></div></div>
     <div class="tools">
-      ${choices("Segmen akun", SEGMENT_FILTERS.map(segment => ({ label: SEGMENT_LABEL[segment], href: adminHref({ ...query, segment }, 1), on: segment === query.segment, count: number(segments.get(segment) ?? 0) })))}
+      ${choices("Segmen akun", SEGMENT_FILTERS.map(segment => ({ label: SEGMENT_LABEL[segment], href: adminHref({ ...query, segment }, 1), on: segment === query.segment, count: number(scoped.filter(user => inSegment(user, segment)).length) })))}
       ${choices("Periode daftar", [{ label: "Semua waktu", href: adminHref({ ...query, month: "", from: "", to: "" }, 1), on: anyPeriod },
         { label: `Bulan ini · ${monthLabel(thisMonth)}`, href: adminHref({ ...query, month: thisMonth, from: "", to: "" }, 1), on: onThisMonth, count: number(thisMonthCount) }])}
     </div>
@@ -342,17 +340,17 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       <div class="pager"><span>Menampilkan ${number(first)} sampai ${number(first + data.rows.length - 1)} dari ${number(matches)}</span>
         <span>${page > 1 ? html`<a href="${adminHref(query, page - 1)}">← Sebelumnya</a>` : ""}<b>Halaman ${number(page)} dari ${number(pages)}</b>${page < pages ? html`<a href="${adminHref(query, page + 1)}">Berikutnya →</a>` : ""}</span></div>`
       : html`<p class="empty">${empty}</p>`}
-    ${how("daftar-asal", html`<b>Transaksi terkirim</b> diambil dari catatan harian terakhir${data.snapshot ? ` (${stamp(data.snapshot.capturedAt)})` : ""}, dihitung dari sequence number wallet di Stellar Testnet: jumlah transaksi yang dikirim dari wallet itu, termasuk yang gagal di ledger, tanpa dana masuk. Riwayat lengkap ada di tautan Stellar Expert. <b>Unduh akun asli (Excel)</b> berisi semua akun asli yang cocok dengan filter bulan dan tanggal (bukan hanya halaman ini), dengan kolom terpisah dan sheet Ringkasan berisi total transaksi. Filter tanggal memakai hari WIB, termasuk tanggal awal dan akhir. <b>Asli</b> berarti di luar akun tim (admin dan akun internal), simulasi, uji beban, akun tes (.invalid atau .test), dan akun yang ditandai tim atau tes di halaman akunnya.`)}
+    ${how("daftar-asal", html`<b>Transaksi terkirim</b> diambil dari catatan harian terakhir${data.snapshot ? ` (${stamp(data.snapshot.capturedAt)})` : ""}, dihitung dari sequence number wallet di Stellar Testnet: jumlah transaksi yang dikirim dari wallet itu, termasuk yang gagal di ledger, tanpa dana masuk. Riwayat lengkap ada di tautan Stellar Expert. <b>Unduh akun asli dan tim (Excel)</b> berisi semua orang asli dan akun tim yang cocok dengan filter bulan dan tanggal (bukan hanya halaman ini), dengan kolom terpisah dan sheet Ringkasan berisi total transaksi. Filter tanggal memakai hari WIB, termasuk tanggal awal dan akhir. <b>Tim</b> adalah admin, akun internal, dan akun yang ditandai tim di halaman akunnya. <b>Asli</b> berarti di luar tim, simulasi, uji beban, dan akun tes (.invalid, .test, atau yang ditandai tes).`)}
   </section>`;
 }
 
-/** The devices of the real people in the directory's filter, like an app store's device breakdown: device type, OS and
+/** The devices of whoever counts in the directory's filter, like an app store's device breakdown: device type, OS and
  *  browser of each account's first recorded device, plus distinct devices and anything that reads as automation. */
 function renderDeviceReport({ users, query, folded }: AdminPanelData, devices: ReadonlyMap<string, readonly UserDevice[]> | null): SafeHtml {
-  const title = "Perangkat pengguna", scope = ["Akun asli", query.month && monthLabel(query.month), dayRange(query), !query.month && !query.from && !query.to && "semua waktu",
+  const title = "Perangkat pengguna", scope = ["Orang asli dan akun tim", query.month && monthLabel(query.month), dayRange(query), !query.month && !query.from && !query.to && "semua waktu",
     query.check && `verifikasi: ${CHECK_FILTER_LABEL[query.check].toLowerCase()}`, query.q && `cari "${query.q}"`].filter(Boolean).join(" · ");
   if (!devices) return foldCard(folded, { id: "perangkat", title, eyebrow: scope, aside: html`<span class="warn">Belum tersedia</span>` }, html`<p class="notice warn" role="status">Data perangkat belum tersedia: tabel perangkat belum ada di database atau gagal dibaca. Setelah migrasi <code>user_devices</code> diterapkan, bagian ini terisi sendiri.</p>`);
-  const summary = summarizeDevices(onlyReal(filterUsers(users, { ...query, segment: "real", sort: "daftar" }), accountSegment).map(user => user.id), devices), pct = (count: number) => summary.recorded ? count / summary.recorded * 100 : 0, most = summary.byKind[0];
+  const summary = summarizeDevices(onlyCounted(filterUsers(users, { ...query, segment: "counted", sort: "daftar" }), accountSegment).map(user => user.id), devices), pct = (count: number) => summary.recorded ? count / summary.recorded * 100 : 0, most = summary.byKind[0];
   const breakdown = (title: string, shares: readonly DeviceShare[]) => html`<section><h3>${title}</h3><ul>${shares.map(share =>
     html`<li><span class="dev-label">${share.label}</span><span class="dev-bar" aria-hidden="true"><i style="width:${pct(share.count).toFixed(1)}%"></i></span><b>${number(share.count)}</b><small>${Math.round(pct(share.count))}%</small></li>`)}</ul></section>`;
   return foldCard(folded, { id: "perangkat", title, eyebrow: scope, aside: most ? shut(`${Math.round(pct(most.count))}%`, most.label.toLowerCase()) : shut("0", "akun terekam") }, html`
@@ -363,7 +361,7 @@ function renderDeviceReport({ users, query, folded }: AdminPanelData, devices: R
       <div${summary.bots > 0 && html` class="warn"`}>${fig("alat-bot", number(summary.bots))}<span>bot atau otomasi</span></div>
     </div>
     ${summary.recorded ? html`<div class="kinds">${breakdown("Jenis perangkat", summary.byKind)}${breakdown("Sistem operasi", summary.byOs)}${breakdown("Browser", summary.byBrowser)}</div>`
-      : html`<p class="empty">Belum ada perangkat terekam untuk akun asli di filter ini.</p>`}
+      : html`<p class="empty">Belum ada perangkat terekam untuk akun di filter ini.</p>`}
     ${how("perangkat-asal", html`Mengikuti filter di daftar akun. Satu akun dihitung sekali, dari perangkat pertamanya. Perangkat dibaca dari User-Agent browser saat masuk dengan Google, atau dari sesi Supabase Auth yang masih aktif; alamat IP tidak disimpan. Chrome di Android menyembunyikan versi Android dan model ponsel, jadi versinya kadang tidak diketahui. <b>Perangkat unik</b> menghitung browser yang berbeda per akun.`)}`);
 }
 
@@ -403,7 +401,7 @@ function renderRow({ user, wallet, username, sentTx }: AdminAccountRow, adminIds
   </tr>`;
 }
 
-/** Excel export of real accounts within the active month/date filters (search and segment don't apply). */
+/** Excel export of whoever counts within the active month/date filters (search and segment don't apply). */
 export function adminExportHref(query: AdminQuery): string {
   const params = new URLSearchParams({ section: "users", format: "xlsx" });
   if (query.month) params.set("month", query.month);

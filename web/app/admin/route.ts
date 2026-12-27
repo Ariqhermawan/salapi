@@ -266,10 +266,10 @@ export async function GET(request: Request): Promise<Response> {
     const txById = snapshot ? new Map([...snapshot.latest].map(([id, row]) => [id, row.txSent])) : undefined;
     const matches = filterUsers(users, query, txById);
     if (params.get("format") === "xlsx") {
-      // Real accounts within the month/date filters in view (search and segment don't apply).
+      // Whoever counts, within the month/date filters in view (search and segment don't apply).
       const now = new Date();
       const period = { month: query.month, from: query.from, to: query.to };
-      const rows = await loadAccountRows(filterUsers(users, { segment: "real", q: "", page: 1, sort: "daftar", ...period }), snapshot);
+      const rows = await loadAccountRows(filterUsers(users, { segment: "counted", q: "", page: 1, sort: "daftar", ...period }), snapshot);
       return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period, devices, identity)), { headers: {
         ...HEADERS,
         "Content-Type": XLSX_TYPE,

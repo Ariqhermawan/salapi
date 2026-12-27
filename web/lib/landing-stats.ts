@@ -1,5 +1,5 @@
 import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { accountSegment, markTeam, type AdminAuthUser } from "./admin-users.ts";
+import { accountSegment, isCounted, markTeam, type AdminAuthUser } from "./admin-users.ts";
 import { tipSplit } from "./cause-v5-money.ts";
 import { activityXlmToStroops, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "./wallet-activity.ts";
 
@@ -71,7 +71,7 @@ export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<Landin
 /** Accounts whose admin segment is real or team (`accountSegment`). A team account counts, whether the server's list or a mark
  *  in the panel says so; an account marked as a test in the panel does not. */
 export function countSignups(users: readonly AdminAuthUser[], teamIds: ReadonlySet<string>): number {
-  return markTeam(users, teamIds).filter(user => ["real", "team"].includes(accountSegment(user))).length;
+  return markTeam(users, teamIds).filter(user => isCounted(accountSegment(user))).length;
 }
 
 /** Distinct donor wallets among confirmed donations to the public causes. A wallet counts once, whatever it gave to. */

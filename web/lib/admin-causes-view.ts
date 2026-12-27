@@ -7,7 +7,7 @@ import type { AdminCause, AdminCausesData } from "./admin-causes.ts";
 import { html, type SafeHtml } from "./admin-html.ts";
 import { bars, choices, explorer, scrollRows, tiles, type Tile } from "./admin-kit.ts";
 import { brief, dated, int, onBar, rounded, SEGMENT, sum, text } from "./admin-money-desk.ts";
-import { wibDay } from "./admin-users.ts";
+import { isCounted, wibDay } from "./admin-users.ts";
 import type { AdminViewer } from "./admin-view.ts";
 
 // ---------- words ----------
@@ -119,16 +119,16 @@ export function renderCausesPage(viewer: AdminViewer, data: AdminCausesData, par
     html`${data.problems.length > 0 && html`<div class="notice warn" role="status">${data.problems.map(line => html`<p>${line}</p>`)}<p><a href="${url(q)}">Coba lagi</a></p></div>`}${!focus && said}${body}${log(data)}`) }) as const;
   if (!data.causes) return page(html``);
 
-  // Money is what real people gave, to whoever's cause. A cause counts whoever it is from: donors see all of them.
-  const known = all.every(cause => cause.organizer.segment !== null), gifts = data.gifts, least = data.partial ? ", sedikitnya" : "", active = STATUS[0].has, open = all.filter(active), own = open.filter(cause => cause.organizer.segment === "real").length;
+  // Money is what everybody who counts gave (isCounted), to whoever's cause. A cause counts whoever it is from: donors see all of them.
+  const known = all.every(cause => cause.organizer.segment !== null), gifts = data.gifts, least = data.partial ? ", sedikitnya" : "", active = STATUS[0].has, open = all.filter(active), own = open.filter(cause => isCounted(cause.organizer.segment)).length;
   const given = (list: readonly AdminCause[]) => list.flatMap(cause => gifts?.byCause.get(keyOf(cause)) ?? []), usd = (list: readonly AdminCause[]) => sum(given(list).map(({ units }) => ({ u: units })));
   // Without an admin's steps nobody can say what is held or hidden, so these three are never a number then.
   const blind = ({ id }: Status) => (id === "aktif" || id === "ditahan" || id === "tersembunyi") && all.some(cause => !cause.control);
   const lapsing = all.filter(STATUS[1].has).flatMap(cause => cause.refundsAt ?? []).sort()[0], unread = { text: "?", note: "Belum terbaca" } as const;
   const figures: Tile[] = [
-    { key: "cause-aktif", label: `Aktif${least}`, href: url(USUAL), tone: "blue", ...(!blind(STATUS[0]) ? { text: int(open.length), note: !known ? "Pemiliknya belum terbaca" : own === open.length ? `${int(new Set(open.map(cause => cause.organizer.wallet)).size)} penggalang` : `${int(own)} milik orang asli, ${int(open.length - own)} akun tim dan tes` } : unread) },
+    { key: "cause-aktif", label: `Aktif${least}`, href: url(USUAL), tone: "blue", ...(!blind(STATUS[0]) ? { text: int(open.length), note: !known ? "Pemiliknya belum terbaca" : own === open.length ? `${int(new Set(open.map(cause => cause.organizer.wallet)).size)} penggalang` : `${int(own)} milik orang asli dan tim, ${int(open.length - own)} lainnya` } : unread) },
     { key: "cause-tahan", label: "Ditahan", href: url(USUAL, { status: "ditahan" }), ...(data.held !== null ? { text: int(data.held), note: !data.held ? "Tidak ada yang ditahan" : lapsing ? `Paling dekat jadi refund: ${dated(wibDay(lapsing))}` : "Uangnya berhenti sampai dibuka lagi", ...(data.held && { tone: "red" as const }) } : unread) },
-    { key: "cause-uang", label: `Donasi orang asli${least}`, tone: "green", ...(gifts ? { text: rounded(usd(all)), unit: "USDC", title: `${text(usd(all))} USDC`, note: `${int(given(all).reduce((total, { gifts }) => total + gifts, 0))} donasi dari ${int(new Set(given(all).flatMap(({ donors }) => [...donors])).size)} orang` } : unread) },
+    { key: "cause-uang", label: `Donasi lewat Salapi${least}`, tone: "green", ...(gifts ? { text: rounded(usd(all)), unit: "USDC", title: `${text(usd(all))} USDC`, note: `${int(given(all).reduce((total, { gifts }) => total + gifts, 0))} donasi dari ${int(new Set(given(all).flatMap(({ donors }) => [...donors])).size)} orang` } : unread) },
     { key: "cause-lapor", label: "Laporan terbuka", href: "/?section=cause-reports", ...(data.reports ? { text: int(data.reports.open), note: data.reports.open ? `${int(data.reports.review)} sedang ditinjau` : "Tidak ada yang menunggu", ...(data.reports.open && { tone: "red" as const }) } : unread) },
   ];
 
@@ -141,12 +141,12 @@ export function renderCausesPage(viewer: AdminViewer, data: AdminCausesData, par
   // The cause that was just changed stays in view, also when its new status no longer fits the filter.
   const list = all.filter(cause => cause === focus || found.includes(cause) && status.has(cause) && inCategory(cause)).sort(order), end = Math.max(q.show, focus ? list.indexOf(focus) + 1 : 0), more = list.length - end, near = found.filter(inCategory), others = near.length ? near : found, money = (q.chart === "uang" || blind(STATUS[0])) && !!gifts;
   return page(html`${tiles("Ringkasan cause", figures)}
-    ${gifts && html`<p class="quiet">Donasi di angka dan grafik hanya dari orang asli, dan hanya yang tercatat: gas fee-nya dibayar Salapi${gifts.since && ` (sejak ${dated(gifts.since)})`} atau disertai tip. Dibaca ${when(gifts.readAt)}. Terkumpul di tiap cause di bawah adalah semua donasinya di Stellar, dari siapa pun.</p>`}
-    ${(gifts || !blind(STATUS[0])) && categories.length > 0 && html`<section class="card" aria-labelledby="per-kategori"><div class="ch"><h2 id="per-kategori">Per kategori${least}</h2>${blind(STATUS[0]) || !gifts ? html`<span class="muted">${money ? "Donasi orang asli (USDC)" : "Cause aktif"}</span>` : choices("Ukuran grafik", [{ label: "Donasi orang asli (USDC)", href: url(q, { chart: "uang" }), on: money }, { label: "Cause aktif", href: url(q, { chart: "aktif" }), on: !money }])}</div>
-      ${bars({ id: "cause-kategori", label: money ? "USDC dari orang asli per kategori" : "Cause aktif per kategori", tall: 130, list: categories.map(category => {
+    ${gifts && html`<p class="quiet">Donasi di angka dan grafik dari orang asli dan akun tim, termasuk admin, dan hanya yang tercatat: gas fee-nya dibayar Salapi${gifts.since && ` (sejak ${dated(gifts.since)})`} atau disertai tip. Dibaca ${when(gifts.readAt)}. Terkumpul di tiap cause di bawah adalah semua donasinya di Stellar, dari siapa pun.</p>`}
+    ${(gifts || !blind(STATUS[0])) && categories.length > 0 && html`<section class="card" aria-labelledby="per-kategori"><div class="ch"><h2 id="per-kategori">Per kategori${least}</h2>${blind(STATUS[0]) || !gifts ? html`<span class="muted">${money ? "Donasi (USDC)" : "Cause aktif"}</span>` : choices("Ukuran grafik", [{ label: "Donasi (USDC)", href: url(q, { chart: "uang" }), on: money }, { label: "Cause aktif", href: url(q, { chart: "aktif" }), on: !money }])}</div>
+      ${bars({ id: "cause-kategori", label: money ? "Donasi USDC per kategori" : "Cause aktif per kategori", tall: 130, list: categories.map(category => {
         const mine = all.filter(cause => cause.category === category), units = usd(mine), going = mine.filter(active).length, on = category === q.category, none = data.partial && !(money ? units : going);
         // The bar says it in short, what is under it on hover says it exactly.
-        return { label: categoryName(category), name: categoryName(category), value: money ? units : BigInt(going), show: none ? "?" : money ? units && units < 10_000_000n ? "<1" : onBar(units) : int(going), tip: none ? `${categoryName(category)}: belum terbaca, bukan nol` : `${categoryName(category)}: ${money ? `${text(units)} USDC dari orang asli` : `${int(going)} cause aktif`}`, on,
+        return { label: categoryName(category), name: categoryName(category), value: money ? units : BigInt(going), show: none ? "?" : money ? units && units < 10_000_000n ? "<1" : onBar(units) : int(going), tip: none ? `${categoryName(category)}: belum terbaca, bukan nol` : `${categoryName(category)}: ${money ? `${text(units)} USDC` : `${int(going)} cause aktif`}`, on,
           // It opens what it counts: raised is of causes in any status, active of the active ones.
           href: url(q, { category: on ? "" : category, status: money ? "semua" : "aktif" }) };
       }) })}</section>`}

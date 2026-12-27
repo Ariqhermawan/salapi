@@ -20,12 +20,12 @@ const CSP = `default-src 'self'; script-src 'self' 'nonce-${NONCE}' 'strict-dyna
 
 /** `asked`: every request but the files, as "GET /?x=1". `hold`: answers with fresh=1 wait for it. */
 function panel() {
-  const state = { asked: [] as string[], folded: new Set<string>(), folds: [] as string[], saves: true, signedIn: true, stored: false, fresh: 200, hold: Promise.resolve(), slow: {} as Record<string, Promise<void>> };
+  const state = { asked: [] as string[], folded: new Set<string>(), folds: [] as string[], saves: true, signedIn: true, stored: false, holes: false, added: 0, fresh: 200, hold: Promise.resolve(), slow: {} as Record<string, Promise<void>> };
   const viewer = () => ({ viewerId: "00000000-0000-4000-8000-000000000001", viewerEmail: null, appUrl: "https://salapi.app", folded: state.folded });
   const days = (period: string) => period === "30-hari" ? 30 : 7;
   function overview(params: URLSearchParams, live: boolean): SafeHtml {
     const period = params.get("periode") ?? "7-hari", kind = params.get("jenis") ?? "", n = days(period), more = kind === "tip" ? 3n : 1n, stored = state.stored && !live;
-    return html`<header class="head"><div><h1>Ringkasan ${period} ${kind}</h1><p class="read">${stored ? html`<span data-failed="belum terbaca">sedang dibaca</span>` : "terbaca"} <a href="/">Baca ulang</a></p></div></header>
+    return html`<header class="head"><div><h1>Ringkasan ${period} ${kind}</h1><p class="read stamp"${live && state.holes && html` data-partial`}>${stored ? html`<span data-failed="belum terbaca">sedang dibaca</span>` : "terbaca"} <a href="/">Baca ulang</a></p></div></header>
       ${kit.tiles("Angka utama", [{ key: "masuk", label: "Masuk", text: stored ? "9.987,94" : "9.990,00" }, { key: "kecil", label: "Kecil", text: "0,0000004" }, { key: "minus", label: "Keluar", text: "−12,50" }, { key: "panjang", label: "Panjang", text: "123.456.789.012,1234567" }])}
       ${period === "30-hari" && html`<p id="tambahan" style="height:60px">Satu bulan penuh.</p>`}
       ${kit.choices("Periode", [["7-hari", "7 hari"], ["30-hari", "30 hari"]].map(([id, label]) => ({ label, href: `/?periode=${id}`, on: id === period })))}
@@ -36,7 +36,7 @@ function panel() {
         <label>Segmen <select name="jenis"><option value="">Semua</option><option value="tip"${kind === "tip" && html` selected`}>Tip</option></select></label><label>Cari <input type="search" name="q" value="${params.get("q") ?? ""}"></label>
         <div class="filter-actions"><button class="button" type="submit">Terapkan</button></div></form>
       <form class="filters" method="post" action="/?section=fee-wallets"><input type="hidden" name="action" value="prepare"><label>Jumlah <input name="amount"></label><div class="filter-actions"><button class="button" type="submit">Tinjau pemindahan</button></div></form>
-      ${kit.scrollRows({ id: "daftar", label: "Daftar", rows: Array.from({ length: 12 }, (_, i) => html`<span>Baris ${i + 1} ${kind}</span>`) })}
+      ${kit.scrollRows({ id: "daftar", label: "Daftar", rows: Array.from({ length: 12 + state.added }, (_, i) => html`<span><a href="#bawah">Baris ${i + 1 - state.added} ${kind}</a></span>`), ids: Array.from({ length: 12 + state.added }, (_, i) => `t-${i + 1 - state.added}`) })}
       <p><a href="#bawah">Ke bawah</a> <a href="/?section=users&format=xlsx">Unduh Excel</a> <a href="/?section=keluar">Sesi habis</a> <a href="/?section=users">Pengguna</a> ${kit.copy("GABC", "alamat")}</p>
       <form class="find" method="get" action="/" data-now role="search">${kind && html`<input type="hidden" name="jenis" value="${kind}">`}<input type="search" name="cari" aria-label="Akun"><button class="button">Lihat</button></form>
       <div style="height:1400px"></div><p id="bawah">Bawah</p>`;
@@ -58,15 +58,18 @@ function panel() {
       return page(200, "Cause", renderCausesPage(viewer(), { causes: CAUSES, partial: false, held: 0, reports: { open: 0, review: 0 }, log: [], gifts: { byCause: new Map(), since: "2026-12-08", readAt: "2026-12-26T04:59:00Z" }, admins: new Map(), problems: [], now: new Date("2026-12-26T05:00:00Z") }, params).body);
     }
     if (section === "gas-fee") return page(200, "Gas fee", new Safe(open(url.search, money([gas(real(1).wallet, 5_000_000n), gas(real(2).wallet, 4_000_000n)], {}, [real(1), real(2)])).body.value));
-    if (request.method === "POST") return page(422, "Fee masuk", view.renderShell(viewer(), "fee-wallets", html`<h1>Ditolak</h1><input name="amount" value="${new URLSearchParams(body).get("amount")}">`));
+    if (request.method === "POST") return page(422, "Fee masuk", view.renderShell(viewer(), "fee-wallets", html`<h1>Ditolak</h1><p class="stamp">terbaca</p><p role="alert">Tujuan belum ada di Stellar.</p>
+      <form class="filters" method="post" action="/?section=fee-wallets"><input name="amount" value="${new URLSearchParams(body).get("amount")}"><button class="button">Tinjau pemindahan</button></form>`));
     if (params.has("format")) return response.writeHead(200, { "content-type": "application/vnd.ms-excel", "content-disposition": "attachment; filename=salapi.xlsx" }).end("x");
     if (section === "keluar" || !state.signedIn) return page(401, "Masuk", view.renderAdminGate({ status: "signin" }, "https://salapi.app"));
     if (section === "users") return page(200, "Pengguna", view.renderShell(viewer(), "users", html`<h1>Pengguna</h1><div style="height:1400px"></div>`));
+    // Written as things are when it is asked for, however long the answer takes.
+    const drawn = overview(params, live);
     if (live) await state.hold;
     await state.slow[url.search];
     if (live && state.fresh !== 200) return page(state.fresh, "Ringkasan", view.renderShell(viewer(), "", html`<h1>Ringkasan belum bisa dibaca.</h1>`));
     params.delete("fresh");
-    return page(200, "Ringkasan", view.renderShell(viewer(), "", overview(params, live), state.stored && !live ? `/?${new URLSearchParams([...params, ["fresh", "1"]])}` : ""));
+    return page(200, "Ringkasan", view.renderShell(viewer(), "", drawn, state.stored && !live ? `/?${new URLSearchParams([...params, ["fresh", "1"]])}` : ""));
   }
   return { state, server: createServer((request, response) => void answer(request, response).catch(error => response.writeHead(500).end(String(error)))) };
 }
@@ -147,6 +150,61 @@ test("a page from what was stored gets its newer figures behind it, and what was
   salapi.fresh = 503; await page.reload();
   await expect(page.locator("#said.on")).toHaveText("Angka terbaru belum bisa dibaca. Yang tampil adalah catatan terakhir.");
   await expect(page.locator(".read")).toContainText("belum terbaca"); await expect(figure(page, "masuk")).toHaveText("9.987,94");
+});
+
+test("a page left open is read again each minute it is in view, and when somebody comes back to it, never over a click", async ({ page, salapi }) => {
+  await page.clock.install(); await page.reload(); await expect(page.locator("h1")).toHaveText("Ringkasan 7-hari"); salapi.asked.length = 0;
+  const list = page.locator("#daftar"), hide = (hidden: boolean) => page.evaluate(value => { Object.defineProperty(document, "hidden", { configurable: true, value }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
+  await list.evaluate(item => { item.scrollTop = 200; });
+  await page.clock.runFor(45_000); expect(salapi.asked).toEqual([]);
+  await page.clock.runFor(15_000); await expect.poll(() => salapi.asked).toEqual(["GET /?fresh=1"]);
+  expect(await list.evaluate(item => item.scrollTop)).toBe(200); await expect(page).toHaveURL(/\/$/);
+  // Out of view nobody is asked, however long. Back in view: at once.
+  await hide(true); await page.clock.runFor(600_000); expect(salapi.asked.length).toBe(1);
+  await hide(false); await expect.poll(() => salapi.asked.length).toBe(2);
+  await hide(true); await hide(false); expect(salapi.asked.length).toBe(2);
+  // What was clicked is still on its way: that is not interrupted.
+  let release = () => {}; salapi.slow["?periode=30-hari"] = new Promise(done => { release = done; });
+  await period(page, "30 hari").click(); await page.clock.runFor(120_000); expect(salapi.asked.filter(line => line.includes("fresh")).length).toBe(2);
+  release(); await expect(page.locator("h1")).toHaveText("Ringkasan 30-hari");
+  await page.clock.runFor(60_000); await expect.poll(() => salapi.asked.at(-1)).toBe("GET /?periode=30-hari&fresh=1");
+  // Pengguna has no figures of the ledger: it is left alone.
+  await page.getByRole("link", { name: "Pengguna", exact: true }).first().click(); await expect(page).toHaveTitle("Pengguna"); const asked = salapi.asked.length;
+  await page.clock.runFor(180_000); expect(salapi.asked.length).toBe(asked);
+});
+
+test("a re-read never takes a form that moves money from under somebody: while it is filled in, or after it came back refused", async ({ page, salapi }) => {
+  await page.clock.install(); await page.reload(); await expect(page.locator("h1")).toHaveText("Ringkasan 7-hari"); salapi.asked.length = 0;
+  const amount = page.locator('[name="amount"]');
+  await amount.fill("12.5"); await page.clock.runFor(180_000); expect(salapi.asked).toEqual([]);
+  await amount.fill(""); await page.clock.runFor(15_000); await expect.poll(() => salapi.asked).toEqual(["GET /?fresh=1"]);
+  await amount.fill("12.5"); await page.getByRole("button", { name: "Tinjau pemindahan" }).click(); await expect(page.locator("h1")).toHaveText("Ditolak");
+  salapi.asked.length = 0; await page.clock.runFor(180_000); expect(salapi.asked).toEqual([]);
+  await expect(page.getByRole("alert")).toHaveText("Tujuan belum ada di Stellar."); await expect(amount).toHaveValue("12.5");
+});
+
+test("a whole page is not swapped for one with holes in it, and the next whole answer takes its warning back, only its own", async ({ page, salapi }) => {
+  await page.clock.install(); await page.reload(); await expect(page.locator("h1")).toHaveText("Ringkasan 7-hari");
+  const said = page.locator("#said"), stamp = page.locator(".stamp"), rows = page.locator("#daftar li");
+  salapi.holes = true; salapi.added = 1; await page.clock.runFor(60_000);
+  await expect(said).toHaveText("Angka terbaru belum bisa dibaca. Yang tampil adalah catatan terakhir."); await expect(rows).toHaveCount(12); await expect(stamp).not.toHaveAttribute("data-partial");
+  salapi.holes = false; await page.clock.runFor(60_000); await expect(rows).toHaveCount(13); await expect(said).toHaveText("");
+  // A card that could not be saved as minimised says so, and newer figures do not take that back.
+  salapi.saves = false; await page.locator('[data-fold="perangkat"] summary').click(); await expect(said).not.toHaveText(""); const words = (await said.textContent())!;
+  salapi.added = 2; await page.clock.runFor(60_000); await expect(rows).toHaveCount(14); await expect(said).toHaveText(words);
+});
+
+test("new rows of the history come in above what is being read, and a card opened meanwhile stays open", async ({ page, salapi }) => {
+  await page.clock.install(); await page.reload(); await expect(page.locator("h1")).toHaveText("Ringkasan 7-hari");
+  await settled(page); const row = page.getByRole("link", { name: "Baris 6", exact: true }), places = () => row.evaluate(link => [link, link.closest("#daftar")!].map(part => Math.round(part.getBoundingClientRect().top))), card = page.locator('[data-fold="perangkat"]');
+  // Minimised by hand, so that is what the server is told, and opened again while its answer is on the way.
+  const press = () => card.evaluate((details: HTMLDetailsElement) => { details.querySelector("summary")!.click(); });
+  await press(); await expect.poll(() => [...salapi.folded]).toEqual(["perangkat"]); await row.focus();
+  let release = () => {}; salapi.hold = new Promise(done => { release = done; }); salapi.added = 2; salapi.asked.length = 0;
+  await page.clock.runFor(60_000); await expect.poll(() => salapi.asked).toEqual(["GET /?fresh=1"]);
+  await press(); await expect(card).toHaveAttribute("open", "");
+  await settled(page); const before = await places(); release(); await expect(page.locator("#daftar li")).toHaveCount(14);
+  await settled(page); await expect(row).toBeFocused(); expect(await places(), "the row, and the list around it").toEqual(before); await expect(card).toHaveAttribute("open", "");
 });
 
 test("the last click wins, and Baca ulang really reads again", async ({ page, salapi }) => {

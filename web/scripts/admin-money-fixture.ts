@@ -1,6 +1,7 @@
 // Made-up accounts and a made-up ledger for the admin's money pages (lib/admin-money-view.ts): one account of every kind, and
 // each of the seven pays one fee and gets one network fee paid. Used by scripts/admin-money-view.test.mts and, in a real
-// browser, e2e/admin-money-view.spec.ts. The ones that must not count move more than the real one, so a leak shows in a scale.
+// browser, e2e/admin-money-view.spec.ts. Two of them count, a person and the team; most of
+// the others move more than either, so a leak shows in a scale.
 import type { FeeLedger, FeeRow, Person, Segment } from "../lib/admin-money.ts";
 import type { MoneyData } from "../lib/admin-money-view.ts";
 import type { AdminAuthUser } from "../lib/admin-users.ts";
@@ -30,6 +31,8 @@ export const CAST: Record<Segment, { name: string | null; wallet: string; user: 
   unknown: { name: null, wallet: wallet("tanpaakun"), user: null },
 };
 export const SEGMENTS = Object.keys(CAST) as Segment[];
+/** Who every figure counts, written out here and not taken from isCounted: people and the team, its admins included. */
+export const COUNTED: readonly Segment[] = ["real", "team"];
 const ORGANIZER = { name: "penggalang", wallet: wallet("penggalang"), user: user(6) };
 
 let event = 0;
@@ -39,7 +42,7 @@ export const row = (over: Partial<FeeRow>): FeeRow => ({
 });
 export const gas = (payerWallet: string, units: bigint, over: Partial<FeeRow> = {}) => row({ account: SPONSOR, kind: "network_fee", action: "donate", units: -units, payerWallet, ...over });
 
-/** What each of the seven paid (USDC) and was paid for (XLM). Only the first is real. */
+/** What each of the seven paid (USDC) and was paid for (XLM). */
 export const FEE_UNITS: Record<Segment, bigint> = { real: 200_000n, team: 50_000_001n, qa: 60_000_002n, simulation: 70_000_003n, load_test: 80_000_004n, salapi: 90_000_005n, unknown: 11_000_006n };
 export const GAS_UNITS: Record<Segment, bigint> = { real: 1_234_567n, team: 31_000_001n, qa: 32_000_002n, simulation: 33_000_003n, load_test: 34_000_004n, salapi: 35_000_005n, unknown: 36_000_006n };
 export const seven = (): FeeRow[] => [

@@ -37,7 +37,7 @@ test("a rating reads as stars; a report names its cause and photos; no username 
 
 const FULL: DigestStats = {
   windowHours: 24,
-  signups: { real: 3, team: 1, totalReal: 33, signedIn48h: 12 },
+  signups: { real: 3, team: 1, totalReal: 33, totalTeam: 2, signedIn48h: 12 },
   volume: { totalUnits: "1802300000", previousUnits: "1522300000" },
   causes: 13, donors: 7,
   donations: { count: 4, donors: 3, usdcUnits: "125000000", xlmStroops: "0", unread: 0, split: { real: 3, team: 1, other: 0 } },
@@ -55,10 +55,10 @@ test("the digest states each figure, the change in volume since the last digest,
   const message = formatDigest(FULL, AT);
   assert.match(message, /📊 SALAPI DAILY DIGEST · Jumat, 11 Des 2026/);
   assert.match(message, /🟡 Ada log error/);
-  assert.match(message, /Pendaftar baru: 3 asli · 1 tim/);
+  assert.match(message, /Pendaftar baru: 3 asli · 1 tim\n   Total akun: 35 \(33 asli · 2 tim\)\n   Login 48 jam: 12 akun\n/);
   assert.match(message, /Total: \$180,23 · \+\$28,00 sejak digest sebelumnya/);
   assert.match(message, /Saldo di luar reserve: 123,45 XLM/);
-  assert.match(message, /Dibayar: 0,0123 XLM · 15 transaksi/);
+  assert.match(message, /Dibayar untuk semua akun, termasuk tes: 0,0123 XLM · 15 transaksi/);
   // Error text comes from browsers: one line, in code style, so Telegram never turns part of it into a link.
   assert.match(message, /Top: <code>TypeError: &lt;x&gt; is undefined<\/code> ×3/);
   assert.match(formatDigest({ ...FULL, errors: { ...FULL.errors!, top: "Failed\n\n<b>🔴</b>\tloading  example.test/x" } }, AT),
@@ -100,16 +100,16 @@ test("a held cause whose money the contract soon opens to refunds leads the mess
 test("24-hour Cause gifts: USDC only, with XLM kept apart, none, and an unreadable account split", () => {
   const usdc = formatDigest(FULL, AT);
   assert.match(usdc, /Donasi 24 jam: 4 donasi · \$12,50 USDC · 3 donatur\n   Dari akun: 3 asli · 1 tim\n/);
-  assert.doesNotMatch(usdc, /Donasi 24 jam:[^\n]*XLM|lain/);
+  assert.doesNotMatch(usdc, /Donasi 24 jam:[^\n]*XLM|Tidak dihitung/);
   assert.match(usdc, /hanya Cause terkonfirmasi; kontribusi langsung ke Vault tidak termasuk/);
-  const mixed = formatDigest({ ...FULL, donations: { count: 6, donors: 4, usdcUnits: "125000000", xlmStroops: "35000000", unread: 0,
+  const mixed = formatDigest({ ...FULL, donations: { count: 5, donors: 4, usdcUnits: "125000000", xlmStroops: "35000000", unread: 0,
     split: { real: 4, team: 1, other: 1 } } }, AT);
-  assert.match(mixed, /Donasi 24 jam: 6 donasi · \$12,50 USDC · 3,50 XLM · 4 donatur/, "XLM on its own, never converted or added");
-  assert.match(mixed, /Dari akun: 4 asli · 1 tim · 1 lain/);
+  assert.match(mixed, /Donasi 24 jam: 5 donasi · \$12,50 USDC · 3,50 XLM · 4 donatur/, "XLM on its own, never converted or added");
+  assert.match(mixed, /Dari akun: 4 asli · 1 tim\n   Tidak dihitung: 1 donasi dari akun tes atau akun yang sudah dihapus\.\n/);
   const zero = formatDigest({ ...FULL, donations: { count: 0, donors: 0, usdcUnits: "0", xlmStroops: "0", unread: 0, split: { real: 0, team: 0, other: 0 } } }, AT);
   assert.match(zero, /Donasi 24 jam: 0 donasi · \$0,00 USDC · 0 donatur\n/, "a read that found none is 0");
   assert.doesNotMatch(zero, /Dari akun/);
-  assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, split: null } }, AT), /Dari akun: belum tersedia/);
+  assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, split: null } }, AT), /Dari akun: belum tersedia, jadi akun tes ikut terhitung\n/);
   assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, unread: 2 } }, AT), /4 donasi · \$12,50 USDC · 3 donatur\n[^\n]*\n   2 donasi tidak terbaca, tidak masuk hitungan di atas\.\n/);
   assert.doesNotMatch(usdc, /tidak terbaca/);
   assert.match(formatDigest({ ...FULL, donations: null }, AT), /Donasi 24 jam: belum tersedia/);
@@ -142,7 +142,7 @@ const PROOF_DUE = { state: "Open", withdrawn: 100n, feeBase: 100n, incomeHeld: 5
 type Row = Record<string, unknown>;
 const NOW = Date.parse("2026-12-24T01:00:00Z"), DAY = 86_400_000;
 const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
-async function runDigest(given: Record<string, Row[]>, campaigns: Record<string, Partial<CauseV5Campaign>> = {}, { at = NOW, telegram = true, volume = null as string | null, env = {} as Record<string, string> } = {}) {
+async function runDigest(given: Record<string, Row[]>, campaigns: Record<string, Partial<CauseV5Campaign>> = {}, { at = NOW, telegram = true, volume = null as string | null, env = {} as Record<string, string>, users = null as Row[] | null } = {}) {
   const tables: Record<string, Row[]> = { monitoring_digests: [], ...given }, selected: string[] = [];
   const from = (table: string) => {
     const keep: ((row: Row) => boolean)[] = [];
@@ -184,7 +184,7 @@ async function runDigest(given: Record<string, Row[]>, campaigns: Record<string,
     "@/lib/server/causeCampaignV2": { async readCauseV2Campaign() { throw new Error("RPC down"); } },
     "@/lib/server/landingStats": { readLandingStats: async () => volume && { raisedUsdcUnits: volume, sentUsdcUnits: "0", vaultUsdcUnits: "0" } },
     "@/lib/server/usdcGrants": { readUsdcGrantHealth: async () => null }, "@/lib/server/adminFeedback": { countOpenFeedback: async () => null }, "@/lib/server/adminGasFee": { loadGasFeeData: async () => null },
-    "@/lib/server/adminDirectory": { loadAdminDirectory: async () => { throw new Error("down"); } },
+    "@/lib/server/adminDirectory": { loadAdminDirectory: async () => { if (!users) throw new Error("down"); return { users }; } },
     "@/lib/server/telegram": { async sendTelegram(text: string) { message = text; return { ok: telegram, configured: true }; } },
   } });
   const run = await load<typeof import("../lib/server/dailyDigest.ts")>("@/lib/server/dailyDigest").runDailyDigest(new Date(at));
@@ -264,6 +264,16 @@ test("the digest names orders of Add money and Withdraw only when one is stuck o
 test("a gift to a Cause v5 counts in the digest's 24 hours, in USDC", async () => {
   const { message } = await runDigest({ cause_campaign_v1_operations: [], usdc_grants: [], cause_campaign_v2_operations: [gift(daysAgo(0.5)), gift(daysAgo(2))] });
   assert.match(message, /Donasi 24 jam: 1 donasi · \$5,00 USDC · 1 donatur/);
+});
+
+test("people and the team are in every figure of the digest, and a test account in none: sign-ups, accounts, sign-ins, gifts", async () => {
+  const born = (id: string, over: Row = {}): Row => ({ id, created_at: daysAgo(0.5), last_sign_in_at: daysAgo(0.1), app_metadata: {}, user_metadata: {}, ...over });
+  const admin = "00000000-0000-4000-8000-00000000000a", users = [born("real"), born(admin), born("qa", { email: "x@y.test" }), born("bot", { app_metadata: { synthetic: true } })];
+  // Each gives another amount, so whoever slips in or out of the sum is seen. The last account is gone.
+  const given = Object.entries({ real: "50000000", [admin]: "20000000", qa: "1000000000", bot: "1000000001", gone: "70000000" }).map(([owner_id, amount_stroops]) => ({ ...gift(daysAgo(0.5)), owner_id, amount_stroops }));
+  const { message } = await runDigest({ cause_campaign_v1_operations: [], usdc_grants: [], cause_campaign_v2_operations: given }, {}, { users, env: { SALAPI_ADMIN_USER_IDS: admin } });
+  assert.match(message, /Pendaftar baru: 1 asli · 1 tim\n   Total akun: 2 \(1 asli · 1 tim\)\n   Login 48 jam: 2 akun\n/);
+  assert.match(message, /Donasi 24 jam: 2 donasi · \$7,00 USDC · 2 donatur\n   Dari akun: 1 asli · 1 tim\n   Tidak dihitung: 3 donasi dari akun tes atau akun yang sudah dihapus\.\n/);
 });
 
 /** A confirmed v5 gift of $5: when Salapi recorded it, and when Stellar took it. */
@@ -401,7 +411,7 @@ test("wiring: the digest runs daily at 08:00 WIB behind the cron secret and the 
   const route = source("../app/api/cron/daily-digest/route.ts");
   assert.match(route, /timingSafeEqual\(actual, expected\)/);
   const digest = source("../lib/server/dailyDigest.ts");
-  assert.match(digest, /accountSegment\(user\) === "real"/, "team, simulation, load test and QA accounts are not counted as real");
+  assert.match(digest, /onlyCounted\(marked, accountSegment\)/, "simulation, load test and QA accounts are never counted");
   assert.match(digest, /from\("monitoring_digests"\)\.insert/);
   assert.doesNotMatch(digest, /select\([^)]*email/);
   // The window's gifts: confirmed donate records only, dated by when that was recorded, every page of them, BigInt sums.

@@ -63,8 +63,8 @@ export function foldCard(folded: ReadonlySet<string> | undefined, { id, title, e
 }
 
 /** Rows of one height, `visible` of them in view and the rest a scroll away. The keyboard can scroll it too. */
-export const scrollRows = ({ id, label, rows, visible = 5, height = 64 }: { id: string; label: string; rows: readonly SafeHtml[]; visible?: number; height?: number }): SafeHtml =>
-  html`<div class="scroll" id="${id}" style="--rows:${visible};--row:${height}px"${rows.length > visible && html` tabindex="0" role="region" aria-label="${label}"`}><ul class="rows">${rows.map((row, i) => html`<li style="--i:${Math.min(i, 8)}">${row}</li>`)}</ul></div>`;
+export const scrollRows = ({ id, label, rows, ids, visible = 5, height = 64 }: { id: string; label: string; rows: readonly SafeHtml[]; ids?: readonly string[]; visible?: number; height?: number }): SafeHtml =>
+  html`<div class="scroll" id="${id}" style="--rows:${visible};--row:${height}px"${rows.length > visible && html` tabindex="0" role="region" aria-label="${label}"`}><ul class="rows">${rows.map((row, i) => html`<li${ids && html` id="${ids[i]}"`} style="--i:${Math.min(i, 8)}">${row}</li>`)}</ul></div>`;
 
 /** Copies `value` (an address, a command) with one click. Hidden without a script. */
 export const copy = (value: string, what: string): SafeHtml => html`<button type="button" class="copy" data-copy="${value}" aria-label="Salin ${what}" hidden>Salin</button>`;

@@ -3,7 +3,8 @@
 import { CHECK_STATUSES, type CheckStatus } from "./admin-identity.ts";
 
 export type AdminSegment = "real" | "team" | "simulation" | "load_test" | "qa";
-export type AdminSegmentFilter = AdminSegment | "all";
+/** "counted": everyone the figures count (isCounted). */
+export type AdminSegmentFilter = AdminSegment | "counted" | "all";
 /** Directory order: newest signup, most recent sign-in, or most sent transactions (snapshot). */
 /** "lama" = oldest signup first, reached from the Daftar column header. */
 export type AdminSort = "daftar" | "masuk" | "tx" | "lama";
@@ -38,15 +39,15 @@ export interface AdminQuery { segment: AdminSegmentFilter; q: string; page: numb
  *  search. Absent = the first of each. */
 export const NEW_TABS = ["hari-ini", "kemarin", "7-hari"] as const;
 export type NewTab = (typeof NEW_TABS)[number];
-export const ACTIVE_TABS = ["asli", "semua", "lain"] as const;
+export const ACTIVE_TABS = ["dihitung", "semua", "lain"] as const;
 export type ActiveTab = (typeof ACTIVE_TABS)[number];
 /** An identity check status, or accounts that never started one. */
 export type CheckFilter = CheckStatus | "none";
 export const CHECK_FILTERS: readonly CheckFilter[] = [...CHECK_STATUSES, "none"];
-declare const REAL: unique symbol;
-/** A row that only `onlyReal` makes: headline figures and charts take nothing else, so a team or test account can't slip in. */
-export type Real<T> = T & { readonly [REAL]: true };
-export type RealUser = Real<AdminAuthUser>;
+declare const COUNTED: unique symbol;
+/** A row that only `onlyCounted` makes: headline figures and charts take nothing else, so a test account can't slip in. */
+export type Counted<T> = T & { readonly [COUNTED]: true };
+export type CountedUser = Counted<AdminAuthUser>;
 export interface MonthlySignups { month: string; count: number }
 export interface DailySignups { day: string; count: number }
 
@@ -87,8 +88,8 @@ export interface AdminAccountRow {
 }
 
 export const ADMIN_PAGE_SIZE = 25;
-export const SEGMENT_FILTERS: readonly AdminSegmentFilter[] = ["real", "all", "team", "simulation", "load_test", "qa"];
-export const SEGMENT_LABEL: Record<AdminSegmentFilter, string> = { all: "Semua", real: "Asli", team: "Tim", simulation: "Simulasi", load_test: "Uji beban", qa: "Tes" };
+export const SEGMENT_FILTERS: readonly AdminSegmentFilter[] = ["counted", "real", "team", "all", "simulation", "load_test", "qa"];
+export const SEGMENT_LABEL: Record<AdminSegmentFilter, string> = { counted: "Asli dan tim", all: "Semua", real: "Asli", team: "Tim", simulation: "Simulasi", load_test: "Uji beban", qa: "Tes" };
 /** The same in a sentence, wherever the panel says who is not counted. */
 export const SEGMENT_WORDS: Record<AdminSegment, string> = { real: "orang asli", team: "akun tim", qa: "akun tes", simulation: "akun simulasi", load_test: "akun uji beban" };
 /** The sort pills; "lama" is offered by the Daftar column header instead. */
@@ -103,11 +104,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_QUERY_LENGTH = 100;
-/** The directory opens on real users; test traffic is one click away. */
-export const DEFAULT_SEGMENT: AdminSegmentFilter = "real";
+/** The directory opens on whoever the figures above it count; test traffic is one click away. */
+export const DEFAULT_SEGMENT: AdminSegmentFilter = "counted";
 
 /**
- * Segment an account so test traffic and our own accounts never read as traction.
+ * Segment an account so test traffic never reads as traction, and our own accounts can be told apart.
  * - simulation: app_metadata.synthetic, set only by the service role (the
  *   closed 50-account Testnet simulation).
  * - load_test: user_metadata.is_load_test_user. Users can edit their own
@@ -135,9 +136,23 @@ export function accountMark(user: AdminAuthUser): { as: "team" | "qa"; by: strin
   return as === "team" || as === "qa" ? { as, by: String(by), at: String(at) } : null;
 }
 
-/** The rows of real people, by the segment `segmentOf` gives each. */
-export function onlyReal<T>(rows: readonly T[], segmentOf: (row: T) => string): Real<T>[] {
-  return rows.filter(row => segmentOf(row) === "real") as Real<T>[];
+/** Who every figure and chart of Salapi counts: people, and the team with its admins (the owner's decision, 28 December 2026:
+ *  what an admin gives is in the history, so a total without it does not add up). Tests, simulations, wallets without an
+ *  account and Salapi's own wallets never count. The one place that decides it. */
+export const isCounted = (segment: string | null | undefined): boolean => segment === "real" || segment === "team";
+
+/** What a mark changes, wherever one is given. */
+export const MARK_MEANS = "Orang asli dan akun tim ikut dihitung di semua angka dan grafik, juga di jumlah pendaftar di halaman depan salapi.app. Akun tes tidak. Riwayatnya tetap ada.";
+
+/** Whether an account is in the directory's tab. */
+export const inSegment = (user: AdminAuthUser, filter: AdminSegmentFilter): boolean => {
+  const segment = accountSegment(user);
+  return filter === "all" || (filter === "counted" ? isCounted(segment) : segment === filter);
+};
+
+/** The rows that count, by the segment `segmentOf` gives each. */
+export function onlyCounted<T>(rows: readonly T[], segmentOf: (row: T) => string): Counted<T>[] {
+  return rows.filter(row => isCounted(segmentOf(row))) as Counted<T>[];
 }
 
 /** Comma/space separated Supabase user IDs. Anything not a UUID is ignored. */
@@ -180,14 +195,14 @@ export function signupMonths(users: readonly AdminAuthUser[], now: Date): string
   }
 }
 
-/** Real sign-ups per month, zero-filled, oldest first. */
-export function monthlySignups(users: readonly RealUser[], now: Date): MonthlySignups[] {
+/** Sign-ups per month, zero-filled, oldest first. */
+export function monthlySignups(users: readonly CountedUser[], now: Date): MonthlySignups[] {
   const counts = countBy(users.flatMap(signupMonth));
   return signupMonths(users, now).map(month => ({ month, count: counts.get(month) ?? 0 }));
 }
 
-/** Real sign-ups on the last `days` WIB calendar days ending today, zero-filled, oldest first. */
-export function dailySignups(users: readonly RealUser[], now: Date, days = 30): DailySignups[] {
+/** Sign-ups on the last `days` WIB calendar days ending today, zero-filled, oldest first. */
+export function dailySignups(users: readonly CountedUser[], now: Date, days = 30): DailySignups[] {
   const today = Date.parse(`${wibDay(now.toISOString())}T00:00:00Z`);
   const counts = countBy(users.filter(user => Number.isFinite(Date.parse(user.created_at))).map(user => wibDay(user.created_at)));
   return Array.from({ length: days }, (_, i) => {
@@ -283,7 +298,7 @@ export function filterUsers(users: readonly AdminAuthUser[], query: AdminQuery, 
     : query.sort === "lama" ? (Number.isFinite(time(user.created_at)) ? -time(user.created_at) : -Infinity)
     : time(query.sort === "masuk" ? user.last_sign_in_at : user.created_at);
   return withCheck(inPeriod(users, query), query.check)
-    .filter(user => query.segment === "all" || accountSegment(user) === query.segment)
+    .filter(user => inSegment(user, query.segment))
     .filter(user => matchesUser(user, query.q))
     // Never signed in (or no date) goes last; ties fall back to newest signup.
     .sort((a, b) => (key(b) - key(a)) || (time(b.created_at) - time(a.created_at)) || 0);
@@ -310,8 +325,8 @@ const signedInWithin = (user: AdminAuthUser, now: Date, days: number) => {
   return Number.isFinite(at) && now.getTime() - at <= days * DAY_MS;
 };
 
-/** Activation of real accounts: on-chain steps from the snapshot, sign-ins live from Auth. */
-export function activationFunnel(users: readonly RealUser[], snapshot: SnapshotState | null, now: Date): ActivationFunnel {
+/** Activation of the accounts that count: on-chain steps from the snapshot, sign-ins live from Auth. */
+export function activationFunnel(users: readonly CountedUser[], snapshot: SnapshotState | null, now: Date): ActivationFunnel {
   const rows = snapshot ? users.map(user => snapshot.latest.get(user.id)).filter((row): row is AccountSnapshot => !!row) : [];
   let transacting7: number | null = null;
   if (snapshot?.weekAgo) {

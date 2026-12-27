@@ -143,7 +143,7 @@ export type HeldPayout = { causeId: string; days: number | "none" | null; stoppe
 export type DigestStats = {
   /** Since the digest before this one: 24 on a normal day, less for one by hand, more after one that failed. */
   windowHours: number;
-  signups: { real: number; team: number; totalReal: number; signedIn48h: number } | null;
+  signups: { real: number; team: number; totalReal: number; totalTeam: number; signedIn48h: number } | null;
   /** Landing "Donation & send volume" in USDC units, and the figure the previous digest recorded. */
   volume: { totalUnits: string; previousUnits: string | null } | null;
   causes: number | null;
@@ -255,24 +255,26 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     "",
     "<b>👥 PENGGUNA</b>",
     s ? `   Pendaftar baru: ${num(s.real)} asli · ${num(s.team)} tim` : `   Pendaftar: ${NA}`,
-    s ? `   Total akun asli: ${num(s.totalReal)}` : null,
-    s ? `   Login 48 jam: ${num(s.signedIn48h)} akun asli` : null,
+    s ? `   Total akun: ${num(s.totalReal + s.totalTeam)} (${num(s.totalReal)} asli · ${num(s.totalTeam)} tim)` : null,
+    s ? `   Login 48 jam: ${num(s.signedIn48h)} akun` : null,
     identityChecks(stats.verifications),
-    "   Asli: di luar tim, simulasi, load test, dan akun QA.",
+    "   Tim termasuk admin. Akun simulasi, load test, dan tes tidak dihitung.",
     "",
     "<b>💸 VOLUME (donasi, Send, Disaster Vault)</b>",
     v ? `   Total: $${units(v.totalUnits)}${delta === null ? "" : ` · ${delta < 0n ? "-" : "+"}$${units(delta < 0n ? -delta : delta)} sejak digest sebelumnya`}` : `   Total: ${NA}`,
     `   Donatur: ${stats.donors ?? NA} · Cause: ${stats.causes ?? NA}`,
     d ? `   Donasi ${stats.windowHours} jam: ${num(d.count)} donasi · $${units(d.usdcUnits)} USDC${BigInt(d.xlmStroops) > 0n ? ` · ${units(d.xlmStroops)} XLM` : ""} · ${num(d.donors)} donatur`
       : `   Donasi ${stats.windowHours} jam: ${NA}`,
-    d?.count ? `   Dari akun: ${d.split ? `${num(d.split.real)} asli · ${num(d.split.team)} tim${d.split.other ? ` · ${num(d.split.other)} lain` : ""}` : NA}` : null,
+    d?.count ? `   Dari akun: ${d.split ? `${num(d.split.real)} asli · ${num(d.split.team)} tim` : `${NA}, jadi akun tes ikut terhitung`}` : null,
+    d?.split?.other ? `   Tidak dihitung: ${num(d.split.other)} donasi dari akun tes atau akun yang sudah dihapus.` : null,
     d?.unread ? `   ${num(d.unread)} donasi tidak terbaca, tidak masuk hitungan di atas.` : null,
+    "   Total, donatur, dan cause sama dengan halaman depan salapi.app: semua akun.",
     "   Donasi: hanya Cause terkonfirmasi; kontribusi langsung ke Vault tidak termasuk.",
     "",
     "<b>⛽ GAS SPONSOR</b>",
     g === "off" ? "   Sponsor gas tidak aktif."
       : g === "missing" ? "   Akun sponsor tidak ada di Testnet."
-      : g ? `   Saldo di luar reserve: ${units(g.availableStroops)} XLM\n   Dibayar: ${units(g.paidStroops, 4)} XLM · ${num(g.paidTx)} transaksi${g.unlanded ? `\n   Belum masuk ledger: ${num(g.unlanded)}` : ""}`
+      : g ? `   Saldo di luar reserve: ${units(g.availableStroops)} XLM\n   Dibayar untuk semua akun, termasuk tes: ${units(g.paidStroops, 4)} XLM · ${num(g.paidTx)} transaksi${g.unlanded ? `\n   Belum masuk ledger: ${num(g.unlanded)}` : ""}`
       : `   ${NA}`,
     "",
     "<b>🎁 GRANT USDC</b>",

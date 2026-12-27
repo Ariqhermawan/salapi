@@ -8,8 +8,8 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { SALAPI_SECOND_FEE_WALLET, USDC_WITHDRAWAL_FEE_WALLET } from "@/lib/usdc";
 
-// Who counts as a real person, for every page of the admin panel. The segment itself is decided by accountSegment
-// (lib/admin-users.ts); this module gives it the server's team list, names the person behind a wallet, and writes the mark
+// What each account is, for every page of the admin panel. The segment itself is decided by accountSegment and who counts by
+// isCounted (lib/admin-users.ts); this module gives it the server's team list, names the person behind a wallet, and writes the mark
 // an admin gives an account.
 
 /** Salapi's own wallets that can pay: a fee wallet emptied from the panel. The former one belongs to a team account. */
