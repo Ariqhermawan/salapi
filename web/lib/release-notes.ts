@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 262,
+    date: "2026-12-27",
+    items: {
+      en: ["Tap a cause and its photo now grows into the popup. Scroll down for the story and the latest donations, tap the photo or title for the full page, or pull it down to close.", "The full page and Donate now open much faster from that popup.", "On Android, the app opens with a moving Salapi logo, and your balance and causes show up sooner."],
+      tl: ["I-tap ang isang fundraiser at lalaki ang larawan nito papunta sa popup. Mag-scroll pababa para sa kuwento at mga bagong donasyon, i-tap ang larawan o title para sa buong page, o hilahin pababa para isara.", "Mas mabilis nang bumukas ang buong page at ang Donate mula sa popup na iyon.", "Sa Android, gumagalaw na ang logo ng Salapi habang bumubukas ang app, at mas maagang lumalabas ang balanse mo at ang mga fundraiser."],
+      id: ["Ketuk sebuah galang dana, dan fotonya kini membesar menjadi popup. Gulir ke bawah untuk cerita dan donasi terbaru, ketuk foto atau judulnya untuk halaman lengkap, atau tarik ke bawah untuk menutup.", "Halaman lengkap dan Donasi kini terbuka jauh lebih cepat dari popup itu.", "Di Android, aplikasi dibuka dengan logo Salapi yang bergerak, dan saldo serta galang danamu muncul lebih awal."],
+      vi: ["Chạm vào một mục đích, ảnh của nó giờ sẽ phóng to thành cửa sổ. Cuộn xuống để đọc câu chuyện và các khoản quyên góp mới nhất, chạm vào ảnh hoặc tiêu đề để mở trang đầy đủ, hoặc kéo xuống để đóng.", "Trang đầy đủ và Quyên góp giờ mở nhanh hơn nhiều từ cửa sổ đó.", "Trên Android, ứng dụng mở ra với logo Salapi chuyển động, còn số dư và các mục đích hiện ra sớm hơn."],
+    },
+  },
+  {
     id: 261,
     date: "2026-12-27",
     items: {
