@@ -5,7 +5,9 @@
  */
 export type CauseCardFacts = { title: string; cover: string | null; organizer: string;
   /** The file a tapped card had its cover from (`currentSrc`), so already on this device. */
-  shown?: string };
+  shown?: string;
+  /** How many photos (and the video) stand under the cover. */
+  thumbs?: number };
 
 const cards = new Map<string, CauseCardFacts>();
 // ponytail: a tab opens few causes; past 20 the oldest goes.

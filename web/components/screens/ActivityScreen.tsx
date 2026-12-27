@@ -16,6 +16,7 @@ import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind, receip
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import { causeCopy } from "@/lib/i18n/cause-v42";
 import AccountAvatar from "@/components/AccountAvatar";
+import PersonLink from "@/components/ui/PersonLink";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -427,7 +428,10 @@ export default function ActivityScreen() {
             : <span aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : kind === "topup" || kind === "withdrawal" ? <RiWalletLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
       : counterparty ? kind === "withdrawal" || kind === "topup" ? <span aria-hidden="true"><RiWalletLine size={16} aria-hidden="true" /></span>
         : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={30} alt={h("photo", { name: counterpartName })} /> : null;
-    return { context, kind, rowCover, counterpartIdentity, hiddenTipper, purpose, identitySide, identityName, coverProps, picture };
+    // The person on the other side, whose photo and name open their profile: never a cause, Salapi, an outside wallet, an
+    // anonymous tipper or the viewer.
+    const personHandle = kind === "transfer" && !purpose && !receipt.grant && receipt.counterparty !== address ? counterpartIdentity?.handle : null;
+    return { context, kind, rowCover, counterpartIdentity, personHandle, hiddenTipper, purpose, identitySide, identityName, coverProps, picture };
   }
   // A movement's figure on one line: a USDC viewer's XLM movement as its dollars at the time ("≈ −$1.23") or "Value
   // unavailable", anything else as its own asset ("−$2.00", "−10.5 XLM").
@@ -481,7 +485,7 @@ export default function ActivityScreen() {
   // other side beside the table, and a new tab still opens the receipt page. Its rows carry the doodle or the cover
   // (owner, 16 Dec 2026: the table read too stiff).
   function webItem(receipt: WalletActivityItem, index: number) {
-    const { context, kind, rowCover, identityName, coverProps, picture, received, ActivityIcon, kindLabel, detailHref, art, label } = rowOf(receipt);
+    const { context, kind, rowCover, personHandle, identityName, coverProps, picture, received, ActivityIcon, kindLabel, detailHref, art, label } = rowOf(receipt);
     const at = new Date(receipt.createdAt);
     const pick = () => { setWebPick(receipt.id); setWebOpen(null); };
     const rowProps = {
@@ -508,6 +512,7 @@ export default function ActivityScreen() {
       {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}
         onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); pick(); }}>{cells}</Link>
         : <button type="button" {...rowProps} onClick={pick}>{cells}</button>}
+      <PersonLink handle={personHandle} photo={40} className={styles.webPerson} />
     </li>;
     const prior = filteredItems[index - 1];
     if (prior && new Date(prior.createdAt).toDateString() === at.toDateString()) return row;
@@ -527,7 +532,7 @@ export default function ActivityScreen() {
   // with, what and when, the amount on the right. A gift, refund or payout has its cause's photo; Send, Receive, a tip,
   // Welcome USDC and a vault gift keep the app's drawing, with the other person's photo on it. The row opens the receipt.
   function phoneItem(receipt: GiftTipRow) {
-    const { context, kind, purpose, identityName, counterpartIdentity, hiddenTipper, coverProps, received, atTime, equivalent, usdLine,
+    const { context, kind, purpose, identityName, counterpartIdentity, personHandle, hiddenTipper, coverProps, received, atTime, equivalent, usdLine,
       ActivityIcon, kindLabel, amountParts, native, detailHref, art, label } = rowOf(receipt);
     const selected = expanded === receipt.id;
     const cover = causeRowCover(context);
@@ -581,6 +586,7 @@ export default function ActivityScreen() {
       {href ? <Link href={href} prefetch={false} {...rowProps}>{row}</Link> :
         <button type="button" {...rowProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
           onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{row}</button>}
+      <PersonLink handle={personHandle} photo={56} className={diary.person} />
       {!href && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
         locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={donationRowCover(context)}
         onClose={() => setExpanded(null)} /> : null}

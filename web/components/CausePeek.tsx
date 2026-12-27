@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { RiCloseLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixicon/react";
+import { RiCloseLine, RiFireFill, RiFlag2Fill, RiPlayFill, RiSparkling2Fill } from "@remixicon/react";
 import { loadCauseScreen, loadDonateScreen } from "@/components/cause/CauseScreens";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { useT } from "@/components/I18nProvider";
@@ -177,8 +177,9 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   const [risen, setRisen] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setRisen(true), OPEN_MS); return () => window.clearTimeout(timer); }, []);
   // The cause's page and Donate are one tap away: both are fetched whole, their code too, for the cause the popup stays on, so the
-  // tap opens them at once (27 Dec 2026: a second of loading frame each). One reached by a swipe waits a second, so a look through
-  // the row does not ask the server for every page in it; nothing with Data Saver or on a 2G/3G-class connection. Its loading frame is the first part of the page's own answer, so a tap in between
+  // tap opens them at once (27 Dec 2026: a second of loading frame each), and so is its organizer's (PeekCause; two seconds of it).
+  // One reached by a swipe waits a second, so a look through the row does not ask the server for every page in it; nothing with
+  // Data Saver or on a 2G/3G-class connection. Its loading frame is the first part of the page's own answer, so a tap in between
   // shows it; asked for by itself it waits for the page's title too. A guest's Donate is a way to Sign in, so only its frame is
   // fetched. What was fetched is up to five minutes old at the tap: lib/ui/useNewReads.ts.
   const [stayed, setStayed] = useState<{ on: string; signedIn: boolean } | null>(null);
@@ -238,7 +239,7 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   // The next page's loading frame draws this cause at once (components/route-loading).
   const keep = () => keepCauseCard(cause.id, { title: cause.title, cover: cause.coverSrc ?? null, organizer: !cause.organizer ? ""
     : cause.organizer.handle ? `@${cause.organizer.handle}` : `${cause.organizer.wallet.slice(0, 6)}…${cause.organizer.wallet.slice(-4)}`,
-    shown: cause.coverSrc && track.current?.children[at]?.querySelector("img")?.currentSrc || undefined });
+    shown: cause.coverSrc && track.current?.children[at]?.querySelector("img")?.currentSrc || undefined, thumbs: (cause.morePhotos?.length ?? 0) + (cause.video ? 1 : 0) });
   // Donate opens Donate, not the cause page on the way to it; a Cause v1 donates on its own page.
   const page = homeCauseHref(cause.id), donate = page.startsWith("/cause/") ? `/donate/${cause.id}` : `${page}?donate=1`;
 
@@ -265,7 +266,7 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
         {causes.map((item, i) => <section key={item.id} className={styles.page} role="group" aria-roledescription="slide" aria-label={item.title} inert={i !== at} data-sheet-scroll="">
           {/* Two swipes each way are drawn: a tag can hold dozens, and the tap waited for all of them and their photos. */}
           {Math.abs(i - at) <= (risen ? 2 : 0) && <PeekCause cause={item} now={now} photoUrl={item.organizer ? photos.get(item.organizer.wallet) ?? null : null}
-            rating={item.organizer ? ratings.get(item.organizer.wallet) ?? null : null} inView={i === at} arrives={i === first} begun={begun} closing={!visible} onOpenPage={keep} />}
+            rating={item.organizer ? ratings.get(item.organizer.wallet) ?? null : null} inView={i === at} more={extras && risen} ahead={ahead && i === at} arrives={i === first} begun={begun} closing={!visible} onOpenPage={keep} />}
         </section>)}
       </div>
       {/* Donate for the cause in view, where the cause page keeps it: the pinned glass bar. */}
@@ -280,11 +281,69 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   </div>;
 }
 
-/** One cause from the verified catalog: the cover with its category, the title, the organizer (prototype
+/** The strip moved aside by itself once since the app opened, to show that there are more photos. */
+let nudged = false;
+
+/** The cause's photos, then its video, side by side in one frame that keeps its size (owner, 27 Dec 2026: "gambar nya gabisa di
+ *  slide"). A plain sideways scroller, so a finger that goes on past the last photo, or before the first, moves the row of causes
+ *  behind it, and one that goes up or down is the popup's as anywhere else. A tap on any of them opens the full page. The second
+ *  photo is asked for as this cause is in view with the sheet in its place (`next`), each one after it when a swipe gets there. */
+function PeekPhotos({ cause, next, page, onOpenPage }: { cause: HomeCause; next: boolean; page: string; onOpenPage: () => void }) {
+  const { locale } = useT();
+  // The tapped card's own photo until this wider one is here, as the cause's page has it.
+  const [shown] = useState(() => shownCover(cause.id));
+  const [at, setAt] = useState(0), [far, setFar] = useState(0), [settled, setSettled] = useState(next);
+  if (next && !settled) setSettled(true);
+  const photos = cause.coverSrc ? [cause.coverSrc, ...cause.morePhotos ?? []] : [], video = cause.coverSrc ? cause.video : undefined;
+  const total = photos.length + (video ? 1 : 0), drawn = (i: number) => i <= far + (settled ? 1 : 0);
+  const art = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, cause.category) ? PROTOTYPE_CATEGORY_ASSETS[cause.category] : undefined;
+  // The title under them is the same link by name, so a keyboard meets it once, and a screen reader too when there is one photo.
+  const link = { href: page, prefetch: false, onClick: onOpenPage, tabIndex: -1, className: styles.hero };
+  const onScroll = ({ currentTarget: strip }: { currentTarget: HTMLElement }) => {
+    const place = strip.scrollLeft / (strip.clientWidth || 1);
+    delete strip.dataset.nudge;
+    setAt(Math.round(place));
+    setFar(was => Math.max(was, Math.ceil(place - 0.01)));
+  };
+  const onNext = (event: { currentTarget: HTMLElement }) => {
+    event.currentTarget.dataset.in = "";
+    const strip = event.currentTarget.closest<HTMLElement>("[data-peek-strip]");
+    if (nudged || !strip || strip.scrollLeft) return;
+    nudged = true;
+    strip.dataset.nudge = "";
+  };
+  // For whoever has no swipe (a keyboard, a mouse, a switch): round again after the last. Nothing glides under reduced motion.
+  const strip = useRef<HTMLDivElement>(null);
+  const turn = () => strip.current?.scrollTo({ left: ((at + 1) % total) * strip.current.clientWidth,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  return <div className={styles.photos} data-peek-photo="" data-photo={photos.length ? undefined : "none"}>
+    <div ref={strip} className={styles.strip} tabIndex={-1} data-peek-strip="" onScroll={total > 1 ? onScroll : undefined}>
+      {!photos.length && <Link {...link} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {art ? <img className={styles.art} src={art} alt="" /> : null}
+      </Link>}
+      {/* Catalog photos are validated public media on the configured origin. */}
+      {photos.map((src, i) => <Link key={src} {...link} style={i ? undefined : shown}
+        {...(total > 1 ? { "aria-label": entryCopy(locale, "Photo {n} of {total}", { n: i + 1, total }) } : { "aria-hidden": true })}>
+        {drawn(i) && <MediaImg src={src} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} onLoad={i ? onNext : undefined} data-later={i ? "" : undefined} />}
+      </Link>)}
+      {/* Its first frame under a play mark, as the cause's page draws it: no poster is made for the video. */}
+      {video && <Link {...link} aria-label={entryCopy(locale, "Video, {n} of {total}", { n: total, total })}>
+        {drawn(total - 1) && <video src={`${video}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden="true" />}
+        <span className={styles.play}><RiPlayFill size={24} aria-hidden="true" /></span>
+      </Link>}
+    </div>
+    <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
+    {total > 1 && <button type="button" className={styles.nth} aria-label={`${entryCopy(locale, "Next photo")}, ${at + 1}/${total}`} onClick={turn} data-testid="cause-peek-nth">{at + 1}/{total}</button>}
+  </div>;
+}
+
+/** One cause from the verified catalog: its photos with its category, the title, the organizer (prototype
  *  `CauseOrganizer`) and what it has raised toward its goal, as the cause page shows them, then its story and newest gifts for
- *  whoever scrolls on. The photo and the title open the cause's full page, as "Full page" does (Ariq, 27 Dec 2026). */
-function PeekCause({ cause, now, photoUrl, rating, inView, arrives, begun, closing, onOpenPage }: {
+ *  whoever scrolls on. The photos and the title open the cause's full page, as "Full page" does (Ariq, 27 Dec 2026). */
+function PeekCause({ cause, now, photoUrl, rating, inView, more, ahead, arrives, begun, closing, onOpenPage }: {
   cause: HomeCause; now: string; photoUrl: string | null; rating: PublicCauseOrganizer["rating"]; inView: boolean;
+  /** The sheet is in its place and the connection takes photos nobody has swiped to yet. */ more: boolean; /** The popup stayed on it: its organizer's page is fetched. */ ahead: boolean;
   /** The cause it opened on: its parts rise in after one another, once. */ arrives: boolean; /** The popup's first frame is out. */ begun: boolean; closing: boolean; onOpenPage: () => void;
 }) {
   const { locale } = useT();
@@ -298,8 +357,6 @@ function PeekCause({ cause, now, photoUrl, rating, inView, arrives, begun, closi
     const timer = window.setTimeout(() => setArrived(true), arrives ? OPEN_MS : 60);
     return () => window.clearTimeout(timer);
   }, [inView, arrives, closing]);
-  // The tapped card's own photo until this wider one is here, as the cause's page has it.
-  const [shown] = useState(() => shownCover(cause.id));
   const { prices: marketPrices } = useMarketPrices();
   const checked = validateMarketPrices(marketPrices);
   // A v3 cause is USDC; an earlier XLM cause reads in dollars once the phase is `default` ([C8]; owner decision 7 Dec 2026).
@@ -310,22 +367,15 @@ function PeekCause({ cause, now, photoUrl, rating, inView, arrives, begun, closi
   const deadline = daysLeft < 1 ? entryCopy(locale, "Ends today") : homeCount(locale, daysLeft, "{count} day left", "{count} days left");
   const donors = cause.recentDonorCount ? cause.recentDonorCount === 1 ? entryCopy(locale, "1 donor this week")
     : entryCopy(locale, "{count} donors this week", { count: cause.recentDonorCount }) : null;
-  const art = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, cause.category) ? PROTOTYPE_CATEGORY_ASSETS[cause.category] : undefined;
   const page = homeCauseHref(cause.id);
   const rise = (i: number) => arrives ? { className: styles.rise, style: { "--i": i } as CSSProperties } : {};
   return <>
-    {/* The title under it is the same link by name, so a keyboard and a screen reader meet it once. */}
-    <Link href={page} prefetch={false} onClick={onOpenPage} tabIndex={-1} aria-hidden="true" className={styles.hero} style={shown} data-peek-photo="" data-photo={cause.coverSrc ? undefined : "none"}>
-      {/* Catalog covers are validated public media on the configured origin. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} /> : art ? <img className={styles.art} src={art} alt="" /> : null}
-      <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
-    </Link>
+    <PeekPhotos cause={cause} next={inView && more} page={page} onOpenPage={onOpenPage} />
     <div {...rise(0)}><h3 className={styles.causeTitle}><Link href={page} prefetch={false} onClick={onOpenPage}>{cause.title}</Link></h3></div>
     {begun && <>
     {cause.organizer && <div {...rise(1)}><div className={styles.organizer} data-testid="cause-peek-organizer">
       <OrganizerRowView wallet={cause.organizer.wallet} handle={cause.organizer.handle} place={cause.organizer.place} photoUrl={photoUrl}
-        rating={rating} />
+        rating={rating} prefetch={ahead && window.location.pathname !== `/organizer/${cause.organizer.handle}` || undefined} />
     </div></div>}
     <div {...rise(2)}><div className={styles.funding}>
       {amounts.unit === "XLM" ? <>

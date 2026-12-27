@@ -33,7 +33,7 @@ import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui
 import { VIEWPORT_BOOT_SCRIPT } from "@/lib/ui/viewport-size";
 import { WAVES_BOOT_SCRIPT } from "@/lib/ui/waves";
 import { TAB_BOOT_SCRIPT } from "@/lib/ui/app-tabs";
-import { COLD_START_BOOT_SCRIPT } from "@/lib/ui/cold-start";
+import { COLD_START_BOOT_SCRIPT, COLD_START_PICTURE } from "@/lib/ui/cold-start";
 import { OfflineOverlay, SkipLink, TopFade, UpdateStrip } from "@/components/AppShell";
 import { WhatsNewOnHome } from "@/components/WhatsNewSheet";
 import UsernameOnHome from "@/components/UsernameOnHome";
@@ -162,7 +162,7 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />
         {/* Keeps Chrome's one-time install event for You › Install Salapi (lib/ui/install.ts). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_BOOT_SCRIPT }} />
-        {/* The installed app's cold start: this page comes out from under the worker's start page (lib/ui/cold-start.ts). */}
+        {/* The app opened from the phone's icon: whether the waiting picture lies over this page (lib/ui/cold-start.ts). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: COLD_START_BOOT_SCRIPT }} />
         {/* The web version's Home, opened from the landing page, settles into place once (lib/web-view.ts). */}
         {webView && <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: WEB_ENTER_BOOT_SCRIPT }} />}
@@ -171,6 +171,8 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: HOME_LIVE_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
+        {/* The waiting picture itself, out of the page (display:none) for every other visit. Home is under it for a screen reader. */}
+        <div className="sl-boot" aria-hidden="true" dangerouslySetInnerHTML={{ __html: COLD_START_PICTURE }} />
         <ThemeController choice={themeChoice}>
         <PwaRegister />
         <ErrorReporter build={appBuild()} />

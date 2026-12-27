@@ -408,14 +408,14 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(leave, /if \(pathname !== opened\.current && !latest\.current\.busy\(\)\) latest\.current\.close\(\);/);
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
-  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} feed=\{recent\} fit onComments=\{onComments\} \/>\s*<h2>/);
+  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} feed=\{recent\} fit onComments=\{onComments\} onOpenPage=\{openPage\} \/>\s*<h2>/);
   // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026): one feed,
   // read once for both, and the story shows its parts together once that feed is here (Ariq, 22 Dec 2026). The comments
   // are read once too, for the rows and the story, and only by the open popup.
   assert.equal(quick.match(/useQuickGifts\(/g)?.length, 1);
   assert.equal(parts.match(/= useCauseComments\(/g)?.length, 1);
   assert.equal(quick.match(/<QuickRecent /g)?.length, 2);
-  assert.match(quick, /recent=\{<QuickRecent causeId=\{cause\.id\} feed=\{recent\} onComments=\{onComments\} \/>\} ready=\{!!recent\}\s+comments=\{comments\}/);
+  assert.match(quick, /recent=\{<QuickRecent causeId=\{cause\.id\} feed=\{recent\} onComments=\{onComments\} onOpenPage=\{openPage\} \/>\} ready=\{!!recent\}\s+comments=\{comments\}/);
   // A tap on that box turns no photo; a swipe that starts on it still does.
   assert.match(parts, /className=\{`\$\{styles\.feed\}\$\{arrive\}`\} data-story-still=""/);
   assert.match(story, /return step\(dx < 0 \? 1 : -1\);\s+if \(from\.still \|\| /);

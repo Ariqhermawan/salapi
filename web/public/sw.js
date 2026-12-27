@@ -65,13 +65,47 @@ const openPage = (request) => {
   return fetch(request, { signal: stop.signal }).catch(offlinePage).finally(() => clearTimeout(wait));
 };
 
-// Cold start of the app on an Android phone (owner, 27 Dec 2026: about 3 s of a still logo before Home). /app is answered
-// at once with this page, which needs no network, while the real one is on its way; it then opens /app again and gets that
-// one answer. Its logo is the one Android's start screen shows (icon-maskable.svg cut round, 240 px, in the middle), so
-// nothing jumps: the boat rocks in its disc, which a turn leaves as it is, and rings run out over the water. No words.
-// lib/ui/cold-start.ts reads `salapi-boot`, and globals.css draws the same logo, so Home fades in from where this page was.
-const BOOT_LOGO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='29 29 454 454'%3E%3Ccircle cx='256' cy='256' r='227' fill='%231d4ed8'/%3E%3Cg transform='translate(138.25 138.25) scale(3.68)' fill='none' stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M 6 46 Q 32 60 58 46' stroke-width='5'/%3E%3Cpath d='M 41 18 A 10 10 0 1 0 32 27 A 10 10 0 1 1 23 36' stroke-width='7'/%3E%3C/g%3E%3C/svg%3E";
-// The first two frames are the still logo; the motion starts as the page leaves. 100 ms: a hidden page draws no frames.
+// Cold start of the app on an Android phone (owner, 27 Dec 2026: about 3 s of a still logo before Home, then a moving one too
+// faint to read as loading). /app is answered at once with this page, which needs no network, while the real one is on its way;
+// it then opens /app again and gets that one answer. Its first two frames are the still logo of Android's start screen (the round
+// icon-maskable.svg, 210 px, in the middle), so nothing jumps; then water rises in the disc, the boat rocks on it and a light runs
+// round it. No words. lib/ui/cold-start.ts and globals.css have the same picture and style, to the letter, and go on with it
+// over Home from where this page was; it reads `salapi-boot`.
+const BOOT_PICTURE = `<div class="sl-boot-pic"><i class="sl-boot-ring"></i><i class="sl-boot-arc"></i><div class="sl-boot-disc"><svg class="sl-boot-sea" viewBox="0 0 420 100"><path d="M0 10q26-14 52.5 0t52.5 0 52.5 0 52.5 0 52.5 0 52.5 0 52.5 0 52.5 0V100H0z"/></svg><svg class="sl-boot-boat" viewBox="29 29 454 454"><g transform="translate(138.25 138.25) scale(3.68)" fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round"><path d="M 6 46 Q 32 60 58 46" stroke-width="5"/><path d="M 41 18 A 10 10 0 1 0 32 27 A 10 10 0 1 1 23 36" stroke-width="7"/></g></svg><svg class="sl-boot-sea sl-boot-near" viewBox="0 0 420 100"><path d="M0 10q26-14 52.5 0t52.5 0 52.5 0 52.5 0 52.5 0 52.5 0 52.5 0 52.5 0V100H0z"/></svg></div></div>`;
+const BOOT_STYLE = `
+.sl-boot-pic { position:absolute; inset:0; width:210px; height:210px; margin:auto; color:#1d4ed8; }
+html[data-theme="dark"] .sl-boot-pic { color:#7aa2ff; }
+.sl-boot-pic i { position:absolute; inset:-20px; border-radius:50%; }
+.sl-boot-ring { border:7px solid; opacity:.13; }
+.sl-boot-arc { background:conic-gradient(#0000 18%, currentColor 96%); -webkit-mask:radial-gradient(farthest-side, #0000 calc(100% - 7.5px), #000 calc(100% - 7px)); mask:radial-gradient(farthest-side, #0000 calc(100% - 7.5px), #000 calc(100% - 7px)); }
+.sl-boot-arc::after { position:absolute; top:0; left:50%; width:7px; height:7px; margin-left:-3.5px; border-radius:50%; background:currentColor; content:""; }
+.sl-boot-disc { position:absolute; inset:0; overflow:hidden; border-radius:50%; background:#1d4ed8; }
+.sl-boot-boat { position:absolute; inset:0; transform-origin:50% 62%; }
+.sl-boot-sea { position:absolute; left:0; top:60%; width:420px; fill:#3d6ff0; }
+.sl-boot-near { top:65%; fill:#6d98ff; }
+@media (prefers-reduced-motion: no-preference) {
+  .sl-boot-ring { animation:sl-boot-in 400ms var(--boot-t, 0ms) ease-out backwards; }
+  .sl-boot-arc { animation:sl-boot-in 400ms var(--boot-t, 0ms) ease-out backwards, sl-boot-turn 1200ms var(--boot-t, 0ms) linear infinite; }
+  .sl-boot-boat { animation:sl-boot-rock 2400ms var(--boot-t, 0ms) infinite; }
+  .sl-boot-sea { animation:sl-boot-rise 700ms var(--boot-t, 0ms) cubic-bezier(.22,.61,.36,1) backwards, sl-boot-drift 2600ms var(--boot-t, 0ms) linear infinite; }
+  .sl-boot-near { animation-duration:900ms, 1700ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-boot-sea { display:none; }
+  html .sl-boot-pic .sl-boot-arc { animation:sl-boot-breathe 2400ms var(--boot-t, 0ms) ease-in-out infinite !important; }
+}
+@keyframes sl-boot-in { from { opacity:0; } }
+@keyframes sl-boot-turn { to { rotate:360deg; } }
+@keyframes sl-boot-rock {
+  0% { animation-timing-function:cubic-bezier(.61,1,.88,1); }
+  25% { transform:translateY(3px) rotate(-7deg); animation-timing-function:cubic-bezier(.37,0,.63,1); }
+  75% { transform:translateY(-3px) rotate(7deg); animation-timing-function:cubic-bezier(.12,0,.39,0); }
+}
+@keyframes sl-boot-rise { from { translate:0 90px; } }
+@keyframes sl-boot-drift { to { transform:translateX(-105px); } }
+@keyframes sl-boot-breathe { 50% { opacity:.25; } }
+`;
+// The motion starts as the page leaves. 100 ms: a hidden page draws no frames.
 // Still here after 20 s, later than any answer can come (the worker was stopped, or something broke): the page asks again.
 const BOOT_SCRIPT =
   "(function(){setTimeout(function(){location.reload()},20000);var left=0,go=function(){if(left++)return;try{sessionStorage.setItem('salapi-boot',Date.now())}catch(e){}" +
@@ -81,16 +115,8 @@ const BOOT_SCRIPT =
 const BOOT_HTML =
   OFFLINE_HTML.slice(0, OFFLINE_HTML.indexOf("<style>")) +
   "<style>html{color-scheme:light;background:#f7f7f7}html[data-theme=dark]{color-scheme:dark;background:#171717}" +
-  "body{margin:0;overflow:hidden}main,main::before,main::after,img{position:fixed;inset:0;width:240px;height:240px;margin:auto}img{z-index:1}" +
-  "main::before,main::after{border-radius:50%;background:#1d4ed8;opacity:0;content:''}" +
-  "html[data-theme=dark] main::before,html[data-theme=dark] main::after{background:#4d82ff}" +
-  "@media (prefers-reduced-motion:no-preference){[data-go] img{animation:rock 3600ms infinite}" +
-  "[data-go] main::before,[data-go] main::after{animation:ring 3600ms cubic-bezier(.22,.61,.36,1) infinite}" +
-  "[data-go] main::after{animation-delay:1800ms}}" +
-  "@keyframes rock{0%{animation-timing-function:cubic-bezier(.61,1,.88,1)}25%{transform:rotate(-5deg);animation-timing-function:cubic-bezier(.37,0,.63,1)}" +
-  "75%{transform:rotate(5deg);animation-timing-function:cubic-bezier(.12,0,.39,0)}}" +
-  "@keyframes ring{0%{transform:scale(1);opacity:.22}70%,100%{transform:scale(1.5);opacity:0}}</style>" +
-  `<main><img src="${BOOT_LOGO}" alt=Salapi></main><script>` + BOOT_SCRIPT + "</script></html>";
+  "body{margin:0;overflow:hidden}html:not([data-go]) :is(i,.sl-boot-sea){display:none}html:not([data-go]) .sl-boot-boat{animation:none}" + BOOT_STYLE + "</style>" +
+  "<main role=img aria-label=Salapi>" + BOOT_PICTURE + "</main><script>" + BOOT_SCRIPT + "</script></html>";
 
 // The answer a boot page is waiting for: handed over once, to that boot page alone, and never kept longer than this.
 const HELD_MS = 20_000;

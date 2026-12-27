@@ -84,7 +84,8 @@ export default function SettingsPanel({ open, onClose, title, closeLabel }: {
       <div className={styles.body}>{SettingsScreen ? <SettingsScreen inPanel />
         : <div role="status" aria-busy="true">
           <span className="sr-only">{t("common.loading")}</span>
-          <div className="sl-skel" style={{ height: 320, borderRadius: 20 }} aria-hidden="true" />
+          {/* The account strip, the four cards of tiles and the last line, as they will stand. */}
+          <div className={styles.loading} aria-hidden="true">{[72, 90, 90, 135, 90, 44].map((height, index) => <div key={index} className="sl-skel" style={{ height, borderRadius: 20 }} />)}</div>
         </div>}</div>
     </div>
   </div>, layer);

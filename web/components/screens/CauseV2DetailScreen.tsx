@@ -57,7 +57,9 @@ import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import PersonLink from "@/components/ui/PersonLink";
 import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
+import { readCauseV2 } from "@/lib/ui/useCauseAhead";
 import { useNewest } from "@/lib/ui/useNewReads";
 import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
 import { loadDonateScreen } from "@/components/cause/CauseScreens";
@@ -99,16 +101,6 @@ export type CauseV2Display = {
   partner?: CausePartner | null;
 };
 
-/** The cause as Stellar has it now, from the public answer for one cause. Null for anything else. */
-async function readCampaign(routeId: string, contractId: string, signal: AbortSignal): Promise<CauseV2Campaign | null> {
-  const route = causeV2RouteId(routeId);
-  const response = route && await fetch(`/api/public/${causeApiNamespace(route.key)}/${route.id}`, { credentials: "same-origin", redirect: "error", signal, headers: { Accept: "application/json" } });
-  const answer = response && response.ok ? await response.json() as { ok?: unknown; contractId?: unknown; campaign?: CauseV2Campaign; held?: unknown } : null;
-  if (answer?.ok !== true || answer.contractId !== contractId || answer.campaign?.id !== String(route?.id)) return null;
-  // Held by an admin since the page was fetched: it takes no gift, as in the lists (lib/server/causeControls.ts listedPage).
-  return answer.held === true ? { ...answer.campaign, paused: true } : answer.campaign;
-}
-
 /**
  * Figma v4.2 · 27 Cause page for a verified Cause v2 record (prototype `Campaign27` + `CauseParts`): cover with its
  * category chips, thumbnails, title, organizer, figures, the story, then the Activity | Proof switch (Reviews once
@@ -146,7 +138,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const t = useCauseCopy();
   const locale = useCauseLocale();
   // A seeded example cause reads in the viewer's language (title, story, place, stages); any other cause as written.
-  const recordCampaign = useNewest(given, Number(now) * 1000, signal => readCampaign(causeV2LinkId(routeIdProp), contractId, signal));
+  const recordCampaign = useNewest(causeV2LinkId(routeIdProp), given, Number(now) * 1000, signal => readCauseV2(causeV2LinkId(routeIdProp), contractId, signal));
   const { campaign, display } = useMemo(() => localizeSeedCampaign(causeV2LinkId(routeIdProp), recordCampaign, recordDisplay, locale),
     [routeIdProp, recordCampaign, recordDisplay, locale]);
   // Row I (owner, 13 Dec 2026): an illustrated disaster shows its clip, photos, news and aid groups (lib/disaster-showcase.ts).
@@ -260,8 +252,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [shown] = useState(() => shownCover(savedId));
   // Donate's loading frame draws this card at once (owner decision 5), the same cover and organizer Donate shows.
   const organizerName = display?.organizerUsername ? `@${display.organizerUsername}` : `${campaign.config.creator.slice(0, 6)}…${campaign.config.creator.slice(-4)}`;
-  useEffect(() => { keepCauseCard(savedId, { title: campaign.title, cover: media.cover ?? null, organizer: organizerName }); },
-    [savedId, campaign.title, media.cover, organizerName]);
+  useEffect(() => { keepCauseCard(savedId, { title: campaign.title, cover: media.cover ?? null, organizer: organizerName,
+    thumbs: Math.max(0, media.photos.length - 1) + (media.video ? 1 : 0) }); }, [savedId, campaign.title, media, organizerName]);
   // The organizer turned donations off, or Salapi holds the cause (lib/server/causeControls.ts): nothing is given either way.
   const held = display?.held === true, paused = donationOpen && (campaign.paused || held), canDonate = donationOpen && !paused;
   useEffect(() => { if (canDonate && connectionAllowsExtras()) loadDonateScreen(savedId); }, [canDonate, savedId]);
@@ -963,6 +955,7 @@ function CauseReviewList({ read, total, fallback }: ReviewListProps & { read: Ca
         <RiStarFill size={14} aria-hidden="true" /><span aria-hidden="true">{review.stars}</span>
         <span className="sr-only">{t("{n} of 5", { n: review.stars })}</span></span></p>
       {review.text && <p className={`${styles.paraSm} ${styles.sub}`}>{review.text}</p>}
+      <PersonLink handle={review.by} top={2} />
     </div>)}
     {rest > 0 && <p className={`${styles.paraSm} ${styles.sub} ${styles.pfRating}`}>{rest === 1
       ? t("1 more donor rating, recorded on Stellar.") : t("{n} more donor ratings, recorded on Stellar.", { n: rest })}</p>}

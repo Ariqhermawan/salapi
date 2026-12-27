@@ -212,7 +212,8 @@ function harness({ locale = "en", preview = false, configured = true, clientThro
   const render = () => {
     const html = renderToStaticMarkup(React.createElement(UnitRoot));
     captureEffects = false;
-    return html;
+    // Where an email may break onto a tile's second line is not part of what it says.
+    return html.replaceAll("<wbr/>", "");
   };
   const mount = () => {
     if (!capturedEffects.length) render();
@@ -745,11 +746,11 @@ test("a page load with a session cookie, or without Supabase, keeps the server's
   profileState(held, "loading");
   // A session cookie: a signed-in account's rows are held, inert, so the kept account fills them without moving.
   for (const title of [accountCopy("en").accountDetails, accountCopy("en").inviteFriends]) {
-    assert.match(held, new RegExp(`<div class="row"><span class="rowIcon">(?:(?!class="row").)*?<span class="rowTitle">${title}</span>`), title);
+    assert.match(held, new RegExp(`<div class="row"><span class="rowIcon">(?:(?!class="row").)*?<span class="rowTitle">(?:<span class="long">)?${title}</span>`), title);
     assert.doesNotMatch(held, new RegExp(`<button type="button" class="row"[^>]*>(?:(?!</button>).)*${title}`), `${title} is not a button while held`);
   }
   // Its email's line is held too, so the title does not rise when the email arrives.
-  assert.ok(held.includes(`<span class="rowTitle">${accountCopy("en").accountDetails}</span><span class="rowSub">\u00a0</span>`));
+  assert.match(held, new RegExp(`<span class="long">${accountCopy("en").accountDetails}</span><span class="short" aria-hidden="true">[^<]+</span></span><span class="rowSub">\u00a0</span>`));
   assert.match(held, /<button type="button" class="signOutRow" disabled="" aria-haspopup="dialog">Sign out<\/button>/);
   // Their section says it is busy, so a screen reader does not offer rows that cannot be opened yet.
   assert.match(held, /<section class="sheet" aria-labelledby="account-title" aria-busy="true">/);
@@ -757,7 +758,7 @@ test("a page load with a session cookie, or without Supabase, keeps the server's
   assert.match(held, /<span class="walletCopy" aria-hidden="true">\u00a0<\/span>/);
   // No session cookie (the guest's card, above) or no Supabase: no account rows.
   const guest = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true })));
-  assert.ok(!guest.includes(`<span class="rowTitle">${accountCopy("en").accountDetails}</span>`));
+  assert.ok(!guest.includes(`>${accountCopy("en").accountDetails}</span>`));
   assert.ok(!guest.includes(">Sign out<"));
   assert.ok(guest.includes("<section class=\"sheet\" aria-labelledby=\"account-title\">"), "a guest's account section is not busy");
   // Without Supabase the layout never says "no session", and You stays as it was even if it did.
@@ -821,7 +822,7 @@ test("the web drawer on a computer keeps only the card, All settings, Salapi app
 // 25 Dec 2026: the owner's own receipts file (app/api/receipts/export) had no way to it in the app.
 for (const locale of LOCALES) test(`${locale}: Download receipts is in a signed-in account's settings, says what the file holds, and is never a guest's`, () => {
   const { receipts, receiptsSub } = accountParityCopy(locale);
-  const row = (html: string) => /<button type="button" class="row"[^>]*>(?:(?!<\/button>).)*rowTitle">([^<]*)<\/span><span class="rowSub"><span class="rowWhole">([^<]*)/.exec(html)?.slice(1);
+  const row = (html: string) => /<button type="button" class="row"[^>]*>(?:(?!<\/button>).)*rowTitle">([^<]*)<\/span><span class="rowSub" data-hint=""><span class="rowWhole">([^<]*)/.exec(html)?.slice(1);
   for (const webLayout of [false, true]) for (const inPanel of [false, true]) {
     const render = (options: Parameters<typeof loadScreen>[0]) =>
       renderToStaticMarkup(React.createElement(loadScreen({ locale, webLayout, ...options }) as React.ComponentType<{ inPanel?: boolean }>, { inPanel }));

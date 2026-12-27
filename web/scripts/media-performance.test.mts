@@ -73,7 +73,7 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
   for (const [file, pattern] of [
     // Each pick's photo frame (Opsi 3 Kolase) draws every photo in it, the cover first, through MediaImg.
     ["../components/HomeCausePicks.tsx", /photos=\{\[cause\.coverSrc, \.\.\.cause\.morePhotos \?\? \[\]\]\} draw=\{\(src, sizes\) =>\s*<MediaImg className=\{styles\.cover\} src=\{src\}/],
-    ["../components/CausePeek.tsx", /<MediaImg src=\{cause\.coverSrc\}/],
+    ["../components/CausePeek.tsx", /drawn\(i\) && <MediaImg src=\{src\}/],
     ["../components/HomeDonationTicker.tsx", /<MediaImg src=\{cause\.coverSrc\}[^>]*sizes="46px" maxWidth=\{256\}/],
     ["../components/screens/CauseV2DetailScreen.tsx", /<MediaImg className=\{styles\.heroImage\} src=\{media\.cover\}/],
   ] as const) {

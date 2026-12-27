@@ -133,6 +133,30 @@ test("Back/forward restores each entry's scroll and harmless UI selection, new p
   stop();
 });
 
+test("the tab bar brings a visited tab back at the place it was left; a link to the same screen opens at its top", () => {
+  const context = fakeWindow("/causes"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  const tab = (path: string) => { tracker.returnTo(path); return navigate(context, tracker, path); };
+  context.document.scroll(640);
+  assert.deepEqual([tab("/activity")?.top, tab("/causes")?.top], [0, 640], "a tab not visited yet opens at its top");
+  // A cause opened from there, then the bar's tab again: still the list where it was.
+  assert.equal(navigate(context, tracker, "/organizer/GABC")?.top, 0);
+  assert.equal(tab("/causes")?.top, 640);
+  tab("/activity");
+  assert.equal(navigate(context, tracker, "/causes")?.top, 0, "Home's own link is no tab tap");
+  // Left with a filter on, which the tab bar opens without: another list, so its top.
+  context.document.scroll(500);
+  tab("/activity"); tab("/causes");
+  context.win.history.replaceState(NEXT_STATE, "", "/causes?c=Health"); commit(context, tracker);
+  context.document.scroll(300);
+  tab("/activity");
+  assert.equal(tab("/causes")?.top, 0);
+  // Asked for, but another screen came first: the wish is not kept for later.
+  context.document.scroll(200);
+  tracker.returnTo("/causes"); navigate(context, tracker, "/activity");
+  assert.equal(navigate(context, tracker, "/causes")?.top, 0);
+  stop();
+});
+
 test("only Back, Forward and a reload count as a return; a new screen or a restarted tracker does not", () => {
   const context = fakeWindow(); const tracker = context.tracker(); let stop = tracker.start();
   assert.equal(tracker.isReturn(), false, "a link opened in a new page");

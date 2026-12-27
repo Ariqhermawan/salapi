@@ -77,6 +77,24 @@ test("a recent gift outweighs an old one, so its category comes first", () => {
   assert.deepEqual(picks[0].reason, { kind: "gave", title: "Education 1" });
 });
 
+test("For you starts from what this device last read for the account; a guest asks for nothing", () => {
+  const kept = { ok: true, ownerId: "owner", donated: [{ id: "v3-1", at: 1 }], followedWallets: ["G"] };
+  const first = (cookie: string | null, copy: unknown, enabled = true) => {
+    let state: unknown;
+    const { useForYouSignals: read } = appRequire({ stubs: {
+      react: { useState: (start: () => unknown) => [state = start(), () => {}], useEffect: () => {} },
+      "@/lib/ui/session-owner": { sessionCookieOwner: () => cookie },
+      "@/lib/ui/private-read": { keptForYou: (owner: string) => owner === "owner" ? copy : null },
+    } })<{ useForYouSignals(enabled: boolean): unknown }>("@/lib/ui/useForYouSignals");
+    read(enabled);
+    return state;
+  };
+  assert.deepEqual(first("owner", kept), { status: "ready", donated: kept.donated, followedWallets: ["G"] });
+  assert.deepEqual(first("owner", null), { status: "loading" });
+  assert.deepEqual(first("someone else", kept), { status: "loading" });
+  assert.deepEqual([first(null, kept), first("owner", kept, false)], [{ status: "none" }, { status: "none" }]);
+});
+
 test("a gift to a Cause v5 counts like any other, and one to Cause v1 or a contract that is not pinned does not", async () => {
   const wallet = "GBZKV6ES57B5SWSWOOUNLYHXRFKJHJQHP73JRUOF33RXHPLMJCRGWO57", confirmed_at = "2026-12-20T00:00:00.000Z";
   const rows: Record<string, unknown[]> = { organizer_follows: [{ organizer_wallet: wallet }],
@@ -90,5 +108,5 @@ test("a gift to a Cause v5 counts like any other, and one to Cause v1 or a contr
     } }) },
   } })<typeof import("../lib/server/forYou.ts")>("@/lib/server/forYou");
   const at = Date.parse(confirmed_at) / 1000;
-  assert.deepEqual(await readForYouSignals(), { ok: true, donated: [{ id: "v5-1", at }, { id: "v3-2", at }], followedWallets: [wallet] });
+  assert.deepEqual(await readForYouSignals(), { ok: true, ownerId: "owner", donated: [{ id: "v5-1", at }, { id: "v3-2", at }], followedWallets: [wallet] });
 });

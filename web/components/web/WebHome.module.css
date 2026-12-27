@@ -305,7 +305,7 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .feed .feedSaid { grid-column:2 / -1; display:flex; align-items:flex-start; gap:6px; min-width:0; margin:-5px 0 9px; padding:0; border:0; background:none; color:var(--sl-sub); font:inherit; font-size:13px; line-height:18px; text-align:left; }
 .feedSaid svg { flex:none; margin-top:2px; }
 .feedSaid span { min-width:0; overflow-wrap:anywhere; }
-.feed button.feedSaid { margin:-8px 0 6px; padding:3px 0; cursor:pointer; }
+.feed button.feedSaid { position:relative; z-index:1; margin:-8px 0 6px; padding:3px 0; cursor:pointer; }
 button.feedSaid span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 button.feedSaid:hover { color:var(--sl-ink); }
 .feedMore { display:inline-flex; align-items:center; justify-self:start; gap:2px; height:32px; padding:0; border:0; background:none; color:var(--sl-primary-ink, var(--sl-primary)); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }

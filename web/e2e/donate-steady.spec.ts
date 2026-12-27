@@ -112,6 +112,8 @@ for (const [view, width, height] of [["popup", 1440, 900], ["sides", 1440, 900],
         // The browser sends its Server Actions one after another: the first one held keeps the other waiting behind it.
         await expect.poll(() => waiting.size).toBeGreaterThan(0);
         await donate.evaluate(async () => { await document.fonts.ready; });
+        // The streamed copy of the form stands hidden beside it for a moment, until React has taken it over.
+        await expect(donate.getByTestId("cause-v2-tip-pill")).toHaveCount(1);
         await expect(donate.getByTestId("cause-v2-tip-pill"), "its place is there, off").toBeDisabled();
         await page.waitForTimeout(400);
         const before = await parts(donate), shifted = await shifts(donate);

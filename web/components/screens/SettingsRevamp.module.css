@@ -102,6 +102,77 @@ button.row:disabled { cursor: default; opacity: .6; }
   .rowTrailing { max-width: 45%; }
 }
 
+/* On a phone all of Settings fits one screen (owner, 27 Dec 2026: "1 layar tanpa orang perlu scroll"): the account as a
+   strip, every setting as a tile, two a line, Sign out and Delete account side by side. The same rows and words as above:
+   a line that only explains is left to screen readers, a value stays under its title. The line height takes what the
+   screen has left, 44 to 58 px: --used is everything else, and 9 lines of tiles is the most there are
+   (e2e/settings-one-screen.spec.ts). Settings' panel is measured itself (SettingsPanel.module.css .body), its page by the window. */
+.short { display: none; }
+.tiles { --heads: 4 * 28px; --used: 268px; --line: clamp(44px, (100cqh - var(--used) - var(--heads)) / 9, 58px); display: flex; min-height: 100%; flex-direction: column; padding: 12px 12px 16px; }
+.tiles[data-panel] { --used: 150px; padding: 4px 12px 8px; }
+.tiles .long, .tiles .rowSub[data-hint], .tiles .row:has(.textAction) .rowSub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tiles .short { display: inline-flex; align-items: center; gap: 3px; }
+
+.tiles .profile { display: grid; grid-template: "photo name name" auto "photo wallet marks" 18px "photo joined marks" 16px / 48px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 0; align-content: center; flex: none; min-height: 72px; padding: 8px 14px 8px 12px; border-radius: 20px; }
+.tiles .profile > .profileMain, .tiles .profileCopy { display: contents; }
+.tiles .profileTop { grid-area: marks; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 0; }
+.tiles .testnet { height: 18px; padding: 0 8px; font-size: 12px; line-height: 18px; }
+.tiles .stellarMark { width: 52px; height: 13px; }
+.tiles :is(.avatarButton, .avatarRing, .guestMark, .profileAvatarPlaceholder) { grid-area: photo; align-self: center; width: 48px; height: 48px; flex-basis: 48px; }
+.tiles :is(.avatarButton, .avatarRing) > :first-child { width: 48px !important; height: 48px !important; }
+.tiles .avatarButton, .tiles .avatarRing { box-shadow: 0 0 0 2px color-mix(in srgb, #fff 35%, transparent); }
+.tiles .profileName { grid-area: name; font-size: 17px; line-height: 22px; }
+/* Up to 32 letters: two smaller lines in almost the same strip. */
+.tiles .profile[data-long-name] .profileName { font-size: 14px; line-height: 17px; }
+.tiles .profile[data-long-name] { padding-block: 4px; }
+.tiles .profileNameSkeleton { height: 14px; margin: 4px 0; }
+.tiles .walletCopy { grid-area: wallet; justify-self: start; margin: 0; font-size: 13px; line-height: 18px; }
+.tiles .walletCopy::after { inset: -13px -8px; }
+.tiles .profileSub { grid-area: joined; margin: 0; font-size: 12px; line-height: 16px; }
+/* A guest: what signing in gives, then the one button. */
+.tiles .profile:has(.guestMark) { grid-template: "photo name marks" auto "photo joined joined" auto "sign sign sign" auto / 48px minmax(0, 1fr) auto; row-gap: 4px; }
+.tiles .profile:has(.guestMark) .profileTop { gap: 4px; }
+.tiles .profile > .profileMain > .profileSignIn { grid-area: sign; height: 44px; min-height: 44px !important; margin-top: 8px; }
+
+.tiles .sectionTitle { height: 16px; margin: 8px 4px 4px; font-size: 13px; line-height: 16px; }
+.tiles .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--line); padding: 0; }
+.tiles .row { position: relative; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; min-height: 0; padding: 0 4px 0 48px; border: 0; }
+/* The last of an odd number has the whole line, and room for its explaining line again. */
+.tiles .row:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.tiles .row:last-child:nth-child(odd) .rowSub[data-hint] { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
+.tiles .rowIcon { position: absolute; left: 10px; top: calc(50% - 15px); width: 30px; height: 30px; }
+.tiles .rowCopy { flex: none; }
+.tiles .rowIcon > img { width: 24px; height: 24px; }
+.tiles .rowTitle { font-size: 14px; line-height: 16px; }
+/* A long email or @username takes a second line, broken before its @ where it can. */
+.tiles .rowSub, .tiles .preferenceValue { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.tiles .rowTrailing { justify-content: flex-start; max-width: none; }
+.tiles .rowTrailing > svg { display: none; }
+.tiles .textAction { font-size: 13px; line-height: 15px; }
+
+.tiles .support { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; padding: 0; }
+.tiles :is(.signOutRow, .deleteAccountRow) { min-height: 44px; padding: 0; }
+.tiles .deleteAccountRow { border-left: 1px solid var(--sl-line); }
+/* A 320 px phone keeps the words whole and scrolls a little instead: smaller lines there would not be read. */
+@media (max-width: 350px) {
+  .tiles { --line: 48px; }
+  .tiles .row { padding: 0 0 0 40px; }
+  .tiles .rowIcon { left: 6px; }
+  .tiles .rowTitle { font-size: 13px; }
+}
+/* As the panel comes in, its cards settle one after another, all of them still within 240 ms; a tap never waits for them. */
+@media (prefers-reduced-motion: no-preference) {
+  .tiles[data-panel] > * { animation: settle 160ms cubic-bezier(.2, .8, .2, 1) backwards; }
+  .tiles[data-panel] > :nth-child(n+3) { animation-delay: 20ms; }
+  .tiles[data-panel] > :nth-child(n+5) { animation-delay: 40ms; }
+  .tiles[data-panel] > :nth-child(n+7) { animation-delay: 60ms; }
+  .tiles[data-panel] > :nth-child(n+9) { animation-delay: 80ms; }
+}
+@keyframes settle { from { opacity: 0; translate: 0 12px; } }
+/* Without room for the four headings they are for screen readers only, and the cards stay apart by 8 px. */
+@container (max-height: 640px) { .tiles[data-panel] { --heads: 4 * 8px; } .tiles[data-panel] .sectionTitle { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } .tiles[data-panel] .sheet { margin-top: 8px; } }
+@media (max-height: 780px) { .tiles:not([data-panel]) { --heads: 4 * 8px; } .tiles:not([data-panel]) .sectionTitle { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } .tiles:not([data-panel]) .sheet { margin-top: 8px; } }
+
 
 /* You in the web version on a computer (owner, board C, 16 Dec 2026): the blue card and Your giving in a column on the
    left that stays in view under the web menu, the tabs in the wide column beside it. No room of its own under the page: the

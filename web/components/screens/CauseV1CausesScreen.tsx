@@ -6,7 +6,7 @@ import { loadCauseScreen } from "@/components/cause/CauseScreens";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
-import { causeMorePhotos } from "@/lib/cause-collage";
+import { causeMorePhotos, causeVideo } from "@/lib/cause-collage";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult, UsdcCatalogSet } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing, shortOverWhole } from "@/lib/cause-v2-catalog";
@@ -50,6 +50,15 @@ let keptBrowse: { at: number; catalog: Catalog; usdcMain: boolean | null } | nul
 const KEPT_BROWSE_MS = 10 * 60_000;
 function keptBrowseCopy(savedOnly: boolean, now = Date.now()) {
   return !savedOnly && keptBrowse && keptBrowse.at <= now && now - keptBrowse.at < KEPT_BROWSE_MS ? keptBrowse : null;
+}
+
+/** The same list read ahead, once Home has settled (app/page.tsx), so the first tap on Donate draws its cards at once
+ *  instead of grey rows (owner's recording, 27 Dec 2026). Nothing is read while a copy is kept. */
+export async function warmBrowse(usdcPhase: boolean): Promise<void> {
+  if (keptBrowseCopy(false)) return;
+  let usdcMain: boolean | null = null;
+  const catalog = await readCausesCatalog(AbortSignal.timeout(20_000), { archive: false, usdcPhase, onUsdcMain: value => { usdcMain = value; } });
+  if (!catalog.partial) keptBrowse = { at: Date.now(), catalog, usdcMain };
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -365,7 +374,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   locale = "en"): PrototypeCause {
   // A seeded example cause reads in the viewer's language (title, summary, place); any other cause as written.
   const text = localizeSeedCause({ routeId: source === "v1" ? "" : causeRouteId(source, cause.id) }, { title: cause.title, summary: cause.summary, location: cause.location, coverSrc: cause.coverSrc,
-    morePhotos: causeMorePhotos(cause.coverSrc, cause.media) }, locale);
+    morePhotos: causeMorePhotos(cause.coverSrc, cause.media), video: causeVideo(cause.coverSrc, cause.media) }, locale);
   // A v3 cause is USDC on its own row; an earlier XLM cause reads in dollars once the phase is `default` ([C8], phase only).
   const amounts = causeCardAmounts(isUsdcCauseRouteKey(source) ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
   // The bar and % come from on-chain units (all donations in full ÷ goal), capped at 100; the USDC figures stay estimates.
@@ -392,7 +401,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     pick: { createdAt: cause.createdAt, now, goal: cause.goal, total: cause.total, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
       recentDonors72h: cause.recentDonors72h ?? null, recentNetTotal: cause.recentNetTotal ?? null,
       recentDonorHeat: cause.recentDonorHeat ?? null, fundingDeadline: cause.fundingDeadline },
-    peek: cardPeek({ id, title: text.title, category: cause.category, coverSrc: text.coverSrc, morePhotos: text.morePhotos, createdAt: cause.createdAt, fundingDeadline: cause.fundingDeadline,
+    peek: cardPeek({ id, title: text.title, category: cause.category, coverSrc: text.coverSrc, morePhotos: text.morePhotos, video: text.video, createdAt: cause.createdAt, fundingDeadline: cause.fundingDeadline,
       goal: cause.goal, total: cause.total, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount, state: cause.state, paused: cause.paused,
       organizer: { wallet: cause.creatorWallet, handle: cause.creatorUsername, place: text.location } }, now),
     summary: text.summary,

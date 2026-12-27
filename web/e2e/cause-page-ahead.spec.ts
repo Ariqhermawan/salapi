@@ -9,7 +9,7 @@ test.beforeEach(({ baseURL }) => {
 });
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
-const PAGE = "/cause/v3-90001", DONATE = "/donate/v3-90001";
+const PAGE = "/cause/v3-90001", DONATE = "/donate/v3-90001", ORGANIZER = "/organizer/harness_org";
 /** What the popup fetched of `path`: "page" the whole page, "frame" its loading frame, "tree" which screens it has. */
 type Fetched = { path: string; what: "page" | "frame" | "tree" };
 
@@ -25,7 +25,7 @@ async function popupWithPages(page: Page, baseURL: string, signedIn: boolean) {
   const fetched: Fetched[] = [];
   const end = (request: Request) => {
     const path = new URL(request.url()).pathname, headers = request.headers();
-    if (path !== PAGE && path !== DONATE || request.method() !== "GET") return;
+    if (![PAGE, DONATE, ORGANIZER].includes(path) || request.method() !== "GET") return;
     fetched.push({ path, what: headers["next-router-segment-prefetch"] ? "tree" : headers["next-router-prefetch"] ? "frame" : "page" });
   };
   // Next may hang up on an answer once it has read it: either end counts.
@@ -40,6 +40,8 @@ async function popupWithPages(page: Page, baseURL: string, signedIn: boolean) {
   const has = (path: string, what: Fetched["what"]) => fetched.some(one => one.path === path && one.what === what);
   await expect.poll(() => has(PAGE, "page") && has(DONATE, signedIn ? "page" : "frame")).toBe(true);
   expect(has(DONATE, "page"), "Donate itself only for somebody signed in").toBe(signedIn);
+  // Its organizer's page too, as slow as Stellar names them (his recording: two seconds of grey frame).
+  await expect.poll(() => has(ORGANIZER, "page"), { timeout: 30_000 }).toBe(true);
   await settled();
   // Any loading frame from here on is remembered.
   await page.evaluate(() => {

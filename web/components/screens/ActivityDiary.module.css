@@ -58,6 +58,8 @@
 :global([data-theme="dark"]) .mark[data-art="vault"] > .art { background-image: url("/activity-art/vault-dark.webp"); }
 :global([data-theme="dark"]) .mark[data-art="grant"] > .art { background-image: url("/activity-art/grant-dark.webp"); }
 :global([data-theme="dark"]) .mark[data-art="tip"] > .art { background-image: url("/activity-art/tip-dark.webp"); background-color: #3a2d12; }
+/* The person's photo and name (components/ui/PersonLink.tsx); the amount side of the row always opens the receipt. */
+.person { max-width: 60%; }
 .row:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: -2px; border-radius: 12px; }
 
 .bone { display: block; width: 62%; height: 12px; margin: 5px 0; border-radius: 6px; }

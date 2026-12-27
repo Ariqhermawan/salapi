@@ -37,10 +37,14 @@ export const PRIVATE_KEYS = {
   activity: "/api/account/activity",
   spending: "/api/account/spending",
   receive: "/api/account/receive",
-  /** You's @username, wallet address, email and cause counts: nothing a money write changes, so it stays after one. */
+  /** You's @username, wallet address, email, cause counts, and the totals it gave: never a balance, so it stays after a money
+   *  write while the read behind replaces it (lib/ui/private-read.ts keepActivityAfterWrite). */
   you: "you-overview",
   /** You's Your causes tab (lib/owned-causes.ts): what each raised, and what can still be withdrawn. */
   yourCauses: "your-causes",
+  /** The donor's own gifts and follows, for the For you tab on Donate: which causes, never an amount, so it stays after a
+   *  money write (the picks are not left waiting) while the read behind replaces it. */
+  forYou: "for-you",
   photo: "account-photo",
   causeNotices: "inbox-cause-notices",
   /** An organizer's own causes on Home (app/api/account/causes), with what each still holds to withdraw. */
@@ -219,6 +223,11 @@ export function rememberOwner(owner: string | null) {
 
 export function knownOwner(): string | null { return rememberedOwner; }
 
+/** This account's own @username as Home last read it, without the @; null when this tab does not know it. */
+export function ownHandle(): string | null {
+  return rememberedOwner && (readCached<{ handle: string | null }>(rememberedOwner, PRIVATE_KEYS.homeHandle)?.value.handle ?? null);
+}
+
 /** The last answer kept for this account and key, or null (none, too old, or another account's). */
 export function readCached<T>(owner: string | null, key: string, maxAgeMs = PRIVATE_CACHE_MAX_AGE_MS, now = Date.now()): { value: T; at: number } | null {
   if (!owner || owner !== rememberedOwner) return null;
@@ -347,9 +356,10 @@ export function droppingMoneyReads<T extends object>(actions: T, quiet: RegExp):
  * movement on screen reads again, past the server's few-second copy. Unlike a write, nothing is dropped: the kept
  * answers stay on screen until the new reads replace them, so a payment arriving never blanks a form. A read already in
  * flight is never kept (it may predate the payment). This page only: each tab and frame follows the wallet itself.
+ * `also`: keys that are no balance, but gained something too.
  */
-export function refreshMoneyReads() {
-  const keys = new Set<string>(Object.values(PRIVATE_KEYS).filter(isMoneyKey));
+export function refreshMoneyReads(also: readonly string[] = []) {
+  const keys = new Set<string>([...Object.values(PRIVATE_KEYS).filter(isMoneyKey), ...also]);
   for (const map of [memory, inflight] as Map<string, unknown>[]) for (const id of map.keys()) {
     const key = id.slice(id.indexOf("|") + 1);
     if (isMoneyKey(key)) keys.add(key);

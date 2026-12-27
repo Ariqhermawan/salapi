@@ -18,6 +18,7 @@ import {
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
+import { coldStartDone } from "@/lib/ui/cold-start";
 import { orReload } from "@/lib/ui/or-reload";
 import { clearPrivateCache, knownOwner, pageReadStands, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 import { keptOwnCauses, privateCacheOwner, readOwnCauses, warmPrivateReads } from "@/lib/ui/private-read";
@@ -180,6 +181,10 @@ function LiveHome({ first, reads }: { first: HomeCauseCatalog | null; reads: Hom
     follow(reads.causes, value => {
       own(value.organizer);
       if (value.first && !lastPublic.catalog) setPage({ status: "ready", ...value.first, listed: true });
+    });
+    // Never over what Home's own read has drawn, which is newer.
+    follow(reads.own, value => {
+      if (pageReadStands(value.ownerId, PRIVATE_KEYS.ownCauses)) setOwnCauses(current => current ?? { owner: value.ownerId, rows: value.rows });
     });
     follow(reads.prices, setPagePrices);
     return () => { active = false; };
@@ -375,9 +380,20 @@ function LiveHome({ first, reads }: { first: HomeCauseCatalog | null; reads: Hom
     });
   }, [guest, photo.status, photo.profile, webView, router]);
 
+  // Donate's list is the same for everyone: read ahead too, so the first tap on it draws its cards at once. Its code is the
+  // one the tab bar warms beside this (BottomNav).
+  useEffect(() => connectionAllowsExtras() ? whenScreenSettled(() => {
+    void import("@/components/screens/CauseV1CausesScreen").then(screen => screen.warmBrowse(dollarsOnlyNow.current)).catch(() => {});
+  }) : undefined, []);
+
+  const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : keptOwnCauses(organizer);
+  // Opened from the phone's icon, a waiting picture covers Home (lib/ui/cold-start.ts) until all it opens with is here: the
+  // balance or its refusal, the first causes, and an organizer's own. A guest's comes whole from the server.
+  const whole = catalog.status !== "loading" && (guest || (wallet !== null || walletError !== "") && !(organizer && !ownRows && !ownFailed));
+  useEffect(() => { if (whole) coldStartDone(); }, [whole]);
+
   const web: HomeWebParts | undefined = webView ? ({ causes, mine }) => <WebHome causes={causes} mine={mine} now={catalog.now} waiting={catalog.status === "loading"} /> : undefined;
   // "Personal" is the same word in all four languages.
-  const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : keptOwnCauses(organizer);
   // Every cause of theirs, the earlier kinds too, as the same answer kept it (app/api/account/causes); null when it is not known.
   const ownTotal = readCached<{ total?: number | null }>(organizer, PRIVATE_KEYS.ownCauses)?.value.total ?? null;
   const own = organizer && !guest && (ownRows ? ownRows.length > 0 : !ownFailed)

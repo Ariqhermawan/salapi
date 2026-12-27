@@ -63,6 +63,7 @@ const v5 = () => screenModules(["components/cause-v5/DonateScreen", "lib/cause-v
   "components/RouteMotion": "{ replaceInPlace(){} }", "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false }",
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => require('react').createElement('span', { className: window.css('MoneyFlow').default.money, role: 'img', 'aria-label': value }, value), MONEY_SLOT: '~', MoneyLine: ({ value }) => value }",
   "components/UsernameOnboarding": "{ __esModule: true, default: () => null }", "components/cause/CauseDonorComments": "{ CauseDonorCommentButton: () => null }",
+  "components/cause/CauseScreens": "{ loadCauseScreen(){} }",
   "lib/cause-gift-poster": "{}", "lib/ui/private-read": "{ keepActivityAfterWrite: async () => {} }", "lib/ui/useOwnAccountPhoto": "{ useOwnAccountPhoto: () => null }",
   "lib/ui/usePublicCauseOrganizer": "{ usePublicCauseOrganizer: () => null }", "app/actions": "{ myHandle: async () => 'rina_p' }",
   "lib/ui/session-owner": "{ sessionCookieOwner: () => null }", "lib/supabase/client": "{}", "lib/supabase/env": "{ supabaseConfigured: () => false }", "@supabase/ssr": "{}",

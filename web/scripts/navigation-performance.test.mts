@@ -133,6 +133,8 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
   const warmed: string[] = [];
   // The window's click listeners (the bar reads a marked link's tap there).
   const clickListeners = new Set<(event: unknown) => void>();
+  /** The tabs asked back at the place they were left, and where the open screen was scrolled to. */
+  const returned: string[] = [], scrolled: unknown[] = [];
   const BottomNav = appRequire({
     globals: {
       window: {
@@ -142,7 +144,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
       },
       Element: FakeElement,
       navigator: { get connection() { return page.connection; } },
-      document: { get readyState() { return page.readyState; }, getElementById: () => ({ querySelectorAll: () => ({ length: page.busy }) }) },
+      document: { get readyState() { return page.readyState; }, getElementById: () => ({ querySelectorAll: () => ({ length: page.busy }), scrollTo: (to: unknown) => { scrolled.push(to); } }) },
       performance: { now: () => page.now, getEntriesByType: () => [{ responseEnd: page.lastResponse }] },
     },
     stubs: {
@@ -173,13 +175,14 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
       "@/lib/i18n/revamp-home": { homeCopy: (_locale: string, key: string) => key },
       // No newer build is known here, so every tab tap stays a client move (lib/ui/auto-update.ts).
       "@/lib/ui/auto-update": { navigateFreshIfReady: () => false },
+      "@/lib/ui/app-navigation": { returnToTab: (id: string) => { returned.push(id); } },
     },
   })<{ default(): Element | null }>("@/components/BottomNav");
   return {
     render: () => { refIndex = 0; stateIndex = 0; effects.length = 0; return BottomNav.default(); }, pushes, replacements, prefetched, invalidations, location, history, assigns,
     warmed, page, runEffects: () => { for (const effect of effects.splice(0)) effect(); },
     runTimers: (rounds = 1) => { for (let round = 0; round < rounds; round++) for (const run of timers.splice(0)) run(); },
-    setPath: updateLocation, clickListeners,
+    setPath: updateLocation, clickListeners, returned, scrolled,
     /** A tap on a link, as the window sees it after the page's own handlers: `handled` is Next's Link taking it. */
     click(target: FakeElement, handled = true) { for (const run of [...clickListeners]) run({ defaultPrevented: handled, target }); },
     back() { if (historyIndex > 0) updateLocation(history[--historyIndex]); },
@@ -211,6 +214,15 @@ test("the /you tab is labelled Profile in each language and still goes to /you",
     (ui.render()!.props.onNav as (id: string) => void)("/you");
     assert.deepEqual(ui.pushes, ["/you"], locale);
   }
+});
+
+test("a tap on another tab asks for the place it was left; one on the open tab goes to its top", () => {
+  const ui = mountNavigation("/causes");
+  const tap = (id: string) => (ui.render()!.props.onNav as (id: string) => void)(id);
+  tap("/causes");
+  assert.deepEqual([ui.pushes, ui.returned, ui.scrolled], [[], [], [{ top: 0 }]]);
+  tap("/activity");
+  assert.deepEqual([ui.pushes, ui.returned, ui.scrolled.length], [["/activity"], ["/activity"], 1]);
 });
 
 // Owner report, 12 Dec 2026: Next holds a tap until a prefetch of its screen that is still on the way has arrived. A

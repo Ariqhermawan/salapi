@@ -17,6 +17,7 @@ import { CAMPAIGN_MEDIA_BUCKET } from "@/lib/campaign-media";
 import { campaignPhotoSha256, photoProblemText, prepareCampaignPhotos } from "@/lib/ui/campaign-photo-preparation";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import MediaImg from "@/components/ui/MediaImg";
+import PersonLink from "@/components/ui/PersonLink";
 import { causeV2DiscardUpdatePhotos, causeV2PrepareUpdatePhotos, causeV2RemoveUpdate, causeV2SaveUpdate } from "@/app/cause-v2-updates-actions";
 import { useT } from "@/components/I18nProvider";
 import { useWebView } from "@/components/WebView";
@@ -367,6 +368,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
           {group.rows.map(row => <div key={row.id} className={styles.feedRow}>
             <span className={styles.feedIcon} aria-hidden="true"><RiArrowLeftDownLine size={20} /></span>
             <span className={styles.feedCopy}><strong>{row.donor ?? c("Anonymous")}</strong><small>{time(row.confirmedAt)}</small></span>
+            <PersonLink handle={row.donor} photo={52} />
             {usdcCause ? <span className={styles.feedAmount}>{`+${formatUsdcList(row.grossStroops)}`}</span>
               : dollarsOnly ? <span className={styles.feedAmount}>{row.amountUsd ? `+${formatUsdCents(usdTextCents(row.amountUsd))}` : dollarsOrUnavailable(atTime.figure(row.id), locale)}</span>
               : <span className={styles.feedAmount}>{row.amountUsd ? `+${formatUsdCents(usdTextCents(row.amountUsd))}` : `+${formatStroops(row.grossStroops)} XLM`}

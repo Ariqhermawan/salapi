@@ -19,6 +19,7 @@ const modules = screenModules(["components/cause-v5/DonateScreen", "components/c
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
   "components/UsernameOnboarding": "{ __esModule: true, default: () => null }",
   "components/cause/CauseDonorComments": "{ CauseDonorCommentButton: () => null }",
+  "components/cause/CauseScreens": "{ loadCauseScreen(){} }",
   "lib/cause-gift-poster": "{ drawGiftPoster: async input => { window.poster = JSON.stringify(input); return null; } }",
   "lib/ui/private-read": "{ keepActivityAfterWrite: async () => {} }",
   "lib/ui/useOwnAccountPhoto": "{ useOwnAccountPhoto: () => null }",

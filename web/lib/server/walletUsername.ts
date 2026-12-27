@@ -24,6 +24,16 @@ export function walletUsernameOf(address: string, fresh = false): Promise<unknow
   });
 }
 
+/** The wallet's @username; null only when the registry says it has none. Throws when that cannot be read. */
+export async function walletHandle(address: string, fresh = false): Promise<string | null> {
+  let handle: unknown;
+  try { handle = await walletUsernameOf(address, fresh); }
+  // username-registry::Error::NotFound = 3.
+  catch (error) { if (error instanceof Error && /Error\(Contract, #3\)/.test(error.message)) return null; throw error; }
+  if (typeof handle !== "string" || !handle) throw new Error("The username could not be read.");
+  return handle;
+}
+
 /** After this wallet registers or renames its @username here. */
 export function forgetWalletUsername(address: string) { forgetReads(key(address)); }
 

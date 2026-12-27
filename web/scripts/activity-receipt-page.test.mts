@@ -43,6 +43,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => React.createElement("svg", { "data-icon": String(icon) }) });
     if (name === "next/link") return { default: (props: { href: string; children: React.ReactNode; className?: string; "data-cover"?: string }) => React.createElement("a", { href: props.href, className: props.className, "data-cover": props["data-cover"] }, props.children) };
     if (name === "@/components/AccountAvatar") return { default: (props: { name: string; photoUrl?: string | null }) => React.createElement("span", { "data-avatar": props.name, "data-photo": props.photoUrl ?? undefined }) };
+    if (name === "@/components/ui/PersonLink") return { default: ({ handle }: { handle?: string | null }) => handle ? React.createElement("a", { "data-person": handle }) : null };
     if (name === "@/components/WebView") return { useWebLayoutShown: () => options.web ?? false };
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
     if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
@@ -249,7 +250,14 @@ test("a transfer receipt shows the person's own photo on their end, even when th
     const html = render(base({ kind: "payment", counterparty, direction }), { identities, ownPhoto: own });
     assert.match(html, new RegExp(`data-avatar="kingponzi69" data-photo="${own.replaceAll("/", "\\/").replaceAll(".", "\\.")}"`), `${direction}: own photo`);
     assert.match(html, /data-avatar="nonimaharani" data-photo="\/api\/public\/account-photo\/nonimaharani\?v=AAAAAAAAAAAAAAAA"/);
+    // Their card opens their profile, never the viewer's own (owner, 27 Dec 2026).
+    assert.deepEqual([...html.matchAll(/data-person="([^"]*)"/g)].map(match => match[1]), ["nonimaharani"], direction);
   }
+  // Nobody to open: an anonymous tipper, Salapi's gift, a cause, an outside wallet.
+  const received = { kind: "payment" as const, counterparty, direction: "received" as const };
+  for (const [who, receipt] of Object.entries({ anonymous: base({ ...received, tip: { anonymous: true } }), salapi: base({ ...received, grant: true }),
+    cause: base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 3 } }) })) assert.doesNotMatch(render(receipt, { identities }), /data-person/, who);
+  assert.doesNotMatch(render(base(received), { identities: [identities[0]] }), /data-person/, "outside wallet");
 });
 
 // PR-13 [C16]: for a viewer whose money is USDC the server attaches `usdAtTime`, and the receipt, its card and the

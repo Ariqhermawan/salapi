@@ -16,8 +16,9 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
 const DAY = 86_400;
-/** `takes`: whether it takes gifts now, so whether its card opens the popup. v3-90001 is the harness cause, whose pages open. */
-type Row = { route: string; title: string; category: string; photo: string; days: number; raised: string; donors: number; state?: string; takes: boolean };
+/** `takes`: whether it takes gifts now, so whether its card opens the popup. v3-90001 is the harness cause, whose pages open.
+ *  `more`: its photos after the cover. */
+type Row = { route: string; title: string; category: string; photo: string; more?: string[]; video?: string; days: number; raised: string; donors: number; state?: string; takes: boolean };
 const MEALS: Row = { route: "v3-90001", title: "Hot meals for families after the flood in Bekasi", category: "Care & meals", photo: "cause-jakarta-kitchen", days: 40, raised: "250000000", donors: 6, takes: true };
 const LAMPS: Row = { route: "v3-31", title: "Reading lamps for a night class", category: "Education", photo: "cause-learning-kits", days: 2, raised: "60000000", donors: 0, takes: true };
 const MURAL: Row = { route: "v3-32", title: "A mural for the lane", category: "Community", photo: "cause-mural", days: 30, raised: "820000000", donors: 1, takes: true };
@@ -29,7 +30,7 @@ const routes = (rows: Row[]) => rows.map(row => row.route).sort();
 const OPEN = routes(ROWS.filter(row => row.takes));
 // A host the page may load pictures from (proxy.ts img-src), so the photos are really drawn.
 const MEDIA = "https://lh3.googleusercontent.com";
-const photoOf = (row: Row) => `${MEDIA}/${row.photo}.jpg`;
+const fileOf = (photo: string) => `${MEDIA}/${photo}.jpg`, photoOf = (row: Row) => fileOf(row.photo);
 
 const STORY = `The water came up to the windows in two nights.\n\nWe cook two hot meals a day with rice, eggs and vegetables from the market next door, and carry them to the school where the families sleep.\n\nTimeline: ${"Cooking starts the day after the goal is met. ".repeat(6)}`;
 
@@ -37,7 +38,8 @@ const STORY = `The water came up to the windows in two nights.\n\nWe cook two ho
 const answer = (key: string, rows: Row[], now = Math.floor(Date.now() / 1000)) => ({ json: { ok: true, role: "current", listed: true,
   page: { contractId, now: String(now), nextOffset: null, causes: rows.filter(row => row.route.startsWith(key)).map(row => ({ id: row.route.slice(3), title: row.title, category: row.category,
     summary: `${row.title}.`, creatorWallet: wallet, creatorUsername: "readers_club", location: "Jakarta, ID", coverSrc: photoOf(row),
-    media: [{ url: photoOf(row), type: "image", sha256: "a".repeat(64), cover: true }], createdAt: String(now - row.days * DAY), fundingDeadline: String(now + 9 * DAY),
+    media: [row.photo, ...row.more ?? []].map((photo, i) => ({ url: fileOf(photo), type: "image", sha256: "a".repeat(64), cover: !i }))
+      .concat(row.video ? { url: row.video, type: "video", sha256: "a".repeat(64), cover: false } : []), createdAt: String(now - row.days * DAY), fundingDeadline: String(now + 9 * DAY),
     goal: "1000000000", goalUsdCents: null, total: row.raised, netTotal: row.raised, donorCount: 6, recentDonorCount: row.donors, state: row.state ?? "Funding", paused: false, recurring: false,
     ratings: { count: 0, sum: 0 } })) } } });
 
@@ -93,12 +95,12 @@ async function tap(page: Page, card: Locator, part: "photo" | "title", title: st
   await page.touchscreen.tap(at.x, at.y);
 }
 
-/** A finger put down at x, y and drawn `by` px down (up when negative), then lifted. */
-async function draw(page: Page, x: number, y: number, by: number) {
+/** A finger put down at x, y and drawn `by` px down (up when negative), or `across` px to the right, then lifted. */
+async function draw(page: Page, x: number, y: number, by: number, across = 0) {
   const client = await page.context().newCDPSession(page);
   await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   for (let step = 1; step <= 10; step++) {
-    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + by * step / 10 }] });
+    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + across * step / 10, y: y + by * step / 10 }] });
     await page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
   }
   await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -249,6 +251,104 @@ test("Tab goes round inside the popup, and Close takes a whole fingertip", async
     return [[-21.5, 0], [21.5, 0], [0, -21.5], [0, 21.5]].map(([dx, dy]) => button.contains(document.elementFromPoint(x + dx, y + dy)));
   });
   expect(target, "44 px each way").toEqual([true, true, true, true]);
+});
+
+test("without a swipe the photo counter turns the photos, round again after the last", async ({ page, baseURL }) => {
+  const { nth } = await openWall(page, baseURL!);
+  await expect(nth).toHaveAccessibleName("Next photo, 1/3");
+  await nth.focus();
+  for (const seen of ["2/3", "3/3", "1/3"]) { await page.keyboard.press("Enter"); await expect(nth).toHaveText(seen); }
+});
+
+// Ariq, 27 Dec 2026: "ketika buka popup itu gambar nya gabisa di slide alias gambar si causes nya".
+const WALLS: Row[] = [1, 2, 3].map(n => ({ ...MURAL, route: `v3-${40 + n}`, title: `Mural number ${n}`, more: ["cause-water-point", "cause-learning-kits"] }));
+/** Opens the second of three causes with three photos each; `swipe` draws a finger across the photo, or under it. */
+async function openWall(page: Page, base: string, rows = WALLS) {
+  await catalog(page, base, rows);
+  await page.goto("/causes");
+  const cards = page.locator('[data-category-row=Community] a[href^="/cause/"]');
+  await expect(cards).toHaveCount(3, { timeout: 30_000 });
+  const names = await cards.locator("strong").allTextContents();
+  await tap(page, cards.nth(1), "title", names[1]);
+  await expect(inView(page)).toHaveText(names[1]);
+  const slide = popup(page).locator(IN_VIEW), photo = slide.locator("[data-peek-photo]"), nth = slide.getByTestId("cause-peek-nth");
+  const swipe = async (across: number, on: "photo" | "words" = "photo") => {
+    const box = (await (on === "photo" ? photo : slide.locator("h3")).boundingBox())!;
+    await draw(page, box.x + box.width * (across < 0 ? 0.8 : 0.2), box.y + box.height / 2, 0, across);
+    // Playwright's small headless browser leaves a row where the finger let go; a phone (and the full Chromium) then stops it on
+    // the nearest one, which is done here for it.
+    await popup(page).evaluate(sheet => { for (const row of sheet.querySelectorAll("[aria-roledescription=carousel], [data-peek-strip]"))
+      row.scrollTo({ left: Math.round(row.scrollLeft / row.clientWidth) * row.clientWidth, behavior: "instant" }); });
+  };
+  return { names, slide, photo, nth, swipe, card: cards.nth(1) };
+}
+
+test("a cause's own photos swipe in its popup; past the last one, before the first and under them it goes on to the next cause", async ({ page, baseURL }) => {
+  const { names, photo, nth, swipe } = await openWall(page, baseURL!);
+  // One more photo is ready once the popup has settled, the one after it only when a swipe gets there.
+  await expect(nth).toHaveText("1/3");
+  await expect(photo.locator("img")).toHaveCount(2);
+  await expect(photo.getByRole("link", { name: "Photo 2 of 3", exact: true, includeHidden: true })).toHaveCount(1);
+  const frame = await photo.boundingBox();
+  await swipe(-220);
+  await expect(nth).toHaveText("2/3");
+  await expect(photo.locator("img")).toHaveCount(3);
+  await expect.poll(() => photo.locator("img").evaluateAll(images => images.map(image => (image as HTMLImageElement).naturalWidth > 0 && getComputedStyle(image).opacity))).toEqual(["1", "1", "1"]);
+  await swipe(-220);
+  await expect(nth).toHaveText("3/3");
+  expect(await photo.boundingBox(), "the frame keeps its place and size").toEqual(frame);
+  await expect(inView(page), "still the same cause").toHaveText(names[1]);
+  expect(new URL(page.url()).pathname, "a swipe opens nothing").toBe("/causes");
+  await swipe(-220);
+  await expect(inView(page), "past its last photo").toHaveText(names[2]);
+  await expect(nth).toHaveText("1/3");
+  await swipe(220);
+  await expect(inView(page), "before its first photo").toHaveText(names[1]);
+  await swipe(220, "words");
+  await expect(inView(page), "under the photo, whichever photo is there").toHaveText(names[0]);
+});
+
+test("on a photo of the popup: a pull closes it, an upward finger reads on, a tap on any photo opens the page", async ({ page, baseURL }) => {
+  const { slide, photo, nth, swipe, card } = await openWall(page, baseURL!, [WALLS[0], { ...WALLS[1], route: MEALS.route }, WALLS[2]].map((row, i) => ({ ...row, days: 3 + i })));
+  const at = (await photo.boundingBox())!, x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await swipe(-220);
+  await expect(nth).toHaveText("2/3");
+  await expect(slide.getByRole("heading", { name: "Story" })).toBeVisible();
+  await draw(page, x, y, -120);
+  await expect.poll(() => slide.evaluate(element => element.scrollTop)).toBeGreaterThan(60);
+  await slide.evaluate(element => { element.scrollTop = 0; });
+  await draw(page, x, y, 220);
+  await expect(popup(page)).toHaveCount(0);
+  await tap(page, card, "photo", (await card.locator("strong").textContent())!);
+  await expect(nth).toHaveText("1/3");
+  await swipe(-220);
+  await expect(nth).toHaveText("2/3");
+  await page.touchscreen.tap(x, y);
+  await page.waitForURL(url => url.pathname === `/cause/${MEALS.route}`, { timeout: 60_000 });
+});
+
+test("a cause's video comes last in its popup, still under a play mark; one photo has no count", async ({ page, baseURL }) => {
+  const { photo, nth, swipe } = await openWall(page, baseURL!, WALLS.map(row => ({ ...row, more: ["cause-water-point"], video: "/disasters/tsunami-aceh-2004/video.mp4" })));
+  await expect(photo.locator("video"), "asked for only when a swipe gets near it").toHaveCount(0);
+  for (const n of [2, 3]) { await swipe(-220); await expect(nth).toHaveText(`${n}/3`); }
+  await expect(photo.getByRole("link", { name: "Video, 3 of 3", exact: true })).toBeInViewport({ ratio: 0.9 });
+  expect(await photo.locator("video").evaluate((video: HTMLVideoElement) => [video.paused, video.muted, video.controls])).toEqual([true, true, false]);
+  await close(page);
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  await page.locator(`[data-category-row=Education] a[href="/cause/${LAMPS.route}"]`).click();
+  await expect(inView(page)).toHaveText(LAMPS.title);
+  await expect(popup(page).getByTestId("cause-peek-nth")).toHaveCount(0);
+});
+
+// His recording, 27 Dec 2026, second 17 to 20: the organizer's page was a grey frame for two seconds. Its answer is asked for while
+// the popup stands on the cause, once (its page itself only on a built server: cause-page-ahead.spec.ts).
+test("while the popup stands on a cause, its organizer's page is read ahead", async ({ page, baseURL }) => {
+  let read = 0;
+  await page.route(`**/api/public/cause-organizers/${wallet}?scope=profile`, route => { read++; return route.fulfill({ status: 503, json: {} }); });
+  await openWall(page, baseURL!);
+  await expect.poll(() => read).toBe(1);
+  await expect(popup(page).locator(`${IN_VIEW} a[href="/organizer/readers_club"]`)).toBeVisible();
 });
 
 // Only the causes beside the one in view are drawn, so a far one must be there when it is reached, or opened first.

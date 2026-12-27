@@ -94,13 +94,17 @@ test("every live screen follows the landing snapshot and reads past the edge cop
 test("the organizer page arrives in one step: its loading frame is the page itself, every part in its place", () => {
   assert.match(read("../components/route-loading/OrganizerLoading.tsx"), /<OrganizerProfileScreen key=\{handle\} handle=\{handle\} address=\{null\} pending \/>/);
   const profile = read("../components/screens/OrganizerProfileScreen.tsx");
-  assert.match(profile, /const loading = pending \|\| \(Boolean\(address\) && organizer === null\);/);
-  assert.match(profile, /\{loading && !preview \? <span className=\{`\$\{styles\.avatarPending\} sl-skel`\} aria-hidden="true" \/>/, "no letter avatar before the photo");
-  assert.match(profile, /\{loading && !preview \? <p aria-hidden="true" className=\{styles\.pendingLine\}><SkeletonLine width="70%" \/><\/p>/, "the place line is held");
+  assert.match(profile, /const loading = address \? organizer === null : pending;/);
+  assert.match(profile, /\{loading && !preview && !photoUrl \? <span className=\{`\$\{styles\.avatarPending\} sl-skel`\} aria-hidden="true" \/>/, "no letter avatar before the photo");
+  assert.match(profile, /: loading && !preview \? <p aria-hidden="true" className=\{styles\.pendingLine\}><SkeletonLine width="70%" \/><\/p>/, "the place line is held");
   assert.match(profile, /\{!\(reportId && address\) && loading && !preview && !donor && <button type="button" className=\{styles\.flag\} disabled aria-hidden="true" tabIndex=\{-1\}>/);
   assert.match(profile, /const savedCauses = useSavedCauses\(!preview && !pending\);/, "the frame reads nothing of its own");
   // Each shimmer holds one line of what replaces it, and Total raised keeps its info button's place (22 px moved before).
-  assert.equal(profile.match(/<dd className=\{arrive \?\? \(loading \? styles\.pendingLine : undefined\)\}>/g)?.length, 4);
+  assert.equal(profile.match(/<dd className=\{arrive \?\? \(loading \? styles\.pendingLine : undefined\)\}>/g)?.length, 3, "and the rating, known from the row");
+  // On a phone "Joined" is a line of its own, which pushed all below it down (27 Dec 2026).
+  assert.match(profile, /: loading && !preview && <span className=\{`\$\{card\.profileSub\} \$\{you\.joined\}`\}><span aria-hidden="true" className=\{`\$\{styles\.pendingWords\} sl-skel`\}>/);
+  assert.match(read("../components/screens/OrganizerProfileScreen.module.css"), /\.pendingWords \{[^}]*color: transparent;/, "a month not read yet is never shown");
+  assert.match(profile, /if \(!address \|\| pending \|\| followBusy\) return;/, "the frame writes nothing");
   assert.match(profile, /: loading && <button type="button" disabled aria-hidden="true" tabIndex=\{-1\}><Info size=\{17\}/);
   assert.match(read("../components/screens/OrganizerProfileScreen.module.css"), /\.pendingLine \{ height: 1lh; display: flex; align-items: center; \}/);
   // A tab tap keeps the panel's height that holds the scroll, so the tab bar stays where it was tapped.

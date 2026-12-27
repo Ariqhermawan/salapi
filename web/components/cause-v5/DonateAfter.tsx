@@ -7,6 +7,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RiCheckboxCircleFill, RiCloseCircleFill, RiHeart3Fill, RiLoader4Line, RiLockLine, RiShareLine, RiTimeLine } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
+import PersonLink from "@/components/ui/PersonLink";
 import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { useAppFrame } from "@/components/cause/CauseParts";
@@ -115,7 +116,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
         <p className={styles.giftAmount}>{withChip(giftLine, given)}</p>
         <p className={styles.giftTitle}>{t("to {title}", { title })}</p>
         <div className={styles.giftFoot}>
-          <div style={{ gridColumn: "1 / -1" }}><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.name.replace(/^@/, "")} photoUrl={organizer.photoUrl} size={28} alt="" /><b>{organizer.name}</b></span></div>
+          <div style={{ gridColumn: "1 / -1" }}><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.name.replace(/^@/, "")} photoUrl={organizer.photoUrl} size={28} alt="" /><b>{organizer.name}</b><PersonLink handle={organizer.handle} photo={36} /></span></div>
         </div>
       </figcaption>
     </figure>

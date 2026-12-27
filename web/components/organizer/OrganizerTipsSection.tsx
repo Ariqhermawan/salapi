@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { RiArrowRightSLine, RiCheckboxCircleFill, RiRefreshLine, RiUser3Line } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
+import PersonLink from "@/components/ui/PersonLink";
 import { useT } from "@/components/I18nProvider";
 import { CauseSheet, useClientReady } from "@/components/cause/CauseParts";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
@@ -141,6 +142,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
                     {c("Details")}<RiArrowRightSLine size={16} aria-hidden="true" /></button>
                 </p>
               </div>
+              <PersonLink handle={tip.tipper?.username} photo={52} top={-2} />
             </article>)}
           </div>
         </section>)}
@@ -153,7 +155,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
 
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={c("Tip")} closeLabel={c("Close")}>
       {detail && <dl className={styles.caRows}>
-        <div><dt>{c("From")}</dt><dd>{from(detail)}</dd></div>
+        <div><dt>{c("From")}</dt><dd>{from(detail)}<PersonLink handle={detail.tipper?.username} /></dd></div>
         <div><dt>{c("Amount")}</dt><dd>{amountText(detail)}</dd></div>
         {detail.cause && <div><dt>{c("Cause")}</dt><dd><Link href={`/cause/${detail.cause.routeId}`}>{causeTitle(detail.cause)}</Link></dd></div>}
         {/* A tip-router tip: the 98% that reached the organizer (2% is Salapi's fee). Older tips went whole. */}

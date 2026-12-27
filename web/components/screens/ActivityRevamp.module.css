@@ -562,7 +562,9 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal b { color: var(--sl-ink); font-size: 14px; font-weight: 600; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal b[data-in] { color: var(--sl-success-ink); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 132px; --web-photo: min(100px, 38%); position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px; background: none; color: var(--sl-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:hover { background: var(--sl-surface-alt); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webRow:hover, li:has(> .webPerson:hover) > .webRow:not([data-art="tip"], [aria-current="true"])) { background: var(--sl-surface-alt); }
+  /* The person's photo and name (components/ui/PersonLink.tsx), at the third column: the padding and the columns before it. */
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webPerson { left: calc(var(--who, 216px) - 6px); max-width: calc(100% - var(--who, 216px) - 120px); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:active { transform: scale(.995); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-art="tip"] { background: color-mix(in srgb, #f6b51e 12%, transparent); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-art="tip"]:hover { background: color-mix(in srgb, #f6b51e 20%, transparent); }
@@ -607,6 +609,7 @@
 @media (min-width: 1024px) and (max-width: 1360px) and (pointer: fine) {
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 248px; --act-side: 300px; --act-gap: 16px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 112px minmax(0, 1fr) 96px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webPerson { --who: 196px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 124px; }
 }
 /* History stays narrow (owner, 17 Dec 2026: the table's "To or from" must show the whole @username, at least 16
@@ -620,6 +623,7 @@
 @media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine) {
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 216px; --act-side: 300px; --act-gap: 14px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webHead, .webRow) { grid-template-columns: 44px 28px minmax(0, 1fr) 88px; gap: 0 10px; padding: 0 12px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webPerson { --who: 104px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webHead { padding: 0 20px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDay { padding-inline: 20px; }
   /* The names need the room here, so the doodles and covers step aside. */

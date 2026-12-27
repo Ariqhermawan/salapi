@@ -1,4 +1,4 @@
-import { causeMorePhotos } from "./cause-collage.ts";
+import { causeMorePhotos, causeVideo } from "./cause-collage.ts";
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
 import { causeApiNamespace, causeHasRoom, causeRaisedUnits, type CauseV2RouteKey } from "./cause-deployment.ts";
@@ -20,8 +20,10 @@ export type HomeCause = {
   title: string;
   category: string;
   coverSrc: string | null;
-  /** The cause's other still photos after the cover, for a pick that fits more than one (lib/cause-collage.ts). */
+  /** The cause's other still photos after the cover, for a pick that fits more than one (lib/cause-collage.ts), the popup's swipe
+   *  and the stories; then its one video, which only the phone's popup shows. */
   morePhotos?: string[];
+  video?: string;
   createdAt: string;
   fundingDeadline: string;
   goal: string;
@@ -142,8 +144,8 @@ function homeOrganizer(value: Record<string, unknown>): HomeCauseOrganizer | und
 function homeCauseView(cause: HomeCause & Record<string, unknown>, now: string): HomeCause {
   const shown = publicDonations(cause.recentDonors, now);
   const organizer = homeOrganizer(cause);
-  const morePhotos = causeMorePhotos(cause.coverSrc, cause.media);
-  return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, ...(morePhotos.length ? { morePhotos } : {}), createdAt: cause.createdAt,
+  const morePhotos = causeMorePhotos(cause.coverSrc, cause.media), video = causeVideo(cause.coverSrc, cause.media);
+  return { id: cause.id, title: cause.title, category: cause.category, coverSrc: cause.coverSrc, ...(morePhotos.length ? { morePhotos } : {}), ...(video ? { video } : {}), createdAt: cause.createdAt,
     fundingDeadline: cause.fundingDeadline, goal: cause.goal, total: cause.total, netTotal: cause.netTotal, recentDonorCount: cause.recentDonorCount,
     ...homeTrendFields(cause), ...(shown.length ? { recentDonors: shown } : {}), ...(organizer ? { organizer } : {}) };
 }

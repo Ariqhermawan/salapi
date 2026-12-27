@@ -165,9 +165,15 @@ export function createAppNavigationTracker(win: Window) {
   // Set only while replaceView changes this screen's own view (a tab): that replace keeps the scroll.
   let keepView = false;
   let returned = false;
+  // Where each screen was left, for the tab bar's own way back to it (`returnTo`): memory only, and the top for one left
+  // with a query, as the bar opens a tab without one.
+  const places = new Map<string, number>();
+  let tab: string | null = null;
   function rememberScroll() {
     const current = trusted();
-    if (current && current === active && !pending) current.scroll = Math.min(1000000, Math.max(0, win.document.getElementById("app-content")?.scrollTop ?? 0));
+    if (!current || current !== active || pending) return;
+    current.scroll = Math.min(1000000, Math.max(0, win.document.getElementById("app-content")?.scrollTop ?? 0));
+    places.set(current.pathname, win.location.search ? 0 : current.scroll);
   }
   function transition(entry: Entry | null, restore: boolean) {
     claimedBack = null;
@@ -211,7 +217,10 @@ export function createAppNavigationTracker(win: Window) {
         if (!push && entry && current && entry !== current && current.sheets) { entry.sheets = current.sheets; current.into = entry.id; }
         original.call(history, merged(data, entry), unused, destination);
         if (!push && entry === active && (sameUrl || keepView)) { keep(); persist(); return; }
-        transition(entry, false);
+        const left = push && entry && tab === url.pathname ? places.get(tab) ?? 0 : 0;
+        if (push) tab = null;
+        if (left) entry!.scroll = left;
+        transition(entry, left > 0);
       };
       const push: History["pushState"] = (data, unused, url) => change(true, data, unused, url);
       const replace: History["replaceState"] = (data, unused, url) => change(false, data, unused, url);
@@ -262,6 +271,8 @@ export function createAppNavigationTracker(win: Window) {
       keepView = true;
       try { win.history.replaceState(null, "", url); } finally { keepView = false; }
     },
+    /** The tab bar opens `path` next: a tab already visited comes back at the place it was left. */
+    returnTo(path: string) { tab = path; },
     canGoBack() { const current = trusted(); return !!current?.previous && registry.entries.some((entry) => entry.id === current.previous && entry.id !== current.id); },
     /** Pathnames of the in-app history entries behind the current one, nearest first (one per entry). */
     ancestors(): string[] {
@@ -332,6 +343,7 @@ export function appHistoryAncestors(): string[] { return clientTracker()?.ancest
 export function appHistorySteps(screens: number): number { return clientTracker()?.stepsBack(screens) ?? screens; }
 export function openBackLayer(close: () => void): () => void { return clientTracker()?.openLayer(close) ?? (() => {}); }
 export function claimAppBack(): AppBackDecision { return clientTracker()?.claimBack() ?? "fallback"; }
+export function returnToTab(path: string) { clientTracker()?.returnTo(path); }
 export function replaceAppView(url: string) { if (clientTracker()) clientTracker()!.replaceView(url); else window.history.replaceState(null, "", url); }
 export function commitAppNavigation(pathname: string, query: string) { return clientTracker()?.commit(pathname, query) ?? null; }
 export function isReturnNavigation() { return clientTracker()?.isReturn() ?? false; }

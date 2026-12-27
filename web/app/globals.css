@@ -22,14 +22,16 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
 .sl-shell-preview{--font-geist-sans:"Outfit Variable";font-family:"Outfit Variable",system-ui,sans-serif}
 /* The route wrapper (RouteMotion): nothing on a direct load; a push slides from the right, Back from the left and
    a tab switch fades (source index.css `[data-enter]`). Fill is `backwards` only, so no transform outlives the
-   entry and a floating top bar or a fixed sheet is never held under it. */
+   entry and a floating top bar or a fixed sheet is never held under it. The screen that leaves is gone at once, so the next
+   one never starts from nothing: from 0 its first frames were an empty page (owner's recording, 27 Dec 2026). */
 .sl-route{animation:none}
 .sl-route[data-enter="forward"]{animation:sl-enter-forward 280ms cubic-bezier(.32,.72,0,1) backwards}
 .sl-route[data-enter="back"]{animation:sl-enter-back 280ms cubic-bezier(.32,.72,0,1) backwards}
-.sl-route[data-enter="fade"]{animation:sl-enter-fade 150ms ease-out backwards}
+.sl-route[data-enter="fade"]{animation:sl-enter-tab 150ms ease-out backwards}
 .sl-route:has([aria-modal="true"]){animation:none}
-@keyframes sl-enter-forward{from{opacity:0;transform:translateX(16px)}}
-@keyframes sl-enter-back{from{opacity:0;transform:translateX(-16px)}}
+@keyframes sl-enter-forward{from{opacity:.6;transform:translateX(16px)}}
+@keyframes sl-enter-back{from{opacity:.6;transform:translateX(-16px)}}
+@keyframes sl-enter-tab{from{opacity:.6}}
 @keyframes sl-enter-fade{from{opacity:0}}
 /* Owner, 10 Dec 2026 ("only real changes"): as a screen is pushed or switched to, its cards rise in and its rows follow
    one another (react-bits style, in CSS). RouteMotion marks only what is on screen as it enters ([data-rise], --rise =
@@ -37,7 +39,7 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
    none while a dialog is open inside, as for the route itself. */
 .sl-route[data-enter] [data-rise]{animation:sl-rise-in 300ms cubic-bezier(.32,.72,0,1) backwards;animation-delay:calc(var(--rise,0) * 50ms)}
 .sl-route[data-enter] [data-rise]:has([aria-modal="true"]){animation:none}
-@keyframes sl-rise-in{from{opacity:0;translate:0 8px}}
+@keyframes sl-rise-in{from{opacity:.75;translate:0 8px}} /* what a tap opens can be read from its first frame, also the last row to rise */
 /* The web version's screen change on a computer (owner, 17 Dec 2026: "jeda yg terlihat seperti website murahan"):
    RouteMotion's view transition fades the screen that leaves out while the next one comes in over it, a tab rising
    6 px, a deeper screen from the right and Back from the left, so the window is never empty between them. The dock is
@@ -601,6 +603,11 @@ input:disabled,button:disabled { cursor:not-allowed; }
   touch-action:manipulation; -webkit-touch-callout:none; user-select:none; text-align:center;
 }
 .sl-tabbar-tab[aria-current="page"] { color:var(--sl-primary); background:var(--sl-primary-10); }
+/* The phone's icon answers the finger at once and springs up as its tab lights (a react-bits spring in CSS). A transition, so a
+   screen that opens with its tab already lit stands still. */
+html:not([data-view="web"]) .sl-tabbar-tab > span:first-child { transition:scale 380ms linear(0,.38 9%,.82 20%,1.09 31%,1.13 38%,1.04 53%,.99 66%,1); }
+html:not([data-view="web"]) .sl-tabbar-tab[aria-current="page"] > span:first-child { scale:1.1; }
+html:not([data-view="web"]) .sl-tabbar-tab:active > span:first-child { scale:.86; transition-duration:90ms; }
 .sl-tabbar-tab:focus-visible { outline:2px solid var(--sl-primary); outline-offset:2px; }
 /* The centre word stays on one line (source `.tab-campaign { white-space: nowrap }`): a two-word label such as
    Indonesian "Galang dana" must not wrap, or its first word rises under the round + button. */
@@ -895,16 +902,48 @@ html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::af
 .sl-app-frame:has([data-welcome]) { --sl-frame-parts:hidden; }
 .sl-app-frame > :not(main, #phone-layer) { visibility:var(--sl-frame-parts, inherit); }
 
-/* Cold start (public/sw.js BOOT_HTML, lib/ui/cold-start.ts): the first paint of the real page comes out from under the start
-   page's own picture, 240 ms. See-through by itself, so with no animation (reduced motion) it is never seen, and never in
-   the way of a tap. The logo and its rocking are that page's, to the letter (scripts/pwa-service-worker.test.mts). */
-html[data-boot]::before, html[data-boot]::after { position:fixed; z-index:2147483647; inset:0; opacity:0; content:""; pointer-events:none; animation:sl-boot-out 240ms ease-out; }
-html[data-boot]::before { background:var(--sl-canvas); }
-html[data-boot]::after { width:240px; height:240px; margin:auto; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='29 29 454 454'%3E%3Ccircle cx='256' cy='256' r='227' fill='%231d4ed8'/%3E%3Cg transform='translate(138.25 138.25) scale(3.68)' fill='none' stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M 6 46 Q 32 60 58 46' stroke-width='5'/%3E%3Cpath d='M 41 18 A 10 10 0 1 0 32 27 A 10 10 0 1 1 23 36' stroke-width='7'/%3E%3C/g%3E%3C/svg%3E") center / 100% no-repeat; animation:sl-boot-out 240ms ease-out, sl-boot-rock 3600ms var(--boot-t, 0ms) infinite; }
-@keyframes sl-boot-out { from { opacity:1; } }
+/* Cold start (public/sw.js BOOT_HTML, lib/ui/cold-start.ts): the waiting picture over the real page, on its ground. Hidden by
+   itself: only an animation that runs shows it, and the longest one ends 1.74 s after the first paint, so it can never stay,
+   whatever the scripts do. Reduce motion stops every animation in the app (above); these two are asked back by name, as the
+   picture then stands still and only its light breathes. */
+.sl-boot { display:none; }
+html[data-boot] .sl-boot { display:block; position:fixed; z-index:2147483647; inset:0; background:var(--sl-canvas); opacity:0; visibility:hidden; animation:sl-boot-hold 1740ms linear !important; }
+html[data-boot="out"] .sl-boot { pointer-events:none; animation:sl-boot-out 240ms ease-out !important; }
+html[data-boot="out"] .sl-boot-pic { scale:1.08; transition:scale 240ms ease-out; }
+/* A tap on the page showing through as it goes is the page's. */
+@keyframes sl-boot-hold { 0%, 86.2% { opacity:1; visibility:visible; pointer-events:auto; } 86.3% { pointer-events:none; } 100% { opacity:0; visibility:visible; pointer-events:none; } }
+@keyframes sl-boot-out { from { opacity:1; visibility:visible; } to { opacity:0; visibility:visible; } }
+/* boot picture */
+.sl-boot-pic { position:absolute; inset:0; width:210px; height:210px; margin:auto; color:#1d4ed8; }
+html[data-theme="dark"] .sl-boot-pic { color:#7aa2ff; }
+.sl-boot-pic i { position:absolute; inset:-20px; border-radius:50%; }
+.sl-boot-ring { border:7px solid; opacity:.13; }
+.sl-boot-arc { background:conic-gradient(#0000 18%, currentColor 96%); -webkit-mask:radial-gradient(farthest-side, #0000 calc(100% - 7.5px), #000 calc(100% - 7px)); mask:radial-gradient(farthest-side, #0000 calc(100% - 7.5px), #000 calc(100% - 7px)); }
+.sl-boot-arc::after { position:absolute; top:0; left:50%; width:7px; height:7px; margin-left:-3.5px; border-radius:50%; background:currentColor; content:""; }
+.sl-boot-disc { position:absolute; inset:0; overflow:hidden; border-radius:50%; background:#1d4ed8; }
+.sl-boot-boat { position:absolute; inset:0; transform-origin:50% 62%; }
+.sl-boot-sea { position:absolute; left:0; top:60%; width:420px; fill:#3d6ff0; }
+.sl-boot-near { top:65%; fill:#6d98ff; }
+@media (prefers-reduced-motion: no-preference) {
+  .sl-boot-ring { animation:sl-boot-in 400ms var(--boot-t, 0ms) ease-out backwards; }
+  .sl-boot-arc { animation:sl-boot-in 400ms var(--boot-t, 0ms) ease-out backwards, sl-boot-turn 1200ms var(--boot-t, 0ms) linear infinite; }
+  .sl-boot-boat { animation:sl-boot-rock 2400ms var(--boot-t, 0ms) infinite; }
+  .sl-boot-sea { animation:sl-boot-rise 700ms var(--boot-t, 0ms) cubic-bezier(.22,.61,.36,1) backwards, sl-boot-drift 2600ms var(--boot-t, 0ms) linear infinite; }
+  .sl-boot-near { animation-duration:900ms, 1700ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-boot-sea { display:none; }
+  html .sl-boot-pic .sl-boot-arc { animation:sl-boot-breathe 2400ms var(--boot-t, 0ms) ease-in-out infinite !important; }
+}
+@keyframes sl-boot-in { from { opacity:0; } }
+@keyframes sl-boot-turn { to { rotate:360deg; } }
 @keyframes sl-boot-rock {
   0% { animation-timing-function:cubic-bezier(.61,1,.88,1); }
-  25% { transform:rotate(-5deg); animation-timing-function:cubic-bezier(.37,0,.63,1); }
-  75% { transform:rotate(5deg); animation-timing-function:cubic-bezier(.12,0,.39,0); }
+  25% { transform:translateY(3px) rotate(-7deg); animation-timing-function:cubic-bezier(.37,0,.63,1); }
+  75% { transform:translateY(-3px) rotate(7deg); animation-timing-function:cubic-bezier(.12,0,.39,0); }
 }
+@keyframes sl-boot-rise { from { translate:0 90px; } }
+@keyframes sl-boot-drift { to { transform:translateX(-105px); } }
+@keyframes sl-boot-breathe { 50% { opacity:.25; } }
+/* end of boot picture */
 /* end of cold start */

@@ -20,16 +20,21 @@ function shownPhoto(url: string): boolean {
   } catch { return false; }
 }
 
-/** The cause's other still photos after its cover (`media` as the catalog row carries it; a video is never a panel),
- *  at most what a collage can add. */
+/** The cause's other still photos after its cover (`media` as the catalog row carries it; a video is never a panel): all of
+ *  them, for the popup's swipe and the photo stories. A collage takes the first two (collageCount). */
 export function causeMorePhotos(cover: string | null | undefined, media: unknown): string[] {
   if (!cover || !Array.isArray(media)) return [];
   const more: string[] = [];
   for (const item of media) {
-    if (more.length === COLLAGE_MAX - 1) break;
     if (!item || typeof item !== "object") continue;
     const { type, url } = item as { type?: unknown; url?: unknown };
     if (type === "image" && typeof url === "string" && url !== cover && !more.includes(url) && shownPhoto(url)) more.push(url);
   }
   return more;
+}
+
+/** The cause's one video, which comes after its photos (never without a cover, as the photos). */
+export function causeVideo(cover: string | null | undefined, media: unknown): string | undefined {
+  if (!cover || !Array.isArray(media)) return undefined;
+  return media.find(item => item?.type === "video" && typeof item.url === "string" && shownPhoto(item.url))?.url;
 }

@@ -41,6 +41,7 @@ import { BottomSheet, useToast } from "./AccountKit";
 import { useAccountCounts } from "./useAccountCounts";
 import { appUpdate, useAppUpdate } from "@/lib/app-update";
 import { shellCopy } from "@/lib/i18n/app-shell";
+import { settingsTileCopy } from "@/lib/i18n/settings-tiles";
 import { installHelp, promptInstall, useInstallState, type InstallHelp } from "@/lib/ui/install";
 import { WhatsNewHistory } from "@/components/WhatsNewHistory";
 import { REFERRAL_HIDDEN } from "@/lib/referral";
@@ -82,10 +83,14 @@ const PREVIEW_TABS: YouTabsResult = { ok: true, saved: ["v3-2"],
   ] };
 const YOU_NOTICE = "salapi.you-notice";
 
+/** `short`: the title a tile on the phone has room for; the whole one is still what a screen reader says. `hint`: a line that
+ *  explains, kept for the ear on a tile, unlike `sub`, which is a value of this account or app. */
 function SettingRow({
   icon,
   title,
+  short,
   sub,
+  hint,
   trailing,
   onClick,
   disabled,
@@ -96,7 +101,9 @@ function SettingRow({
 }: {
   icon: ReactNode;
   title: ReactNode;
+  short?: string;
   sub?: ReactNode;
+  hint?: ReactNode;
   trailing?: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
@@ -109,8 +116,8 @@ function SettingRow({
     <>
       <span className={styles.rowIcon}>{icon}</span>
       <span className={styles.rowCopy}>
-        <span className={styles.rowTitle}>{title}</span>
-        {sub ? <span className={styles.rowSub}>{sub}</span> : null}
+        <span className={styles.rowTitle}>{short ? longShort(title, short) : title}</span>
+        {hint ? <span className={styles.rowSub} data-hint="">{hint}</span> : sub ? <span className={styles.rowSub}>{sub}</span> : null}
       </span>
       {trailing ? <span className={styles.rowTrailing}>{trailing}</span> : null}
     </>
@@ -120,6 +127,17 @@ function SettingRow({
       ? <button type="button" className={className ? `${styles.row} ${className}` : styles.row} onClick={onClick} disabled={disabled} aria-busy={busy} role={switchOn === undefined ? undefined : "switch"} aria-checked={switchOn} aria-label={switchOn === undefined ? undefined : ariaLabel}>{content}</button>
       : <div className={styles.row}>{content}</div>
   );
+}
+
+/** The whole words in a row; on a phone tile (SettingsRevamp.module.css .tiles) the short ones, with the whole ones for a screen reader. */
+function longShort(long: ReactNode, short: ReactNode) {
+  return <><span className={styles.long}>{long}</span><span className={styles.short} aria-hidden="true">{short}</span></>;
+}
+
+/** An email that may go on a second line, best before its @. */
+function emailParts(email: string) {
+  const at = email.lastIndexOf("@");
+  return at > 0 ? <>{email.slice(0, at)}<wbr />{email.slice(at)}</> : email;
 }
 
 /** A row's doodle (owner 10 Dec 2026): Gemini art in the Causes category style, cut from one sheet so every icon is the
@@ -448,12 +466,17 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
   const shortAddr = addr ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : "-";
   const joined = joinedMonth(joinedAt, locale);
   const yc = youCopyFor(locale);
+  // On a phone everything fits one screen (owner, 27 Dec 2026): two tiles a line. The web version on a computer keeps its rows.
+  const tiles = !profileView && !webLayout;
+  const short = tiles ? settingsTileCopy(locale) : null;
+  const email = (address: string) => tiles ? emailParts(address) : address;
   const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
   // You's compact card (owner request 14 Dec 2026): the wallet and Joined share one line beside the photo.
   // On the profile the line's room is held with words as long as the real ones, unseen, so Joined going under the wallet on
   // a narrow phone moves nothing when the profile arrives.
   const joinedRoom = profileView ? c.joined.replace("{date}", joinedMonth("2026-11-15T12:00:00Z", locale) ?? "") : "\u00a0";
   const metaLine = (line: ReactNode) => profileView ? <span className={you.meta}>{line}</span> : line;
+  const versionLine = shellCopy(locale, update === "none" ? "{version} \u00b7 Up to date" : "{version} \u00b7 An update is ready", { version: APP_VERSION });
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
   const chevron = Ico.chev({ size: 20, c: "var(--sl-soft)" });
   const count = (value: number | null) => signedIn && value !== null ? quiet(value > 0 ? String(value) : c.noneYet) : null;
@@ -461,7 +484,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
   return (
     // Its blocks follow one another in as You is opened (RouteMotion, owner 10 Dec 2026).
     // The web version (board C, 16 Dec 2026): You's card and giving in a column on the left, its causes beside them.
-    <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}
+    <div className={`${styles.screen} sl-stagger${tiles ? ` ${styles.tiles}` : ""}`} data-panel={tiles && inPanel ? "" : undefined} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}
       data-guest={guestView ? "" : undefined} data-one-page={guestView && !webLayout ? "" : undefined}>
       {/* No drawn title: the lit Profile tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
@@ -473,7 +496,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
           Testnet pill and Stellar mark on top, so it reads as this person's own Salapi account. */}
       <WebColumn className={`${styles.webSide} sl-stagger`}>
-      <section className={profileView ? `${styles.profile} ${you.compact}` : styles.profile} data-profile-state={profileStatus} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
+      <section className={profileView ? `${styles.profile} ${you.compact}` : styles.profile} data-profile-state={profileStatus} data-long-name={tiles && display.length > 21 ? "" : undefined} aria-busy={profileStatus === "loading"} aria-label={c.accountDetails}>
         <span className={styles.profileTop}>
           <span className={styles.testnet}>Testnet</span>
           <span className={styles.stellarMark} aria-hidden="true" />
@@ -483,12 +506,12 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
             does not wait for the username registry: a registry outage never locks the photo everyone sees. */}
         {photoEditable ? <button type="button" className={styles.avatarButton} aria-haspopup="dialog"
             aria-label={accountPhotoCopy(locale).edit} onClick={() => setPhotoOpen(true)} disabled={signOutPending} data-testid="you-photo-edit">
-            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} />
+            <AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={tiles ? 48 : 64} alt={accountPhotoCopy(locale).alt} />
             <span className={styles.avatarBadge} aria-hidden="true"><RiPencilFill size={12} /></span>
           </button>
           : profileStatus === "loading" || profileStatus === "error"
           ? <span className={styles.profileAvatarPlaceholder} aria-hidden="true" />
-          : signedIn ? <span className={styles.avatarRing}><AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={64} alt={accountPhotoCopy(locale).alt} /></span>
+          : signedIn ? <span className={styles.avatarRing}><AccountAvatar name={avatarName} photoUrl={avatarPhoto} size={tiles ? 48 : 64} alt={accountPhotoCopy(locale).alt} /></span>
             // A guest has no name to take a letter from, so it is a person mark, never an invented initial (You57).
             : <span className={styles.guestMark} data-account-mark="guest" aria-hidden="true"><RiUser3Line size={28} /></span>}
         <span className={profileView ? `${styles.profileCopy} ${you.copy}` : styles.profileCopy}>
@@ -545,7 +568,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
             className={styles.installRow}
             icon={doodle("install")}
             title={shellCopy(locale, "Install Salapi")}
-            sub={shellCopy(locale, "Open from home screen")}
+            hint={shellCopy(locale, "Open from home screen")}
             trailing={chevron}
             onClick={() => {
               const help = installHelp(navigator.userAgent, navigator.maxTouchPoints ?? 0);
@@ -559,7 +582,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           <SettingRow
             icon={doodle("send-feedback")}
             title={c.sendFeedback}
-            sub={c.feedbackDescription}
+            hint={c.feedbackDescription}
             onClick={() => router.push("/you/feedback")}
             trailing={chevron}
           />
@@ -567,8 +590,9 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           <SettingRow
             icon={doodle("check-updates")}
             title={c.checkForUpdates}
+            short={short?.updates}
             sub={checkingUpdate ? shellCopy(locale, "Checking\u2026")
-              : shellCopy(locale, update === "none" ? "{version} \u00b7 Up to date" : "{version} \u00b7 An update is ready", { version: APP_VERSION })}
+              : tiles ? longShort(versionLine, <>{APP_VERSION}{Ico.check({ size: 12, c: "var(--sl-success)" })}</>) : versionLine}
             trailing={update !== "none" && !checkingUpdate ? <span className={styles.textAction}>{shellCopy(locale, "Update")}</span> : chevron}
             busy={checkingUpdate}
             onClick={() => {
@@ -587,7 +611,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           {RELEASE_NOTES.length ? <SettingRow
             icon={doodle("whats-new")}
             title={shellCopy(locale, "What's new")}
-            sub={shellCopy(locale, "See recent changes")}
+            hint={shellCopy(locale, "See recent changes")}
             trailing={chevron}
             onClick={() => { markRead(localStore()); setWhatsNewOpen(true); }}
           /> : null}
@@ -610,8 +634,9 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
             <SettingRow
               icon={doodle("account-details")}
               title={c.accountDetails}
+              short={short?.details}
               // The email's line is kept while it is on its way (or its read failed), so the title never moves.
-              sub={supaEmail ?? "\u00a0"}
+              sub={supaEmail ? email(supaEmail) : "\u00a0"}
               onClick={signedIn ? () => router.push("/you/account") : undefined}
               trailing={chevron}
             />
@@ -627,13 +652,14 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           <SettingRow
             icon={doodle("saved-causes")}
             title={campaignDiscoveryCopy(locale)("Saved causes")}
+            short={short?.saved}
             onClick={() => router.push("/you/saved")}
             trailing={<>{isLocalPreview ? quiet(c.noneYet) : count(counts.saved)}{chevron}</>}
           />
           {accountRows ? <SettingRow
             icon={doodle("terms")}
             title={savingReceipts ? p.receiptsSaving : p.receipts}
-            sub={<span className={styles.rowWhole}>{p.receiptsSub}</span>}
+            hint={<span className={styles.rowWhole}>{p.receiptsSub}</span>}
             busy={savingReceipts}
             onClick={signedIn ? () => {
               if (savingReceipts) return;
@@ -697,7 +723,8 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           <SettingRow
             icon={doodle("send-feedback")}
             title={c.contactSupport}
-            sub={DELETE_ACCOUNT_EMAIL}
+            short={short?.support}
+            sub={email(DELETE_ACCOUNT_EMAIL)}
             onClick={() => { window.location.href = `mailto:${DELETE_ACCOUNT_EMAIL}`; }}
             trailing={chevron}
           />
@@ -721,7 +748,8 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
         <button type="button" className={styles.deleteAccountRow} disabled={!signedIn || signOutPending} onClick={() => router.push("/delete-account")}>{c.deleteAccount}</button>
       </section> : null}
 
-      <footer className={styles.footer}><span className={styles.version}>{`Salapi ${APP_VERSION}`}</span></footer>
+      {/* A tile already names the version. */}
+      {tiles ? null : <footer className={styles.footer}><span className={styles.version}>{`Salapi ${APP_VERSION}`}</span></footer>}
       </>}
 
       <BottomSheet open={photoOpen && photoEditable} onClose={() => setPhotoOpen(false)} title={accountPhotoCopy(locale).title} closeLabel={accountPhotoCopy(locale).cancel}>

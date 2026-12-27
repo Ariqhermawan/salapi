@@ -9,6 +9,7 @@ import CauseDonorComments, { CauseCommentsPreview, useCauseComments, type CauseC
 import { CauseFeeRow, causeFactsStyles } from "@/components/cause/CauseFacts";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import PersonLink from "@/components/ui/PersonLink";
 import type { ReadRating } from "@/components/ui/OrganizerRating";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { CAUSE_POPUP_ROWS, homeCauseHref, homeCauseProgress, readHomeRecentDonations, type HomeCause, type HomePublicDonation } from "@/lib/home-campaigns";
@@ -185,9 +186,10 @@ export function useQuickGifts(causeId: string, at: string): { recent: RecentFeed
 }
 
 /** The box with those gifts, over the photos and in the story. A read that fails shows no box. */
-export function QuickRecent({ causeId, feed, fit = false, onComments }: { causeId: string; feed: RecentFeed;
+export function QuickRecent({ causeId, feed, fit = false, onComments, onOpenPage }: { causeId: string; feed: RecentFeed;
   /** Over the web popup's photos: as many rows as leave the title whole, and each comment on one line. */ fit?: boolean;
-  /** Opens the story at a gift's comment, or at the comments. */ onComments?: (gift?: string) => void }) {
+  /** Opens the story at a gift's comment, or at the comments. */ onComments?: (gift?: string) => void;
+  /** Opens a donor's profile from the web popup, which closes first. */ onOpenPage?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
   const { locale } = useT();
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -230,6 +232,7 @@ export function QuickRecent({ causeId, feed, fit = false, onComments }: { causeI
         <time dateTime={new Date(Number(row.createdAt) * 1000).toISOString()}>{tipRelativeDate(new Date(Number(row.createdAt) * 1000).toISOString(), locale)}</time>
         {!line ? null : fit ? <button type="button" className={styles.feedSaid} title={comment} onClick={() => onComments?.(row.id)}>{line}</button>
           : <p className={styles.feedSaid}>{line}</p>}
+        <PersonLink handle={handle} photo={38} top={line ? -2 : undefined} onClick={onOpenPage} />
       </li>;
     })}</ol> : <p>{webCausesCopy(locale, "No gifts in the last few days. Yours can be the first.")}</p>}
     {said.size ? <button type="button" className={styles.feedMore} onClick={() => onComments?.()} data-testid="web-quick-comments">

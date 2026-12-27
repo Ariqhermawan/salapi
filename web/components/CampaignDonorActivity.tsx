@@ -18,6 +18,7 @@ import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useXlmValuesAtTime } from "@/lib/ui/useXlmValuesAtTime";
 import { dollarsOrUnavailable } from "@/lib/xlm-dollars";
 import type { CampaignDonorCode, CampaignDonorEntry, CampaignDonorFeedResult } from "@/lib/campaign-donor";
+import PersonLink from "@/components/ui/PersonLink";
 import styles from "./CampaignDonorActivity.module.css";
 
 const MAX_VISIBLE = 50;
@@ -126,6 +127,7 @@ export default function CampaignDonorActivity({ campaignId, refreshKey = "" }: {
       return <li className={styles.entry} key={item.id}>
         {item.anonymous ? <span className={`${styles.avatar} ${styles.anonymousAvatar}`} aria-hidden="true"><User size={27} weight="regular" /><Shield className={styles.anonymousShield} size={15} weight="regular" /></span>
           : <DonorPhoto key={`${item.id}:${item.donor?.photoUrl ?? "initial"}`} src={item.donor?.photoUrl ?? null} initial={name.replace(/^@/, "")[0].toUpperCase()} />}
+        <PersonLink handle={item.anonymous ? null : item.donor?.handle} photo={52} top={-2} />
         <div className={styles.body}><div className={styles.identity}><strong>{name}</strong><span className={styles.timeSeparator} aria-hidden="true">·</span>
           <time dateTime={item.createdAt} title={dateFormatter.format(new Date(item.createdAt))}>{timeFormatter.format(new Date(item.createdAt))}</time></div>
           {dollarsOnly ? <p className={styles.donation}>{timelineCopy.donated} <span className={styles.amount}>{dollarsOrUnavailable(atTime.figure(item.id), locale)}</span></p>

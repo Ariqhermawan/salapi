@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 263,
+    date: "2026-12-27",
+    items: {
+      en: ["Settings now fits on one screen, with no scrolling.", "Swipe through all of a cause’s photos right in its popup, and tap a person’s photo or name to see their profile.", "The app opens with a moving Salapi boat until Home is ready, and Donate and organizer pages open with less waiting."],
+      tl: ["Kasya na sa isang screen ang Mga Setting, hindi na kailangang mag-scroll.", "I-swipe ang lahat ng larawan ng fundraiser sa popup nito, at i-tap ang larawan o pangalan ng isang tao para makita ang profile niya.", "Bumubukas ang app na may gumagalaw na bangka ng Salapi hanggang handa na ang Home, at mas maikli ang paghihintay sa Donate at sa page ng organizer."],
+      id: ["Pengaturan kini muat dalam satu layar, tanpa perlu digulir.", "Geser semua foto galang dana langsung di popup-nya, dan ketuk foto atau nama seseorang untuk melihat profilnya.", "Aplikasi dibuka dengan perahu Salapi yang bergerak sampai Beranda siap, dan halaman Donasi serta penggalang terbuka dengan lebih sedikit menunggu."],
+      vi: ["Cài đặt giờ vừa trong một màn hình, không cần cuộn.", "Vuốt xem tất cả ảnh của mục đích ngay trong cửa sổ, và chạm vào ảnh hoặc tên một người để xem hồ sơ của họ.", "Ứng dụng mở ra với chiếc thuyền Salapi chuyển động cho đến khi Trang chủ sẵn sàng, còn trang Quyên góp và trang người tổ chức mở ra ít phải chờ hơn."],
+    },
+  },
+  {
     id: 262,
     date: "2026-12-27",
     items: {

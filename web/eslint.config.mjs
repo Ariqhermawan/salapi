@@ -47,7 +47,10 @@ const eslintConfig = defineConfig([
   } },
   // Some screens never reach it: the app leaves the text of a refused answer unread, and Chromium keeps such a request open.
   { files: ["e2e/**/*.ts"], rules: { "no-restricted-syntax": ["error", { selector: 'Literal[value="networkidle"]',
-    message: "Wait for what the test needs: an element, awake(locator), or untilSettled(page) for a finished screen (e2e/helpers.ts)." }] } },
+    message: "Wait for what the test needs: an element, awake(locator), or untilSettled(page) for a finished screen (e2e/helpers.ts)." },
+  // 27 Dec 2026: such a selector finds nothing on a production build, so the test measured nothing there and passed.
+  ...["Literal[value=/class[*$^]?=['\"]?__/]", "TemplateElement[value.raw=/class[*$^]?=['\"]?__/]"].map(selector => ({ selector,
+    message: "A production build names it \"hash_name\", with one underscore: use a role, a label or data-testid, or end the class at _name." }))] } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

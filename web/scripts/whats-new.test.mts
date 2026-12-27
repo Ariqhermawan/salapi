@@ -94,6 +94,7 @@ test("wiring: one reader of justUpdated sets the mark, Home hosts the sheet, You
   assert.match(read("../app/layout.tsx"), /<UpdateStrip[^\n]*\n\s*<WhatsNewOnHome \/>/);
   const sheet = read("../components/WhatsNewSheet.tsx");
   assert.match(sheet, /const home = pathname === "\/app" \|\| pathname === "\/";/);
+  assert.match(sheet, /return whenScreenSettled\(\(\) => \{/, "once all of Home is there and has stood still, never over a Home that fills in (27 Dec 2026)");
   assert.match(sheet, /readGuards\(document, window\.sessionStorage, false\)/);
   assert.match(sheet, /guards\.sheetOpen \|\| guards\.pendingAction/);
   assert.match(sheet, /document\.visibilityState !== "visible"/);

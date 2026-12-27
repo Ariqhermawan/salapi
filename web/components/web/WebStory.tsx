@@ -132,22 +132,24 @@ export function useWebStory(count: number, { tap, active = true, onEdge, entry =
     return () => { node.removeEventListener("wheel", onWheel); window.clearTimeout(rest); };
   }, [node, movable]);
 
-  const press = useRef<{ x: number; y: number; at: number; still: boolean } | null>(null);
+  const press = useRef<{ x: number; y: number; at: number; still: boolean; link: boolean } | null>(null);
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     const control = (event.target as Element).closest("a, button");
-    const link = opens && control?.hasAttribute("data-story-open");
+    // So is a donor's name over the photo (components/ui/PersonLink.tsx): a tap opens them, a swipe from it turns the photo.
+    const person = !!control?.hasAttribute("data-name");
+    const link = person || (opens && control?.hasAttribute("data-story-open"));
     // Ctrl on the photo's link is the browser's own (a new tab, a Mac's menu).
     if (event.button !== 0 || (link ? event.ctrlKey : control)) return;
     // A tap on a box over the photo (Recent donations) turns nothing; a swipe from it still does.
-    press.current = { x: event.clientX, y: event.clientY, at: event.timeStamp, still: !!(event.target as Element).closest("[data-story-still]") };
+    press.current = { x: event.clientX, y: event.clientY, at: event.timeStamp, still: !!(event.target as Element).closest("[data-story-still]"), link: opens || person };
     // A release outside the frame still ends the press (and the hold). On a card only once it drags (onPointerMove): a
     // captured press clicks the frame, not the link in it.
-    if (!opens) event.currentTarget.setPointerCapture(event.pointerId);
+    if (!press.current.link) event.currentTarget.setPointerCapture(event.pointerId);
     setHeld(true);
   };
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
     const from = press.current;
-    if (opens && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
+    if (from?.link && Math.hypot(event.clientX - from.x, event.clientY - from.y) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onPointerUp = (event: PointerEvent<HTMLElement>) => {
@@ -157,7 +159,7 @@ export function useWebStory(count: number, { tap, active = true, onEdge, entry =
     if (!from) return;
     const dx = event.clientX - from.x;
     const dy = event.clientY - from.y;
-    if (opens && (event.currentTarget.hasPointerCapture(event.pointerId) || Math.hypot(dx, dy) > DRAG_PX || event.timeStamp - from.at > OPENS_HOLD_MS)) dropNextClick();
+    if (from.link && (event.currentTarget.hasPointerCapture(event.pointerId) || Math.hypot(dx, dy) > DRAG_PX || (opens && event.timeStamp - from.at > OPENS_HOLD_MS))) dropNextClick();
     if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) return step(dx < 0 ? 1 : -1);
     if (from.still || opens || event.timeStamp - from.at > HOLD_MS) return;
     const box = event.currentTarget.getBoundingClientRect();
@@ -169,7 +171,7 @@ export function useWebStory(count: number, { tap, active = true, onEdge, entry =
   return { story, at, count, loop, playing, round: visit, step, frameClass: movable || opens ? styles.frame : "",
     frame: movable || opens ? { ref, onPointerDown, onPointerMove, onPointerUp, onPointerCancel,
       // A press that slips off the edge before it is a drag ends there: its release is another element's.
-      onPointerLeave: opens ? onPointerCancel : undefined } : null };
+      onPointerLeave: onPointerCancel } : null };
 }
 
 /** The story's photos on their track, and its bars when there is more than one. */
