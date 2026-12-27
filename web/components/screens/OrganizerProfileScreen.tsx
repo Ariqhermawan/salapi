@@ -18,11 +18,13 @@ import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { CardPeek, type OpenPeek } from "@/components/CausePeek";
 import { causeGoalMetStillOpen, causeRaisedUnits } from "@/lib/cause-deployment";
+import { causeMorePhotos, causeVideo } from "@/lib/cause-collage";
 import { cardPeek } from "@/lib/home-campaigns";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { CatalogSkeleton, FeaturedCard, SmallCard } from "./PrototypeCausesScreen";
 import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import PersonLink from "@/components/ui/PersonLink";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { replaceAppView } from "@/lib/ui/app-navigation";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
@@ -34,7 +36,8 @@ import { causeUnitsPercent } from "@/lib/cause-trending";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatUsdcList, usdcUnitsToCents } from "@/lib/usdc-money";
 import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
-import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
+import { keptOrganizer, usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
+import { ownHandle } from "@/lib/ui/private-cache";
 import { readPublicCreatorCampaigns } from "@/lib/ui/public-read";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
@@ -121,7 +124,8 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
   const id = cause.version === "v1" ? cause.id : `${cause.version}-${cause.id}`;
   const asset = cause.asset ?? "XLM";
   // A seeded example cause reads in the viewer's language; any other cause as written.
-  const text = localizeSeedCause({ routeId: id }, { title: cause.title, location: cause.location, coverSrc: cause.coverSrc }, locale);
+  const text = localizeSeedCause({ routeId: id }, { title: cause.title, location: cause.location, coverSrc: cause.coverSrc,
+    morePhotos: causeMorePhotos(cause.coverSrc, cause.media), video: causeVideo(cause.coverSrc, cause.media) }, locale);
   const href = cause.version === "v1" ? causeV1DetailPath(id) : `/cause/${id}`;
   const goal = BigInt(cause.goal);
   const raised = BigInt(causeRaisedUnits(cause));
@@ -142,7 +146,7 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
       progressPercentOverride: goal > 0n ? causeUnitsPercent(causeRaisedUnits(cause), cause.goal) : undefined,
       ...(status === "Funding" && causeGoalMetStillOpen({ ...cause, id }) ? { goalMet: true } : {}),
       donors: cause.donorCount, organizerFeeBps: 0,
-      peek: cardPeek({ id, title: text.title, category: cause.category, coverSrc: text.coverSrc, createdAt: cause.createdAt, fundingDeadline: cause.fundingDeadline,
+      peek: cardPeek({ id, title: text.title, category: cause.category, coverSrc: text.coverSrc, morePhotos: text.morePhotos, video: text.video, createdAt: cause.createdAt, fundingDeadline: cause.fundingDeadline,
         goal: cause.goal, total: cause.total, netTotal: cause.netTotal, recentDonorCount: null, state: cause.state, paused: cause.paused,
         ...(wallet ? { organizer: { wallet, handle, place: text.location } } : {}) }, now),
     },
@@ -311,10 +315,18 @@ function UpdatesPanel({ handle, items, loading, causes, onRetry, c, locale }: { 
 }
 
 /** `donor`: the server found no cause this account ever made (owner, 14 Dec 2026), so the page is its donor profile
- *  (board Y7): the card, the giving and supported causes it switched on in You, and no organizer figures, tabs or reviews. */
-export default function OrganizerProfileScreen({ handle, address, preview = false, unavailable = false, donationsClosed = false, pending = false, donor = false }: {
+ *  (board Y7): the card, the giving and supported causes it switched on in You, and no organizer figures, tabs or reviews.
+ *  `pending`: the loading frame, while Stellar names the wallet. When the row that was tapped named it (keptOrganizer), the
+ *  frame already draws their photo, place and rating and reads the rest, but writes nothing. */
+export default function OrganizerProfileScreen({ handle, address: named, preview = false, unavailable = false, donationsClosed = false, pending = false, donor = false }: {
   handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean; pending?: boolean; donor?: boolean;
 }) {
+  const [glance] = useState(() => {
+    const kept = preview ? null : keptOrganizer(handle);
+    // Your own page: no Follow or Tip that would go a moment later, once the server says whose it is.
+    return kept && { ...kept, own: ownHandle() === handle };
+  });
+  const address = named ?? (pending ? glance?.wallet ?? null : null);
   const back = useGoBack("/causes");
   const { t, locale } = useT();
   const c = useMemo(() => organizerProfileCopy(locale), [locale]);
@@ -365,7 +377,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const totalShown = useExitDelay(totalOpen);
 
   const loadLegacy = useCallback(async (signal?: AbortSignal) => {
-    if (!address || preview || donor) return;
+    if (!address || preview || donor || pending) return;
     setLegacyLoading(true);
     setLegacyError(false);
     try {
@@ -383,7 +395,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     } finally {
       if (!signal?.aborted) setLegacyLoading(false);
     }
-  }, [address, preview, donor]);
+  }, [address, preview, donor, pending]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -395,7 +407,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   // once to a signed-in visitor who does not follow yet, never turned into a follow by itself; either answer clears
   // it, and a guest keeps it until they sign in.
   useEffect(() => {
-    if (!address || preview) return;
+    if (!address || preview || pending) return;
     let cancelled = false;
     void readOrganizerFollow(address).catch((): OrganizerFollowRead => ({ ok: false, code: "unavailable", error: "" })).then(state => {
       if (cancelled) return;
@@ -405,13 +417,14 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       else if (step === "clear") clearLegacyOrganizerFollow(localStore(), handle);
     });
     return () => { cancelled = true; };
-  }, [address, preview, handle]);
+  }, [address, preview, handle, pending]);
 
-  const rating = preview ? sampleOrganizerRating(`@${handle}`) : organizer?.rating;
+  const rating = preview ? sampleOrganizerRating(`@${handle}`) : organizer ? organizer.rating : glance?.rating;
+  const photoUrl = organizer ? organizer.photoUrl : glance?.photoUrl;
   const follow = followRead && followRead.wallet === address ? followRead.state : null;
   const followers = follow?.ok ? follow.followers : null;
   const following = preview ? previewFollowing : follow?.ok === true && follow.following;
-  const ownProfile = follow?.ok === true && follow.viewer === "self";
+  const ownProfile = follow?.ok ? follow.viewer === "self" : glance?.own === true;
   // Tip is hidden once the public tips read says tips cannot be told apart (the tips table or the saved reviews are not
   // readable, so an Anonymous choice could not be kept). Until it answers the button is drawn (owner, 13 Dec 2026: it
   // appeared late and pushed the row); the tip page checks the same on the server and offers no tip while it is not so.
@@ -481,7 +494,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
   const reviewCount = ratingRows.length + ratedCauses.reduce((sum, item) => sum + item.rest, 0);
   const reviewsUnread = profile?.reviews === null || profile?.v2Reviews === null;
   const hasData = preview || Boolean(profile) || legacy.length > 0;
-  const loading = pending || (Boolean(address) && organizer === null);
+  const loading = address ? organizer === null : pending;
   // What replaces a shimmer arrives with the blur-fade the app's other screens use (sl-arrive); a page drawn whole at once
   // (this tab read it before) does not play it.
   const [shimmered, setShimmered] = useState(loading);
@@ -570,7 +583,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       toast(next ? c("Following @{handle}", { handle }) : c("Unfollowed"));
       return;
     }
-    if (!address || followBusy) return;
+    if (!address || pending || followBusy) return;
     if (follow?.ok && follow.viewer === "guest") return goSignIn();
     setFollowBusy(true);
     try {
@@ -652,22 +665,25 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <span className={card.stellarMark} aria-hidden="true" />
         </span>
         <span className={`${card.profileMain} ${you.main}`}>
-          {loading && !preview ? <span className={`${styles.avatarPending} sl-skel`} aria-hidden="true" />
-            : <span className={`${card.avatarRing} ${arrive ?? ""}`}><AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview
-              ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null : organizer?.photoUrl ?? null} size={64} alt="" /></span>}
+          {loading && !preview && !photoUrl ? <span className={`${styles.avatarPending} sl-skel`} aria-hidden="true" />
+            : <span className={`${card.avatarRing} ${glance?.photoUrl ? "" : arrive ?? ""}`}><AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={preview
+              ? causes.find(cause => cause.card.avatar)?.card.avatar ?? null : photoUrl ?? null} size={64} alt="" /></span>}
           <span className={`${card.profileCopy} ${you.copy}`}>
             <h2 className={`${card.profileName} ${styles.cardName}`}>@{handle}</h2>
             {(address || pending) && <span className={you.meta}>
               {address ? <a className={card.walletCopy} href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer"
                 aria-label={`${c(donor ? "View wallet" : "View organizer wallet")} ${address.slice(0, 4)}…${address.slice(-4)}`}>
                 <span>{address.slice(0, 4)}…{address.slice(-4)}</span><RiExternalLinkLine size={14} aria-hidden="true" /></a>
-                : <span className={card.walletCopy} aria-hidden="true">{"\u00a0"}</span>}
-              {organizer?.joined && <span className={`${card.profileSub} ${you.joined}`}>{yc("Joined {date}", { date: monthOf(`${organizer.joined}-15T12:00:00Z`, locale) })}</span>}
+                : <span className={card.walletCopy}><span aria-hidden="true" className={`${styles.pendingWords} sl-skel`}>GABC…WXYZ</span><RiExternalLinkLine size={14} aria-hidden="true" opacity={0} /></span>}
+              {/* Both keep their place, in their own width, until they are read: on a phone Joined wraps to a line of its own, which pushed all below it down (27 Dec 2026). */}
+              {organizer?.joined ? <span className={`${card.profileSub} ${you.joined}`}>{yc("Joined {date}", { date: monthOf(`${organizer.joined}-15T12:00:00Z`, locale) })}</span>
+                : loading && !preview && <span className={`${card.profileSub} ${you.joined}`}><span aria-hidden="true" className={`${styles.pendingWords} sl-skel`}>{yc("Joined {date}", { date: monthOf("2026-10-15T12:00:00Z", locale) })}</span></span>}
             </span>}
-            {loading && !preview ? <p aria-hidden="true" className={styles.pendingLine}><SkeletonLine width="70%" /></p>
+            {glance?.place ? <p className={styles.cardPlace}>{glance.place}</p>
+              : loading && !preview ? <p aria-hidden="true" className={styles.pendingLine}><SkeletonLine width="70%" /></p>
               : (preview || address) && causes[0]?.card.place && <p className={`${styles.cardPlace} ${arrive ?? ""}`}>{causes[0].card.place}</p>}
-            {organizer && (ownProfile || SOCIAL_PLATFORMS.some(platform => organizer.socials?.[platform]))
-              && <YouSocials socials={organizer.socials ?? {}} c={yc} />}
+            {(ownProfile || SOCIAL_PLATFORMS.some(platform => organizer?.socials?.[platform]))
+              && <YouSocials socials={organizer ? organizer.socials ?? {} : null} c={yc} />}
           </span>
         </span>
         {!preview && (address || pending) && <ProfileCounts followers={followers} following={organizer?.following ?? null}
@@ -678,7 +694,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
             {following ? c("Following") : c("Follow")}</button>}
           {tipHref && !donor && <Link className={styles.donate} href={tipHref} data-testid="organizer-tip"><RiHandHeartLine size={18} aria-hidden="true" />{c("Tip")}</Link>}
           {reportId && address && <button type="button" className={styles.flag} aria-label={c("Report this organizer")} aria-haspopup="dialog"
-            aria-busy={reportChecking} disabled={reportChecking} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
+            aria-busy={reportChecking} disabled={reportChecking || pending} onClick={() => void openReport(reportId)}><Flag size={18} aria-hidden="true" /></button>}
           {/* Its place is kept while the causes load, so Follow and Tip never resize when it arrives. */}
           {!(reportId && address) && loading && !preview && !donor && <button type="button" className={styles.flag} disabled aria-hidden="true" tabIndex={-1}><Flag size={18} aria-hidden="true" /></button>}
         </div>
@@ -700,7 +716,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
         <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
         <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
-        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : rating ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+        <div><dd className={glance?.rating ? undefined : arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : rating ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
           {/* "None" only for a rating that was read and is empty; an unread one (a deployment failed: the partial notice says
               why) shows "—", never "None". */}
           {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
@@ -791,7 +807,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           </> : loading ? <CatalogSkeleton part="featured" label={c("Loading organizer causes…")} />
             : <div className={styles.emptyCard}><h2>{c("No live causes")}</h2><p>{c("Nothing from this organizer is open right now.")}</p></div>}
         </section>}
-        {!preview && address && <OrganizerTipsSection wallet={address} handle={handle} onAvailability={onTipsAvailability}
+        {!preview && address && !pending && <OrganizerTipsSection wallet={address} handle={handle} onAvailability={onTipsAvailability}
           hidden={currentTab !== "activity" || feed !== "tips"} />}
       </div>
 
@@ -815,8 +831,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
               <header>
                 {row.by ? <AccountAvatar name={row.by.slice(1).replaceAll("_", " ")} photoUrl={row.photoUrl} size={32} alt="" />
                   : <span className={styles.anonymousAvatar} aria-hidden="true"><User size={16} weight="bold" /></span>}
-                <strong>{handle ? <Link href={`/organizer/${handle}`}>{row.by}</Link> : row.by ?? c("Anonymous")}</strong>
+                <strong>{row.by ?? c("Anonymous")}</strong>
                 <OrganizerRating figure={String(row.stars)} srLabel={c("{stars} of 5 stars", { stars: row.stars })} />
+                <PersonLink handle={handle} photo={42} />
               </header>
               {row.text && <p>{row.text}</p>}
               <footer><Link href={row.href} className="sl-cause-title">{row.title ?? c("Open cause")}</Link>{date && <time dateTime={row.at ?? undefined}>{date}</time>}</footer>

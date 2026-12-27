@@ -446,7 +446,9 @@ test("the organizer profile lists each rating with its rater, and keeps the on-c
   assert.match(screen, /c\(rest === 1 \? "\{count\} more confirmed donor rating" : "\{count\} more confirmed donor ratings", \{ count: rest \}\)/);
   // The rater: photo and @handle (linked to their profile), or the Anonymous mark with no name or photo.
   assert.match(screen, /\{row\.by \? <AccountAvatar name=\{row\.by\.slice\(1\)\.replaceAll\("_", " "\)\} photoUrl=\{row\.photoUrl\} size=\{32\} alt="" \/>/);
-  assert.match(screen, /: row\.by \?\? c\("Anonymous"\)/);
+  assert.match(screen, /<strong>\{row\.by \?\? c\("Anonymous"\)\}<\/strong>/);
+  // The photo and the name open the rater (components/ui/PersonLink.tsx); "Anonymous" opens nobody.
+  assert.match(screen, /<PersonLink handle=\{handle\} photo=\{42\} \/>/);
   assert.match(screen, /\{row\.text && <p>\{row\.text\}<\/p>\}/);
   assert.match(screen, /<time dateTime=\{row\.at \?\? undefined\}>\{date\}<\/time>/);
   // Its links open the cause's Reviews tab, never Quick donate; Rating in the figures jumps here.

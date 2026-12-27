@@ -47,6 +47,7 @@ import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { usdcShortfallLine, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { readCauseV5, useCauseAhead } from "@/lib/ui/useCauseAhead";
 import { useNewReads } from "@/lib/ui/useNewReads";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
@@ -131,6 +132,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   const tipLine = useRef<HTMLSpanElement>(null);
   const [tipOpen, setTipOpen] = useState(false);
   const inPopup = useSyncExternalStore(noSubscribe, inDonatePopup, () => false);
+  useCauseAhead(after?.state === "confirmed" && !inPopup, routeId, signal => readCauseV5(routeId, signal));
   const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
   const [handle, setHandle] = useState<string | null>(sample?.handle ?? donorHandle ?? null);
   const [handleChecked, setHandleChecked] = useState(!!sample || donorHandle !== undefined);

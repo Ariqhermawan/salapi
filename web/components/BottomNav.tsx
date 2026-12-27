@@ -18,6 +18,7 @@ import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown, useWebView } from "@/components/WebView";
 import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { activeTab, TAB_LINK_ATTR, tabBarHidden, tabLinkTarget, tabsToWarm, webKeepsMenu, type ConnectionHint } from "@/lib/ui/app-tabs";
+import { returnToTab } from "@/lib/ui/app-navigation";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { navigateFreshIfReady } from "@/lib/ui/auto-update";
 
@@ -140,10 +141,12 @@ export default function BottomNav() {
         if (id !== currentTabPath || window.location.search || window.location.hash) {
           // Tapped again while its screen is on the way: the first tap's wait still counts.
           if (tapped?.tab !== id || tapped.on !== here) setTapped({ tab: id, href: id, on: here });
+          // A tab already visited opens where it was left; a tap on the open one goes to its top (below).
+          returnToTab(id);
           // With a newer build out, the tab opens as a full page load on it (lib/ui/auto-update.ts).
           if (navigateFreshIfReady(id)) return;
           router.push(id);
-        }
+        } else document.getElementById("app-content")?.scrollTo({ top: 0 }); // smooth, or at once with reduced motion (.sl-main)
       }}
     />
   );

@@ -179,7 +179,7 @@ test("load older uses lossless cursor, merges without duplicates and cannot doub
   const click = button.props.onClick as () => unknown;
   click(); click(); assert.equal(h.calls.length, 2);
   assert.equal(h.calls[1].cursor, "10"); h.calls[1].result.resolve(response([entry("10"), entry("9", true)], null)); await flush();
-  const html = h.html(); assert.match(html, /2 records shown/); assert.equal((html.match(/@confirmed_user/g) ?? []).length, 1); assert.doesNotMatch(html, /Load older records/);
+  const html = h.html(); assert.match(html, /2 records shown/); assert.equal((html.match(/<strong>@confirmed_user/g) ?? []).length, 1); assert.doesNotMatch(html, /Load older records/);
   assert.equal(h.nodes(h.render()).filter(node => node.type === "h4").length, 1, "Adjacent records from the same date share one heading across pages");
 });
 test("older-page failure preserves confirmed records and retries cursor only", async () => {

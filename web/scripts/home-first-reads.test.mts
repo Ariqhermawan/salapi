@@ -77,6 +77,7 @@ test("the page's balance is the one Home's action answers, from reads that never
         "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: ownerA, address }) },
         "@/lib/server/causePublicRoutes": { firstHomeCauses: async () => null },
         "@/lib/server/causeV5Launch": { homeListsOwnCauses: async () => true },
+        "@/lib/server/causeV5Lists": { ownedCausesV5: async (owner: string, wallet: string) => [{ routeId: "v5-7", owner, wallet }] },
         "@/lib/server/marketPrices": { getMarketPrices: async () => { throw new Error("CoinGecko is down"); } },
         "@/lib/server/userWallet": { walletBalanceSnapshot: async () => ({ publicKey: address, ownerId: ownerA, nativeBalance: 125_000_000n, account }) },
         "@/lib/server/stellar": { networkFeeSponsored: () => sponsored },
@@ -89,6 +90,7 @@ test("the page's balance is the one Home's action answers, from reads that never
     assert.deepEqual(json(drawn!.wallet), answered, `${phase}: the same figures, so the action's answer changes nothing on screen`);
     assert.deepEqual([drawn!.ownerId, drawn!.organizer], [ownerA, ownerA]);
     assert.deepEqual(json(await reads.causes), { first: null, organizer: ownerA });
+    assert.deepEqual(json(await reads.own), { ownerId: ownerA, rows: [{ routeId: "v5-7", owner: ownerA, wallet: address }] }, "their own causes start here too, for the account the server verified");
     assert.equal(await reads.prices, null, "a failed quote is no quote");
     assert.ok(asked.length > 0 && asked.every(call => /^GET horizon-testnet\.stellar\.org\/(accounts|ledgers)/.test(call)), asked.join(", "));
   }
@@ -105,10 +107,11 @@ test("no wallet, one that is not active yet, a guest and an outage are no balanc
         "@/lib/server/accountWallet": { readAccountWallet: async () => account },
         "@/lib/server/causePublicRoutes": { firstHomeCauses: async () => null },
         "@/lib/server/causeV5Launch": { homeListsOwnCauses: async (id: string) => { organizers.push(id); return false; } },
+        "@/lib/server/causeV5Lists": { ownedCausesV5: async () => { throw new Error("Only an organizer has a list."); } },
         "@/lib/server/marketPrices": { getMarketPrices: async () => null },
       },
     })<{ homeFirstReads(): Record<string, Promise<unknown>> }>("@/lib/server/homeFirstReads").homeFirstReads();
-    assert.equal(await reads.wallet, null, `${JSON.stringify(account)} ${status}`);
+    assert.deepEqual([await reads.wallet, await reads.own], [null, null], `${JSON.stringify(account)} ${status}`);
     assert.deepEqual(organizers, "ownerId" in account ? [ownerA] : [], "only for a verified account");
     assert.ok(asked.every(url => url.startsWith("https://horizon-testnet.stellar.org/accounts/")), "never the faucet");
   }
@@ -125,10 +128,12 @@ const causes = { now: "500", causes: [cause] };
 
 /** Home itself on React's own order (render, layout effects, effects, again while something changed), its children stubbed.
  *  `mount()` again is a return to Home in the same tab, with the same page the router kept. */
-function openHome({ kept, session = async () => ownerA, clock = { ahead: 0 }, keeps = true }: { kept?: (cache: Cache) => void; session?: () => Promise<string | null>;
+function openHome({ kept, session = async () => ownerA, clock = { ahead: 0 }, keeps = true, own = async () => [{ id: "7" }] }: { /** Home's own read of the organizer's causes. */ own?: () => Promise<unknown[]>;
+  kept?: (cache: Cache) => void; session?: () => Promise<string | null>;
   /** Milliseconds this phone's clock has moved on since the load. */ clock?: { ahead: number }; /** False: the device refuses to keep anything. */ keeps?: boolean } = {}) {
   const actions: ReturnType<typeof deferred<unknown>>[] = [], lists: ReturnType<typeof deferred<unknown>>[] = [];
-  const reads = { wallet: deferred<unknown>(), causes: deferred<unknown>(), prices: deferred<unknown>() };
+  const reads = { wallet: deferred<unknown>(), causes: deferred<unknown>(), own: deferred<unknown>(), prices: deferred<unknown>() };
+  const cover = { gone: 0 };
   const store = new Map<string, string>(), heard = new Map<string, Set<(event: unknown) => void>>();
   const window = {
     localStorage: { get length() { return store.size; }, key: (i: number) => [...store.keys()][i] ?? null, getItem: (key: string) => store.get(key) ?? null,
@@ -157,22 +162,23 @@ function openHome({ kept, session = async () => ownerA, clock = { ahead: 0 }, ke
     useEffect: effect(false), useLayoutEffect: effect(true), startTransition: (run: () => void) => run(),
   };
   class Later extends Date { static now() { return Date.now() + clock.ahead; } }
-  const load = appRequire({ globals: { Date: Later, window, document: { cookie: "", documentElement: { dataset: {}, removeAttribute() {} } } }, stubs: {
+  const load = appRequire({ globals: { Date: Later, window, document: { cookie: "", documentElement: { dataset: {}, removeAttribute() {}, getAttribute: () => null } } }, stubs: {
     react, "next/dynamic": { default: () => () => null }, "next/navigation": { useRouter: () => ({ prefetch() {} }), useSearchParams: () => new URLSearchParams() },
     "@/app/home-read-actions": { homeWalletOverview: () => { const read = deferred<unknown>(); actions.push(read); return read.promise; } },
     "@/lib/home-campaigns": { readPublicHomeCauses: () => { const read = deferred<unknown>(); lists.push(read); return read.promise; }, readHomeRecentDonations: () => new Promise(() => {}) },
     "@/lib/local-preview": { isLocalPreview: false }, "@/lib/supabase/env": { supabaseConfigured: () => true, SUPABASE_URL: "https://x.supabase.co" },
     "@/lib/supabase/client": { createSupabaseBrowser: () => ({ channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel: async () => {} }) },
     "@/lib/ui/session-owner": { sessionCookieOwner: () => ownerA },
-    "@/lib/ui/private-read": { privateCacheOwner: session, keptOwnCauses: () => null, readOwnCauses: async () => [{ id: "7" }], warmPrivateReads: async () => {} },
+    "@/lib/ui/private-read": { privateCacheOwner: session, keptOwnCauses: () => null, readOwnCauses: own, warmPrivateReads: async () => {} },
     "@/components/useAccountPhoto": { useAccountPhoto: () => ({ status: "loading" }) }, "@/components/UsdcSignInOffer": { useUsdcSignInOffer: () => false },
     "@/components/SessionCookieHint": { useNoSessionCookie: () => false }, "@/components/XlmDisplayProvider": { useCatalogDollarsOnly: () => false },
     "@/components/welcome/WelcomeProvider": { useWelcome: () => ({ open: false }) }, "@/components/WebView": { useWebView: () => false },
-    "@/components/screens/PrototypeHomeScreen": { default: () => null },
+    "@/components/screens/PrototypeHomeScreen": { default: () => null }, "@/lib/ui/cold-start": { coldStartDone: () => { cover.gone += 1; } },
+    "@/lib/ui/screen-settled": { whenScreenSettled: () => () => {}, connectionAllowsExtras: () => true },
   } });
   const cache = load<Cache>("@/lib/ui/private-cache"), home = load<{ default(props: object): ReactElement }>("@/app/page").default;
   if (kept) { cache.rememberOwner(ownerA); kept(cache); }
-  const page = { wallet: reads.wallet.promise, causes: reads.causes.promise, prices: reads.prices.promise };
+  const page = { wallet: reads.wallet.promise, causes: reads.causes.promise, own: reads.own.promise, prices: reads.prices.promise };
   let screen: { liveData: LiveData; organizer?: object };
   const draw = () => {
     do {
@@ -186,7 +192,7 @@ function openHome({ kept, session = async () => ownerA, clock = { ahead: 0 }, ke
   };
   const now = async () => { await settle(); while (dirty) { draw(); await settle(); } return screen!; };
   draw();
-  return { actions, lists, reads, cache, now, first: screen!, store,
+  return { actions, lists, reads, cache, now, first: screen!, store, cover,
     mount() { for (const slot of slots) slot.stop?.(); slots = []; draw(); return screen!; } };
 }
 const units = ({ liveData }: { liveData: LiveData }) => liveData.walletError || (liveData.wallet?.usdcUnits ?? (liveData.walletLoading ? "loading" : "none"));
@@ -320,7 +326,7 @@ test("a read that never answers does not hold the page open", async t => {
     "@/lib/server/marketPrices": { getMarketPrices: () => new Promise(() => {}) },
   } })<{ homeFirstReads(): Record<string, Promise<unknown>> }>("@/lib/server/homeFirstReads").homeFirstReads();
   t.mock.timers.tick(5_000);
-  assert.deepEqual(await Promise.all([reads.wallet, reads.causes, reads.prices]), [null, null, null]);
+  assert.deepEqual(await Promise.all([reads.wallet, reads.causes, reads.own, reads.prices]), [null, null, null, null]);
 });
 
 test("an organizer's card and own causes come with the page's answer, and a list already drawn stays", async () => {
@@ -332,4 +338,53 @@ test("an organizer's card and own causes come with the page's answer, and a list
   home.reads.causes.resolve({ first: causes, organizer: null });
   const { catalog, liveHold } = (await home.now()).liveData;
   assert.deepEqual([catalog.causes.map(each => each.id), liveHold], [["v5-9"], false], "and no row is held over cards already in place");
+});
+
+/** The rows Home hands to the organizer's own list. */
+const ownRows = (screen: { organizer?: object }) => (screen.organizer as { list: ReactElement<{ rows: unknown }> } | undefined)?.list.props.rows;
+
+test("an organizer's own causes come with the page too: for that account alone, and never over Home's own read of them", async () => {
+  const late = deferred<unknown[]>(), home = openHome({ own: () => late.promise });
+  home.reads.wallet.resolve({ ownerId: ownerA, organizer: ownerA, wallet: wallet("5") });
+  assert.equal(ownRows(await home.now()), null, "their place is kept meanwhile");
+  home.reads.own.resolve({ ownerId: ownerA, rows: [{ id: "page" }] });
+  assert.deepEqual(json(ownRows(await home.now())), [{ id: "page" }]);
+  late.resolve([{ id: "own read" }]);
+  assert.deepEqual(json(ownRows(await home.now())), [{ id: "own read" }]);
+
+  const read = openHome();
+  read.reads.wallet.resolve({ ownerId: ownerA, organizer: ownerA, wallet: wallet("5") });
+  await read.now();
+  read.reads.own.resolve({ ownerId: ownerA, rows: [{ id: "page" }] });
+  assert.deepEqual(json(ownRows(await read.now())), [{ id: "7" }]);
+
+  for (const spoil of ["another account's", "money moved"] as const) {
+    const wrong = openHome({ own: () => new Promise(() => {}) });
+    wrong.reads.wallet.resolve({ ownerId: ownerA, organizer: ownerA, wallet: wallet("5") });
+    await wrong.now();
+    if (spoil === "money moved") wrong.cache.invalidateMoneyReads();
+    wrong.reads.own.resolve({ ownerId: spoil === "money moved" ? ownerA : ownerB, rows: [{ id: "page" }] });
+    assert.equal(ownRows(await wrong.now()) ?? null, null, spoil);
+  }
+});
+
+test("the waiting picture goes when all Home opens with is here: the balance or its refusal, the causes, an organizer's own", async () => {
+  const late = deferred<unknown[]>(), home = openHome({ own: () => late.promise });
+  home.reads.causes.resolve({ first: causes, organizer: ownerA });
+  await home.now();
+  assert.equal(home.cover.gone, 0, "no balance yet");
+  home.reads.wallet.resolve({ ownerId: ownerA, organizer: ownerA, wallet: wallet("5") });
+  await home.now();
+  assert.equal(home.cover.gone, 0, "their own causes are not here");
+  home.reads.own.resolve({ ownerId: ownerA, rows: [{ id: "page" }] });
+  await home.now();
+  assert.equal(home.cover.gone, 1);
+
+  const refused = openHome();
+  refused.reads.wallet.resolve(null);
+  await refused.now();
+  refused.lists.at(-1)!.resolve(causes);
+  refused.actions[0].reject(new Error("Offline"));
+  await refused.now();
+  assert.equal(refused.cover.gone, 1, "a refused balance is an answer");
 });

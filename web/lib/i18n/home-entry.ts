@@ -129,6 +129,8 @@ export const ENTRY_COPY = {
   "Full page": ["Buong page", "Halaman lengkap", "Trang đầy đủ"],
   "Close": ["Isara", "Tutup", "Đóng"],
   "{n} of {count}": ["{n} sa {count}", "{n} dari {count}", "{n} trên {count}"],
+  "Photo {n} of {total}": ["Photo {n} sa {total}", "Foto {n} dari {total}", "Ảnh {n}/{total}"],
+  "Video, {n} of {total}": ["Video, {n} sa {total}", "Video, {n} dari {total}", "Video, {n}/{total}"],
   "{amount} XLM raised": ["{amount} XLM ang nalikom", "{amount} XLM terkumpul", "Đã quyên góp {amount} XLM"],
   "Goal {amount} XLM": ["Target {amount} XLM", "Target {amount} XLM", "Mục tiêu {amount} XLM"],
   // A USDC cause, or an earlier XLM cause once public lists read in dollars: "$12.50 raised", "Goal $100.00".

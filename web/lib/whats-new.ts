@@ -2,8 +2,6 @@ import { RELEASE_NOTES, type ReleaseNote } from "./release-notes.ts";
 
 /** The newest note id this person has read on this device. */
 export const SEEN_KEY = "salapi.whats-new.seen.v1";
-/** Home shows the sheet this long after it appears (owner rule 10 Dec 2026: Home draws whole first). */
-export const WHATS_NEW_DELAY_MS = 800;
 const SHOWN_AT_MOST = 5;
 type Store = Pick<Storage, "getItem" | "setItem"> | null;
 

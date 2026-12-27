@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { VaultGiftShareSheet } from "@/components/ui/VaultGift";
 import AccountAvatar from "@/components/AccountAvatar";
+import PersonLink from "@/components/ui/PersonLink";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { Ico } from "@/components/ui/icons";
 import type { Locale } from "@/lib/i18n/config";
@@ -132,6 +133,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
         </p>
       </div>
       {wallet ? <span className={styles.shortAddress}><bdi>{wallet.slice(0, 6)}…{wallet.slice(-6)}</bdi></span> : null}
+      <PersonLink handle={isSelf || !name.startsWith("@") ? null : name} photo={45} />
     </div>;
   }
 

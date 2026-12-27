@@ -5,7 +5,7 @@ import { readAccountWallet } from "@/lib/server/accountWallet";
 import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
-export type ForYouRead = { ok: true; donated: { id: string; at: number }[]; followedWallets: string[] } | { ok: false };
+export type ForYouRead = { ok: true; ownerId: string; donated: { id: string; at: number }[]; followedWallets: string[] } | { ok: false };
 
 const timeout = () => AbortSignal.timeout(4_000);
 // ponytail: the latest 200 gifts and 500 follows are plenty for a catalog of tens; page them if a donor ever passes that.
@@ -40,7 +40,7 @@ export async function readForYouSignals(): Promise<ForYouRead> {
     });
     const followedWallets = follows.data.map(row => row.organizer_wallet)
       .filter((wallet): wallet is string => typeof wallet === "string" && StrKey.isValidEd25519PublicKey(wallet));
-    return { ok: true, donated, followedWallets };
+    return { ok: true, ownerId, donated, followedWallets };
   } catch {
     return { ok: false };
   }

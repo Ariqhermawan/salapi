@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { causeMorePhotos, collageCount } from "../lib/cause-collage.ts";
+import { causeMorePhotos, causeVideo, collageCount } from "../lib/cause-collage.ts";
 
 // Opsi 3 Kolase (owner, 16 Dec 2026): how many of a cause's photos stand side by side in a card, and which.
 test("a frame takes as many photos as fill it in about their own shape, one to three", () => {
@@ -16,7 +16,8 @@ test("a frame takes as many photos as fill it in about their own shape, one to t
   assert.equal(collageCount(2, 0, 3), 1, "an unloaded photo keeps the cover alone");
 });
 
-test("the other photos are the still images after the cover, public and distinct, two at most", () => {
+// All of them since the phone's popup swipes through them (Ariq, 27 Dec 2026); a card's collage still takes two (collageCount).
+test("the other photos are the still images after the cover, public and distinct, and the video is kept apart", () => {
   const cover = "https://cdn.example/cover.jpg";
   const media = [
     { url: cover, type: "image", cover: true },
@@ -30,7 +31,10 @@ test("the other photos are the still images after the cover, public and distinct
     { url: "/prototype-causes/c.jpg", type: "image" },
     { url: "https://cdn.example/d.jpg", type: "image" },
   ];
-  assert.deepEqual(causeMorePhotos(cover, media), ["https://cdn.example/b.jpg", "/prototype-causes/c.jpg"]);
+  assert.deepEqual(causeMorePhotos(cover, media), ["https://cdn.example/b.jpg", "/prototype-causes/c.jpg", "https://cdn.example/d.jpg"]);
+  assert.equal(causeVideo(cover, media), "https://cdn.example/clip.mp4");
+  assert.equal(causeVideo(null, media), undefined);
+  assert.equal(causeVideo(cover, [{ url: "javascript:alert(1)", type: "video" }]), undefined);
   assert.deepEqual(causeMorePhotos(null, media), [], "no cover, no collage");
   assert.deepEqual(causeMorePhotos(cover, "not a list"), []);
 });

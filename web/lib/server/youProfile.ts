@@ -52,7 +52,7 @@ async function count(query: PromiseLike<{ count: number | null; error: unknown }
   return error || typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 ? null : value;
 }
 
-async function signedInUser(): Promise<User | null> {
+export async function signedInUser(): Promise<User | null> {
   if (isLocalPreview || !supabaseConfigured()) return null;
   const { data } = await (await createSupabaseServer()).auth.getUser();
   return data.user?.id ? data.user : null;

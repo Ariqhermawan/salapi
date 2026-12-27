@@ -329,7 +329,7 @@ test("Donate's frame names the cause the cause page just showed, never its figur
   assert.equal(keptCauseCard("v3-1"), null, "past 20 causes the oldest goes");
   assert.equal(keptCauseCard("v3-21")?.title, "Cause 21");
   const detail = source("../components/screens/CauseV2DetailScreen.tsx");
-  assert.match(detail, /useEffect\(\(\) => \{ keepCauseCard\(savedId, \{ title: campaign\.title, cover: media\.cover \?\? null, organizer: organizerName \}\); \},/);
+  assert.match(detail, /useEffect\(\(\) => \{ keepCauseCard\(savedId, \{ title: campaign\.title, cover: media\.cover \?\? null, organizer: organizerName,\s+thumbs: /);
   assert.match(detail, /href=\{`\/donate\/\$\{savedId\}`\}/, "kept under the id its Donate opens");
   const frame = source("../components/route-loading/DonateLoading.tsx");
   assert.match(frame, /const card = typeof params\?\.id === "string" \? keptCauseCard\(params\.id\) : null;/);

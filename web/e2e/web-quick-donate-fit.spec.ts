@@ -439,7 +439,8 @@ test("a tap on the gifts turns no photo; a swipe, from them too, and the arrow k
   release();
   const box = popup.getByTestId("web-quick-recent").first(), photo = (n: number) => popup.getByRole("region", { name: `Photo ${n} of 3` });
   await expect(box).toBeVisible();
-  for (const n of [0, 1, 3]) await box.locator("li").nth(n).click({ position: { x: 240, y: 12 } });
+  // On the gift, beside its donor: the photo and the name open their profile (components/ui/PersonLink.tsx).
+  for (const n of [0, 1, 3]) await box.locator("li").nth(n).locator("time").click();
   await box.locator("header").click();
   await expect(photo(1)).toBeVisible();
   // Beside the box a tap still steps on.
@@ -453,9 +454,22 @@ test("a tap on the gifts turns no photo; a swipe, from them too, and the arrow k
   await page.mouse.up();
   await expect(photo(3)).toBeVisible();
   await expect(popup).toBeVisible();
-  await photo(3).focus();
-  await page.keyboard.press("ArrowLeft");
+  // A swipe that starts and ends on a donor's name turns the photo too, and opens nobody.
+  const person = (await box.locator("a[data-name]").first().boundingBox())!;
+  await page.mouse.move(person.x + 20, person.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(person.x + person.width - 20, person.y + 20, { steps: 6 });
+  await page.mouse.up();
   await expect(photo(2)).toBeVisible();
+  await expect(popup).toBeVisible();
+  await expect(page).not.toHaveURL(/\/organizer\//);
+  await photo(2).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(photo(1)).toBeVisible();
+  // A tap on the name opens them, and the popup is gone.
+  await box.locator("a[data-name]").first().click();
+  await expect(page).toHaveURL(/\/organizer\/a_very_long_username_for_a_dono1$/);
+  await expect(popup).toHaveCount(0);
 });
 
 test("a comment opens the story at its gift, Comments at the comments, and See all comments closes the popup", async ({ page, baseURL }) => {

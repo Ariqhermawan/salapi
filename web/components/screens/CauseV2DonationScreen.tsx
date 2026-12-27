@@ -24,6 +24,7 @@ import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFig
 import { isUsdcShortfall, USDC_BALANCE_MESSAGES, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { formatUsdcAvailable, usdCentsToUsdcUnits, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
+import { readCauseV2, useCauseAhead } from "@/lib/ui/useCauseAhead";
 import { useNewReads } from "@/lib/ui/useNewReads";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
@@ -65,6 +66,7 @@ import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import { Guarded, PoweredBy } from "@/components/wallet/WalletKit";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import PersonLink from "@/components/ui/PersonLink";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import { replaceInPlace } from "@/components/RouteMotion";
 import { useWebLayoutShown } from "@/components/WebView";
@@ -176,7 +178,7 @@ const inDonatePopup = () => {
  * `routeId` (`v2-5`, `v3-5`) and `contractId` name the cause in full for every action, link and stored receipt [C2].
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
-export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: recordCampaign, display: recordDisplay, step: stepProp, initialAmount, initialTyped, transactionHash, xlmPriceUsd, quoteFresh, now,
+export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, step: stepProp, initialAmount, initialTyped, transactionHash, xlmPriceUsd, quoteFresh, now,
   archived = false, donor = null, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads: early = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   /** What was typed in a local currency for `initialAmount` (lib/local-amount.ts typedTag), from the address. */
@@ -571,6 +573,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const showSending = step === "amount" && !!sending && !!preview;
   const thanksRef = useRef<HTMLElement>(null);
   const thanks = step === "success" && receiptState === "confirmed" && !!receipt && !!receiptSplit;
+  useCauseAhead(thanks && !inPopup, routeId, signal => readCauseV2(routeId, contractId, signal));
   useThanksFit(thanksRef, thanks && tip.state);
   const given = receiptSplit ? usdShort(receiptSplit.youPay) : "";
   // The gift card (owner decision 9 Dec 2026, mockup "Revamp Thank you"): the donor by name and photo, "gave $1" with the
@@ -1012,7 +1015,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               <div className={styles.giftFoot}>
                 {/* Owner decisions (9 and 25 Dec 2026): a larger organizer photo, then Salapi's mark at the same size with its one
                     fee of 2%. The poster draws the same (lib/cause-gift-poster.ts). */}
-                <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={28} alt="" /><b>{organizer}</b></span></div>
+                <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={28} alt="" /><b>{organizer}</b><PersonLink handle={organizerHandle} photo={36} /></span></div>
                 {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
                 <div><small>Salapi</small><span><img src="/salapi-mark-prototype.svg" alt="" width={28} height={28} /><b>{t("Gets 2% of this gift")}</b></span></div>
               </div>

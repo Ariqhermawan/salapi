@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { shellCopy } from "../lib/i18n/app-shell.ts";
-import { COLD_START_BOOT_SCRIPT } from "../lib/ui/cold-start.ts";
+import { COLD_START_BOOT_SCRIPT, COLD_START_PICTURE, coldStartDone } from "../lib/ui/cold-start.ts";
 
 const ORIGIN = "https://salapi.example";
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
@@ -405,7 +405,7 @@ test("the offline page speaks the app's language in the app's own words, and lea
 // Cold start (owner, 27 Dec 2026): /app opened from the phone's icon with nothing of ours on screen is answered at once with
 // a page that moves (BOOT_HTML), while the real page is fetched once; that page opens /app again and gets the one answer.
 const APP = { mode: "navigate" };
-const isBoot = (body: string) => /<img [^>]*alt=Salapi>/.test(body);
+const isBoot = (body: string) => body.includes("<main role=img aria-label=Salapi>");
 const cold = (options: Parameters<typeof setup>[0] = {}) => setup({ windows: {}, ...options });
 /** The app opened from its icon; `page` is what came first, on screen as the window `boot`. */
 async function start(sw: ReturnType<typeof setup>, navigation: Navigation = {}) {
@@ -578,13 +578,20 @@ test("the boot page is whole in itself: no words, no request, nothing of an acco
   assert.deepEqual(runOfflineScript(body, { stored: "dark" }), { theme: "dark", bar: "#171717" });
   assert.deepEqual(runOfflineScript(body, { stored: "device", deviceDark: true }), { theme: "dark", bar: "#171717" });
   assert.deepEqual(runOfflineScript(body, { deviceDark: true }), { theme: "light", bar: "#f7f7f7" });
-  // Every animation stands inside the no-preference block, and moves nothing but transform and opacity.
+  // Every animation stands inside the no-preference block, and moves nothing but transform and opacity. With Reduce motion one
+  // light breathes, in opacity alone: it still says that something is happening.
   const style = /<style>([\s\S]*?)<\/style>/.exec(body)![1];
-  const motion = /@media \(prefers-reduced-motion:no-preference\)\{((?:[^{}]*\{[^{}]*\})*)\}/.exec(style)![1];
-  assert.equal(motion.match(/animation/g)!.length, 3);
-  assert.doesNotMatch(style.replace(motion, "").replace(/animation-timing-function/g, ""), /animation|transition/);
-  for (const [, frame] of style.slice(style.indexOf("@keyframes")).matchAll(/[\d%,]+\{([^{}]*)\}/g))
-    for (const rule of frame.split(";")) assert.match(rule, /^(?:transform|opacity|animation-timing-function):/);
+  const under = (choice: string) => new RegExp(`@media \\(prefers-reduced-motion: ${choice}\\) \\{((?:[^{}]*\\{[^{}]*\\})*)\\s*\\}`).exec(style)![1];
+  const motion = under("no-preference"), still = under("reduce");
+  assert.equal(motion.match(/animation:/g)!.length, 4);
+  assert.deepEqual(still.match(/animation:[\w-]+/g), ["animation:sl-boot-breathe"]);
+  assert.match(still, /\.sl-boot-sea \{ display:none; \}/);
+  assert.match(style, /@keyframes sl-boot-breathe \{ 50% \{ opacity:\.25; \} \}/);
+  assert.doesNotMatch(style.replace(motion, "").replace(still, "").replace(/animation-timing-function|animation:none/g, ""), /animation|transition/);
+  for (const [, frame] of style.slice(style.indexOf("@keyframes")).matchAll(/(?:from|to|[\d.%]+) \{([^{}]*)\}/g))
+    for (const rule of frame.split(";").map(rule => rule.trim()).filter(Boolean)) assert.match(rule, /^(?:transform|translate|rotate|opacity|animation-timing-function):/);
+  // Until it leaves it is the still logo: no water, no light, no rocking.
+  assert.ok(style.includes("html:not([data-go]) :is(i,.sl-boot-sea){display:none}html:not([data-go]) .sl-boot-boat{animation:none}"));
   // The app's own opener policy, so the next page opens in the same process; and never kept.
   const { headers } = (await cold().fetchEvent("/app", APP))!;
   assert.deepEqual([headers.get("Cache-Control"), headers.get("Cross-Origin-Opener-Policy")], ["no-store", "same-origin-allow-popups"]);
@@ -620,46 +627,88 @@ test("the boot page goes on once, after its second frame or 100 ms, and asks aga
   assert.deepEqual(hidden.did, ["data-go", "replace /app"], "with no frame drawn and no storage too");
 });
 
+/** The real page's own script, on one start: what it wrote on <html>, and what its timer takes back. */
+function openPage(start: { mark?: string | null; timeOrigin?: number; responseStart?: number; storageFails?: boolean; signedIn?: boolean; path?: string; type?: string;
+  before?: number; referrer?: string; agent?: string; standalone?: boolean; iosStandalone?: boolean } = {}) {
+  const { mark = null, storageFails = false, signedIn = true, path = "/app", type = "navigate", before = 0, referrer = "",
+    agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", standalone = true, iosStandalone = false } = start;
+  const timeOrigin = "timeOrigin" in start ? start.timeOrigin : 1_000_000;
+  const root = { boot: null as string | null, turn: "" }, later: (() => void)[] = [];
+  runInNewContext(COLD_START_BOOT_SCRIPT, {
+    sessionStorage: { getItem: (key: string) => { if (storageFails) throw new Error("no storage"); return key === "salapi-boot" ? mark : null; } },
+    performance: { timeOrigin, getEntriesByType: (kind: string) => kind === "navigation" ? [{ type, responseStart: start.responseStart ?? 0 }] : [] },
+    location: { pathname: path }, history: { length: 1 + before }, navigator: { userAgent: agent, standalone: iosStandalone },
+    matchMedia: (query: string) => ({ matches: query === "(display-mode: standalone)" && standalone }),
+    document: { referrer, cookie: signedIn ? "a=1; sb-ref-auth-token.0=base64-x" : "a=1; sb-ref-auth-token=", documentElement: {
+      style: { setProperty: (name: string, value: string) => { assert.equal(name, "--boot-t"); root.turn = value; } },
+      setAttribute: (name: string, value: string) => { if (name === "data-boot") root.boot = value; }, removeAttribute: (name: string) => { if (name === "data-boot") root.boot = null; },
+    } },
+    requestAnimationFrame: (run: () => void) => later.push(run), setTimeout: (run: () => void) => later.push(run),
+  });
+  return { root, end: () => { while (later.length) later.shift()!(); return root.boot; } };
+}
+
 test("the real page takes over from the boot page that opened it, and from nothing else", () => {
-  const open = (mark: string | null, timeOrigin: number | undefined, storageFails = false) => {
-    const root = { boot: false, turn: "" }, later: (() => void)[] = [];
-    runInNewContext(COLD_START_BOOT_SCRIPT, {
-      sessionStorage: { getItem: (key: string) => { if (storageFails) throw new Error("no storage"); return key === "salapi-boot" ? mark : null; } },
-      performance: { timeOrigin }, Date: { now: () => 1_004_500 },
-      document: { documentElement: {
-        style: { setProperty: (name: string, value: string) => { assert.equal(name, "--boot-t"); root.turn = value; } },
-        setAttribute: (name: string) => { root.boot = name === "data-boot"; }, removeAttribute: (name: string) => { if (name === "data-boot") root.boot = false; },
-      } },
-      requestAnimationFrame: (run: () => void) => later.push(run), setTimeout: (run: () => void) => later.push(run),
-    });
-    return { root, end: () => { while (later.length) later.shift()!(); } };
-  };
-  const page = open("1000000", 1_000_003.4);
-  assert.deepEqual(page.root, { boot: true, turn: "-900ms" }, "4.5 s after the boot page left: one turn of 3.6 s and 0.9 s of the next");
-  page.end();
-  assert.equal(page.root.boot, false);
-  assert.equal(open(null, 1_000_000).root.boot, false, "no boot page");
-  assert.equal(open("1000000", 1_003_000).root.boot, false, "a reload, or Try again on the offline page");
-  assert.equal(open("1000000", undefined).root.boot, false, "a browser that does not say when the load began");
-  assert.equal(open("1000000", 1_000_000, true).root.boot, false, "no storage");
+  const from = (mark: string | null, more: Parameters<typeof openPage>[0] = {}) => openPage({ mark, standalone: false, ...more });
+  const page = from("1000000", { timeOrigin: 1_000_003.4, responseStart: 1_200 });
+  assert.deepEqual(page.root, { boot: "", turn: "-1203ms" }, "it goes on from where the boot page stopped drawing: when this page's answer came");
+  assert.equal(page.end(), null, "never left standing");
+  assert.equal(from("1000000", { signedIn: false }).root.boot, "out", "a guest's Home is whole in this HTML: it comes out at once");
+  assert.equal(from(null).root.boot, null, "no boot page");
+  assert.equal(from("1000000", { timeOrigin: 1_003_000 }).root.boot, null, "a reload, or Try again on the offline page");
+  assert.equal(from("1000000", { timeOrigin: undefined }).root.boot, null, "a browser that does not say when the load began");
+  assert.equal(from("1000000", { storageFails: true }).root.boot, null, "no storage");
 });
 
-test("one logo from Android's start screen to Home: the boot page and the fade draw the icon Android draws, and rock as one", async () => {
+test("the installed app's first page shows the picture by itself, on an iPhone too, and no other visit does", () => {
+  assert.deepEqual(openPage().root, { boot: "", turn: "" }, "from its start: no boot page went before it");
+  assert.equal(openPage({ standalone: false, iosStandalone: true }).root.boot, "", "an older iPhone says it its own way");
+  assert.equal(openPage({ agent: "Mozilla/5.0 (Linux; Android 14)" }).root.boot, "", "an Android whose worker did not answer");
+  assert.equal(openPage().end(), null);
+  const others: Record<string, Parameters<typeof openPage>[0]> = {
+    "a guest, whose Home is whole in this HTML": { signedIn: false }, "a browser tab": { standalone: false }, "a computer": { agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+    "a reload": { type: "reload" }, "Back": { type: "back_forward" }, "a page before it in the window": { before: 1 }, "a link": { referrer: "https://salapi.app/causes" },
+    "another screen": { path: "/causes" },
+  };
+  for (const [name, start] of Object.entries(others)) assert.equal(openPage(start).root.boot, null, name);
+});
+
+test("the picture goes once Home has what it opens with, its photos in view drawn, and never again after that", async () => {
+  const run = async (start: { boot: string | null; opacity?: string }) => {
+    const root = { boot: start.boot }, waits: string[] = [], photo = (name: string, top: number, complete = false) => ({ complete,
+      getBoundingClientRect: () => ({ top, bottom: top + 100, left: 0, right: 100 }), decode: async () => { waits.push(name); if (name === "broken") throw new Error("404"); } });
+    const page = { document: { documentElement: { getAttribute: () => root.boot, setAttribute: (_: string, value: string) => { root.boot = value; } },
+      querySelectorAll: () => [photo("in view", 200), photo("broken", 300), photo("drawn", 200, true), photo("below", 900)], querySelector: () => ({}) },
+      window: { innerHeight: 728, innerWidth: 360 }, getComputedStyle: () => ({ opacity: start.opacity ?? "1" }), requestAnimationFrame: (draw: () => void) => draw() };
+    Object.assign(globalThis, page);
+    try { coldStartDone(); await new Promise(resolve => setTimeout(resolve, 0)); } finally { for (const name of Object.keys(page)) delete (globalThis as Record<string, unknown>)[name]; }
+    return [root.boot, waits];
+  };
+  assert.deepEqual(await run({ boot: "" }), ["out", ["in view", "broken"]], "a photo that never comes does not hold it");
+  assert.deepEqual(await run({ boot: null }), [null, []], "no picture");
+  assert.deepEqual(await run({ boot: "", opacity: "0.4" }), ["", ["in view", "broken"]], "its time was up and it is fading already: never back to full");
+});
+
+test("one picture from Android's start screen to Home: the worker's page and the app draw the same boat, water and light", async () => {
   const body = await bootPage(), css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.ok(body.includes(`<main role=img aria-label=Salapi>${COLD_START_PICTURE}</main>`));
   const block = css.slice(css.indexOf("/* Cold start (public/sw.js"), css.indexOf("/* end of cold start */"));
-  const logo = /<img src="([^"]+)"/.exec(body)![1];
-  assert.equal(/url\("([^"]+)"\)/.exec(block)![1], logo);
-  const drawing = (svg: string) => [/<g [^>]*>[\s\S]*<\/g>/.exec(svg)![0].replace(/\s+/g, " ").replace(/"/g, "'").replace(/> </g, "><"), /fill=["'](#[0-9a-f]{6})/.exec(svg)![1]];
-  assert.deepEqual(drawing(decodeURIComponent(logo)), drawing(readFileSync(new URL("../public/icon-maskable.svg", import.meta.url), "utf8")));
-  const frames = (text: string, name: string) => text.slice(text.indexOf(`@keyframes ${name}`)).replace(/\s|;(?=\s*\})/g, "").match(/^@keyframes[\w-]+\{((?:[^{}]*\{[^{}]*\})*)\}/)![1];
-  assert.equal(frames(block, "sl-boot-rock"), frames(body, "rock"));
-  assert.match(block, /width:240px; height:240px; margin:auto;/);
-  assert.match(block, /sl-boot-rock 3600ms var\(--boot-t, 0ms\) infinite/);
-  assert.match(body, /animation:rock 3600ms infinite/);
-  // The cover never catches a tap, and is see-through unless its 240 ms run: so not under Reduce motion, whose rule is !important.
-  assert.match(block, /inset:0; opacity:0; content:""; pointer-events:none; animation:sl-boot-out 240ms ease-out;/);
-  assert.doesNotMatch(block.replace(/\/\*[\s\S]*?\*\//g, ""), /!important|forwards|both|transition/);
+  const shared = block.slice(block.indexOf("/* boot picture */\n") + "/* boot picture */\n".length, block.indexOf("/* end of boot picture */"));
+  assert.ok(shared.length > 1_000 && body.includes(shared), "globals.css and public/sw.js have the same style, to the letter");
+  // The mark is the icon Android's start screen shows, on the same disc.
+  const drawing = (svg: string) => /<g [^>]*>[\s\S]*?<\/g>/.exec(svg)![0].replace(/\s+/g, " ").replace(/"/g, "'").replace(/> </g, "><");
+  const icon = readFileSync(new URL("../public/icon-maskable.svg", import.meta.url), "utf8");
+  assert.equal(drawing(COLD_START_PICTURE), drawing(icon));
+  assert.match(shared, new RegExp(`\\.sl-boot-disc \\{[^}]*background:${/<rect[^>]*fill="(#[0-9a-f]{6})"/.exec(icon)![1]};`));
+  assert.match(shared, /\.sl-boot-pic \{ position:absolute; inset:0; width:210px; height:210px; margin:auto;/, "as large as his phone draws it (27 Dec 2026)");
+  // Hidden unless its animation runs, and the longest one ends: it can never stay, whatever the scripts do, Reduce motion included.
+  const cover = block.replace(shared, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(cover, /^\.sl-boot \{ display:none; \}$/m);
+  assert.match(cover, /opacity:0; visibility:hidden; animation:sl-boot-hold 1740ms linear !important; \}/);
+  assert.match(cover, /html\[data-boot="out"\] \.sl-boot \{ pointer-events:none; animation:sl-boot-out 240ms ease-out !important; \}/);
+  assert.doesNotMatch(cover, /infinite|forwards|both/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important;/);
-  assert.match(readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8"),
-    /<script nonce=\{nonce\} suppressHydrationWarning dangerouslySetInnerHTML=\{\{ __html: COLD_START_BOOT_SCRIPT \}\} \/>/);
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /<script nonce=\{nonce\} suppressHydrationWarning dangerouslySetInnerHTML=\{\{ __html: COLD_START_BOOT_SCRIPT \}\} \/>/);
+  assert.match(layout, /<div className="sl-boot" aria-hidden="true" dangerouslySetInnerHTML=\{\{ __html: COLD_START_PICTURE \}\} \/>/, "Home is there for a screen reader from the start");
 });

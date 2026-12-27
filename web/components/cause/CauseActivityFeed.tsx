@@ -4,6 +4,7 @@ import { RiArrowRightSLine, RiCheckboxCircleFill, RiMegaphoneLine, RiRefreshLine
 import { startTransition, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AccountAvatar from "@/components/AccountAvatar";
+import PersonLink from "@/components/ui/PersonLink";
 import MediaImg from "@/components/ui/MediaImg";
 import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
@@ -136,6 +137,7 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
                 mine={comments.standing.own.includes(comments.byHash.get(row.transactionHash)?.id ?? "")} free={comments.standing.free.includes(row.transactionHash)}
                 who={{ handle: row.donor?.slice(1) ?? null, photoUrl: row.donorPhotoUrl, anonymous: !row.donor }} onChange={() => void comments.reload()} />}
             </div>
+            <PersonLink handle={row.donor} photo={52} top={-2} />
           </article>)}
         </div>
       </section>)}
@@ -169,7 +171,7 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
 
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={t("Donation")} closeLabel={t("Close")}>
       {detail && <dl className={styles.caRows}>
-        <div><dt>{t("From")}</dt><dd>{detail.donor ?? t("Anonymous")}</dd></div>
+        <div><dt>{t("From")}</dt><dd>{detail.donor ?? t("Anonymous")}<PersonLink handle={detail.donor} /></dd></div>
         {dollars(detail) !== null ? <div><dt>{t("Amount")}</dt><dd>{dollars(detail)}</dd></div> : <>
           {detail.amountUsd && <div><dt>{t("Amount")}</dt><dd>{usd(detail.amountUsd)}</dd></div>}
           <div><dt>{t("In XLM")}</dt><dd>{formatXlmDisplay(detail.grossStroops)} XLM</dd></div></>}

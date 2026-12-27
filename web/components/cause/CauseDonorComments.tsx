@@ -5,6 +5,7 @@ import NumberFlow from "@number-flow/react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import AccountAvatar from "@/components/AccountAvatar";
+import PersonLink from "@/components/ui/PersonLink";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import { causeDonorCommentRemove, causeDonorCommentSave, causeDonorCommentState, causeDonorComments } from "@/app/cause-donor-comment-actions";
 import {
@@ -222,6 +223,7 @@ export function CauseCommentsPreview({ routeId, rows, className, onSeeAll, onOpe
         <p className={styles.who}>{comment.by ?? t("Anonymous")}<span>{" · "}<time dateTime={comment.createdAt}>{tipRelativeDate(comment.createdAt, locale)}</time></span></p>
         <p className={styles.bubble}>{comment.text}</p>
       </div>
+      <PersonLink handle={comment.by} photo={52} top={-2} onClick={onOpen} />
     </article>)}
     {onSeeAll ? <button type="button" className={styles.link} onClick={onSeeAll}>{t("See all comments")}</button>
       : <Link className={styles.link} href={`/cause/${routeId}?tab=activity`} onClick={onOpen}>{t("See all comments")}</Link>}

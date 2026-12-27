@@ -1,0 +1,10 @@
+/* Over a person's photo and name in their row (components/ui/PersonLink.tsx): 44 px high and as wide as the two, so the rest
+   of the row keeps its own tap. The name is written once more, unseen, only to give the link its width. */
+:has(> .person) { position: relative; }
+.person { position: absolute; top: var(--top, calc(50% - 22px)); left: -6px; box-sizing: border-box; height: 44px; max-width: calc(100% + 6px); padding: 0 8px 0 calc(var(--photo) + 6px); overflow: hidden; border-radius: 22px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.person::after { visibility: hidden; font: 500 16px/44px var(--font-sans); white-space: nowrap; content: attr(data-name); }
+.person:active { background: color-mix(in srgb, var(--sl-ink) 10%, transparent); }
+.person:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
+@media (hover: hover) { .person:hover { background: color-mix(in srgb, var(--sl-ink) 5%, transparent); } }
+/* A popup of the web version is a page in a small frame: a profile would open inside it. */
+:global(html[data-web-popup]) .person { display: none; }

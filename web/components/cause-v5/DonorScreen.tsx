@@ -28,7 +28,7 @@ import { PoweredBy } from "@/components/wallet/WalletKit";
 import styles from "@/components/cause/CauseSource.module.css";
 import kit from "@/components/wallet/WalletKit.module.css";
 import { drawCausePoster } from "@/lib/cause-poster";
-import { causeV5Activity, fetchCauseV5 } from "@/lib/cause-v5-card";
+import { causeV5Activity } from "@/lib/cause-v5-card";
 import { CAUSE_HELD } from "@/lib/cause-controls";
 import { causeV5Refunding, type CauseV5PublicView, type CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeStoryStart, causeV2StoryText } from "@/lib/cause-v2-view";
@@ -41,6 +41,7 @@ import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
 import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
 import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { readCauseV5 } from "@/lib/ui/useCauseAhead";
 import { useNewest } from "@/lib/ui/useNewReads";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
@@ -55,8 +56,7 @@ const usdc = (units: string) => formatUsdcList(units).replace("$", "");
  *  `refund`: what this reader can take back, once refunds are open. */
 export default function DonorScreen({ view: given, isOwner, now, refund }: { view: CauseV5PublicView; isOwner: boolean; now: number;
   refund?: { status: RefundStatus; actions: CauseV5RefundActions } }) {
-  // A newer read with a part missing (it could not be read) never takes away what is here.
-  const view = useNewest(given, now, signal => fetchCauseV5(given.routeId, signal).then(found => found?.page && found.withdrawals && found.proofs && found.gifts ? found : null));
+  const view = useNewest(given.routeId, given, now, signal => readCauseV5(given.routeId, signal));
   const { routeId, title, state, page } = view;
   const router = useRouter();
   const search = useSearchParams();
@@ -90,12 +90,12 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
   const saved = savedCauses.ids.includes(routeId);
 
   const photos = page?.photos.length ? page.photos : view.photoUrl ? [view.photoUrl] : [];
-  const cover = photos[0] ?? null;
+  const cover = photos[0] ?? null, thumbs = Math.max(0, photos.length - 1) + (page?.video ? 1 : 0);
   const organizer = page?.organizer ? `@${page.organizer}` : `${view.creator.slice(0, 6)}…${view.creator.slice(-4)}`;
   // The tapped card's photo stays behind the cover until the cover is in. Read once: the page keeps its own card below.
   const [shown] = useState(() => shownCover(routeId));
   // Donate's loading frame names the cause at once (lib/ui/cause-card-handoff.ts).
-  useEffect(() => { keepCauseCard(routeId, { title, cover, organizer }); }, [routeId, title, cover, organizer]);
+  useEffect(() => { keepCauseCard(routeId, { title, cover, organizer, thumbs }); }, [routeId, title, cover, organizer, thumbs]);
 
   const story = causeV2StoryText(page?.story, view.summary);
   const storyStart = causeStoryStart(story);

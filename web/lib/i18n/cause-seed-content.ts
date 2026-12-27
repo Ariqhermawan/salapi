@@ -485,9 +485,9 @@ export type SeedCauseText = Readonly<{
   title: string; summary: string; story: string; location: string;
   /** A recurring cause's stage title in this language, or the given title when it is not one of the seeded stages. */
   stage: (title: string) => string;
-  /** An illustrated disaster's cover photo and its other photos (lib/disaster-showcase.ts), drawn over the cause's own;
-   *  absent otherwise. */
-  cover?: string; morePhotos?: string[];
+  /** An illustrated disaster's cover photo, its other photos and its video (lib/disaster-showcase.ts), drawn over the cause's
+   *  own; absent otherwise. */
+  cover?: string; morePhotos?: string[]; video?: string;
 }>;
 
 function seedSlug(ref: SeedCauseRef, englishTitle: string): SeedCauseSlug | null {
@@ -524,7 +524,7 @@ export function seedCauseText(ref: SeedCauseRef, englishTitle: string, locale: L
   if (showcase) {
     const { title, summary, story, location } = showcase.text[showcaseLocale(locale)];
     return { title, summary, story, location, stage: stage => stage, cover: showcase.photos[0].src,
-      morePhotos: showcase.photos.slice(1).map(photo => photo.src) };
+      morePhotos: showcase.photos.slice(1).map(photo => photo.src), video: showcase.video.src };
   }
   if (locale !== "tl" && locale !== "id" && locale !== "vi") return null;
   const slug = seedSlug(ref, englishTitle);
@@ -552,7 +552,7 @@ export function seedCauseCover(ref: SeedCauseRef, title: string, coverSrc: strin
 }
 
 /** A cause row (catalog card, Home pick) with its title, summary and place in `locale`; the same row when not seeded. */
-export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string; coverSrc?: string | null; morePhotos?: string[] }>(
+export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string; coverSrc?: string | null; morePhotos?: string[]; video?: string }>(
   ref: SeedCauseRef, row: T, locale: Locale | string | undefined): T {
   const text = seedCauseText(ref, row.title, locale);
   if (!text) return row;
@@ -563,6 +563,7 @@ export function localizeSeedCause<T extends { title: string; summary?: string; l
     ...(typeof row.place === "string" ? { place: text.location } : {}),
     ...(text.cover && "coverSrc" in row ? { coverSrc: text.cover } : {}),
     ...(text.morePhotos && "morePhotos" in row ? { morePhotos: text.morePhotos } : {}),
+    ...(text.video && "video" in row ? { video: text.video } : {}),
   };
 }
 
@@ -571,12 +572,12 @@ export function localizeSeedCause<T extends { title: string; summary?: string; l
  * cause and donate pages show (an illustrated disaster's own title in English too); the same row when not seeded.
  * Localizing twice is harmless: a translated title no longer matches the English or chain title.
  */
-export function localizeHomeCause<T extends { id: string; title: string; coverSrc: string | null; morePhotos?: string[]; organizer?: { place: string } }>(
+export function localizeHomeCause<T extends { id: string; title: string; coverSrc: string | null; morePhotos?: string[]; video?: string; organizer?: { place: string } }>(
   cause: T, locale: Locale | string | undefined): T {
   const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
   if (!text) return cause;
   // An illustrated disaster shows its own photos after the cover too, never the chain cause's (Quick donate's story).
-  return { ...cause, title: text.title, ...(text.cover ? { coverSrc: text.cover, morePhotos: text.morePhotos } : {}),
+  return { ...cause, title: text.title, ...(text.cover ? { coverSrc: text.cover, morePhotos: text.morePhotos, video: text.video } : {}),
     ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }
 

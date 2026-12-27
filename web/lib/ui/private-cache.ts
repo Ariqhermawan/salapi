@@ -41,6 +41,9 @@ export const PRIVATE_KEYS = {
   you: "you-overview",
   /** You's Your causes tab (lib/owned-causes.ts): what each raised, and what can still be withdrawn. */
   yourCauses: "your-causes",
+  /** The donor's own gifts and follows, for the For you tab on Donate: which causes, never an amount, so it stays after a
+   *  money write (the picks are not left waiting) while the read behind replaces it. */
+  forYou: "for-you",
   photo: "account-photo",
   causeNotices: "inbox-cause-notices",
   /** An organizer's own causes on Home (app/api/account/causes), with what each still holds to withdraw. */
@@ -218,6 +221,11 @@ export function rememberOwner(owner: string | null) {
 }
 
 export function knownOwner(): string | null { return rememberedOwner; }
+
+/** This account's own @username as Home last read it, without the @; null when this tab does not know it. */
+export function ownHandle(): string | null {
+  return rememberedOwner && (readCached<{ handle: string | null }>(rememberedOwner, PRIVATE_KEYS.homeHandle)?.value.handle ?? null);
+}
 
 /** The last answer kept for this account and key, or null (none, too old, or another account's). */
 export function readCached<T>(owner: string | null, key: string, maxAgeMs = PRIVATE_CACHE_MAX_AGE_MS, now = Date.now()): { value: T; at: number } | null {

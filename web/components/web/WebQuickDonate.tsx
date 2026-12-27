@@ -252,7 +252,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         <div className={styles.quickCopy} inert={reading}>
           {/* Over the photo, not above the frame (owner's QA, 17 Dec 2026, 00:30 WIB): in the right column it left the frame
               457 px at 1707 × 932, under Amount's chips and Pay from. Shown on every step, so the photo side never jumps. */}
-          <QuickRecent causeId={cause.id} feed={recent} fit onComments={onComments} />
+          <QuickRecent causeId={cause.id} feed={recent} fit onComments={onComments} onOpenPage={openPage} />
           <h2><Link href={homeCauseHref(cause.id)} onClick={openPage} data-testid="web-quick-title">{cause.title}</Link></h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.quickFund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
@@ -266,7 +266,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         </div>
         <article ref={article} className={styles.quickStory} inert={!reading} tabIndex={-1} aria-label={webCopy(locale, "Read full story")}
           data-testid="web-quick-story">
-          <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} feed={recent} onComments={onComments} />} ready={!!recent}
+          <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} feed={recent} onComments={onComments} onOpenPage={openPage} />} ready={!!recent}
             comments={comments} onOpenPage={openPage} jump={jump} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating} /> : null}
             shot={<div className={`${styles.storyShot} ${reading ? story.frameClass : ""}`} {...(reading ? story.frame : null)}
               tabIndex={reading && slides.length > 1 ? 0 : undefined} onKeyDown={reading ? onStoryKey : undefined}

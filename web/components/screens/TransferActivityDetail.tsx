@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import AccountAvatar from "@/components/AccountAvatar";
+import PersonLink from "@/components/ui/PersonLink";
 import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown } from "@/components/WebView";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -77,7 +78,7 @@ export function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, bel
   </div>;
 }
 
-type End = { name: string; pic?: ReactNode; you?: boolean };
+type End = { name: string; pic?: ReactNode; you?: boolean; /** Opens this person's profile. */ handle?: string | null };
 
 /** When each receipt was first drawn from its Activity row (app/activity/[id]/loading.tsx), until the server's own
  *  draw of it takes over: that one carries the check's motion on from there instead of playing it again. */
@@ -239,7 +240,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         : pictures.other ? <AccountAvatar name={other?.handle ?? peer} photoUrl={pictures.other} size={40} alt="" />
           : other?.handle ? <span className={review.person} aria-hidden>{initials(other.handle)}</span>
             : <span className={review.rowIcon} aria-hidden>{kind === "withdrawal" || kind === "topup" ? <RiWalletLine size={20} /> : <RiUser3Line size={20} />}</span>;
-  const otherEnd: End = { name: peer, pic: otherPic };
+  // A person: never a cause, Salapi, an outside wallet or an anonymous tipper (`other` is unset for one).
+  const otherEnd: End = { name: peer, pic: otherPic, handle: kind === "transfer" && !context && !receipt.grant && !hiddenTipper ? other?.handle : null };
   const selfEnd: End = {
     name: me, you: Boolean(self?.handle),
     pic: pictures.self ? <AccountAvatar name={self?.handle ?? me} photoUrl={pictures.self} size={40} alt="" />
@@ -289,6 +291,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
     {value.pic}
     <span className={review.rowMain}><small className={styles.side}>{t(side)}</small>
       <span className={review.rowName}><strong>{value.name}</strong>{value.you ? <span className={styles.you}>{t("you")}</span> : null}</span></span>
+    <PersonLink handle={value.handle} photo={52} />
   </div></section>;
   const route = (from: ReactNode, to: ReactNode) => <div className={styles.route}>
     {from}<span className={styles.routeArrow} aria-hidden><span><RiArrowDownLine size={13} /></span></span>{to}

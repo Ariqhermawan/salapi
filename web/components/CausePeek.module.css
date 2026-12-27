@@ -60,12 +60,28 @@
 .track::-webkit-scrollbar { display: none; }
 .page { box-sizing: border-box; flex: 0 0 100%; min-width: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 4px 16px calc(96px + env(safe-area-inset-bottom, 0px)); scroll-snap-align: start; scroll-snap-stop: always; }
 
-.hero { position: relative; display: block; overflow: hidden; border-radius: 20px; background: linear-gradient(135deg, var(--sl-primary-10), var(--sl-well)); }
-.hero > img { display: block; width: 100%; height: clamp(140px, 28cqh, 220px); object-fit: cover; }
+/* The frame has the size, never the photo in it, so a swipe or a slow photo moves nothing under it. Its colour stands in for a
+   photo that is still on its way. */
+.photos { position: relative; height: clamp(140px, 28cqh, 220px); overflow: hidden; border-radius: 20px; background: linear-gradient(135deg, var(--sl-primary-10), var(--sl-well)); }
 /* A low sheet (a 568 px phone, a phone on its side): the title and the amount raised stand above the Donate bar. */
-@container (max-height: 540px) { .hero > img { height: 84px; } }
+@container (max-height: 540px) { .photos { height: 84px; } }
+/* No overscroll rule here: past its last photo the same swipe is the row of causes' (.track). */
+.strip { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.hero { position: relative; display: block; flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.hero > img, .hero > video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .hero > img.art { width: auto; margin-left: auto; padding: 16px; box-sizing: border-box; object-fit: contain; }
-.chip { animation: arrive 180ms ease-out 300ms backwards; position: absolute; bottom: 12px; left: 16px; max-width: calc(100% - 32px); overflow: hidden; padding: 2px 10px; border-radius: 999px; background: #f87525; color: #371c0d; font: 500 12px/18px var(--font); text-overflow: ellipsis; white-space: nowrap; }
+/* The photos after the cover come in over the frame's colour once they are whole. */
+.hero > img[data-later] { transition: opacity 200ms ease-out; }
+.hero > img[data-later]:not([data-in]) { opacity: 0; }
+/* Once per opening of the app, when the second photo is there and the figures have come to rest: the first moves aside for a
+   moment and shows its edge. Only the photos move, inside their frame. */
+.strip[data-nudge] > .hero { animation: nudge 900ms cubic-bezier(0.32, 0.72, 0, 1) 900ms; }
+@keyframes nudge { 40%, 55% { translate: -36px 0; } }
+.play { position: absolute; inset: 0; display: grid; width: 48px; height: 48px; margin: auto; place-items: center; border-radius: 999px; background: rgb(14 18 27 / 0.6); color: #fff; }
+/* Which photo of how many, across from the category. */
+.nth { position: absolute; right: 12px; bottom: 12px; min-width: 24px; padding: 2px 9px; border-radius: 999px; background: rgb(14 18 27 / 0.6); color: #fff; font: 500 12px/18px var(--font); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; animation: arrive 180ms ease-out 300ms backwards; }
+.chip { animation: arrive 180ms ease-out 300ms backwards; position: absolute; bottom: 12px; left: 16px; max-width: calc(100% - 92px); overflow: hidden; padding: 2px 10px; pointer-events: none; border-radius: 999px; background: #f87525; color: #371c0d; font: 500 12px/18px var(--font); text-overflow: ellipsis; white-space: nowrap; }
 .causeTitle { margin: 16px 0; padding: 0 4px; font: 500 24px/32px var(--font); text-wrap: wrap; }
 /* The whole row opens the page, and a one line title is a 48 px target; the words stay where they were. */
 .causeTitle > a { display: block; margin: -8px 0; padding: 8px 0; color: inherit; text-decoration: none; }
@@ -114,6 +130,6 @@
 .donate:active { scale: 0.96; }
 @media (hover: hover) and (pointer: fine) { .full:hover { text-decoration: underline; } }
 @media (prefers-reduced-motion: reduce) {
-  .head, .dots, .rise, .details > *, .chip { animation: none; }
+  .head, .dots, .rise, .details > *, .chip, .nth, .strip[data-nudge] > .hero { animation: none; }
   .progress > span { transition: none; }
 }

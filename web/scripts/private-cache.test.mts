@@ -927,15 +927,23 @@ test("the organizer's causes GET names the account the server verified, and stay
   assert.deepEqual(await get(ownerA, { ok: true, rows: [] }, "https://salapi.app/api/account/causes?owner=1"), [400, { ok: false, code: "invalid_input" }]);
 });
 
-/** lib/ui/private-read.ts over one tab's real cache, with `reads` answering Activity in turn. */
-function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null = ownerA) {
+/** What the account's other GETs answer (Home's card, an organizer's own causes, the spendable balance, Receive, For you). */
+const ANSWERS = { "/api/account/home": { ownerId: ownerA, handle: "ariq", organizer: true, wallet: { usdcUnits: "963400000" } },
+  "/api/account/causes": { ok: true, ownerId: ownerA, rows: [{ routeId: "v5-1" }] }, "/api/account/spending": { ok: true, ownerId: ownerA },
+  "/api/account/receive": { ok: true, ownerId: ownerA }, "/api/account/you": { ok: true, ownerId: ownerA, handle: "ariq" }, "/api/account/for-you": { ok: true, ownerId: ownerA, donated: [{ id: "v3-1", at: 1 }], followedWallets: ["G"] } };
+/** lib/ui/private-read.ts over one tab's real cache, with `reads` answering Activity in turn and `answers` the other GETs. */
+function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null = ownerA, answers: Record<string, unknown> = {}) {
   const browser = tab();
   const cache = browser.load() as Cache & Record<string, unknown>;
   const calls: { cursor: unknown; fresh: unknown }[] = [];
-  const waits: number[] = [];
+  const waits: number[] = [], asked: string[] = [];
+  /** The read after a write that named no transaction, held until the test runs it. */
+  let later: (() => void) | null = null;
+  const page = { visibilityState: "visible" };
   const api = appRequire({ globals: {
-    window: browser.window, Date: DeviceDate,
-    setTimeout: (callback: () => void, ms: number) => { waits.push(ms); callback(); },
+    window: browser.window, Date: DeviceDate, document: page, clearTimeout: () => { later = null; },
+    setTimeout: (callback: () => void, ms: number) => { if (ms === 5_000) { later = callback; return 1; } waits.push(ms); callback(); },
+    fetch: async (path: string) => { asked.push(path); return answers[path] ? { ok: true, json: async () => answers[path] } : { ok: false }; },
   }, stubs: {
     "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) },
     "@/lib/supabase/env": { supabaseConfigured: () => true },
@@ -947,8 +955,12 @@ function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null 
       const next = reads.shift();
       return next ? next() : Promise.reject(Error("No more reads in this test"));
     } },
-  } })<{ keepActivityAfterWrite(hash: unknown): Promise<void> }>("@/lib/ui/private-read");
-  return { cache, calls, waits, keep: api.keepActivityAfterWrite, kept: () => cache.readCached(ownerA, "/api/account/activity")?.value };
+  } })<{ keepActivityAfterWrite(hash: unknown): Promise<void>; warmPrivateReads(): Promise<void>; privateCacheOwner(): Promise<string | null>;
+    keptForYou(owner: string | null): unknown }>("@/lib/ui/private-read");
+  return { cache, calls, waits, asked, page, api, keep: api.keepActivityAfterWrite, kept: () => cache.readCached(ownerA, "/api/account/activity")?.value,
+    /** The balance the next Home would open with. */
+    balance: () => (cache.readCached(ownerA, "home-wallet")?.value as { wallet: { usdcUnits: string } } | undefined)?.wallet.usdcUnits,
+    waiting: () => later !== null, async run() { later?.(); later = null; for (let i = 0; i < 5; i++) await flush(); } };
 }
 const written = "a".repeat(64);
 const page = (...hashes: string[]) => ({ ok: true, ownerId: ownerA, address: "G", items: hashes.map(hash => ({ hash })), nextCursor: null });
@@ -994,6 +1006,101 @@ test("a read overtaken by another write, another account, a failure or an unconf
   const guest = afterWriteRead([], null);
   await guest.keep(written);
   assert.equal(guest.calls.length, 0);
+});
+
+test("once Home has settled, the first tap on every tab has its answer: Home's card, own causes, the balance, Receive, Profile and For you", async () => {
+  const home = afterWriteRead([async () => page()], ownerA, ANSWERS);
+  await home.api.warmPrivateReads();
+  assert.deepEqual(home.asked.toSorted(), Object.keys(ANSWERS).toSorted(), "plain GETs, one each");
+  assert.equal(home.balance(), "963400000");
+  assert.equal((home.cache.readCached(ownerA, "you-overview")?.value as { handle: string }).handle, "ariq");
+  assert.deepEqual((home.api.keptForYou(ownerA) as { followedWallets: string[] }).followedWallets, ["G"]);
+  assert.equal(home.api.keptForYou(ownerB), null, "never another account's");
+  // What is kept is not asked again; what a sign-out took is gone.
+  await home.api.warmPrivateReads();
+  assert.equal(home.asked.length, 6);
+  home.cache.clearPrivateCache();
+  assert.equal(home.api.keptForYou(ownerA), null);
+  assert.equal(home.balance(), undefined);
+
+  // An answer for someone else, a refused balance or a broken For you is never kept, and own causes are asked for an organizer only.
+  const wrong = afterWriteRead([async () => page()], ownerA, { ...ANSWERS, "/api/account/home": { ownerId: ownerB, wallet: {} }, "/api/account/for-you": { ...ANSWERS["/api/account/for-you"], donated: [{ id: 1 }] } });
+  await wrong.api.warmPrivateReads();
+  assert.equal(wrong.cache.readCached(ownerA, "home-wallet"), null);
+  assert.equal(wrong.api.keptForYou(ownerA), null);
+  const donor = afterWriteRead([async () => page()], ownerA, { ...ANSWERS, "/api/account/home": { ownerId: ownerA, wallet: { usdcUnits: "1" } } });
+  await donor.api.warmPrivateReads();
+  assert.equal(donor.balance(), "1");
+  assert.ok(!donor.asked.includes("/api/account/causes"));
+  const refused = afterWriteRead([async () => page()], ownerA, { ...ANSWERS, "/api/account/home": { ownerId: ownerA, wallet: { ok: false } } });
+  await refused.api.warmPrivateReads();
+  assert.equal(refused.cache.readCached(ownerA, "home-wallet"), null);
+});
+
+test("after a gift the way back to Home has the new balance: read once the write is listed, or a ledger after the last write", async () => {
+  // The gift is listed on the second look only: until then the balance could still be the one from before it.
+  const answers = { ...ANSWERS }, seen: number[] = [];
+  const gift = afterWriteRead([async () => { seen.push(gift.asked.length); return page(); }, async () => { seen.push(gift.asked.length); return page(written); }], ownerA, answers);
+  await gift.api.privateCacheOwner();
+  gift.cache.writeCached(ownerA, "home-wallet", { ownerId: ownerA, wallet: { usdcUnits: "993400000" } });
+  gift.cache.invalidateMoneyReads();
+  assert.equal(gift.balance(), undefined, "the balance from before the gift is gone at once");
+  await gift.keep(written);
+  assert.deepEqual(seen, [0, 0], "no balance is read before the write is listed");
+  assert.equal(gift.balance(), "963400000");
+
+  // The tip that follows names no transaction here: dropped again, then read a ledger later, once for however many writes.
+  answers["/api/account/home"] = { ...ANSWERS["/api/account/home"], wallet: { usdcUnits: "953400000" } };
+  gift.cache.invalidateMoneyReads(); gift.cache.invalidateMoneyReads();
+  assert.equal(gift.balance(), undefined);
+  assert.equal(gift.waiting(), true);
+  await gift.run();
+  assert.equal(gift.balance(), "953400000");
+  // A window nobody looks at reads nothing.
+  gift.page.visibilityState = "hidden";
+  const before = gift.asked.length;
+  gift.cache.invalidateMoneyReads();
+  await gift.run();
+  assert.equal(gift.asked.length, before);
+});
+
+test("Home's card and For you as GETs name the account the server verified, and stay private", async () => {
+  const asked: unknown[] = [];
+  const routes = { home: { "@/app/home-read-actions": { homeWalletOverview: async (fresh: unknown) => { asked.push(fresh); return { ownerId: ownerA }; } } },
+    "for-you": { "@/lib/server/forYou": { readForYouSignals: async () => ({ ok: true, ownerId: ownerA }) } } };
+  for (const [name, stubs] of Object.entries(routes)) {
+    const { GET } = appRequire({ stubs })<{ GET(request: Request): Promise<Response> }>(`@/app/api/account/${name}/route`);
+    const ok = await GET(new Request(`https://salapi.app/api/account/${name}`, { headers: { "x-salapi-fresh": "1" } }));
+    assert.equal(ok.headers.get("Cache-Control"), "private, no-store");
+    assert.equal(ok.headers.get("Vary"), "Cookie");
+    assert.equal((await ok.json()).ownerId, ownerA);
+    assert.equal((await GET(new Request(`https://salapi.app/api/account/${name}?owner=1`))).status, 400);
+  }
+  assert.deepEqual(asked, [true], "a read after a write skips the server's short copy");
+});
+
+test("Profile's card as a GET is the copy Profile keeps, whole and of one account, or nothing", async () => {
+  const user = { id: ownerA, email: " ariq@example.test ", created_at: "2026-06-01T00:00:00Z" }, counts = { ownerId: ownerA, causes: 2, saved: 1 }, profile = { ownerId: ownerA, gifts: [] };
+  const get = async (parts: Record<string, unknown> = {}, who: object | null = user, url = "https://salapi.app/api/account/you") => {
+    const read = { handle: { ok: true, handle: "ariq" }, wallet: { address: "GA" }, counts, profile, ...parts };
+    const { GET } = appRequire({ stubs: {
+      "@/lib/server/youProfile": { signedInUser: async () => who },
+      // Its tabs read Stellar, so they are never asked for here.
+      "@/app/you-read-actions": { youOverview: async (options?: unknown) => { assert.equal(options, undefined);
+        return Object.fromEntries(Object.entries(read).map(([part, value]) => [part, Promise.resolve(value)])); } },
+    } })<{ GET(request: Request): Promise<Response> }>("@/app/api/account/you/route");
+    const response = await GET(new Request(url));
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+    return [response.status, await response.json()];
+  };
+  assert.deepEqual(await get(), [200, { ok: true, ownerId: ownerA, handle: "ariq", address: "GA", email: "ariq@example.test", joinedAt: user.created_at, counts, profile }]);
+  for (const part of [{ handle: { ok: false } }, { wallet: { ok: false, error: "x" } }, { counts: { ...counts, ownerId: ownerB } }, { profile: null }])
+    assert.deepEqual(await get(part), [503, { ok: false, code: "unavailable" }], JSON.stringify(part));
+  assert.deepEqual(await get({}, null), [200, { ok: false, code: "signed_out" }]);
+  assert.equal((await get({}, user, "https://salapi.app/api/account/you?owner=1"))[0], 400);
+  // The parts Profile looks for before it draws a kept copy.
+  assert.match(readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8"),
+    /type YouKept = \{ ownerId: string; handle: string \| null; address: string; email: string; counts: YouCounts; joinedAt\?: string; profile\?: YouProfile \| null;/);
 });
 
 test("Send, Donate and the shared submission guard read Activity again after a confirmed write", () => {

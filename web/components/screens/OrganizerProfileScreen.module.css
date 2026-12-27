@@ -5,6 +5,8 @@
 /* The profile card is You's blue card (SettingsRevamp .profile + YouProfile .compact, owner request 14 Dec 2026); the
    figures, the follow offer and a report error sit under it as their own rows. */
 .identity { display: grid; gap: 12px; min-width: 0; }
+/* Its shimmers are glass on the blue, in Light and Dark alike. */
+.card { --sl-skel: rgb(255 255 255 / .18); --sl-skel-shine: rgb(255 255 255 / .32); }
 .cardName { margin: 0; }
 .cardPlace, .card .pendingLine { flex: 0 0 100%; min-width: 0; margin: 2px 0 0; color: color-mix(in srgb, #fff 85%, transparent); font-size: 14px; line-height: 20px; }
 /* You's Edit profile / Public view / Share row: Follow is the white button, Tip and Report are glass. */
@@ -199,6 +201,7 @@
 /* A shimmer that stands for one line of text holds exactly that line (its own line-height), so the page does not move
    when the place or a figure arrives (owner, 13 Dec 2026). */
 .pendingLine { height: 1lh; display: flex; align-items: center; }
+.pendingWords { border-radius: 6px; color: transparent; }
 
 /* "Causes @x supports" (board Y6v2/Y7), last on the page; the Public view note (board Y6v2) under the header. */
 .supports { margin-top: 20px; }

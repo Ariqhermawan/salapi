@@ -155,7 +155,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
   };
   const calls = { confirms: [] as unknown[][], prepares: [] as string[], handleLookups: 0, routes: [] as string[], toasts: [] as string[], focused: [] as string[], checks: 0,
     tipPrepares: [] as unknown[][], tipConfirms: [] as unknown[][], tipChecks: 0, cancelledSends: [] as string[], order: [] as string[],
-    donationReads: [] as string[] };
+    donationReads: [] as string[], ahead: [] as string[] };
   const t = causeCopy(locale);
   const router = { push: (path: string) => calls.routes.push(path), replace: (path: string) => calls.routes.push(path) };
   const named = (name: string) => Object.defineProperty(() => null, "name", { value: name });
@@ -227,6 +227,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     // The donor's own photo (lib/ui/useOwnAccountPhoto): read on Thank you only.
     "@/lib/ui/useOwnAccountPhoto": { useOwnAccountPhoto: (enabled: boolean) => enabled ? ownPhoto : null },
     // The organizer lookup (/api/public/cause-organizers): records the wallet asked about, answers the given photo.
+    "@/lib/ui/useCauseAhead": { readCauseV2: async () => null, useCauseAhead: (standing: boolean, id: string) => { if (standing && !calls.ahead.includes(id)) calls.ahead.push(id); } },
     "@/lib/ui/usePublicCauseOrganizer": { usePublicCauseOrganizer: (wallet: string | null) => {
       organizerLookups.push(wallet);
       return wallet ? { handle: "maria_s", rating: null, photoUrl: organizerPhoto } : null;
@@ -799,6 +800,7 @@ test("a donation still settling holds its tip: nothing is sent for the tip until
   assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-tip-held")),
     "Your $1 tip is not sent. You can send it once the donation confirms.");
   assert.deepEqual(ui.calls.tipPrepares, [], "nothing prepared for the tip");
+  assert.deepEqual(ui.calls.ahead, [], "and the cause is not read as if the gift were counted");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -982,6 +984,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
         row.comment || row.free ? React.createElement("q", { "data-anonymous": String(row.who.anonymous) }, row.comment?.text ?? `Add to ${row.transactionHash}`) : null,
       useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {}, ...extra.comments as object }) },
     "@/components/cause/useCauseCopy": { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en" }) },
   } })<{ default: (props: Record<string, unknown>) => React.ReactElement }>("@/components/cause/CauseActivityFeed");
   const props = { only: "User", causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead, ...extra };
   function render() {
@@ -1037,6 +1040,9 @@ test("the cause Activity feed renders an Anonymous donation as Anonymous with no
   assert.match(items[1], />Anonymous</);
   assert.match(items[1], /data-icon="RiUser3Line"/);
   assert.doesNotMatch(items[1], /<img|account-photo|ben_g/);
+  // The donor shown by name opens their profile; the anonymous one has no link and no trace of one (PersonLink).
+  assert.match(items[0], /<a [^>]*aria-label="Open @ben_g&#x27;s profile"[^>]*href="\/organizer\/ben_g"/);
+  assert.doesNotMatch(items[1], /<a |data-name|organizer/);
   assert.deepEqual(page.refreshes, [], "nothing was just donated here: no extra read");
   // Details: a shown donor links to the Stellar receipt; an Anonymous donation has no receipt link (Privacy).
   const shown = await causePage(sessionStore(), { ...STALE, donations: [donation(3, "@ben_g"), donation(2, null)] }, 2).details(0);
@@ -1119,6 +1125,7 @@ test("Confirm opens Thank you in place with its own receipt: no Confirm button l
   assert.equal(ui.confirmButton(all), undefined, "the used intent cannot be sent again");
   assert.match(status(all), /Thank you, @rina_p/);
   assert.equal(ui.calls.checks, 1, "the status read still runs");
+  assert.deepEqual(ui.calls.ahead, ["v2-4"], "where Done goes is fetched while Thank you stands");
   read.resolve({ ok: false, pending: true, error: "Still settling." });
   all = await ui.settle();
   assert.match(status(all), /Thank you, @rina_p/);

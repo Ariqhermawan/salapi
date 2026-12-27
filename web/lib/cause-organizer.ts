@@ -18,6 +18,8 @@ export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "categor
   /** Each stage's on-chain funded amount (what a payout of that stage moved), for the Activity · Organizer feed. None on
    *  Cause v5, which has no stages. */
   stageFunded?: string[];
+  /** Its photos and video, which the popup its card opens swipes through. Absent from an older server: the cover alone. */
+  media?: CauseV1CatalogCause["media"];
 };
 
 /** One rating on the organizer profile. `text` is "" for a rating without a comment. `version`: the deployment of a

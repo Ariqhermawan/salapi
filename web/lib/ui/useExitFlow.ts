@@ -9,14 +9,22 @@ import { appHistoryAncestors, appHistorySteps, claimAppBack, safeAppFallback } f
  * Ends a flow so none of its steps stay behind the back button (see `planFlowExit`). Pops the browser history (the
  * same as the person pressing Back that many times) and then, when the entry it lands on is not already the
  * destination, replaces it. `refresh` re-reads the destination's server data after a pop, so a cause shows the
- * donation that just landed and a Manage hub shows the edit that was just saved.
+ * donation that just landed and a Manage hub shows the edit that was just saved. After a replace it waits until the
+ * destination is on screen: asked in the same breath, Next lets the refresh take the replace's place, and a page that was
+ * already fetched gave way to its loading frame until the server had answered again (0.7 s, 27 Dec 2026).
  */
 export function useExitFlow() {
   const router = useRouter();
   return useCallback((exit: FlowExit, options: { refresh?: boolean } = {}) => {
     const dest = safeAppFallback(exit.dest);
     const plan = planFlowExit(appHistoryAncestors(), exit);
-    const replace = () => { router.replace(dest); if (options.refresh) router.refresh(); };
+    const replace = () => {
+      router.replace(dest);
+      if (!options.refresh) return;
+      const { pathname } = new URL(dest, window.location.href), until = Date.now() + 10_000;
+      const look = () => { if (window.location.pathname === pathname) router.refresh(); else if (Date.now() < until) window.requestAnimationFrame(look); };
+      window.requestAnimationFrame(look);
+    };
     if (plan.back === 0) { replace(); return; }
     const claim = claimAppBack();
     // A traversal already in flight finishes first; one with nothing behind it (unknown history) replaces.
