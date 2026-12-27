@@ -583,6 +583,49 @@ test("Saved causes: each card opens the popup, and the bookmark only takes it of
   await expect(popup(page)).toHaveCount(0);
 });
 
+/** How many elements the browser works the style of out again when one empty element comes into `where`. */
+async function workedOut(page: Page, where: string) {
+  const cdp = await page.context().newCDPSession(page);
+  const events: { name: string; args?: { elementCount?: number } }[] = [];
+  cdp.on("Tracing.dataCollected", ({ value }) => events.push(...value as unknown as typeof events));
+  await page.evaluate(() => { for (const animation of document.getAnimations()) animation.pause(); });
+  await cdp.send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline"] } });
+  await page.locator(where).first().evaluate(host => {
+    for (let n = 0; n < 5; n++) {
+      const added = document.createElement("i");
+      host.append(added);
+      void added.offsetTop;
+      added.remove();
+      void (host as HTMLElement).offsetTop;
+    }
+  });
+  const done = new Promise(resolve => cdp.once("Tracing.tracingComplete", resolve));
+  await cdp.send("Tracing.end");
+  await done;
+  await cdp.detach();
+  return events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0) / 5;
+}
+// Ariq's recording, 28 Dec 2026: "lambat terasa patah ketika back". One empty element put anywhere on Home made the browser work out
+// every card twice and every span of the screen, so each step of a rolling figure, of the LIVE strip and of a sheet did too: 13 to
+// 33 ms at a slow phone's pace, where a frame has 16. A new rule like those two fails here: a height the browser finds only by laying
+// the cards out first (HomeCausePicks.module.css .causes[data-row]), and a :has() rule that dresses a bare tag ("> span", "b"),
+// which is asked of every such tag on the page.
+test("on Home, on Donate and in the popup, one small change is a small piece of work", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/app");
+  const pick = page.getByTestId("home-cause-pick").first();
+  await expect(pick).toBeVisible({ timeout: 30_000 });
+  const work = { home: await workedOut(page, "#app-content header"), popup: 0, donate: 0 };
+  await pick.click();
+  await expect(popup(page).getByTestId("cause-peek-donate")).toBeInViewport({ ratio: 1 });
+  await expect(popup(page).locator(IN_VIEW)).toContainText("25%");
+  work.popup = await workedOut(page, "[data-testid=cause-peek]");
+  await page.goto("/causes");
+  await expect(page.locator("[data-category-row]").first()).toBeVisible({ timeout: 30_000 });
+  work.donate = await workedOut(page, "#app-content [role=tabpanel]");
+  expect(Math.max(...Object.values(work)), JSON.stringify(work)).toBeLessThan(60);
+});
+
 // Ariq, 27 Dec 2026: "ketika membuka popup sebuah causes itu gaada motion nya".
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
@@ -619,6 +662,30 @@ test.describe("with motion", () => {
     // The amount rolls up and the bar fills once it stands; both end on the true figure.
     await expect(popup(page).locator(IN_VIEW)).toContainText("25%");
     await expect.poll(() => popup(page).locator(`${IN_VIEW} [aria-label$="of goal"] > span`).evaluate(bar => getComputedStyle(bar).translate)).toMatch(/^-75%/);
+    await close(page);
+  });
+
+  // Ariq's recording, 28 Dec 2026: Back from the full page had the sheet rise and the amount roll up from $0 once more.
+  test("Home: come back to from the cause's full page, the popup stands there as it was left", async ({ page, baseURL }) => {
+    await catalog(page, baseURL!);
+    await page.goto("/app");
+    await page.getByTestId("home-cause-pick").filter({ hasText: MEALS.title }).first().click({ timeout: 30_000 });
+    await expect.poll(() => popup(page).locator(`${IN_VIEW} [aria-label$="of goal"] > span`).evaluate(bar => getComputedStyle(bar).translate)).toMatch(/^-75%/);
+    await popup(page).getByRole("link", { name: "Full page", exact: true }).click();
+    await page.waitForURL(url => url.pathname === `/cause/${MEALS.route}`, { timeout: 60_000 });
+    await expect(popup(page)).toHaveCount(0);
+    const seen = await page.evaluate(async () => {
+      const frames: string[] = [];
+      history.back();
+      for (let n = 0; n < 400 && frames.length < 40; n++) {
+        await new Promise(requestAnimationFrame);
+        const sheet = document.querySelector("[data-testid=cause-peek]"), slide = sheet?.querySelector("[aria-roledescription=slide]:not([inert])"), bar = slide?.querySelector("[aria-label$='of goal'] > span");
+        if (sheet && bar) frames.push([Math.round(sheet.getBoundingClientRect().top), getComputedStyle(bar).translate, slide!.querySelector("[data-waits]") ? "waits" : "stands"].join(" "));
+      }
+      return [...new Set(frames)];
+    });
+    expect(seen, "one place, one bar and one amount in every frame").toHaveLength(1);
+    expect(seen[0]).toMatch(/^\d+ -75%.* stands$/);
     await close(page);
   });
 

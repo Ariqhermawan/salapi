@@ -175,7 +175,7 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
       "@/lib/i18n/revamp-home": { homeCopy: (_locale: string, key: string) => key },
       // No newer build is known here, so every tab tap stays a client move (lib/ui/auto-update.ts).
       "@/lib/ui/auto-update": { navigateFreshIfReady: () => false },
-      "@/lib/ui/app-navigation": { returnToTab: (id: string) => { returned.push(id); } },
+      "@/lib/ui/app-navigation": { openTab: (id: string, push: () => void) => { returned.push(id); push(); } },
     },
   })<{ default(): Element | null }>("@/components/BottomNav");
   return {

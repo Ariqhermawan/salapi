@@ -810,7 +810,7 @@ test("[C17] organizer profile: a D4 card still in funding reads Closed in `defau
       if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: { str: (value: string) => value },
         readContract: async () => { if (!registered) throw new Error("HostError: Error(Contract, #3)"); return creator; } };
       if (name === "@/lib/server/e2eHarness") return { harnessRolloutPhase: async () => harness };
-      if (name === "@/lib/server/causeOrganizer") return { createdAnyCause: () => made === "slow" ? new Promise(() => undefined) : Promise.resolve(made) };
+      if (name === "@/lib/server/causeOrganizer") return { showsAnyCause: () => made === "slow" ? new Promise(() => undefined) : Promise.resolve(made) };
       if (name === "@/lib/server/usdcRollout") return usdcRolloutModule(settings);
       if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule(settings);
       throw new Error(`Unexpected organizer page dependency ${name}`);

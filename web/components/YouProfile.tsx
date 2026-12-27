@@ -182,7 +182,7 @@ export function YourGiving({ ownerId, summary, failed, showGiving, onShowGiving,
 export function PublicGiving({ summary, handle, locale }: { summary: GivingSummary; handle: string; locale: string }) {
   const c = youCopyFor(locale);
   return <section className={`${styles.giving} ${styles.publicGiving}`} aria-labelledby="public-giving-title" data-testid="public-giving">
-    <header><h2 id="public-giving-title">{c("Giving")}</h2></header>
+    <h2 id="public-giving-title" className="sr-only">{c("Giving")}</h2>
     <GivingStats summary={summary} locale={locale} c={c} />
     <p className={styles.note}>{c("@{handle} chose to show these totals.", { handle })}</p>
   </section>;

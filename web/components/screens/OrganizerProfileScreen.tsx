@@ -255,11 +255,11 @@ function TotalRaisedSheet({ causes, total, format, open, onClose, c }: {
  *  `pending`: the route's loading frame (OrganizerLoading) while the username resolves: this very page with every figure
  *  shimmering, so the page that replaces it only fills in (owner, 13 Dec 2026: the profile came in four steps). */
 /** "Causes @x supports" (board Y6v2): the supported causes the account chose to show, with the month of its first gift
- *  and never an amount. An account with no causes of its own says when none are shown (board Y7). */
-function PublicSupports({ handle, supports, supporterOnly, locale }: { handle: string; supports: Array<{ cause: YouCause; month: string }> | null | undefined;
-  supporterOnly: boolean; locale: Locale }) {
+ *  and never an amount. A donor profile with nothing else on it says when none are shown (board Y7). */
+function PublicSupports({ handle, supports, sayNone, locale }: { handle: string; supports: Array<{ cause: YouCause; month: string }> | null | undefined;
+  sayNone: boolean; locale: Locale }) {
   const yc = youCopyFor(locale);
-  if (!supports?.length) return supporterOnly && supports ? <section className={styles.supports}>
+  if (!supports?.length) return sayNone && supports ? <section className={styles.supports}>
     <h2>{yc("Causes @{handle} supports", { handle })}</h2>
     <div className={styles.emptyCard}><h2>{yc("Nothing shown yet")}</h2><p>{yc("@{handle} has not chosen to show the causes they support.", { handle })}</p></div>
   </section> : null;
@@ -314,11 +314,11 @@ function UpdatesPanel({ handle, items, loading, causes, onRetry, c, locale }: { 
   </section>;
 }
 
-/** `donor`: the server found no cause this account ever made (owner, 14 Dec 2026), so the page is its donor profile
+/** `donor`: the server found no cause of this account to show (owner, 14 Dec 2026), so the page is its donor profile
  *  (board Y7): the card, the giving and supported causes it switched on in You, and no organizer figures, tabs or reviews.
  *  `pending`: the loading frame, while Stellar names the wallet. When the row that was tapped named it (keptOrganizer), the
  *  frame already draws their photo, place and rating and reads the rest, but writes nothing. */
-export default function OrganizerProfileScreen({ handle, address: named, preview = false, unavailable = false, donationsClosed = false, pending = false, donor = false }: {
+export default function OrganizerProfileScreen({ handle, address: named, preview = false, unavailable = false, donationsClosed = false, pending = false, donor: noCause = false }: {
   handle: string; address: string | null; preview?: boolean; unavailable?: boolean; donationsClosed?: boolean; pending?: boolean; donor?: boolean;
 }) {
   const [glance] = useState(() => {
@@ -377,7 +377,7 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
   const totalShown = useExitDelay(totalOpen);
 
   const loadLegacy = useCallback(async (signal?: AbortSignal) => {
-    if (!address || preview || donor || pending) return;
+    if (!address || preview || noCause || pending) return;
     setLegacyLoading(true);
     setLegacyError(false);
     try {
@@ -395,7 +395,7 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
     } finally {
       if (!signal?.aborted) setLegacyLoading(false);
     }
-  }, [address, preview, donor, pending]);
+  }, [address, preview, noCause, pending]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -494,6 +494,9 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
   const reviewCount = ratingRows.length + ratedCauses.reduce((sum, item) => sum + item.rest, 0);
   const reviewsUnread = profile?.reviews === null || profile?.v2Reviews === null;
   const hasData = preview || Boolean(profile) || legacy.length > 0;
+  // What the profile holds decides, once it is read: an account none of whose causes show any more is a donor's page, and one
+  // that has since made its first cause an organizer's.
+  const donor = causes.length === 0 && (noCause || (hasData && !preview && !profile?.degraded && !legacyLoading && !legacyError));
   const loading = address ? organizer === null : pending;
   // What replaces a shimmer arrives with the blur-fade the app's other screens use (sl-arrive); a page drawn whole at once
   // (this tab read it before) does not play it.
@@ -784,7 +787,7 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
           </> : loading ? <CatalogSkeleton part="grid" label={c("Loading organizer causes…")} />
             : <div className={styles.emptyCard}><h2>{c("No completed causes yet")}</h2></div>}
         </section> : <section>
-          <header className={styles.sectionHeader}><h2>{c("Work being supported now")}</h2><p>{c("Funds, the organizer benefit, proof and donor comments can be read before you give.")}</p></header>
+          {(running.length > 0 || loading) && <header className={styles.sectionHeader}><h2>{c("Work being supported now")}</h2><p>{c("Funds, the organizer benefit, proof and donor comments can be read before you give.")}</p></header>}
           {running.length ? <>
             <div ref={rail} className={styles.rail} data-one={running.length === 1 || undefined} onScroll={updateSlide}
               role="group" aria-roledescription={webShown ? undefined : "carousel"} aria-label={c("Running causes")} tabIndex={running.length > 1 && !webShown ? 0 : undefined}
@@ -860,7 +863,7 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
     </>}
     {web || donor ? null : giving}
     <PublicSupports handle={handle} supports={preview ? [] : organizer?.supports}
-      supporterOnly={donor || (hasData && !preview && causes.length === 0 && !legacyLoading && !legacyError)} locale={locale} />
+      sayNone={donor && !giving} locale={locale} />
     </WebColumn>
 
     {totalShown && hasData && !donor && <TotalRaisedSheet causes={[...running, ...completed]} total={totalOf(false)} format={format} open={totalOpen} onClose={() => setOption("total")} c={c} />}

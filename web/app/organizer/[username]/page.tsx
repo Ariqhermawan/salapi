@@ -5,7 +5,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
 import OrganizerProfileScreen from "@/components/screens/OrganizerProfileScreen";
-import { createdAnyCause } from "@/lib/server/causeOrganizer";
+import { showsAnyCause } from "@/lib/server/causeOrganizer";
 import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 /** The registry's `NotFound` trap: the username is not registered to anyone. */
 const NOT_REGISTERED = /Error\(Contract, #3\)/;
-/** How long the page waits to learn whether the account made a cause; past it, the organizer page shows as before. */
+/** How long the page waits to learn whether the account has a cause to show; past it, the organizer page shows as before. */
 const KIND_WAIT_MS = 1_500;
 
 /** `read`'s answer, or null once KIND_WAIT_MS has passed. */
@@ -40,7 +40,7 @@ const readWallet = cache(async (handle: string): Promise<string | null> => {
     throw error;
   }
 });
-const readMadeCause = cache((wallet: string) => withinWait(createdAnyCause(wallet)));
+const readMadeCause = cache((wallet: string) => withinWait(showsAnyCause(wallet)));
 
 /** The tab and share preview name the person: @username, what the page shows, and their public photo (256 px, so the
  *  small card) or the logo card. */
@@ -72,6 +72,6 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
   // [C17] Once USDC is the default the organizer's earlier D4 causes read Closed while funding (phase only).
   const [phase, made] = await Promise.all([harnessRolloutPhase(), readMadeCause(wallet)]);
   const donationsClosed = !legacyXlmDonationsOpen(phase ?? usdcRolloutPhase());
-  // An account that never made a cause opens as a donor profile (board Y7); unknown keeps the organizer page.
+  // An account with no cause to show opens as a donor profile (board Y7); unknown keeps the organizer page.
   return <OrganizerProfileScreen key={handle} handle={handle} address={wallet} donationsClosed={donationsClosed} donor={made === false} />;
 }

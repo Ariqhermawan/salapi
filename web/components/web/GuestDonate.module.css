@@ -80,7 +80,7 @@
   .donate:is(:has(.big[data-local]), :lang(tl)) .pay { font-size:14px; }
 }
 @container quick-frame (max-height: 595px) {
-  .donate:is(:has(.big[data-local]), :lang(tl)) .mini b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .donate:is(:has(.big[data-local]), :lang(tl)) .miniTitle { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
 @media (min-height: 800px) {
   /* The full-height popup whose organizer card takes a second or third line ("Belum ada rating"). */

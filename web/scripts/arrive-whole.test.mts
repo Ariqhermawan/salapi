@@ -34,7 +34,8 @@ test("a page that slides or fades in never starts from nothing, and moves by tra
     const from = new RegExp(`@keyframes ${name[1]}\\{from\\{([^}]+)\\}\\}`).exec(css)![1];
     assert.ok(Number(/opacity:([\d.]+)/.exec(from)![1]) >= .5, `${how}: its first frame is the page, not an empty screen`);
     assert.deepEqual(from.split(";").map(rule => rule.split(":")[0]).filter(rule => !["opacity", "transform"].includes(rule)), [], how);
-    assert.ok(Number(name[2]) <= 300, how);
+    // Owner, 28 Dec 2026: react-bits' own movement. Its curve has nine tenths of the way behind it after 150 ms.
+    assert.ok(Number(name[2]) <= 420, how);
   }
 });
 

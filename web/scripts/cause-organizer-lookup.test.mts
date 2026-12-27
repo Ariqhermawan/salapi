@@ -28,6 +28,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
       if (options.failVerify === deployment.key || (options.failVerify === "both" && deployment.key === "v2")) throw new Error(`Temporary Cause ${deployment.key} RPC error.`);
       return deployment.contractId;
     }, projectCauseV2CatalogCause: projectCatalog },
+    "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], read: unknown) => read },
     "@/lib/server/causeV5Rollout": { causeV5Phase: () => options.phase ?? "off" },
     "@/lib/server/causeCampaignV5": { verifiedCauseV5: async () => {
       count.verify++;
@@ -56,7 +57,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     "@/lib/server/causeV1Drafts": {
       async readPublishedOrganizerCauses(_contract: string, _wallet: string, limit: number) {
         count.publications++;
-        // 33 for the profile; 1 for createdAnyCause, which asks only whether any cause exists.
+        // 33 for the profile; 1 for showsAnyCause, which first asks only whether any cause exists.
         assert.ok(limit === 33 || limit === 1, `limit ${limit}`);
         if (count.publications === 1 && failFirstRead) throw new Error("Temporary catalog error.");
         return { count: rowCount, rows: Array.from({ length: rowCount }, (_, index) => ({ campaignId: String(index + 1), metadataHash: "match", media: [], publishedAt: 1_800_000_000 - index })) };
@@ -252,12 +253,18 @@ test("every deployment failing on Stellar is an unavailable profile, as before, 
   assert.notEqual(api.publicCauseOrganizer("wallet-0"), first);
 });
 
-test("only a wallet that made a cause opens as an organizer; any failed read keeps the organizer page", async () => {
-  assert.equal(await harness(1).api.createdAnyCause("wallet-0"), true, "a published cause");
-  assert.equal(await harness(0).api.createdAnyCause("wallet-0"), false, "no cause anywhere: a donor");
-  assert.equal(await harness(0, false, "h", { d4: [{ id: "12" }] }).api.createdAnyCause("wallet-0"), true, "an earlier D4 cause");
-  assert.equal(await harness(0, false, "h", { d4: null }).api.createdAnyCause("wallet-0"), null, "D4 unread");
-  assert.equal(await harness(0, true).api.createdAnyCause("wallet-0"), null, "a published-causes read failed");
+test("only a wallet with a cause to show opens as an organizer; any failed read keeps the organizer page", async () => {
+  const shows = (...of: Parameters<typeof harness>) => { const { api, release } = harness(...of); release(); return api.showsAnyCause("wallet-0"); };
+  assert.equal(await shows(1), true, "a published cause");
+  assert.equal(await shows(0), false, "no cause anywhere: a donor");
+  assert.equal(await shows(0, false, "h", { d4: [{ id: "12" }] }), true, "an earlier D4 cause");
+  assert.equal(await shows(0, false, "h", { d4: null }), null, "D4 unread");
+  assert.equal(await shows(0, true), null, "a published-causes read failed");
+  // Owner, 28 Dec 2026: a cause that no longer shows anywhere left its maker an organizer's page of zeros.
+  const only = { phase: "default", pinned: { v1: null, v2: null, v5: "v5" } } as const;
+  assert.equal(await shows(1, false, "h", { ...only, v5: () => ({ unlisted: true }) }), false, "its only cause is unlisted: a donor");
+  assert.equal(await shows(1, false, "h", { ...only, v5: () => ({ unlisted: true }), d4: [{ id: "12" }] }), true, "unlisted, with an earlier D4 cause");
+  assert.equal(await shows(1, false, "h", { failVerify: "both" }), null, "Stellar unread");
 });
 
 const profileOf = async (options: Parameters<typeof harness>[3], causes = 1) => {
@@ -321,6 +328,6 @@ test("Stellar failing on Cause v5 alone keeps the earlier causes and says the pr
 });
 
 test("someone whose only cause is a Cause v5 is an organizer, not a donor", async () => {
-  const opens = (phase: "preview" | "default") => harness(1, false, "h", { phase, pinned: { v1: null, v2: null, v5: "v5" } }).api.createdAnyCause("wallet-0");
+  const opens = (phase: "preview" | "default") => { const { api, release } = harness(1, false, "h", { phase, pinned: { v1: null, v2: null, v5: "v5" } }); release(); return api.showsAnyCause("wallet-0"); };
   assert.deepEqual([await opens("default"), await opens("preview")], [true, false]);
 });

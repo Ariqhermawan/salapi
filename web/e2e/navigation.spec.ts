@@ -137,6 +137,29 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
   await expect(page.locator(homeSelector)).toHaveCount(1);
 });
 
+// Ariq's recording, 28 Dec 2026: Activity, a person's profile, Home, then the phone's Back opened that profile again.
+test("Home is the ground floor: a tab opened from anywhere stands on it, and Back from Home opens nothing left behind", async ({ page }) => {
+  await home(page, "/app"); // Where the installed app starts; "/" is the landing in Production.
+  const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
+  const depth = () => page.evaluate(() => (window as unknown as { navigation: { currentEntry: { index: number } } }).navigation.currentEntry.index);
+  const ground = await depth();
+  await nav.getByRole("link", { name: "Donate", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes$/);
+  expect(await depth()).toBe(ground + 1);
+  await nav.getByRole("link", { name: "Activity", exact: true }).click();
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
+  expect(await depth(), "Activity takes Donate's place").toBe(ground + 1);
+  await nav.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(page.locator(homeSelector)).toHaveCount(1);
+  expect(await depth(), "nothing of the app is under Home").toBe(ground);
+  await nav.getByRole("link", { name: "Donate", exact: true }).click();
+  await expect(page).toHaveURL(/\/causes$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
 test("an old NGO directory link opens the Disaster Vault's Progress tab", async ({ page }) => {
   await page.goto("/vault?cat=all", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);

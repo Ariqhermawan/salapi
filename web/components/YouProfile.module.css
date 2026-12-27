@@ -40,7 +40,7 @@
 .glass, .share { border: 1px solid color-mix(in srgb, #fff 32%, transparent); background: color-mix(in srgb, #fff 16%, transparent); color: #fff; }
 .share { flex: 0 0 40px; width: 40px; padding: 0 !important; }
 
-/* "Your giving" and an organizer page's "Giving": the total on the left, this month and tips on the right. */
+/* "Your giving" on You: the total on the left, this month and tips on the right. */
 .giving { margin-top: 12px; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); }
 .giving header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 0; }
 .giving h2 { margin: 0; font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -.015em; }
@@ -56,14 +56,25 @@
 .lead span { color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .lead strong { font-size: 30px; font-weight: 600; line-height: 36px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .lead small { max-width: 100%; overflow: hidden; color: var(--sl-primary); font-size: 12px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-/* A profile's public Giving is drawn with its figures already read, so it keeps no empty row for the XLM line. */
-.publicGiving .stats { grid-template-rows: auto; }
-.publicGiving .xlm { margin-top: 8px; }
 .xlm { grid-column: 1 / -1; align-self: end; overflow: hidden; color: var(--sl-sub); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .pair { display: flex; flex-direction: column; gap: 10px; align-self: center; margin-left: 12px; padding-left: 14px; border-left: 1px solid var(--sl-line); }
 .pair > div { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .pair strong { font-size: 17px; font-weight: 600; line-height: 22px; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
 .pair span { color: var(--sl-sub); font-size: 12px; line-height: 16px; white-space: nowrap; }
+/* A profile's public Giving is the organizer page's figures card (.figures there): the total in the middle, this month and tips
+   under it (owner, 28 Dec 2026: it read as two cards pushed together). Its figures are already read, so no line is kept empty. */
+.publicGiving { text-align: center; }
+.publicGiving .stats { grid-template: auto / minmax(0, 1fr); margin: 0; }
+.publicGiving .lead { align-items: center; padding: 14px 12px 12px; }
+.publicGiving .lead span { font-size: 14px; line-height: 20px; }
+.publicGiving .lead strong { font-size: 32px; line-height: 40px; }
+.publicGiving .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; align-self: auto; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--sl-line); }
+.publicGiving .pair > div { align-items: center; padding: 12px 6px; }
+.publicGiving .pair > div + div { border-left: 1px solid var(--sl-line); }
+.publicGiving .pair strong { font-size: 20px; line-height: 26px; }
+.publicGiving .pair span { font-size: 14px; line-height: 20px; white-space: normal; }
+.publicGiving .xlm { align-self: auto; padding: 10px 12px 0; border-top: 1px solid var(--sl-line); }
+.publicGiving .note { padding: 8px 12px 12px; font-size: 12px; line-height: 18px; }
 /* Loading keeps each figure's own line, so nothing moves when it lands. */
 .lead span:global(.sl-skel) { width: 96px; height: 14px; margin: 2px 0; border-radius: 6px; }
 .lead strong:global(.sl-skel) { width: 120px; height: 28px; margin: 4px 0; border-radius: 8px; }
