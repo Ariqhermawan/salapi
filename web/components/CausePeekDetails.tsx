@@ -36,7 +36,7 @@ const Details = memo(function Details({ cause, read, recent, comments, onOpenPag
     <span className={`${styles.bone} sl-skel`} data-head="" />{[0, 1, 2, 3, 4].map(line => <span key={line} className={`${styles.bone} sl-skel`} />)}</div>;
   // The cause page's own story in this language, never the chain text under it (lib/web-quick-story.ts).
   const story = read && localizeQuickStory(cause.id, read, locale), goesTo = story?.beneficiary ?? null, feeBps = read?.organizerFeeBps ?? null;
-  return <div className={styles.details} data-testid="cause-peek-details">
+  return <div className={styles.details} data-testid="cause-peek-details" data-phone-feed="">
     {story && <div className={styles.story}>
       <h4>{webCausesCopy(locale, "Story")}</h4>
       {storyParagraphs(story.story).map((part, index) => <p key={index}>{part.label ? <><strong>{part.label}:</strong> </> : null}{part.text}</p>)}

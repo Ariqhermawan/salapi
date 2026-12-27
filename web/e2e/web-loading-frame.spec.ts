@@ -60,23 +60,23 @@ const COVER = "https://salapi.invalid/e2e-harness-cover.jpg";
 test("a tapped cause's title, photo and organizer are on its loading frame while the server is still reading", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_first_list", "1"], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: baseURL! })));
-  // The page's first part, its loading frame, is out; the rest, which the server is still reading, waits. A server in front of
+  // The server has sent all but what it is still reading, the line with the cause's record: that waits. A server in front of
   // ours, for a route of Playwright's answers in one piece only.
   let answer!: () => void;
   let started!: () => void;
   const held = new Promise<void>(done => { answer = done; }), begun = new Promise<void>(done => { started = done; });
   const front = createServer((request, response) => {
     const up = ask(new URL(request.url!, baseURL!), { method: request.method, headers: { ...request.headers, "accept-encoding": "identity" } }, async back => {
-      const slow = request.url!.startsWith("/cause/v3-90001") && !request.headers["next-router-prefetch"];
+      const slow = request.method === "GET" && request.url!.startsWith("/cause/v3-90001") && !request.headers["next-router-prefetch"];
       if (!slow) { response.writeHead(back.statusCode!, back.headers); back.pipe(response); return; }
       // The harness page has no cover of its own: here it has the list's.
       const whole = (await text(back)).replace('"coverSrc":""', `"coverSrc":"${COVER}"`), { "content-length": _, ...headers } = back.headers;
-      const read = whole.lastIndexOf("\n", whole.indexOf('"campaign":{')) + 1;
+      const [record] = whole.match(/^.*"campaign":\{.*\n/m)!;
       response.writeHead(back.statusCode!, headers);
-      response.write(whole.slice(0, read));
+      response.write(whole.replace(record, () => ""));
       started();
       await held;
-      response.end(whole.slice(read));
+      response.end(record);
     });
     up.on("error", () => response.destroy());
     request.pipe(up);

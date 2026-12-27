@@ -103,8 +103,10 @@ export type CauseV2Display = {
 async function readCampaign(routeId: string, contractId: string, signal: AbortSignal): Promise<CauseV2Campaign | null> {
   const route = causeV2RouteId(routeId);
   const response = route && await fetch(`/api/public/${causeApiNamespace(route.key)}/${route.id}`, { credentials: "same-origin", redirect: "error", signal, headers: { Accept: "application/json" } });
-  const answer = response && response.ok ? await response.json() as { ok?: unknown; contractId?: unknown; campaign?: CauseV2Campaign } : null;
-  return answer?.ok === true && answer.contractId === contractId && answer.campaign?.id === String(route?.id) ? answer.campaign : null;
+  const answer = response && response.ok ? await response.json() as { ok?: unknown; contractId?: unknown; campaign?: CauseV2Campaign; held?: unknown } : null;
+  if (answer?.ok !== true || answer.contractId !== contractId || answer.campaign?.id !== String(route?.id)) return null;
+  // Held by an admin since the page was fetched: it takes no gift, as in the lists (lib/server/causeControls.ts listedPage).
+  return answer.held === true ? { ...answer.campaign, paused: true } : answer.campaign;
 }
 
 /**

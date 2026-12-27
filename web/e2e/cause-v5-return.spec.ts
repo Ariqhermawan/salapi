@@ -255,7 +255,7 @@ test("while it is on its way, or can't be read, nothing is offered as if it were
 // Phone check, 25 Dec 2026: on a closed or stopped cause the bar held only Save and Share, and the way to the money was two
 // swipes down. The cause's own page, with the real card and the real bar.
 const causePage = screenModules(["components/cause-v5/DonorScreen", "lib/cause-v5-give-preview"], {
-  "next/navigation": "{ useRouter: (router => () => router)({ replace(){}, push(){}, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
+  "next/navigation": "{ useRouter: (router => () => router)({ replace(){}, push(){}, prefetch(){}, refresh(){ window.refreshes = (window.refreshes ?? 0) + 1; } }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
   "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
   "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false, WebColumn: ({ children }) => children }",
   "components/cause/CauseDonorComments": "{ __esModule: true, default: () => null, CauseRowComment: () => null, useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) }",
@@ -298,6 +298,24 @@ for (const locale of LOCALES) test(`money to take back stands in the cause page'
   }
   await show("");
   await expect(bar.getByTestId("cause-v5-donate")).toBeVisible();
+});
+
+// 27 Dec 2026: the popup fetches this page before it is tapped, so refunds can open in between.
+test("refunds that opened after the page was fetched ask the server once, and the way to the money then stands in the bar", async ({ page }) => {
+  await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  await page.goto("http://cause-v5.test/cause/v5-1");
+  await page.addScriptTag({ content: `window.locale = "en";
+    ${causePage}
+    const sample = require('@/lib/cause-v5-give-preview'), stopped = sample.giveView('frozen-back'), before = { ...sample.giveView(''), routeId: stopped.routeId };
+    window.fetch = async () => new Response(JSON.stringify({ ok: true, cause: { ...stopped, page: stopped.page ?? before.page, withdrawals: stopped.withdrawals ?? [], proofs: stopped.proofs ?? [], gifts: stopped.gifts ?? [] } }));
+    const root = require('react-dom/client').createRoot(document.getElementById('root')), Page = require('@/components/cause-v5/DonorScreen').default;
+    window.show = answered => root.render(require('react').createElement(Page, { view: answered ? stopped : before, isOwner: false, now: sample.GIVE_NOW,
+      refund: answered ? { status: sample.refundStatus('frozen-back'), actions: sample.refundActions('frozen-back') } : undefined }));
+    window.show(false);` });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { refreshes?: number }).refreshes)).toBe(1);
+  await page.evaluate(() => (window as unknown as { show(answered: boolean): void }).show(true));
+  await expect(page.locator(".ctaBar").getByRole("button", { name: "Take back $20.13" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { refreshes?: number }).refreshes), "asked once").toBe(1);
 });
 
 test("the last day to take money back is a whole day before the limit, and every language counts that day", async ({ page }) => {

@@ -137,6 +137,7 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   const track = useRef<HTMLDivElement>(null);
   // Read once: the address follows the cause in view, and the track must not jump back to it mid-swipe.
   const [first] = useState(() => Math.max(0, causes.findIndex(cause => cause.id === start)));
+  const [opened] = useState(() => causes[first] && homeCauseHref(causes[first].id));
   const [at, setAt] = useState(first);
   const count = causes.length;
   const cause = causes[Math.min(at, count - 1)];
@@ -167,24 +168,26 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   useLayoutEffect(() => {
     if (!track.current || !sheet.current) return;
     if (first) track.current.scrollLeft = left(first);
-    return land.current = flyPhoto(focusBack.current(), track.current.children[first]?.querySelector<HTMLElement>("[data-peek-photo]") ?? null, sheet.current);
-  }, [first]);
+    // Reopened on another cause than the card shows (a swipe, its full page, then Back): the sheet rises alone.
+    const card = focusBack.current(), shows = card?.dataset.causeHref;
+    return land.current = flyPhoto(shows && shows !== opened ? null : card, track.current.children[first]?.querySelector<HTMLElement>("[data-peek-photo]") ?? null, sheet.current);
+  }, [first, opened]);
   useEffect(() => { if (cause) onMove?.(cause.id); }, [cause, onMove]);
   // The causes beside it are drawn once the sheet has risen, so the tap's own frame draws one cause only.
   const [risen, setRisen] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setRisen(true), OPEN_MS); return () => window.clearTimeout(timer); }, []);
   // The cause's page and Donate are one tap away: both are fetched whole, their code too, for the cause the popup stays on, so the
-  // tap opens them at once (27 Dec 2026: a second of loading frame each). Not for one that is only swiped past, and nothing with
-  // Data Saver or on a 2G/3G-class connection. Its loading frame is the first part of the page's own answer, so a tap in between
+  // tap opens them at once (27 Dec 2026: a second of loading frame each). One reached by a swipe waits a second, so a look through
+  // the row does not ask the server for every page in it; nothing with Data Saver or on a 2G/3G-class connection. Its loading frame is the first part of the page's own answer, so a tap in between
   // shows it; asked for by itself it waits for the page's title too. A guest's Donate is a way to Sign in, so only its frame is
   // fetched. What was fetched is up to five minutes old at the tap: lib/ui/useNewReads.ts.
   const [stayed, setStayed] = useState<{ on: string; signedIn: boolean } | null>(null);
-  const id = cause?.id, extras = useConnectionAllowsExtras(), ahead = extras && stayed?.on === id;
+  const id = cause?.id, tapped = at === first, extras = useConnectionAllowsExtras(), ahead = extras && stayed?.on === id;
   useEffect(() => {
     if (!id) return;
-    const timer = window.setTimeout(() => setStayed({ on: id, signedIn: hasAuthCookie() }), OPEN_MS);
+    const timer = window.setTimeout(() => setStayed({ on: id, signedIn: hasAuthCookie() }), tapped ? OPEN_MS : 1_000);
     return () => window.clearTimeout(timer);
-  }, [id]);
+  }, [id, tapped]);
   useEffect(() => { if (id && ahead) loadDonateScreen(id); }, [id, ahead]);
   useEffect(() => { if (id && ahead) loadCauseScreen(id); }, [id, ahead]);
   const close = useRef(onClose);
@@ -326,16 +329,16 @@ function PeekCause({ cause, now, photoUrl, rating, inView, arrives, begun, closi
     </div></div>}
     <div {...rise(2)}><div className={styles.funding}>
       {amounts.unit === "XLM" ? <>
-        <p className={styles.raised}><MoneyLine line={entryCopy(locale, "{amount} XLM raised", { amount: MONEY_SLOT })} value={amounts.raised} arrived={arrived} /></p>
+        <p className={styles.raised} data-waits={!arrived || undefined}><MoneyLine line={entryCopy(locale, "{amount} XLM raised", { amount: MONEY_SLOT })} value={amounts.raised} arrived={arrived} /></p>
         <p className={styles.goal}>{entryCopy(locale, "Goal {amount} XLM", { amount: amounts.goal })}</p>
       </> : <>
-        <p className={styles.raised}>{amounts.raised === null ? VALUE_UNAVAILABLE[locale] : <MoneyLine line={entryCopy(locale, "{amount} raised", { amount: MONEY_SLOT })} value={amounts.raised} arrived={arrived} />}</p>
+        <p className={styles.raised} data-waits={!arrived || undefined}>{amounts.raised === null ? VALUE_UNAVAILABLE[locale] : <MoneyLine line={entryCopy(locale, "{amount} raised", { amount: MONEY_SLOT })} value={amounts.raised} arrived={arrived} />}</p>
         {amounts.goal !== null && <p className={styles.goal}>{entryCopy(locale, "Goal {amount}", { amount: amounts.goal })}</p>}
       </>}
       <span className={styles.progress} role="img" aria-label={homeCopy(locale, "{percent} of goal").replace("{percent}", percent)}>
         <span style={{ translate: `${(arrived ? Math.min(100, progress) : 0) - 100}% 0` }} />
       </span>
-      <p className={styles.meta}><span>{deadline}</span>{donors && <><span aria-hidden="true">·</span><span>{donors}</span></>}<span className={styles.share}>{percent}</span></p>
+      <p className={styles.meta}><span><span>{deadline}</span>{donors && <>{" "}<span aria-hidden="true">·</span>{" "}<span>{donors}</span></>}</span><span className={styles.share}>{percent}</span></p>
       {causeGoalMetStillOpen(cause) && <p className={styles.meta}>{causesCopy(locale, "Goal met, still open")}</p>}
     </div></div>
     {seen && <div {...rise(3)}><CausePeekDetails cause={cause} inView={inView} closing={closing} onOpenPage={onOpenPage} /></div>}

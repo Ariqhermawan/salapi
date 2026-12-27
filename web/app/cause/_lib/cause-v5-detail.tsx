@@ -6,7 +6,7 @@ import { causeV5CancelRefund, causeV5CheckRefund, causeV5ConfirmRefund, causeV5P
 import { CauseUnread } from "@/components/CauseMissing";
 import { CauseV5DetailScreen, CauseV5GivePreview } from "@/components/cause/CauseScreens";
 import { causeV5RouteId } from "@/lib/cause-deployment";
-import type { CauseV5RefundActions } from "@/lib/cause-v5-view";
+import { causeV5Refunding, type CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeV5ToShow } from "@/lib/server/causeV5Views";
 import { currentWalletPublicKey } from "@/lib/server/userWallet";
@@ -40,7 +40,7 @@ export default async function CauseV5Detail({ id, donate }: { id: string; donate
   if (!view) notFound();
   if (view === "unread") return <CauseUnread />;
   // The contract closes a year after a stop. A withdrawal that was stopped waits for its donors longer than that.
-  const refunding = view.state === "Refunding" || view.state === "Frozen" || !!view.withdrawals?.some(out => out.stopped);
+  const refunding = causeV5Refunding(view);
   const [viewer, status] = await Promise.all([viewerRead, refunding ? causeV5RefundStatus(view.routeId) : null]);
   return <CauseV5DetailScreen key={view.routeId} view={view} isOwner={viewer === view.creator} now={serverNow()} refund={status ? { status, actions: REFUND } : undefined} />;
 }

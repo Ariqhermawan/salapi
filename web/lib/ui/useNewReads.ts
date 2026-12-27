@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 /*
  * The cause popup fetches the cause's page and Donate before they are tapped (components/CausePeek.tsx, 27 Dec 2026), and Next
  * keeps such a page for five minutes. What it says of money is trusted for this long after the server read it. The two clocks
- * may differ: then it only counts as old, and is read again.
+ * may differ: a page then mostly counts as old and is read again. On a phone whose clock runs behind, one just as old as that
+ * difference can pass for new; the server checks the balance and an open donation again before anything is sent.
  */
 const NEW_MS = 10_000;
 export const isNew = (readAt: number, now = Date.now()) => Math.abs(now - readAt) < NEW_MS;

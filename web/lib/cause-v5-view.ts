@@ -112,6 +112,10 @@ export type CauseV5PublicView = {
 };
 
 /** The organizer's saved exchange address (the last one used). Verified per organizer, address and memo together. */
+/** Donors can take money back now: the whole cause is being refunded or was stopped, or a withdrawal of it was. */
+export const causeV5Refunding = (view: Pick<CauseV5PublicView, "state" | "withdrawals">): boolean =>
+  view.state === "Refunding" || view.state === "Frozen" || !!view.withdrawals?.some(out => out.stopped);
+
 export type CauseV5Destination = {
   exchange: CauseV5Exchange;
   address: string;

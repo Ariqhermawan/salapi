@@ -298,6 +298,26 @@ test("the popup scrolls on to the story and the gifts, and the page behind stays
   expect(gap).toBeGreaterThanOrEqual(8);
 });
 
+for (const width of [320, 360]) test(`every gift in the popup names its donor and keeps its amount and time apart in Filipino (${width} px)`, async ({ page, baseURL }) => {
+  await page.setViewportSize({ width, height: 640 });
+  await catalog(page, baseURL!);
+  await page.context().addCookies([{ name: "salapi_locale", value: "tl", url: baseURL! }]);
+  const now = Math.floor(Date.now() / 1000), [key, id] = LIBRARY.route.split("-");
+  await page.route(`**/api/public/cause-campaign-${key}/recent-donations*`, route => route.fulfill({ json: { ok: true, page: { deployment: key, now: String(now), causes: [{ id, recentDonors: [5, 10, 15].map((dollars, i) => ({
+    id: String(i + 1).repeat(64), amountStroops: String(dollars * 10_000_000), createdAt: String(now - (i + 1) * 50 * 60), display: { kind: "public_handle", handle: "sintamaharani" } })) }] } } }));
+  await page.goto("/causes");
+  const card = page.locator(`[data-category-row=Education] a[href="/cause/${LIBRARY.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await tap(page, card, "photo", LIBRARY.title);
+  const rows = popup(page).locator(`${IN_VIEW} [data-testid=web-quick-recent] li`);
+  await expect(rows).toHaveCount(3);
+  for (const row of await rows.all()) {
+    await expect(row).toContainText("@sintamaharani");
+    expect(await row.evaluate(element => { const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect(), name = box("b"), money = box("em"), time = box("time");
+      return { name: name.width > 60, apart: money.right <= time.left || time.right <= money.left || money.bottom <= time.top || time.bottom <= money.top }; })).toEqual({ name: true, apart: true });
+  }
+});
+
 for (const part of ["photo", "title"] as const) test(`the popup's ${part} opens the cause's full page`, async ({ page, baseURL }) => {
   await catalog(page, baseURL!);
   await page.goto("/app");
@@ -437,7 +457,7 @@ test("Saved causes: each card opens the popup, and the bookmark only takes it of
   await page.addStyleTag({ content: `*{box-sizing:border-box}body{margin:0}.frame,#phone-layer{position:absolute;inset:0;overflow:hidden}#phone-layer{pointer-events:none}#app-content{height:100%;overflow:auto}${styles}` });
   await page.addScriptTag({ content: `${screenModules(["components/screens/PrototypeCausesScreen"], {
     ...Object.fromEntries(Object.entries(css).map(([name, file]) => [file, `{__esModule:true,default:new Proxy({},{get:(_,key)=>'${name}-'+key})}`])),
-    "next/dynamic": "{__esModule:true,default:()=>()=>null}",
+    "next/dynamic": "{__esModule:true,default:()=>()=>null}", "lib/supabase/client": "{hasAuthCookie:()=>false}",
     "next/navigation": "{useRouter:()=>({replace(){},push(){},prefetch(){}}),usePathname:()=>'/saved',useSearchParams:()=>new URLSearchParams()}",
     "@radix-ui/react-popover": "{}",
     "components/I18nProvider": "{useT:()=>({locale:'en',currency:'usd',t:text=>text})}",

@@ -112,6 +112,8 @@ Daftar suite yang dijalankan CI ada di `.github/workflows/ci.yml`.
 | Pemeriksaan di kode server dan uang tidak lepas diam-diam (nama yang tidak lagi dipakai) | lint `@typescript-eslint/no-unused-vars` di `app/**/*.ts` dan `lib/**/*.ts` |
 | Setiap `scripts/*.test.mts` dijalankan CI | `npm run test:rest` |
 | Tes tidak menyimpan daftar modul buatan tangan | `scripts/app-require.test.mts` |
+| CSS tidak membuat HP menghitung ulang gaya seluruh halaman saat satu elemen muncul (`:has()` yang bagian terakhirnya cocok dengan apa saja) | `e2e/restyle.spec.ts` |
+| Data uang di halaman yang diambil sebelum diketuk hanya dipakai selama 10 detik | `scripts/navigation-performance.test.mts`, `e2e/cause-page-ahead.spec.ts` (`lib/ui/useNewReads.ts`) |
 | Tes browser menunggu hal yang dibutuhkan, bukan `networkidle` (di Home dan Create tidak pernah tercapai) | lint `no-restricted-syntax` di `e2e/`; gantinya `awake` dan `untilSettled` (`e2e/helpers.ts`) |
 | Rahasia tidak masuk commit | hook `pre-commit`, CI `secret-scan` |
 
