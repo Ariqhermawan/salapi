@@ -4,6 +4,7 @@ import { moneyText } from "../lib/i18n/revamp-money";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault";
 import { causeCopy } from "../lib/i18n/cause-v42";
 import { balanceText } from "../lib/i18n/insufficient-balance";
+import { untilSettled } from "./helpers";
 import { moneyLine } from "./money-line";
 
 // The same spendable-balance rule on Send (/send), Disaster Vault contribute (/vault/contribute) and Cause v2 donate
@@ -30,9 +31,10 @@ async function open(page: Page, path: string, balance: keyof typeof BALANCES = "
       usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: now } } } });
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  const settled = untilSettled(page);
   await page.goto(path);
   // Type only once the screen is hydrated, so the value is not reset by hydration.
-  await page.waitForLoadState("networkidle");
+  await settled();
 }
 
 test.beforeEach(async ({ context, baseURL }) => {

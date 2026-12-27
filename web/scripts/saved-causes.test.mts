@@ -110,6 +110,14 @@ test("saved causes are bound to the verified account; guests and changed account
   assert.equal(invalid.calls.owner, 0);
 });
 
+test("the account check itself: only the signed-in account's own id passes, any other is account_changed", async () => {
+  const { verifiedAccountOwner } = appRequire({ stubs: { "@/lib/local-preview": { isLocalPreview: false }, "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/server/circlesSignup": { resolveCirclesSignupIdentity: async () => ({ status: "verified", ownerId: owner, email: "a@salapi.test", source: "account" }) },
+  } })<typeof import("../lib/server/verifiedAccountOwner.ts")>("@/lib/server/verifiedAccountOwner");
+  assert.deepEqual(plain(await verifiedAccountOwner(owner)), { ok: true, userId: owner });
+  for (const other of [owner.replace(/1$/, "2"), undefined]) assert.equal((await verifiedAccountOwner(other) as { code?: string }).code, "account_changed");
+});
+
 test("save, remove and read keep one row per cause, newest first, and stop at the limit", async () => {
   const h = server();
   assert.deepEqual(plain(await h.setSavedCause("v2-4", true, owner)), { ok: true, saved: true });

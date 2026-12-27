@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readySheet, sheetBack } from "./helpers";
+import { awake, readySheet, sheetBack } from "./helpers";
 import { signedInCreate } from "./helpers/create-session";
 import { screenModules } from "./screen-modules";
 import { webMoney } from "./web-money";
@@ -91,8 +91,9 @@ test("the settings panel on Home closes on Back and Home stays", async ({ page, 
 test("the language menu closes on Back, which gives its button the focus again", async ({ page, baseURL }) => {
   await iPhone(page);
   await page.context().addCookies([{ name: "salapi_welcome", value: "1", url: baseURL! }]);
-  await page.goto("/app", { waitUntil: "networkidle" });
+  await page.goto("/app");
   const language = page.getByTestId("home-language"), menu = page.getByTestId("home-language-menu");
+  await awake(language);
   await language.click();
   await expect(menu).toBeVisible();
   await sheetBack(page);

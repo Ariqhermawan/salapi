@@ -103,10 +103,31 @@ test("the same mistakes in their other shapes", async () => {
   assert.deepEqual(await broken("components/Shape.tsx", 'setError(answer.message); export const n = [total.toLocaleString(tag, { maximumFractionDigits: 2 }), Intl.DateTimeFormat().resolvedOptions().timeZone];'), []);
 });
 
+test("a browser test never waits for networkidle, which Create and Home never reached: 10 s lost on every open (27 Dec 2026)", async () => {
+  const rules = async (filePath: string, code: string) => (await eslint.lintText(code, { filePath }))[0].messages.map(message => message.ruleId);
+  for (const file of ["e2e/one-page-screens.spec.ts", "e2e/helpers.ts", "e2e/helpers/create-session.ts"]) {
+    for (const old of ['await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});', 'await page.goto("/app", { waitUntil: "networkidle" });'])
+      assert.deepEqual(await rules(file, old), ["no-restricted-syntax"], `${file}: ${old}`);
+    assert.deepEqual(await rules(file, 'const settled = untilSettled(page); await page.goto("/create", { waitUntil: "domcontentloaded" }); await settled();'), [], file);
+  }
+});
+
 test("the team's own pages, product names and single words stay out", async () => {
   assert.deepEqual(await broken("app/admin/page.tsx", `export const Head = () => <h1>All accounts today</h1>;`), []);
   assert.deepEqual(await broken("components/Badge.tsx", `export const Badge = () => <p title="Disaster Vault"><input placeholder="https://maps.app.goo.gl/..." />Stellar Testnet <b>USDC</b> →</p>;`), []);
   assert.deepEqual(await broken("components/I18nProvider.tsx", `localStorage.setItem(CURRENCY_PREF_KEY, choice);`), [], "the owner itself");
+});
+
+test("a name nobody reads is an error in server and money code, where it is often what a lost check left behind", async () => {
+  const severity = async (filePath: string, code: string) => (await eslint.lintText(code, { filePath }))[0].messages.filter(message => message.ruleId === "@typescript-eslint/no-unused-vars").map(message => message.severity);
+  // Checks like ours, whole and then without the part that decides.
+  const lost: [file: string, whole: string, left: string][] = [
+    ["lib/server/causeWallet.ts", "export const goes = async () => { const [cause, held] = await Promise.all([readCauseV5(), causeHeld()]); return cause?.campaign.frozenAt === null && !held; };", " && !held"],
+    ["lib/server/verifiedAccountOwner.ts", "export async function owner(expected: unknown) { const { ownerId } = await identity(); return ownerId === expected ? ownerId : null; }", " === expected ? ownerId : null"],
+    ["app/cause-v1-actions.ts", 'import { causeRaisedUnits } from "@/lib/cause-money"; export async function edit(goal: bigint) { if (goal < causeRaisedUnits(row)) return no("goal"); return save(goal); }', 'if (goal < causeRaisedUnits(row)) return no("goal"); '],
+    ["app/api/cron/usdc-grants/route.ts", "export async function GET(request: Request) { if (!allowed(request)) return refused(); return run(); }", "if (!allowed(request)) return refused(); "],
+  ];
+  for (const [file, whole, part] of lost) assert.deepEqual([await severity(file, whole), await severity(file, whole.replace(part, ""))], [[], [2]], file);
 });
 
 test("words are never drawn in the orange of borders and icons, which is 2.8 to 1 on white (25 Dec 2026)", () => {

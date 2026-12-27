@@ -65,6 +65,9 @@ const KEPT_PICTURE = [{ key: "Cache-Control", value: "public, max-age=86400, sta
 
 const nextConfig: NextConfig = {
   images: { remotePatterns: publicMediaPattern() },
+  // CI's browser parts each build the same commit whose types "web type-check" checks (.github/workflows/ci.yml). A build
+  // on Vercel always checks them itself, whatever this says.
+  typescript: { ignoreBuildErrors: process.env.SALAPI_BUILD_SKIPS_TYPES === "1" && !process.env.VERCEL_ENV },
   experimental: {
     // Restored Turbopack build artifacts shipped stale CSS in production.
     turbopackFileSystemCacheForBuild: false,

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
-import { readyBar } from "./helpers";
+import { readyBar, streamedIn } from "./helpers";
 import { screenModules } from "./screen-modules";
 
 // Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp"): on a computer with
@@ -24,7 +24,7 @@ const cutIn = (page: Page) => page.getByTestId("you-tabs").evaluate(node => [...
 test("Notifications on a computer is the web layout, with the guest state in its main column", async ({ page, baseURL }) => {
   await webOn(page, baseURL!);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/notifications");
+  await page.goto("/notifications"); await streamedIn(page);
   const web = page.locator("[data-web-notifications]");
   await expect(web).toBeVisible({ timeout: 30_000 });
   await expect(web.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
@@ -40,7 +40,7 @@ test("Notifications on a computer is the web layout, with the guest state in its
 test("a narrower window keeps the phone Notifications, and without the web version nothing changes", async ({ page, baseURL }) => {
   await webOn(page, baseURL!);
   await page.setViewportSize({ width: 900, height: 800 });
-  await page.goto("/notifications");
+  await page.goto("/notifications"); await streamedIn(page);
   await expect(page.getByRole("heading", { name: "Sign in to see notifications" }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-web-notifications]")).toBeHidden();
 

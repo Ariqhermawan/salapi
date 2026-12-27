@@ -87,7 +87,7 @@ Satu topik per PR, diff sekecil mungkin. Nama branch yang dipakai di repo: `feat
 Selalu jalankan dari `web/`:
 
 ```bash
-npx tsc --noEmit
+npx next typegen && npx tsc --noEmit   # typegen dulu: tanpa itu tipe rute tidak ikut dicek
 npm run lint                      # harus 0 error, warning boleh
 npm run test:<suite>              # suite yang terdampak, lalu semua suite CI sebelum PR
 cargo test --workspace --locked   # dari root, bila menyentuh contracts/
@@ -108,9 +108,11 @@ Daftar suite yang dijalankan CI ada di `.github/workflows/ci.yml`.
 | Setiap halaman di `app/` muat di HP pendek (4 bahasa) dan komputer kecil | `e2e/every-screen-fit.spec.ts` |
 | Tabel baru mengaktifkan RLS dan memberi grant ke `service_role` | `npm run test:rules` |
 | Rute dan berkas di peta fitur masih ada | `npm run test:rules` |
-| Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` |
+| Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` (juga di hook `pre-commit`) |
+| Pemeriksaan di kode server dan uang tidak lepas diam-diam (nama yang tidak lagi dipakai) | lint `@typescript-eslint/no-unused-vars` di `app/**/*.ts` dan `lib/**/*.ts` |
 | Setiap `scripts/*.test.mts` dijalankan CI | `npm run test:rest` |
 | Tes tidak menyimpan daftar modul buatan tangan | `scripts/app-require.test.mts` |
+| Tes browser menunggu hal yang dibutuhkan, bukan `networkidle` (di Home dan Create tidak pernah tercapai) | lint `no-restricted-syntax` di `e2e/`; gantinya `awake` dan `untilSettled` (`e2e/helpers.ts`) |
 | Rahasia tidak masuk commit | hook `pre-commit`, CI `secret-scan` |
 
 Jebakan tes yang sering muncul:
@@ -133,13 +135,13 @@ Isi PR: **What** dan **Why**, **Tested** (perintah dan hasilnya), **Not checked*
 
 ### 3.6 CI dan merge
 
-CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan base-nya) dan untuk setiap push ke `main`. Commit baru di PR yang sama membatalkan putaran lama. Branch tanpa PR, atau PR yang sedang konflik dengan `main`, tidak mendapat CI:
+CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan base-nya). Commit baru di PR yang sama membatalkan putaran lama. Branch tanpa PR, PR ke branch selain `main`, atau PR yang sedang konflik dengan `main` tidak mendapat CI; PR yang base-nya dipindah ke `main` baru dites pada commit berikutnya:
 
 | Check | Isi |
 |---|---|
 | `cargo test + WASM build` | Tes semua kontrak (D3, D4, D5 recurring, disaster v4, arisan) dan build WASM |
-| `web type-check` | `tsc`, lint, dan semua suite unit |
-| `web E2E (local)` | Playwright terhadap build Production lokal, dibagi enam (`1/6` sampai `6/6`); hijau hanya kalau keenamnya hijau |
+| `web type-check` | `next typegen` dan `tsc`, lint, dan semua suite unit |
+| `web E2E (local)` | Playwright terhadap build Production lokal, dibagi menurut daftar `shard` di `ci.yml`; hijau hanya kalau semua bagian hijau |
 | `money-path-integrity` | Pemindai jalur uang dan tes konversi |
 | `secret-scan` | Aturan `pre-commit` untuk setiap commit di PR |
 | `Vercel` | Preview deployment |
@@ -151,7 +153,7 @@ gh run list --branch <branch> --limit 3           # ambil ID run CI
 gh run watch <run-id> --exit-status
 ```
 
-`main` dikunci di GitHub: merge ditolak, juga untuk admin, sampai check di atas (kecuali `Vercel`) hijau dan branch memuat ujung `main`. Karena itu jangan pakai `[skip ci]` di PR. Jangan melonggarkan kuncinya tanpa Ariq.
+`main` dikunci di GitHub: merge ditolak, juga untuk admin, sampai check di atas (kecuali `Vercel`) hijau dan branch memuat ujung `main`. Karena itu jangan pakai `[skip ci]` di PR. Jangan melonggarkan kuncinya tanpa Ariq. Jangan memberi `if` pada job di `ci.yml`: GitHub menghitung job yang dilewati sebagai lulus.
 
 Merge hanya kalau:
 
@@ -175,7 +177,7 @@ gh api "repos/Ariqhermawan/salapi/deployments/<id>/statuses?per_page=1" --jq '.[
 
 Lalu:
 
-1. Pantau CI `main` untuk merge commit sampai selesai. Kalau merah, perbaiki lewat PR baru.
+1. Pantau workflow `Main` untuk merge commit sampai selesai (`gh run list --workflow main.yml --limit 1`). Isinya hanya `secret-scan`, karena berkas yang masuk sama persis dengan yang sudah lulus di PR; seluruh CI jalan lagi di sana kalau itu tidak terbukti atau `web/package-lock.json` berubah. Kalau merah, perbaiki lewat PR baru.
 2. Workflow `E2E` (Playwright terhadap salapi.app) berjalan otomatis setelah deploy Production. Cek hasilnya.
 3. Buka setiap layar yang terdampak di salapi.app, di lebar mobile, dan pastikan perilakunya benar. Cek API publik yang relevan.
 4. Untuk file statis yang berubah, cocokkan ukuran atau hash file di salapi.app dengan isi commit. Untuk perubahan PWA, pastikan `sw.js` menunjukkan versi baru.

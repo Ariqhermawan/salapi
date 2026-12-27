@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
 type Config = {
+  typescript: { ignoreBuildErrors: boolean };
   headers(): Promise<{ source: string; headers: { key: string; value: string }[] }[]>;
   rewrites(): Promise<{ beforeFiles: { source: string; destination: string }[]; afterFiles: unknown[]; fallback: unknown[] }>;
 };
@@ -50,6 +51,14 @@ for (const vercelEnv of [undefined, "preview", "development"] as const) {
     assert.ok(loadConfig({ NODE_ENV: "production", VERCEL_ENV: vercelEnv, NEXT_PUBLIC_LOCAL_PREVIEW: "1" }));
   });
 }
+
+test("only a build outside Vercel can skip the types, and CI then checks them, those of routes included", () => {
+  const skips = (env: Record<string, string>) => loadConfig({ NODE_ENV: "production", ...env }).typescript.ignoreBuildErrors;
+  assert.equal(skips({}), false);
+  assert.equal(skips({ SALAPI_BUILD_SKIPS_TYPES: "1" }), true);
+  for (const VERCEL_ENV of ["production", "preview", "development"]) assert.equal(skips({ SALAPI_BUILD_SKIPS_TYPES: "1", VERCEL_ENV }), false, VERCEL_ENV);
+  assert.match(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"), /^ +run: npx next typegen && npx tsc --noEmit$/m);
+});
 
 test("Preview keeps the app at root and preserves landing security headers and route", async () => {
   const config = loadConfig({ NODE_ENV: "production", NEXT_PUBLIC_LOCAL_PREVIEW: "1" });

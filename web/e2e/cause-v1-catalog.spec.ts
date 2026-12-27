@@ -201,15 +201,17 @@ test("live Causes includes a published v2 cause and opens its v2 detail route", 
 });
 
 test("an invalid live catalog fails closed and can be retried", async ({ page }) => {
+  // Read just now: an older answer is asked for once more (lib/catalog-fresh.ts), and here every request counts.
+  const now = String(Math.floor(Date.now() / 1000));
   let requests = 0;
   await page.route("**/api/public/cause-campaign-v1/catalog*", route => {
     requests += 1;
     return route.fulfill({ status: requests === 1 ? 503 : 200, json: requests === 1
       ? { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }
-      : { ok: true, page: { contractId, now: "1800000000", nextBefore: null, trendingAsOf: null, causes: [] } } });
+      : { ok: true, page: { contractId, now, nextBefore: null, trendingAsOf: null, causes: [] } } });
   });
   await page.route("**/api/public/cause-campaign-v2/catalog*", route => route.fulfill({ json: {
-    ok: true, page: { contractId, now: "1800000000", nextOffset: null, causes: [] },
+    ok: true, page: { contractId, now, nextOffset: null, causes: [] },
   } }));
   await page.route("**/api/market-prices", route => route.fulfill({ json: {
     status: "unavailable", source: "CoinGecko", reason: "provider-unavailable",

@@ -37,12 +37,17 @@ const eslintConfig = defineConfig([
     rules: { "salapi/setting-owner": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.ts"], ignores: teamOnly, plugins: { salapi },
     rules: { "salapi/raw-error-text": "error", "salapi/date-time-zone": "error", "salapi/unread-as-empty": "error" } },
+  // Server and money code (actions, routes, lib): a check that was taken out often leaves the name it read behind.
+  { files: ["app/**/*.ts", "lib/**/*.ts"], rules: { "@typescript-eslint/no-unused-vars": "error" } },
   // Also on the team's pages: Sprint 2 settlement sends real Testnet USDC.
   { files: ["app/**/*.tsx", "components/**/*.tsx"], plugins: { salapi }, rules: { "salapi/unguarded-confirm": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"], ignores: teamOnly, rules: {
     "no-restricted-globals": ["error", ...windowScroll.map(name => ({ name, message: scrollMessage }))],
     "no-restricted-properties": ["error", ...windowScroll.map(property => ({ object: "window", property, message: scrollMessage }))],
   } },
+  // Some screens never reach it: the app leaves the text of a refused answer unread, and Chromium keeps such a request open.
+  { files: ["e2e/**/*.ts"], rules: { "no-restricted-syntax": ["error", { selector: 'Literal[value="networkidle"]',
+    message: "Wait for what the test needs: an element, awake(locator), or untilSettled(page) for a finished screen (e2e/helpers.ts)." }] } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

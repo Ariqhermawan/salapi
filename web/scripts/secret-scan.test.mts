@@ -172,6 +172,41 @@ test("text that only names the variables, public keys, this test and the hook it
   clean(repo, { "leak.txt": null, "stay.txt": "a\nb\n" }); // taking a secret out is not adding one
 });
 
+test("a commit that touches web/ also passes the money check, a missing node is said and stops nothing, and CI's call never runs it", () => {
+  const repo = newRepo("money"), script = join(repo.dir, "web", "scripts", "check-money-path.mjs");
+  mkdirSync(join(repo.dir, "web", "scripts"), { recursive: true });
+  const check = (code: number) => writeFileSync(script, `console.error("the money check ran"); process.exit(${code});\n`);
+  // As `git commit` starts it (the hook's own folder), with what is on the PATH.
+  const commit = (files: Files, extra: Env = {}) => {
+    const before = repo.head();
+    repo.stage(files);
+    const { status, output } = run("git", ["-c", `core.hooksPath=${hooks}`, "commit", "-m", "work"], repo.dir, extra);
+    return { status, output, ran: output.includes("the money check ran"), landed: repo.head() !== before };
+  };
+  check(1);
+  const bad = commit({ "web/a.ts": "a\n" });
+  assert.deepEqual([bad.status, bad.ran, bad.landed], [1, true, false], bad.output);
+  assert.match(bad.output, /BLOCKED: the money check/);
+  assertClean(repo.range(ROOT, repo.commit({ "web/a.ts": "b\n" })));
+  const outside = commit({ "docs/a.md": "a\n", "website.txt": "a\n" });
+  assert.deepEqual([outside.status, outside.ran, outside.landed], [0, false, true], outside.output);
+  const gone = commit({ "web/a.ts": null });
+  assert.deepEqual([gone.status, gone.ran], [1, true], "a file taken out of web/ counts");
+  check(0);
+  const good = commit({ "web/b.ts": "b\n" });
+  assert.deepEqual([good.status, good.ran, good.landed], [0, true, true], good.output);
+
+  check(1);
+  const bin = join(temp, "bin-node");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "node"), "#!/bin/sh\nexit 127\n"); // what the shell itself answers without a node
+  chmodSync(join(bin, "node"), 0o755);
+  const PATH = [bin, env.PATH ?? env.Path ?? ""].join(delimiter);
+  const without = commit({ "web/c.ts": "c\n" }, { PATH, Path: PATH });
+  assert.deepEqual([without.status, without.ran, without.landed], [0, false, true], without.output);
+  assert.match(without.output, /NOT checked here/);
+});
+
 test("odd file names are read and named", () => {
   const names = ["with space.txt", "[slug]/page.tsx", ":(top)magic.txt", "*.glob", "-dash.txt", "naïve-日本.txt", " b/ b/x.txt", 'quote".txt', "tab\there.txt"];
   const shown = (name: string) => (/["\t]/.test(name) ? JSON.stringify(name) : name); // git quotes these two itself

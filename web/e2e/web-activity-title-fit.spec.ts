@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { streamedIn } from "./helpers";
 import { screenModules } from "./screen-modules";
 
 // The web version's Activity table: a cause's title ends before its photo at every window width and in every language. The
@@ -110,7 +111,7 @@ test("web Activity: Public proof's rows fill the page side by side", async ({ pa
   await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
   for (const [width, across] of [[1024, 2], [1440, 3], [1536, 3]]) {
     await page.setViewportSize({ width, height: 709 });
-    await page.goto("/activity?tab=proof");
+    await page.goto("/activity?tab=proof"); await streamedIn(page);
     const rows = page.getByRole("tabpanel", { name: "Public proof" }).getByRole("listitem");
     await expect(rows).toHaveCount(3);
     const at = await rows.evaluateAll(items => items.map(item => item.getBoundingClientRect()).map(({ left, top, right }) => ({ left, top, right })));

@@ -5,7 +5,7 @@ import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
 import { OWN_KEY_ONLY } from "../lib/passkey-wallet";
 import { REFERRAL_HIDDEN } from "../lib/referral";
-import { readyDonate } from "./helpers";
+import { readyDonate, untilSettled } from "./helpers";
 
 // A screen the source designs as one page never scrolls (owner decision, docs/product/plan-v42.md "Motion dan layar
 // tampil utuh", 10 Dec 2026). Such a screen marks its root `data-one-page`, and its drawings give way first
@@ -88,6 +88,7 @@ async function onePage(scope: Scope): Promise<string> {
 
 /** Opens a screen and waits for it to settle: its data read (a guest's state, Create's session), fonts in. */
 async function open(page: Page, scope: Scope, route: Route, locale: Locale, landing: boolean, draft = false) {
+  const settled = untilSettled(page);
   if (landing) {
     // A new hash alone would keep the landing and the previous screen in its phone: load the landing afresh.
     await page.goto("about:blank");
@@ -106,8 +107,7 @@ async function open(page: Page, scope: Scope, route: Route, locale: Locale, land
     if (!draft) await expect(scope.locator("#app-content header").getByRole("button", { name: causeOrganizerCopy(locale)("Continue draft") }),
       "no started draft, no offer").toHaveCount(0);
   }
-  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-  await expect.poll(() => scope.locator("body").evaluate(async () => { await document.fonts.ready; return true; }).catch(() => false)).toBe(true);
+  await settled(scope);
 }
 
 for (const { locale, size } of CASES) {
@@ -182,11 +182,11 @@ async function openStep(page: Page, baseURL: string, step: number, locale: Local
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL }]);
   await signedInCreate(page);
+  const settled = untilSettled(page);
   await page.goto(`/create?step=${step}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
   const next = page.getByRole("button", { name: causeOrganizerCopy(locale)("Continue"), exact: true });
   await expect(next).toBeEnabled({ timeout: 30_000 });
-  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settled();
   return next;
 }
 

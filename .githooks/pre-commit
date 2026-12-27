@@ -6,6 +6,8 @@
 #   bash .githooks/pre-commit <base> <head>  every commit in base..head, one by one, as CI does.
 #                                            A base of only zeros means "all history up to head".
 #
+# As the commit hook it then runs the money check too (web/scripts/check-money-path.mjs) when web/ is staged. CI has a job for that.
+#
 # Exit 0 = scanned and clean, 1 = something was found, 2 = could not scan (never treated as clean).
 # Output names the file, the commit and the kind, never the line: CI logs are public too.
 #
@@ -166,6 +168,23 @@ check 'base64 key assigned to WALLET_ENC_KEY' "$RE_WALLET"
 check 'provider token (Supabase, Telegram or Resend)' "$RE_PROVIDER"
 check 'long literal assigned to a SECRET / API_KEY / PRIVATE_KEY / ROLE_KEY name' "$RE_NAMED"
 
+# Money must not pass through floating point. The script reads the files on disk, staged or not. A repo without it has
+# no money path. Without node (127, or 126 when it cannot start) the commit goes on, and that is said: CI checks it again.
+money_path() {
+	script="$(git rev-parse --show-cdup)web/scripts/check-money-path.mjs"
+	[ -f "$script" ] || return 0
+	git diff --cached --quiet --no-ext-diff -- :/web && return 0
+	node "$script" > /dev/null
+	case $? in
+	0) echo 'pre-commit: no floating point in the money files on disk.' ;;
+	126 | 127) echo 'pre-commit: node did not start, so the money path was NOT checked here. CI checks it.' >&2 ;;
+	*)
+		echo 'BLOCKED: the money check above failed on the files on disk, staged or not (web/scripts/check-money-path.mjs)' >&2
+		return 1
+		;;
+	esac
+}
+
 # --- verdict --------------------------------------------------------------------
 : > "$tmp/report" || die 'cannot write the report'
 while IFS='	' read -r commit path kind; do
@@ -179,6 +198,7 @@ done < "$tmp/found" || die 'cannot read the findings'
 if [ ! -s "$tmp/report" ]; then
 	if [ -z "$range" ]; then
 		echo 'pre-commit: no staged secrets or dotenv files detected.'
+		money_path || exit 1
 	else
 		echo "secret scan: no secrets or dotenv files added in $commits commit(s)."
 	fi
