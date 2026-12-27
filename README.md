@@ -118,7 +118,21 @@ platforms.
 
 ## Who holds the keys
 
-Salapi is moving to **non-custodial wallets**, built with [Turnkey](https://www.turnkey.com).
+<a href="docs/how-it-works.md#wallets-on-mainnet"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-key-still.webp"><img src="docs/readme/highlight-key.webp" width="400" align="right" alt="A drawing of the plan. For now, Salapi keeps your key. Before Mainnet the switch Turnkey wallets goes on, the key moves to its owner, and she approves a 5 dollar payment with her fingerprint. Salapi pays the network fee."></picture></a>
+
+Today, on Testnet, Salapi's server holds your wallet key. It signs a payment after
+you confirm it in the app.
+
+**Before Mainnet, we will switch on wallets that only you can sign with.** They are
+built with [Turnkey](https://www.turnkey.com). You approve each payment with your
+fingerprint, your face or your screen lock. Your address stays the same, and Salapi
+still pays the XLM.
+
+The code for sending, donating and withdrawing USDC is ready ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
+[#583](https://github.com/Ariqhermawan/salapi/pull/583), [#740](https://github.com/Ariqhermawan/salapi/pull/740)).
+It is not open to users yet.
+
+<br clear="all">
 
 | | Today, on Testnet | The plan for Mainnet |
 |---|---|---|
@@ -142,10 +156,8 @@ flowchart TD
 The fee bump wraps a transaction you have already signed. It pays the fee and
 cannot change what is inside, so Salapi can cover the XLM without holding your key.
 
-**Where it stands:** built for sending, donating and withdrawing USDC ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
-[#583](https://github.com/Ariqhermawan/salapi/pull/583), [#740](https://github.com/Ariqhermawan/salapi/pull/740)),
-and not open to users yet. Running a cause is not covered so far, and Salapi would still hold the key
-that approves cause payouts. [The details](docs/how-it-works.md#wallets-on-mainnet).
+**Not covered yet:** running a cause. Salapi would also still hold the key that approves
+cause payouts. [The details](docs/how-it-works.md#wallets-on-mainnet).
 
 ## See it in the app
 
@@ -194,7 +206,7 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
 | Add money and withdraw in a local currency through the [Stellar test anchor](https://testanchor.stellar.org) (SEP-24). The USDC moves on Testnet, the bank side is simulated | Live on Testnet |
 | Add money and cash out with real GCash, QRIS, bank or card payments | Not connected yet |
-| [Non-custodial wallets](#who-holds-the-keys) | Built for sending, donating and withdrawing USDC. Not open to users yet |
+| [Non-custodial wallets](#who-holds-the-keys) | Built for sending, donating and withdrawing USDC. Not open to users yet. We switch them on before Mainnet |
 | Mainnet | Planned |
 
 ## Why Stellar
@@ -216,11 +228,13 @@ Salapi existed before this hackathon: sending USDC by `@username`, network fees 
 | One fixed 2% fee on new causes and profile tips, all of it to Salapi. The tip router was deployed again for it | [#707](https://github.com/Ariqhermawan/salapi/pull/707), [#727](https://github.com/Ariqhermawan/salapi/pull/727), [#745](https://github.com/Ariqhermawan/salapi/pull/745) |
 | Payout safety: a report or a Salapi admin can put a cause's payouts on hold, older causes wait 24 hours after the third rating, a stopped cause's unsent withdrawal goes back to its donors, and each wallet has a daily limit on the network fees Salapi pays | [#662](https://github.com/Ariqhermawan/salapi/pull/662), [#666](https://github.com/Ariqhermawan/salapi/pull/666), [#710](https://github.com/Ariqhermawan/salapi/pull/710), [#724](https://github.com/Ariqhermawan/salapi/pull/724), [#760](https://github.com/Ariqhermawan/salapi/pull/760) |
 | A daily job that extends the contracts' lifetime on Stellar before they expire | [#472](https://github.com/Ariqhermawan/salapi/pull/472) |
-| More for organizers on Cause v5: change the exchange address while money still waits, send the fee and tips on to that address (a practice account on Testnet), pause, hide or end a cause | [#714](https://github.com/Ariqhermawan/salapi/pull/714), [#719](https://github.com/Ariqhermawan/salapi/pull/719), [#718](https://github.com/Ariqhermawan/salapi/pull/718) |
+| More for organizers on Cause v5: change the exchange address while money still waits, send the fee and tips on to that address (a practice account on Testnet), pause, hide or end a cause, and correct a new one in its first 15 minutes | [#714](https://github.com/Ariqhermawan/salapi/pull/714), [#719](https://github.com/Ariqhermawan/salapi/pull/719), [#718](https://github.com/Ariqhermawan/salapi/pull/718), [#780](https://github.com/Ariqhermawan/salapi/pull/780) |
 | Money history for each cause since Cause v2: every withdrawal that arrived, with its proof photos, also on the organizer's public profile | [#726](https://github.com/Ariqhermawan/salapi/pull/726) |
 | A real ID and selfie check for organizers, with Didit | [#557](https://github.com/Ariqhermawan/salapi/pull/557), [#739](https://github.com/Ariqhermawan/salapi/pull/739) |
 | Donate on one screen, each fee explained, amounts in local currency | [#584](https://github.com/Ariqhermawan/salapi/pull/584), [#585](https://github.com/Ariqhermawan/salapi/pull/585), [#684](https://github.com/Ariqhermawan/salapi/pull/684) |
 | Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
+| A calmer phone app: a cause opens in a popup with all its photos, Activity is one list with each tip inside its gift, people can be tapped to see their profile, and Back is quick | [#777](https://github.com/Ariqhermawan/salapi/pull/777), [#785](https://github.com/Ariqhermawan/salapi/pull/785), [#786](https://github.com/Ariqhermawan/salapi/pull/786), [#788](https://github.com/Ariqhermawan/salapi/pull/788) |
+| Clearer when something fails: a transfer with an unknown result is not paid a second time, data that could not be read is not shown as empty, and a withdrawal that failed after the USDC left stays in sight | [#778](https://github.com/Ariqhermawan/salapi/pull/778), [#779](https://github.com/Ariqhermawan/salapi/pull/779) |
 | Checks that stop repeated mistakes and leaked secrets | [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
 Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`
@@ -238,7 +252,7 @@ The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 
 1. Connect real local cash in and out through a licensed partner, in place of the Stellar test anchor.
 2. Get an independent security review of the contracts.
-3. Open [the non-custodial wallet](#who-holds-the-keys) to everyone.
+3. Switch on [the wallet only you can sign with](#who-holds-the-keys) for everyone.
 4. Run a small Mainnet pilot, once lawyers confirm what it needs in Indonesia and the Philippines.
 
 ## Run it locally
