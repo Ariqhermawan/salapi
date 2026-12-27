@@ -37,6 +37,8 @@ const eslintConfig = defineConfig([
     rules: { "salapi/setting-owner": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.ts"], ignores: teamOnly, plugins: { salapi },
     rules: { "salapi/raw-error-text": "error", "salapi/date-time-zone": "error", "salapi/unread-as-empty": "error" } },
+  // Server and money code (actions, routes, lib): a check that was taken out often leaves the name it read behind.
+  { files: ["app/**/*.ts", "lib/**/*.ts"], rules: { "@typescript-eslint/no-unused-vars": "error" } },
   // Also on the team's pages: Sprint 2 settlement sends real Testnet USDC.
   { files: ["app/**/*.tsx", "components/**/*.tsx"], plugins: { salapi }, rules: { "salapi/unguarded-confirm": "error" } },
   { files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"], ignores: teamOnly, rules: {
