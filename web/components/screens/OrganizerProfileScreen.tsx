@@ -348,6 +348,7 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
   const [legacyClock, setLegacyClock] = useState("0");
   const [legacyLoading, setLegacyLoading] = useState(false);
   const [legacyError, setLegacyError] = useState(false);
+  const [legacyRead, setLegacyRead] = useState(false);
   const [shown, setShown] = useState(0);
   // Follows belong to the signed-in account (organizer_follows); the profile shows only the count. The preview has
   // no account behind it, so its Follow changes the button and nothing else.
@@ -390,6 +391,7 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
       for (const item of result.campaigns) if (item.config.creator === address && !found.some(existing => existing.id === item.id)) found.push(item);
       setLegacyClock(result.now);
       setLegacy(found);
+      setLegacyRead(true);
     } catch {
       if (!signal?.aborted) setLegacyError(true);
     } finally {
@@ -496,7 +498,7 @@ export default function OrganizerProfileScreen({ handle, address: named, preview
   const hasData = preview || Boolean(profile) || legacy.length > 0;
   // What the profile holds decides, once it is read: an account none of whose causes show any more is a donor's page, and one
   // that has since made its first cause an organizer's.
-  const donor = causes.length === 0 && (noCause || (hasData && !preview && !profile?.degraded && !legacyLoading && !legacyError));
+  const donor = causes.length === 0 && (noCause || (hasData && !preview && !profile?.degraded && legacyRead));
   const loading = address ? organizer === null : pending;
   // What replaces a shimmer arrives with the blur-fade the app's other screens use (sl-arrive); a page drawn whole at once
   // (this tab read it before) does not play it.

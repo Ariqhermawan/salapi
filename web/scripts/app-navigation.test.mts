@@ -190,6 +190,33 @@ test("Home is the ground floor: Back from Home never reopens a screen left long 
   end();
 });
 
+// Review of 28 Dec 2026: stepping down to a Home that an earlier page load drew loads Home anew, and the tab tapped was lost with the page.
+test("after a page was loaded anew (an update, a stalled tap) the first tab is added on top, and a tap on Home still goes down to it", () => {
+  const context = fakeWindow("/app"); const first = context.tracker(); const stop = first.start(); commit(context, first);
+  navigate(context, first, "/causes"); stop();
+  const tracker = context.tracker(), end = tracker.start(); commit(context, tracker);
+  const pushed: string[] = [];
+  const tap = (path: string) => tracker.openTab(path, () => { pushed.push(path); navigate(context, tracker, path); });
+  tap("/activity");
+  assert.deepEqual([pushed, context.win.location.pathname, ...tracker.ancestors()], [["/activity"], "/activity", "/causes", "/app"]);
+  tap("/app");
+  assert.deepEqual([pushed, context.win.location.pathname, ...tracker.ancestors()], [["/activity"], "/app"]);
+  end();
+});
+
+test("a screen first drawn knows whether the tab bar brings it back further down, before the address is its own", () => {
+  const context = fakeWindow("/app"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  const drawn: boolean[] = [];
+  const tap = (path: string) => tracker.openTab(path, () => { drawn.push(tracker.isReturn(path)); navigate(context, tracker, path); });
+  tap("/causes"); context.document.scroll(700);
+  tap("/app"); commit(context, tracker);
+  assert.equal(tracker.isReturn(), true, "Home, stepped down to");
+  tap("/causes"); context.document.scroll(0);
+  tap("/activity"); tap("/causes");
+  assert.deepEqual(drawn, [false, true, false, false], "left at 700, then at its top");
+  stop();
+});
+
 test("only Back, Forward and a reload count as a return; a new screen or a restarted tracker does not", () => {
   const context = fakeWindow(); const tracker = context.tracker(); let stop = tracker.start();
   assert.equal(tracker.isReturn(), false, "a link opened in a new page");

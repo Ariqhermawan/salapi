@@ -233,6 +233,8 @@ test("Tab goes round inside the popup, and Close takes a whole fingertip", async
   await expect(card).toBeVisible({ timeout: 30_000 });
   await card.click();
   await expect(inView(page)).toHaveText(LAMPS.title);
+  // The title stands in the tap's own frame; the focus follows in the next one.
+  await expect.poll(() => popup(page).evaluate(sheet => sheet.contains(document.activeElement))).toBe(true);
   const stops = async (key: string) => {
     const seen: string[] = [];
     for (let n = 0; n < 14; n++) {

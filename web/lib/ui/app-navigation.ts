@@ -172,6 +172,8 @@ export function createAppNavigationTracker(win: Window) {
   // with a query, as the bar opens a tab without one.
   const places = new Map<string, number>();
   let tab: string | null = null;
+  /** Entries this document has shown. A step to any other loads a page anew, and what was to happen after it is lost with this one. */
+  const shown = new Set<string>();
   function rememberScroll() {
     const current = trusted();
     if (!current || current !== active || pending) return;
@@ -182,6 +184,7 @@ export function createAppNavigationTracker(win: Window) {
     claimedBack = null;
     returned = restore;
     active = entry;
+    if (entry) shown.add(entry.id);
     keep();
     pending = entry ? { entry: entry.id, top: restore ? entry.scroll : 0, restore } : null;
     revision++;
@@ -277,7 +280,8 @@ export function createAppNavigationTracker(win: Window) {
     /** The tab bar opens `path`: a tab already visited comes back at the place it was left. Home is the ground floor, as in
      *  a phone's own apps: a tap on it goes back down to it, and any other tab stands right on it, so Back from a tab is Home
      *  and Back from Home leaves the app. A tap used to add one more screen, so Back from Home reopened a profile left long
-     *  before (owner, 28 Dec 2026). With no Home behind this screen (a shared link) the tab is added as before.
+     *  before (owner, 28 Dec 2026). With no Home behind this screen (a shared link), or one of a page loaded before this one
+     *  (an update, a stalled tap), the tab is added as before.
      *  `keep`: the web version on a computer, where Back walks the pages as every website's does. */
     openTab(path: string, push: () => void, keep = false) {
       if (claimedBack !== null || below) return;
@@ -286,6 +290,7 @@ export function createAppNavigationTracker(win: Window) {
       const floor = keep ? -1 : chain.findLastIndex((entry, at) => at > 0 && entry.pathname === "/app");
       if (floor < 0) { tab = path; push(); return; }
       const steps = this.stepsBack(floor), home = chain[floor];
+      if (path !== home.pathname && !shown.has(home.id)) { tab = path; push(); return; }
       if (path === home.pathname) {
         home.scroll = places.get(path) ?? home.scroll;
         claimedBack = chain[0].id;
@@ -347,8 +352,10 @@ export function createAppNavigationTracker(win: Window) {
       if (!entry || pending?.entry !== entry.id) return null;
       const plan = pending; pending = null; return plan;
     },
-    /** Whether this screen came from Back, Forward or a reload, so the reader's own place wins over a link's target. */
-    isReturn() { return returned; },
+    /** Whether this screen came from Back, Forward or a reload, so the reader's own place wins over a link's target.
+     *  `path`: asked while the screen of that path is first drawn. One a tap opens is drawn before the address is its own,
+     *  and it is a return only where the tab bar brings it back to a place further down. */
+    isReturn(path?: string) { return path && path !== win.location.pathname ? tab === path && (places.get(path) ?? 0) > 0 : returned; },
     entrySnapshot() { return active ? `${active.id}:${revision}` : ""; },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     viewSnapshot(key: string) { return VIEW_KEYS.has(key) ? trusted()?.views[key] ?? "" : ""; },
@@ -372,7 +379,7 @@ export function claimAppBack(): AppBackDecision { return clientTracker()?.claimB
 export function openTab(path: string, push: () => void, keep?: boolean) { const at = clientTracker(); if (at) at.openTab(path, push, keep); else push(); }
 export function replaceAppView(url: string) { if (clientTracker()) clientTracker()!.replaceView(url); else window.history.replaceState(null, "", url); }
 export function commitAppNavigation(pathname: string, query: string) { return clientTracker()?.commit(pathname, query) ?? null; }
-export function isReturnNavigation() { return clientTracker()?.isReturn() ?? false; }
+export function isReturnNavigation(path?: string) { return clientTracker()?.isReturn(path) ?? false; }
 export function getNavigationEntrySnapshot() { return clientTracker()?.entrySnapshot() ?? ""; }
 export function getNavigationViewStateSnapshot(key: string) { return clientTracker()?.viewSnapshot(key) ?? ""; }
 export function subscribeNavigationViewState(listener: () => void) { return clientTracker()?.subscribe(listener) ?? (() => {}); }

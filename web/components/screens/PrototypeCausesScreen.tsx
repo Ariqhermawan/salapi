@@ -680,9 +680,9 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const rows = !savedOnly && !showGrid ? browseCauseRows(shown, categories) : [];
   const spot = !savedOnly && !categorySlugParam && key ? scrollSpots.get(key) : undefined;
   const savedReady = savedCauseList.status === "ready";
-  const [landed, setLanded] = useState(isReturnNavigation);
-  // A page the server drew keeps every row it came with.
+  // A page the server drew keeps every row it came with, and its photos further down come once it answers taps.
   const [tapped] = useState(useSyncExternalStore(noSubscription, () => true, () => false));
+  const [landed, setLanded] = useState(() => tapped && isReturnNavigation(pathname));
   useEffect(() => {
     if (landed) return;
     const timer = setTimeout(() => startTransition(() => setLanded(true)), LANDED_MS);
