@@ -784,9 +784,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs],[data-web-notifications],[data-web-saved],[data-web-settings],[data-web-learn],[data-web-legal]) ~ * { display:none; }
   /* A link that points at nothing (page, cause, Manage, organizer, NGO, receipt) is one card in the middle of the window,
      the phone's screen inside it: Back and the title, the drawing, one line and the way on. */
-  html[data-view="web"] :has(> [data-web-missing]) { display:grid; min-height:100dvh; place-items:center; }
+  html[data-view="web"] :has(> [data-web-missing]) { display:grid; box-sizing:border-box; min-height:var(--web-missing-height, 100dvh); padding-top:var(--web-missing-top, 0px); place-items:center; }
   /* Under the menu, whose foot is 78 px down: the same room as a receipt's card (it slid under the menu on a window 657 px tall). */
-  html[data-view="web"] .sl-main:has(~ .sl-tabbar) :has(> [data-web-missing]) { box-sizing:border-box; min-height:calc(100dvh - 32px); padding-top:92px; }
+  html[data-view="web"] .sl-main:has(~ .sl-tabbar) { --web-missing-height:calc(100dvh - 32px); --web-missing-top:92px; }
   html[data-view="web"] [data-web-missing] { box-sizing:border-box; width:min(560px, 100% - 64px); min-height:0; padding:24px 32px 48px; border-radius:24px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
   html[data-view="web"] [data-web-missing] > header { position:static; background:none; backdrop-filter:none; }
   html[data-view="web"] [data-web-missing] > section { min-height:0; padding:24px 4px 0; border:0; background:none; box-shadow:none; text-align:center; }
@@ -890,4 +890,7 @@ html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::af
 .sl-main:has([data-welcome]) { position:static; overflow:hidden; }
 [data-welcome] ~ * { visibility:hidden; content-visibility:hidden; }
 .sl-app-frame:has([data-welcome])::before { background-image:none; }
-.sl-app-frame:has([data-welcome]) > :not(main, #phone-layer) { visibility:hidden; }
+/* Said through the frame's own property. As one rule, `:has(…) > :not(…)` can match any element, so the browser restyled the whole
+   page for every element added anywhere, on every screen (27 Dec 2026; e2e/restyle.spec.ts). */
+.sl-app-frame:has([data-welcome]) { --sl-frame-parts:hidden; }
+.sl-app-frame > :not(main, #phone-layer) { visibility:var(--sl-frame-parts, inherit); }

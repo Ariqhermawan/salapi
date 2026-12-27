@@ -58,6 +58,7 @@ import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
+import { useNewest } from "@/lib/ui/useNewReads";
 import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
 import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import styles from "@/components/cause/CauseSource.module.css";
@@ -98,13 +99,21 @@ export type CauseV2Display = {
   partner?: CausePartner | null;
 };
 
+/** The cause as Stellar has it now, from the public answer for one cause. Null for anything else. */
+async function readCampaign(routeId: string, contractId: string, signal: AbortSignal): Promise<CauseV2Campaign | null> {
+  const route = causeV2RouteId(routeId);
+  const response = route && await fetch(`/api/public/${causeApiNamespace(route.key)}/${route.id}`, { credentials: "same-origin", redirect: "error", signal, headers: { Accept: "application/json" } });
+  const answer = response && response.ok ? await response.json() as { ok?: unknown; contractId?: unknown; campaign?: CauseV2Campaign } : null;
+  return answer?.ok === true && answer.contractId === contractId && answer.campaign?.id === String(route?.id) ? answer.campaign : null;
+}
+
 /**
  * Figma v4.2 · 27 Cause page for a verified Cause v2 record (prototype `Campaign27` + `CauseParts`): cover with its
  * category chips, thumbnails, title, organizer, figures, the story, then the Activity | Proof switch (Reviews once
  * finished). Donate opens the separate Amount → Review → Success routes under `/donate/<routeId>`. `routeId` names the
  * cause in full (`v2-5`, `v3-5`): every action, link, saved id and storage key carries it, never the bare number [C2].
  */
-export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign: recordCampaign, display: recordDisplay, now, market = null, initialTab = "Activity",
+export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, campaign: given, display: recordDisplay, now, market = null, initialTab = "Activity",
   initialReport = false, feedbackEntry = false, activity = CAUSE_V2_ACTIVITY_EMPTY, reviews = CAUSE_V2_REVIEWS_UNAVAILABLE, asset = "XLM", donationsClosed = false,
   dollarsOnly = false }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; now: string; market?: MarketPriceResult | null;
@@ -135,6 +144,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const t = useCauseCopy();
   const locale = useCauseLocale();
   // A seeded example cause reads in the viewer's language (title, story, place, stages); any other cause as written.
+  const recordCampaign = useNewest(given, Number(now) * 1000, signal => readCampaign(causeV2LinkId(routeIdProp), contractId, signal));
   const { campaign, display } = useMemo(() => localizeSeedCampaign(causeV2LinkId(routeIdProp), recordCampaign, recordDisplay, locale),
     [routeIdProp, recordCampaign, recordDisplay, locale]);
   // Row I (owner, 13 Dec 2026): an illustrated disaster shows its clip, photos, news and aid groups (lib/disaster-showcase.ts).

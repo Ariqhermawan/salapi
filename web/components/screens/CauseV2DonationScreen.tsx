@@ -24,6 +24,7 @@ import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFig
 import { isUsdcShortfall, USDC_BALANCE_MESSAGES, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { formatUsdcAvailable, usdCentsToUsdcUnits, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
+import { useNewReads } from "@/lib/ui/useNewReads";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { KEPT_FORM, takeKept, useAddMoney } from "@/lib/ui/come-back";
@@ -103,6 +104,8 @@ type ReceiptState = "checking" | "pending" | "confirmed" | "failed" | "unavailab
 type Auth = "checking" | "signedIn" | "signedOut" | "unavailable";
 /** Reads a donate route starts on the server; each resolves to null when it could not be read there. */
 export type CauseV2DonateInitialReads = {
+  /** When the server started them (ms). */
+  readAt: number;
   spending: Promise<unknown> | null;
   signedIn: Promise<Awaited<ReturnType<typeof causeV1SignedInState>> | null> | null;
   pending: Promise<Awaited<ReturnType<typeof causeV2ReadPendingOperation>> | null> | null;
@@ -174,7 +177,7 @@ const inDonatePopup = () => {
  * `archived`: this viewer's gifts go to current causes now, so the page says so instead of offering a form [C1].
  */
 export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: recordCampaign, display: recordDisplay, step: stepProp, initialAmount, initialTyped, transactionHash, xlmPriceUsd, quoteFresh, now,
-  archived = false, donor = null, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads = null }: {
+  archived = false, donor = null, harnessBalance = null, asset = "XLM", harnessUsdc = null, initialReads: early = null }: {
   routeId: string; contractId: string; campaign: CauseV2Campaign; display?: CauseV2Display; step: CauseV2DonateStep; initialAmount?: string; transactionHash?: string;
   /** What was typed in a local currency for `initialAmount` (lib/local-amount.ts typedTag), from the address. */
   initialTyped?: string;
@@ -220,6 +223,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   // returns to wherever Donate was opened from, never to Donate or Success (prototype `comeBack`).
   const exitFlow = useExitFlow();
   const toCause = () => exitFlow(FLOW_EXITS.donate(routeId), { refresh: true });
+  const initialReads = useNewReads(early);
   const spending = useSpendingBalance(step === "success" ? null : "/api/account/spending", harnessBalance, initialReads?.spending ?? null);
   const firstReads = useRef(initialReads);
   // Paths and actions name the cause by its route id; storage keys by causeStorageId (Cause v2 keeps its bare keys).

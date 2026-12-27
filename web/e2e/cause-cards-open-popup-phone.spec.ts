@@ -27,7 +27,11 @@ const WATER: Row = { route: "v5-7", title: "Clean water point for a hillside sch
 const ROWS = [MEALS, LAMPS, MURAL, LIBRARY, DELIVERED, WATER];
 const routes = (rows: Row[]) => rows.map(row => row.route).sort();
 const OPEN = routes(ROWS.filter(row => row.takes));
-const photoOf = (row: Row) => `https://media.example/${row.photo}.jpg`;
+// A host the page may load pictures from (proxy.ts img-src), so the photos are really drawn.
+const MEDIA = "https://lh3.googleusercontent.com";
+const photoOf = (row: Row) => `${MEDIA}/${row.photo}.jpg`;
+
+const STORY = `The water came up to the windows in two nights.\n\nWe cook two hot meals a day with rice, eggs and vegetables from the market next door, and carry them to the school where the families sleep.\n\nTimeline: ${"Cooking starts the day after the goal is met. ".repeat(6)}`;
 
 /** One list's public answer, as the contract stood at `now`. */
 const answer = (key: string, rows: Row[], now = Math.floor(Date.now() / 1000)) => ({ json: { ok: true, role: "current", listed: true,
@@ -39,8 +43,12 @@ const answer = (key: string, rows: Row[], now = Math.floor(Date.now() / 1000)) =
 
 async function catalog(page: Page, base: string, rows = ROWS) {
   await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: base })));
-  await page.route("https://media.example/**", route => route.fulfill({ contentType: "image/jpeg", body: readFileSync(`public/prototype-causes${new URL(route.request().url()).pathname}`) }));
+  await page.route(`${MEDIA}/**`, route => route.fulfill({ contentType: "image/jpeg", body: readFileSync(`public/prototype-causes${new URL(route.request().url()).pathname}`) }));
   await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  // The story under a popup's figures: the cause's record, then what it published.
+  await page.route(/\/api\/public\/cause-campaign-v[345]\/\d+$/, route => { const [key, id] = new URL(route.request().url()).pathname.split("/").slice(-2);
+    return route.fulfill({ json: { ok: true, campaign: { title: rows.find(row => row.route === `${key.slice(-2)}-${id}`)?.title, metadataUri: `https://salapi.app/api/public/${key}/metadata/m${id}`, config: { organizerFeeBps: 300 } } } }); });
+  await page.route("**/api/public/cause-campaign-*/metadata/*", route => route.fulfill({ json: { story: STORY, beneficiary: { kind: "Community", name: "Families of Bekasi Timur", about: "120 families staying at the school hall." } } }));
   await page.route("**/api/public/cause-campaign-*/recent-donations*", route => route.fulfill({ status: 503, json: { ok: false } }));
   for (const key of ["v3", "v4", "v5"]) await page.route(`**/api/public/cause-campaign-${key}/catalog*`, route => route.fulfill(answer(key, rows)));
 }
@@ -59,7 +67,8 @@ async function laterCatalog(page: Page, rows: Row[]) {
 
 const popup = (page: Page) => page.getByTestId("cause-peek");
 /** The title of the cause in view in the popup. */
-const inView = (page: Page) => popup(page).locator("section:not([inert]) h3");
+const SLIDE = "[aria-roledescription=slide]", IN_VIEW = `${SLIDE}:not([inert])`;
+const inView = (page: Page) => popup(page).locator(`${IN_VIEW} h3 > a`);
 async function close(page: Page) {
   await popup(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(popup(page)).toHaveCount(0);
@@ -82,6 +91,18 @@ async function tap(page: Page, card: Locator, part: "photo" | "title", title: st
   }, { part, title });
   expect(at, `the ${part} of ${title} can be tapped`).toMatchObject({ own: true, big: true });
   await page.touchscreen.tap(at.x, at.y);
+}
+
+/** A finger put down at x, y and drawn `by` px down (up when negative), then lifted. */
+async function draw(page: Page, x: number, y: number, by: number) {
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 10; step++) {
+    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + by * step / 10 }] });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
+  }
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await client.detach();
 }
 
 /** Taps the photo and then the title of every open cause's card in `root`; answers the causes found. Nothing behind moves. */
@@ -152,7 +173,7 @@ test("the popup swipes between the open causes of the row its card stands in", a
   await tap(page, card, "title", LAMPS.title);
   await expect(popup(page)).toHaveAttribute("aria-label", "Education");
   // The delivered one beside them takes no gifts, so it is not among them.
-  await expect(popup(page).locator("section")).toHaveCount(2);
+  await expect(popup(page).locator(SLIDE)).toHaveCount(2);
   await popup(page).locator("button[aria-current] ~ button, button:has(~ button[aria-current])").click();
   await expect(inView(page)).toHaveText(LIBRARY.title);
   await expect(popup(page).getByTestId("cause-peek-donate")).toHaveAttribute("href", `/donate/${LIBRARY.route}`);
@@ -167,7 +188,7 @@ for (const [path, root, row] of [["/causes", "[data-category-row=Education]", LA
     await expect(card).toBeVisible({ timeout: 30_000 });
     await card.click();
     await expect(inView(page)).toHaveText(row.title);
-    const slides = popup(page).locator("section"), count = await slides.count(), url = page.url();
+    const slides = popup(page).locator(SLIDE), count = await slides.count(), url = page.url();
     arrive();
     // The list behind has the new answer once that cause's card is gone from it, or opens its page.
     if (path === "/app") await expect(page.locator(root).filter({ hasText: row.title })).toHaveCount(0);
@@ -181,7 +202,7 @@ for (const [path, root, row] of [["/causes", "[data-category-row=Education]", LA
     if (path === "/causes") {
       await popup(page).locator("button[aria-current] ~ button, button:has(~ button[aria-current])").click();
       await expect(inView(page)).toHaveText(LIBRARY.title);
-      await expect(popup(page).locator("section:not([inert])")).toContainText("99%");
+      await expect(popup(page).locator(IN_VIEW)).toContainText("99%");
     }
     await close(page);
   });
@@ -193,13 +214,13 @@ test("nothing in the popup changes while it closes", async ({ page, baseURL }) =
   const card = page.locator(`[data-category-row=Education] a[href="/cause/${LAMPS.route}"]`);
   await expect(card).toBeVisible({ timeout: 30_000 });
   await card.click();
-  await expect(popup(page).locator("section:not([inert])")).toContainText("9 days left");
-  const seen = await popup(page).evaluate(sheet => new Promise<string[]>(done => {
-    const seen = new Set<string>(), words = () => sheet.querySelector("section:not([inert])")!.textContent!;
+  await expect(popup(page).locator(IN_VIEW)).toContainText("9 days left");
+  const seen = await popup(page).evaluate((sheet, view) => new Promise<string[]>(done => {
+    const seen = new Set<string>(), words = () => sheet.querySelector(view)!.textContent!;
     const look = () => { seen.add(words()); if (sheet.isConnected) requestAnimationFrame(look); else done([...seen]); };
     look();
     sheet.querySelector<HTMLElement>("button[aria-label=Close]")!.click();
-  }));
+  }), IN_VIEW);
   expect(seen).toHaveLength(1);
 });
 
@@ -234,7 +255,7 @@ test("Tab goes round inside the popup, and Close takes a whole fingertip", async
 test("a dot reaches a cause far down the row, and a card far down the row opens on itself", async ({ page, baseURL }) => {
   await catalog(page, baseURL!, Array.from({ length: 8 }, (_, i) => ({ ...MURAL, route: `v3-${40 + i}`, title: `Mural number ${i + 1}` })));
   await page.goto("/causes");
-  const cards = page.locator('[data-category-row=Community] a[href^="/cause/"]'), slides = popup(page).locator("section");
+  const cards = page.locator('[data-category-row=Community] a[href^="/cause/"]'), slides = popup(page).locator(SLIDE);
   await expect(cards).toHaveCount(8, { timeout: 30_000 });
   await cards.first().click();
   const last = await slides.last().getAttribute("aria-label");
@@ -255,6 +276,63 @@ test("a tap waits on no answer: the popup is there with every request held", asy
   await tap(page, card, "photo", MURAL.title);
   await expect(inView(page)).toHaveText(MURAL.title, { timeout: 1_000 });
   await expect(popup(page).getByTestId("cause-peek-donate")).toBeInViewport({ ratio: 1, timeout: 1_000 });
+});
+
+// Ariq, 27 Dec 2026: "tidak bisa scroll untuk melihat detailnya ... gabisa klik judul dan perlu klik full page".
+test("the popup scrolls on to the story and the gifts, and the page behind stays where it was", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  const card = page.locator(`[data-category-row=Education] a[href="/cause/${LIBRARY.route}"]`);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await tap(page, card, "photo", LIBRARY.title);
+  const slide = popup(page).locator(IN_VIEW), before = await place(card);
+  await expect(slide.getByRole("heading", { name: "Story" })).toBeVisible();
+  await expect(slide).toContainText("Families of Bekasi Timur");
+  const box = (await slide.boundingBox())!;
+  await draw(page, box.x + box.width / 2, box.y + box.height * 0.7, -400);
+  await expect.poll(() => slide.evaluate(element => element.scrollTop)).toBeGreaterThan(200);
+  expect(await place(card), "the page behind does not move").toEqual(before);
+  // Read to its end, the last words stand clear of Donate's bar.
+  const gap = await slide.evaluate(element => { element.scrollTop = element.scrollHeight;
+    return document.querySelector("[data-testid=cause-peek-donate]")!.parentElement!.getBoundingClientRect().top - element.querySelector("[data-testid=cause-peek-details]")!.getBoundingClientRect().bottom; });
+  expect(gap).toBeGreaterThanOrEqual(8);
+});
+
+for (const part of ["photo", "title"] as const) test(`the popup's ${part} opens the cause's full page`, async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/app");
+  const pick = page.getByTestId("home-cause-pick").filter({ hasText: MEALS.title }).first();
+  await expect(pick).toBeVisible({ timeout: 30_000 });
+  await tap(page, pick, part, MEALS.title);
+  await expect(inView(page)).toHaveText(MEALS.title);
+  await popup(page).locator(part === "photo" ? `${IN_VIEW} [data-peek-photo]` : `${IN_VIEW} h3 > a`).tap();
+  await page.waitForURL(url => url.pathname === `/cause/${MEALS.route}`, { timeout: 60_000 });
+});
+
+test("a finger pulls the popup down to close it, by its content only from the top", async ({ page, baseURL }) => {
+  await catalog(page, baseURL!);
+  await page.goto("/causes");
+  const card = page.locator(`[data-category-row=Education] a[href="/cause/${LIBRARY.route}"]`), slide = popup(page).locator(IN_VIEW);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await tap(page, card, "photo", LIBRARY.title);
+  await expect(slide.getByRole("heading", { name: "Story" })).toBeVisible();
+  // Scrolled into the story, the same pull scrolls back up and leaves the popup open.
+  await slide.evaluate(element => { element.scrollTop = 300; });
+  const box = (await slide.boundingBox())!, x = box.x + box.width / 2;
+  await draw(page, x, box.y + 200, 150);
+  await expect.poll(() => slide.evaluate(element => element.scrollTop)).toBeLessThan(200);
+  await expect(popup(page)).toHaveCount(1);
+  await slide.evaluate(element => { element.scrollTop = 0; });
+  await draw(page, x, box.y + 200, 220);
+  await expect(popup(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/causes$/);
+  // And by its heading, from anywhere in the story.
+  await tap(page, card, "photo", LIBRARY.title);
+  await expect(slide.getByRole("heading", { name: "Story" })).toBeVisible();
+  await slide.evaluate(element => { element.scrollTop = 300; });
+  const head = (await popup(page).boundingBox())!;
+  await draw(page, head.x + 60, head.y + 30, 220);
+  await expect(popup(page)).toHaveCount(0);
 });
 
 test("a cause that takes no gifts now opens its page, as before", async ({ page, baseURL }) => {
@@ -336,7 +414,7 @@ test("an organizer's page: each running cause opens the popup, an earlier one it
   await page.evaluate(() => history.replaceState(history.state, "", "/organizer/readers_club"));
   page.on("request", request => { if (new URL(request.url()).pathname === "/organizer/readers_club") opened.push(request.url()); });
   await tap(page, card, "title", MURAL.title);
-  await popup(page).locator("section:not([inert]) [data-testid=cause-peek-organizer] a").click();
+  await popup(page).locator(`${IN_VIEW} [data-testid=cause-peek-organizer] a`).click();
   await expect(popup(page)).toHaveCount(0);
   await expect(card).toBeFocused();
   await page.waitForTimeout(500);
@@ -353,7 +431,7 @@ test("Saved causes: each card opens the popup, and the bookmark only takes it of
     daysLeft: 9, organizerFeeBps: 0, status: row.takes ? "Funding" : "Awaiting proof", ...(row.takes ? { peek: { now: String(now), cause: { id: row.route, title: row.title, category: row.category, coverSrc: photoOf(row),
       createdAt: String(now - DAY), fundingDeadline: String(now + 9 * DAY), goal: "1000000000", total: row.raised, netTotal: row.raised, recentDonorCount: 0 } } } : {}) }));
   await page.route("https://saved.test/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><html><body><div class=frame><div id=app-content></div><div id=phone-layer></div></div></body></html>" }));
-  await page.route("https://media.example/**", route => route.fulfill({ contentType: "image/jpeg", body: readFileSync(`public/prototype-causes${new URL(route.request().url()).pathname}`) }));
+  await page.route(`${MEDIA}/**`, route => route.fulfill({ contentType: "image/jpeg", body: readFileSync(`public/prototype-causes${new URL(route.request().url()).pathname}`) }));
   await page.goto("https://saved.test/saved");
   const styles = Object.entries(css).map(([name, file]) => readFileSync(file, "utf8").replace(/:global\(([^()]*)\)|\.([a-zA-Z][\w-]*)/g, (_, plain?: string, own?: string) => plain ?? `.${name}-${own}`)).join("\n");
   await page.addStyleTag({ content: `*{box-sizing:border-box}body{margin:0}.frame,#phone-layer{position:absolute;inset:0;overflow:hidden}#phone-layer{pointer-events:none}#app-content{height:100%;overflow:auto}${styles}` });
@@ -368,7 +446,8 @@ test("Saved causes: each card opens the popup, and the bookmark only takes it of
     "components/HomeCausePicks": "{CategoryArt:()=>null,CategoryPicker:()=>null,daysLeftText:()=>'9 days left',PICKS:{trending:{},new:{},almost:{}}}",
     "components/MarketPricesProvider": "{useMarketPrices:()=>({prices:null})}",
     "components/XlmDisplayProvider": "{useCatalogDollarsOnly:()=>true}",
-    "components/cause/CauseScreens": "{loadDonateScreen(){}}",
+    "components/cause/CauseScreens": "{loadDonateScreen(){},loadCauseScreen(){}}",
+    "components/CausePeekDetails": "{__esModule:true,default:()=>null}",
     "components/ui/MoneyFlow": "{__esModule:true,default:({value})=>value,MONEY_SLOT:'',MoneyLine:()=>null}",
     "components/ui/CauseOrganizerRow": "{OrganizerRowView:()=>null}",
     "lib/ui/usePublicAccountPhotos": "{usePublicAccountPhotos:()=>new Map()}",
@@ -382,4 +461,63 @@ test("Saved causes: each card opens the popup, and the bookmark only takes it of
   await page.getByRole("button", { name: `Remove ${MEALS.title} from saved causes` }).tap();
   await expect(page.locator("article")).toHaveCount(ROWS.length - 1);
   await expect(popup(page)).toHaveCount(0);
+});
+
+// Ariq, 27 Dec 2026: "ketika membuka popup sebuah causes itu gaada motion nya".
+test.describe("with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  for (const path of ["/app", "/causes"]) test(`${path}: the popup rises from the tap's own frame, the card's photo growing into it, and nothing is left over`, async ({ page, baseURL }) => {
+    await catalog(page, baseURL!);
+    await page.goto(path);
+    const card = path === "/app" ? page.getByTestId("home-cause-pick").filter({ hasText: MEALS.title }).first() : page.locator(`[data-category-row="${MEALS.category}"] a[href="/cause/${MEALS.route}"]`);
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await card.scrollIntoViewIfNeeded();
+    await expect.poll(() => card.locator("img").first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // The tap's own work is over when its next frame starts: the popup is in the page by then, waiting for no answer and no address.
+    const seen = await card.evaluate(async card => {
+      const tops: number[] = [], widths: number[] = [];
+      const frame = () => new Promise(done => requestAnimationFrame(done));
+      const own = card.querySelector("img")!.getBoundingClientRect().width;
+      (card as HTMLElement).click();
+      await frame();
+      const there = !!document.querySelector("[data-testid=cause-peek]");
+      for (let n = 0; n < 90; n++) {
+        const sheet = document.querySelector("[data-testid=cause-peek]"), copy = sheet?.parentElement?.querySelector(":scope > img");
+        if (sheet) tops.push(sheet.getBoundingClientRect().top);
+        if (copy) widths.push(copy.getBoundingClientRect().width);
+        await frame();
+      }
+      const sheet = document.querySelector("[data-testid=cause-peek]")!, photo = sheet.querySelector<HTMLElement>("[aria-roledescription=slide]:not([inert]) [data-peek-photo]")!;
+      return { there, own, tops, widths, left: sheet.parentElement!.querySelectorAll(":scope > img").length, photo: getComputedStyle(photo).visibility, wide: photo.getBoundingClientRect().width };
+    });
+    expect(seen.there, "in the page on the next frame").toBe(true);
+    expect(seen.tops[0], "it starts under the screen").toBeGreaterThan(seen.tops.at(-1)! + 200);
+    expect(new Set(seen.tops.map(Math.round)).size, "and rises over several frames").toBeGreaterThan(3);
+    expect(Math.abs(seen.widths[0] - seen.own), "the copy starts as wide as the card's photo").toBeLessThan(24);
+    expect(seen.left, "the copy is gone once it has landed").toBe(0);
+    expect(seen.photo).toBe("visible");
+    // The amount rolls up and the bar fills once it stands; both end on the true figure.
+    await expect(popup(page).locator(IN_VIEW)).toContainText("25%");
+    await expect.poll(() => popup(page).locator(`${IN_VIEW} [aria-label$="of goal"] > span`).evaluate(bar => getComputedStyle(bar).translate)).toMatch(/^-75%/);
+    await close(page);
+  });
+
+  test("closed while it is still on its way, and opened again at once: one popup, whole", async ({ page, baseURL }) => {
+    await catalog(page, baseURL!);
+    await page.goto("/app");
+    const pick = page.getByTestId("home-cause-pick").filter({ hasText: MEALS.title }).first();
+    await expect(pick).toBeVisible({ timeout: 30_000 });
+    for (let time = 0; time < 3; time++) {
+      await pick.click();
+      await page.waitForTimeout(80);
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/pick=/);
+    }
+    await expect(popup(page)).toHaveCount(0);
+    await pick.click();
+    await expect(inView(page)).toHaveText(MEALS.title);
+    await expect(popup(page).getByTestId("cause-peek-donate")).toBeInViewport({ ratio: 1 });
+    await expect(popup(page).locator("xpath=.. >> css=:scope > img")).toHaveCount(0);
+    await expect(popup(page).locator(`${IN_VIEW} [data-peek-photo]`)).toBeVisible();
+  });
 });

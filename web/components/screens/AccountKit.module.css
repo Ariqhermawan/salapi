@@ -85,7 +85,8 @@ button.navRow:disabled { cursor: default; opacity: .5; }
 }
 /* What arrives late in this sheet (a cause's history) must not move its buttons under a finger: it opens at its full height. */
 .sheet:has(> [data-tall]) { display: flex; height: 100%; flex-direction: column; }
-.sheet:has(> [data-tall]) > * { flex: none; }
+/* Not behind `:has`: it says nothing in a sheet that is not a column, and there it restyled the whole page (see globals.css, --sl-frame-parts). */
+.sheet > * { flex: none; }
 .sheet > [data-tall] { flex: 1 0 auto; }
 .sheetHandle { width: 36px; height: 4px; border-radius: 99px; background: var(--sl-fill); margin: 0 auto 16px; }
 .sheetTitle { margin: 0 0 12px; font: 500 24px/32px var(--font-geist-sans), system-ui, sans-serif; }

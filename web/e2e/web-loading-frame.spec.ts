@@ -1,4 +1,7 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { createServer, request as ask } from "node:http";
+import type { AddressInfo } from "node:net";
+import { text } from "node:stream/consumers";
+import { expect, test, type Page } from "@playwright/test";
 import { streamedIn } from "./helpers";
 
 // A hard load of the web version on a computer (17 Dec 2026):
@@ -57,20 +60,30 @@ const COVER = "https://salapi.invalid/e2e-harness-cover.jpg";
 test("a tapped cause's title, photo and organizer are on its loading frame while the server is still reading", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_first_list", "1"], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: baseURL! })));
-  // Next's own copy of the frame goes through; the page itself waits.
+  // The page's first part, its loading frame, is out; the rest, which the server is still reading, waits. A server in front of
+  // ours, for a route of Playwright's answers in one piece only.
   let answer!: () => void;
-  const held = new Promise<void>(done => { answer = done; });
-  await page.route(url => url.pathname === "/cause/v3-90001", async route => {
-    if (route.request().headers()["next-router-prefetch"]) return route.continue();
-    await held;
-    // The harness page has no cover of its own: here it has the list's.
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace('"coverSrc":""', `"coverSrc":"${COVER}"`) });
+  let started!: () => void;
+  const held = new Promise<void>(done => { answer = done; }), begun = new Promise<void>(done => { started = done; });
+  const front = createServer((request, response) => {
+    const up = ask(new URL(request.url!, baseURL!), { method: request.method, headers: { ...request.headers, "accept-encoding": "identity" } }, async back => {
+      const slow = request.url!.startsWith("/cause/v3-90001") && !request.headers["next-router-prefetch"];
+      if (!slow) { response.writeHead(back.statusCode!, back.headers); back.pipe(response); return; }
+      // The harness page has no cover of its own: here it has the list's.
+      const whole = (await text(back)).replace('"coverSrc":""', `"coverSrc":"${COVER}"`), { "content-length": _, ...headers } = back.headers;
+      const read = whole.lastIndexOf("\n", whole.indexOf('"campaign":{')) + 1;
+      response.writeHead(back.statusCode!, headers);
+      response.write(whole.slice(0, read));
+      started();
+      await held;
+      response.end(whole.slice(read));
+    });
+    up.on("error", () => response.destroy());
+    request.pipe(up);
   });
-  // Before that copy is in, a tap waits for the page. Next may hang up on it once it has read it, so either end counts.
-  const copy = { timeout: 20_000, predicate: (request: Request) => new URL(request.url()).pathname === "/cause/v3-90001" && !request.headers()["next-router-segment-prefetch"] };
-  const copied = Promise.any([page.waitForEvent("requestfinished", copy), page.waitForEvent("requestfailed", copy)]);
-  await page.goto("/causes");
+  await new Promise<void>(done => { front.listen(0, "localhost", done); });
+  const origin = `http://localhost:${(front.address() as AddressInfo).port}`;
+  await page.goto(`${origin}/causes`);
   const card = page.locator('#app-content a[href="/cause/v3-90001"]:visible').first();
   await expect(card).toContainText("Harness cause in USDC");
   // The card is in the server's own HTML: a tap before the app's code is in opens the page.
@@ -78,8 +91,8 @@ test("a tapped cause's title, photo and organizer are on its loading frame while
   await card.click();
   const popup = page.getByTestId("cause-peek"), full = popup.getByRole("link", { name: "Full page", exact: true });
   await expect(full).toBeVisible();
-  // The popup asks for Next's copy as it opens.
-  await copied;
+  // The popup asks for the page once it has stood there a moment.
+  await begun;
   // The popup has its photo in its own width, a file the page never asks for. Here it is any picture of ours, and the
   // page's own cover (on no server) never comes: only the popup's file can be what is drawn.
   const drawn = await popup.locator("section:not([inert]) img").first().evaluate(async (img: HTMLImageElement) => {
@@ -94,7 +107,8 @@ test("a tapped cause's title, photo and organizer are on its loading frame while
   answer();
   const cover = page.getByTestId("cause-v2-detail").locator(`img[src="${COVER}"]`);
   await expect(cover, "also when the page is there first").toHaveCSS("background-image", `url("${drawn}")`);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  front.closeAllConnections();
+  front.close();
 });
 
 // 25 Dec 2026: Donate's screen is a download of its own. Asked for only once the server had answered, it made the tap on a
