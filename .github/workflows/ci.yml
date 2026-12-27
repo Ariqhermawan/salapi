@@ -15,12 +15,6 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# A checkout that stops getting data gives up after 30 s and is tried again (actions/checkout tries three times). Two of 381
-# checkouts stood still for 10 minutes (27 Dec 2026).
-env:
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
-  GIT_HTTP_LOW_SPEED_TIME: 30
-
 jobs:
   build-test:
     name: cargo test + WASM build
@@ -229,7 +223,15 @@ jobs:
       run:
         working-directory: web
     steps:
+      # In this container 3 of 315 checkouts stood still for over 10 minutes and then went on; a normal one takes at most 16 s, and
+      # outside it none of 256 did (27 Dec 2026). git's own limit for a slow download does not see it. So a minute, then once more.
       - uses: actions/checkout@v4
+        id: code
+        timeout-minutes: 1
+        continue-on-error: true
+
+      - uses: actions/checkout@v4
+        if: ${{ steps.code.outcome != 'success' }}
 
       - uses: actions/setup-node@v4
         with:
