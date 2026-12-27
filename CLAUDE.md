@@ -134,7 +134,7 @@ Isi PR: **What** dan **Why**, **Tested** (perintah dan hasilnya), **Not checked*
 
 ### 3.6 CI dan merge
 
-CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan base-nya). Commit baru di PR yang sama membatalkan putaran lama. Branch tanpa PR, atau PR yang sedang konflik dengan `main`, tidak mendapat CI:
+CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan base-nya). Commit baru di PR yang sama membatalkan putaran lama. Branch tanpa PR, PR ke branch selain `main`, atau PR yang sedang konflik dengan `main` tidak mendapat CI; PR yang base-nya dipindah ke `main` baru dites pada commit berikutnya:
 
 | Check | Isi |
 |---|---|

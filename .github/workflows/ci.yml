@@ -2,9 +2,11 @@ name: CI
 
 # A pull request is tested once, on the merge of its head and its base. A branch gets no CI until its PR is open, or while
 # the PR has a conflict. After the merge main.yml calls this only when those files were not tested yet; by hand it runs in full.
+# Only a PR into main: checks passed on another base would stay green when the PR is moved to main, without main's files.
 # No job here may be skipped on a condition: GitHub counts a skipped job as passed, and main is locked on these checks.
 on:
   pull_request:
+    branches: [main]
   workflow_call:
   workflow_dispatch:
 
@@ -335,11 +337,11 @@ jobs:
           fetch-depth: 0
 
       # The laptop hook's own rules, so nothing depends on whose hook is installed. A pull request scans its commits;
-      # main scans the last two days, which also covers what was merged with [skip ci].
+      # main scans the last two days, which also covers what was merged with [skip ci]; by hand, a branch scans all its own too.
       - name: Scan commits with the pre-commit rules
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             bash .githooks/pre-commit HEAD^1 HEAD^2
           else
-            bash .githooks/pre-commit "$(git rev-list -1 --first-parent --before='2 days ago' HEAD)" HEAD
+            bash .githooks/pre-commit "$(git merge-base HEAD "$(git rev-list -1 --first-parent --before='2 days ago' origin/main)")" HEAD
           fi

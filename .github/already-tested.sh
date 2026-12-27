@@ -12,7 +12,7 @@ main=${BASH_REMATCH[1]} head=${BASH_REMATCH[2]}
 git merge-base --is-ancestor "$main" "$head" || full "the branch did not have the latest main"
 [ "$(git rev-parse "$merge^{tree}")" = "$(git rev-parse "$head^{tree}")" ] || full "the merge has other files than its branch"
 # A pull request reads the npm cache of main but not another one's, so main saves the cache of a new lockfile.
-git diff --quiet "$main" "$merge" -- web/package-lock.json || full "web/package-lock.json changed"
+[ "$(git rev-parse "$main:web/package-lock.json")" = "$(git rev-parse "$merge:web/package-lock.json")" ] || full "web/package-lock.json changed"
 passed=$(gh run list --workflow ci.yml --event pull_request --commit "$head" --status success --json databaseId --jq '.[0].databaseId // empty')
 [[ $passed =~ ^[0-9]+$ ]] || full "no CI run of a pull request passed on $head"
 echo "Already tested: run $passed passed on $head, which has the same files"

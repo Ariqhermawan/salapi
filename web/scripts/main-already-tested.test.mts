@@ -60,7 +60,7 @@ test("whatever else lands on main is tested in full", () => {
 
   const lock = repo(), locked = lock.commit("web/package-lock.json", "2");
   lock.merge();
-  assert.match(ask(lock.dir, locked).says, /package-lock\.json changed/);
+  for (const from of [lock.dir, join(lock.dir, "web")]) assert.match(ask(from, locked).says, /package-lock\.json changed/);
 
   const byHand = repo(), before = byHand.commit("a.txt", "a");
   byHand.merge();
@@ -82,5 +82,7 @@ test("GitHub counts a skipped job as passed: no job of ci.yml has a condition, a
   const conditions = (text: string) => [...text.matchAll(/^ {4}if: (.*)$/gm)].map(([, condition]) => condition);
   assert.deepEqual(conditions(workflow("ci")), ["${{ always() }}"]);
   assert.deepEqual(conditions(workflow("main")), ["${{ always() && needs.tested.outputs.already != 'true' }}"]);
+  // Checks passed on another base would stay when a PR is moved to main, and main would take them for its own.
+  assert.match(workflow("ci"), /^ {2}pull_request:\n {4}branches: \[main\]$/m);
   assert.match(workflow("main"), /^ {4}uses: \.\/\.github\/workflows\/ci\.yml$/m);
 });
