@@ -246,6 +246,7 @@ test("shared route motion cannot retain a transformed fixed-dialog containing bl
   const rise = css.match(/\.sl-route\[data-enter\] \[data-rise\]\{([^}]+)\}/)?.[1];
   assert.ok(rise);
   assert.match(rise, /\bbackwards\b/); assert.doesNotMatch(rise, /\bforwards\b|\bboth\b|filter|will-change|contain/);
+  assert.match(css, /@property --rise\{syntax:"<number>";inherits:false;/, "handed down, it has the whole screen worked out a second time");
   assert.match(css, /\.sl-route\[data-enter\] \[data-rise\]:has\(\[aria-modal="true"\]\)\{animation:none}/);
   // The screen that leaves is gone at once, so neither the next one nor its cards ever start from nothing (owner, 27 Dec 2026).
   for (const name of ["sl-enter-forward", "sl-enter-back", "sl-enter-tab", "sl-rise-in"])

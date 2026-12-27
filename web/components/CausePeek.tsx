@@ -58,6 +58,9 @@ type Props = {
   causes: HomeCause[];
   start: string | null;
   now: string;
+  /** No tap opened it: the address holds it (Back from the cause's full page, or a link). It stands there as it was left and does
+   *  not open again (owner's recording, 28 Dec 2026: the sheet rose and the amount rolled from $0 once more). */
+  stands?: boolean;
   onClose: () => void;
   /** The cause in view changed. */
   onMove?: (id: string) => void;
@@ -70,9 +73,9 @@ type Props = {
  *  stays at the bottom for the cause in view, and "Full page" opens the cause page. Home keeps it in the address
  *  (`?pick=…&cause=…`), so the phone's back closes it. Donate, Saved causes and an organizer's page open it from their
  *  cards too (`CardPeek` below). */
-export default function CausePeek({ head, causes, start, now, onClose, onMove, returnFocus }: Props) {
+export default function CausePeek({ head, causes, start, now, stands = false, onClose, onMove, returnFocus }: Props) {
   const key = head?.key;
-  const [shown, setShown] = useState<{ head: PeekHead; causes: HomeCause[]; start: string | null; now: string; from: HomeCause[] } | null>(null);
+  const [shown, setShown] = useState<{ head: PeekHead; causes: HomeCause[]; start: string | null; now: string; from: HomeCause[]; back: boolean } | null>(null);
   // A cause that leaves the list while its popup is open (it filled up, or its deadline passed) does not close it.
   const open = !!head && (causes.length > 0 || shown?.head.key === key);
   const [host, setHost] = useState<HTMLElement | null>(null);
@@ -86,7 +89,7 @@ export default function CausePeek({ head, causes, start, now, onClose, onMove, r
   // read once per opening: Home's address follows the cause in view while it is open.
   if (open && head && (shown?.head.key !== key || shown?.from !== causes)) setShown(shown?.head.key === key && shown
     ? { ...shown, causes: shown.causes.map(was => causes.find(cause => cause.id === was.id) ?? was), now: causes.length ? now : shown.now, from: causes }
-    : { head, causes, start, now, from: causes });
+    : { head, causes, start, now, from: causes, back: stands });
   useEffect(() => {
     if (open) return;
     const timer = window.setTimeout(() => setShown(null), CLOSE_MS);
@@ -94,7 +97,7 @@ export default function CausePeek({ head, causes, start, now, onClose, onMove, r
   }, [open]);
 
   if (!shown || !host) return null;
-  return createPortal(<Sheet key={shown.head.key} head={shown.head} causes={shown.causes} start={shown.start} now={shown.now} visible={open} onClose={onClose} onMove={onMove} returnFocus={returnFocus} />, host);
+  return createPortal(<Sheet key={shown.head.key} head={shown.head} causes={shown.causes} start={shown.start} now={shown.now} back={shown.back} visible={open} onClose={onClose} onMove={onMove} returnFocus={returnFocus} />, host);
 }
 
 /** Donate, Saved causes and an organizer's page: what a tap on a card passes on, and the causes its popup swipes between. */
@@ -127,8 +130,8 @@ export function CardPeek({ ref, cards }: { ref: Ref<OpenPeek>; /** The screen's 
     onClose={close} returnFocus={() => card.current} />;
 }
 
-function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus }: {
-  head: PeekHead; causes: HomeCause[]; start: string | null; now: string; visible: boolean;
+function Sheet({ head, causes, start, now, back, visible, onClose, onMove, returnFocus }: {
+  head: PeekHead; causes: HomeCause[]; start: string | null; now: string; /** Come back to, not opened. */ back: boolean; visible: boolean;
   onClose: () => void; onMove?: (id: string) => void; returnFocus: () => HTMLElement | null | undefined;
 }) {
   const { locale } = useT();
@@ -152,7 +155,7 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   const left = (i: number) => (track.current?.children[i] as HTMLElement | undefined)?.offsetLeft ?? 0;
   // The tap's own frame draws the sheet, the photo and the title: what the eye gets first. The rest is drawn, and the focus moved
   // (which lays the page out once more), a frame later, while the sheet is already rising.
-  const [begun, setBegun] = useState(false);
+  const [begun, setBegun] = useState(back);
   useEffect(() => {
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setBegun(true)); });
     return () => cancelAnimationFrame(frame);
@@ -168,13 +171,14 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   useLayoutEffect(() => {
     if (!track.current || !sheet.current) return;
     if (first) track.current.scrollLeft = left(first);
+    if (back) return;
     // Reopened on another cause than the card shows (a swipe, its full page, then Back): the sheet rises alone.
     const card = focusBack.current(), shows = card?.dataset.causeHref;
     return land.current = flyPhoto(shows && shows !== opened ? null : card, track.current.children[first]?.querySelector<HTMLElement>("[data-peek-photo]") ?? null, sheet.current);
-  }, [first, opened]);
+  }, [first, opened, back]);
   useEffect(() => { if (cause) onMove?.(cause.id); }, [cause, onMove]);
   // The causes beside it are drawn once the sheet has risen, so the tap's own frame draws one cause only.
-  const [risen, setRisen] = useState(false);
+  const [risen, setRisen] = useState(back);
   useEffect(() => { const timer = window.setTimeout(() => setRisen(true), OPEN_MS); return () => window.clearTimeout(timer); }, []);
   // The cause's page and Donate are one tap away: both are fetched whole, their code too, for the cause the popup stays on, so the
   // tap opens them at once (27 Dec 2026: a second of loading frame each), and so is its organizer's (PeekCause; two seconds of it).
@@ -243,7 +247,7 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   // Donate opens Donate, not the cause page on the way to it; a Cause v1 donates on its own page.
   const page = homeCauseHref(cause.id), donate = page.startsWith("/cause/") ? `/donate/${cause.id}` : `${page}?donate=1`;
 
-  return <div className={styles.layer} data-open={visible}>
+  return <div className={styles.layer} data-open={visible} data-back={back || undefined}>
     <button type="button" className={styles.overlay} aria-label={entryCopy(locale, "Close")} tabIndex={-1} onClick={onClose} />
     {/* A link to the page behind it, the organizer's name on the organizer's own page, only closes it: stopped before the
         link opens that page again. */}
@@ -266,7 +270,7 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
         {causes.map((item, i) => <section key={item.id} className={styles.page} role="group" aria-roledescription="slide" aria-label={item.title} inert={i !== at} data-sheet-scroll="">
           {/* Two swipes each way are drawn: a tag can hold dozens, and the tap waited for all of them and their photos. */}
           {Math.abs(i - at) <= (risen ? 2 : 0) && <PeekCause cause={item} now={now} photoUrl={item.organizer ? photos.get(item.organizer.wallet) ?? null : null}
-            rating={item.organizer ? ratings.get(item.organizer.wallet) ?? null : null} inView={i === at} more={extras && risen} ahead={ahead && i === at} arrives={i === first} begun={begun} closing={!visible} onOpenPage={keep} />}
+            rating={item.organizer ? ratings.get(item.organizer.wallet) ?? null : null} inView={i === at} more={extras && risen} ahead={ahead && i === at} arrives={i === first && !back} back={back} begun={begun} closing={!visible} onOpenPage={keep} />}
         </section>)}
       </div>
       {/* Donate for the cause in view, where the cause page keeps it: the pinned glass bar. */}
@@ -341,16 +345,16 @@ function PeekPhotos({ cause, next, page, onOpenPage }: { cause: HomeCause; next:
 /** One cause from the verified catalog: its photos with its category, the title, the organizer (prototype
  *  `CauseOrganizer`) and what it has raised toward its goal, as the cause page shows them, then its story and newest gifts for
  *  whoever scrolls on. The photos and the title open the cause's full page, as "Full page" does (Ariq, 27 Dec 2026). */
-function PeekCause({ cause, now, photoUrl, rating, inView, more, ahead, arrives, begun, closing, onOpenPage }: {
+function PeekCause({ cause, now, photoUrl, rating, inView, more, ahead, arrives, back, begun, closing, onOpenPage }: {
   cause: HomeCause; now: string; photoUrl: string | null; rating: PublicCauseOrganizer["rating"]; inView: boolean;
   /** The sheet is in its place and the connection takes photos nobody has swiped to yet. */ more: boolean; /** The popup stayed on it: its organizer's page is fetched. */ ahead: boolean;
-  /** The cause it opened on: its parts rise in after one another, once. */ arrives: boolean; /** The popup's first frame is out. */ begun: boolean; closing: boolean; onOpenPage: () => void;
+  /** The cause it opened on: its parts rise in after one another, once. */ arrives: boolean; /** The popup was come back to: its figures stand. */ back: boolean; /** The popup's first frame is out. */ begun: boolean; closing: boolean; onOpenPage: () => void;
 }) {
   const { locale } = useT();
   // Come into view once: only then is the story read, does the bar fill and does the amount roll (Ariq, 27 Dec 2026), so a swipe
   // shows each cause arriving and nothing is spent on one that was never seen. Both wait for the sheet to be in its place.
   // Under reduced motion the amount and the bar stand there from the start; a popup that is going away starts nothing.
-  const [seen, setSeen] = useState(false), [arrived, setArrived] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [seen, setSeen] = useState(false), [arrived, setArrived] = useState(() => back && inView || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
     if (!inView || closing) return;
     setSeen(true);

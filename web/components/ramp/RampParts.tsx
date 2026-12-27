@@ -86,10 +86,10 @@ export function Ways({ kind, currency, value, onChange, still }: { kind: RampKin
     }}>
       {ways.map(method => <button key={method} type="button" role="radio" aria-checked={method === value} tabIndex={method === value ? 0 : -1} className={`${kit.method} ${css.pick}`}
         onClick={(event: MouseEvent<HTMLButtonElement>) => { if (method !== value) sparkAt(event.currentTarget.lastElementChild); onChange(method); }}>
-        <span className={kit.methodBadge} aria-hidden><MethodIcon method={method} size={20} /></span>
-        <span className={kit.methodBody}>
-          <span className={kit.methodName}>{rampMethodName(locale, kind, method)}</span>
-          {kind === "withdraw" ? <span className={kit.methodNote}>{c("Sample account •••• 0000")}</span> : null}
+        <span className={`${kit.methodBadge} ${css.badge}`} aria-hidden><MethodIcon method={method} size={20} /></span>
+        <span className={`${kit.methodBody} ${css.says}`}>
+          <span className={`${kit.methodName} ${css.wayText}`}>{rampMethodName(locale, kind, method)}</span>
+          {kind === "withdraw" ? <span className={`${kit.methodNote} ${css.wayText}`}>{c("Sample account •••• 0000")}</span> : null}
         </span>
         <span className={css.radio} aria-hidden />
       </button>)}

@@ -23,41 +23,46 @@ export function replaceInPlace(url: string) {
  *  none of them is left to pop in and the last starts by 250 ms. A heading kept for screen readers only takes no place,
  *  a row below the fold is not marked, and a list inside a list is left to its own rows (they rise, not it as a block). Anything drawn later (data that arrives) stays still. A box not laid out, or
  *  one with its own animation (a shimmer), is left alone; the mark goes once the rise ends, so a box hidden and shown
- *  again later does not rise a second time. */
-function rise(box: HTMLElement, place: number) {
-  if (!box.getClientRects().length || getComputedStyle(box).animationName !== "none") return false;
-  box.style.setProperty("--rise", String(place));
-  box.setAttribute("data-rise", "");
-  const done = (event: AnimationEvent) => {
-    // The web version's rise is sl-reveal (globals.css).
-    if (event.target !== box || (event.animationName !== "sl-rise-in" && event.animationName !== "sl-reveal")) return;
-    box.removeAttribute("data-rise");
-    box.removeEventListener("animationend", done);
-  };
-  box.addEventListener("animationend", done);
-  return true;
+ *  again later does not rise a second time. Which boxes can rise is read for all of them first (`canRise`) and only then
+ *  written: a mark between two reads made the browser work the whole screen's styles out again for every card, which held
+ *  Back to Home up by a quarter of a second on a phone (owner's recording, 28 Dec 2026). */
+function rise(marks: Map<HTMLElement, number>) {
+  marks.forEach((place, box) => {
+    box.style.setProperty("--rise", String(place));
+    box.setAttribute("data-rise", "");
+    const done = (event: AnimationEvent) => {
+      // The web version's rise is sl-reveal (globals.css).
+      if (event.target !== box || (event.animationName !== "sl-rise-in" && event.animationName !== "sl-reveal")) return;
+      box.removeAttribute("data-rise");
+      box.removeEventListener("animationend", done);
+    };
+    box.addEventListener("animationend", done);
+  });
 }
+const canRise = (box: HTMLElement) => box.getClientRects().length > 0 && getComputedStyle(box).animationName === "none";
 
-/** How long a card's rise lasts (globals.css sl-rise-in), in ms. */
-const RISE_MS = 300;
+/** How long a card's rise lasts and how far apart two rows start (globals.css sl-rise-in), in ms. */
+const RISE_MS = 480;
+const RISE_STEP_MS = 50;
 
 /** A loading frame that gives way to its page while the screen still enters: the page's cards join the rise where the
  *  frame's had got to (a negative delay, `elapsed` ms in) instead of popping in at the end. Owner, 13 Dec 2026, on the
  *  Disaster Vault: "layarnya masi ada gerak dikit lalu sempurna". */
 export function joinEntering(root: HTMLElement, elapsed: number) {
   if (elapsed >= RISE_MS) return;
-  for (const box of root.querySelectorAll<HTMLElement>(".sl-enter-rise:not([data-rise])")) rise(box, -elapsed / 50);
+  rise(new Map([...root.querySelectorAll<HTMLElement>(".sl-enter-rise:not([data-rise])")].filter(canRise).map(box => [box, -elapsed / RISE_STEP_MS])));
 }
 
 export function markEntering(root: HTMLElement) {
-  for (const box of root.querySelectorAll<HTMLElement>(".sl-enter-rise")) rise(box, 0);
+  const marks = new Map([...root.querySelectorAll<HTMLElement>(".sl-enter-rise")].filter(canRise).map(box => [box, 0]));
   for (const list of root.querySelectorAll<HTMLElement>(".sl-stagger")) {
     let place = 0;
     for (const row of [...list.children] as HTMLElement[]) {
       const { top, width, height } = row.getBoundingClientRect();
-      if (width > 1 && height > 1 && top < window.innerHeight && !row.classList.contains("sl-stagger") && rise(row, Math.min(place, 5))) place++;
+      if (width > 1 && height > 1 && top < window.innerHeight && !row.classList.contains("sl-stagger") && !marks.has(row) && canRise(row)) marks.set(row, Math.min(place++, 5));
     }
   }
+  rise(marks);
 }
 
 /** A new path gets a new screen and its direction, unless replaceInPlace announced it. */

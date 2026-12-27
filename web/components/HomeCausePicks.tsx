@@ -64,7 +64,7 @@ export function daysLeftText(locale: ReturnType<typeof useT>["locale"], days: nu
 
 const named = (organizer: NonNullable<HomeCause["organizer"]>) => organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}`;
 
-type Peek = { kind: HomePickKind; id: string | null };
+type Peek = { kind: HomePickKind; id: string | null; /** Opened by a tap, so not by the address. */ tapped?: boolean };
 /** The popup an address holds (`?pick=…&cause=…`). */
 function peekAt(search: { get(name: string): string | null }): Peek | null {
   const kind = (["trending", "new", "almost"] as HomePickKind[]).find(pick => pick === search.get("pick"));
@@ -110,7 +110,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
     window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }
 
-  return <section className={styles.causes} aria-labelledby="prototype-home-causes">
+  return <section className={styles.causes} data-row={loading || (!unavailable && picks.length > 0) || undefined} aria-labelledby="prototype-home-causes">
     <div className={styles.heading}>
       {/* Named as the Donate tab, which "See all" opens and lights at once: one name for one place (board
           farreledwin/salapi#18, 17 Dec 2026). */}
@@ -148,7 +148,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
             // (Opsi 3 Kolase, owner 16 Dec 2026). Under the guest welcome no cover is seen, so none is asked for before its
             // own buttons answer: Continue as guest draws Home again, with the covers.
             photo={cause.coverSrc ? <CauseCollage photos={[cause.coverSrc, ...cause.morePhotos ?? []]} draw={(src, sizes) =>
-              <MediaImg className={styles.cover} src={src} alt="" loading={covered ? "lazy" : undefined}
+              <MediaImg className={styles.cover} src={src} alt="" loading={covered ? "lazy" : undefined} decoding={covered ? undefined : "sync"}
                 fetchPriority={index === 0 && !sizes && !covered ? "high" : undefined}
                 sizes={sizes ?? "292px"} minWidth={256} />} />
               : <span className={styles.noPhoto} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
@@ -214,7 +214,7 @@ function HomePeek({ ref, causes, category, now }: { ref: Ref<OpenHomePeek>; caus
     params.set("pick", kind);
     params.set("cause", id);
     openedHere.current = true;
-    setPeek({ kind, id });
+    setPeek({ kind, id, tapped: true });
     window.history.pushState(null, "", `${pathname}?${params}${window.location.hash}`);
   }, [pathname]);
   const closePeek = useCallback(() => {
@@ -235,7 +235,7 @@ function HomePeek({ ref, causes, category, now }: { ref: Ref<OpenHomePeek>; caus
   }, [pathname]);
   // Focus comes back to the card that opened it.
   const peekCard = () => document.querySelector<HTMLElement>(`[data-testid="home-cause-pick"][data-pick="${peek?.kind}"]`);
-  return <CausePeek head={peek && pickHead(peek.kind, locale)} causes={peekList} start={peek?.id ?? null} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />;
+  return <CausePeek head={peek && pickHead(peek.kind, locale)} causes={peekList} start={peek?.id ?? null} now={now} stands={!peek?.tapped} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />;
 }
 
 const CATEGORY_ICONS = {

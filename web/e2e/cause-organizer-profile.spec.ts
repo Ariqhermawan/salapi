@@ -427,6 +427,26 @@ test("an account that never made a cause opens as a donor profile: card, giving 
   expect(legacyReads).toBe(0);
 });
 
+// Ariq's screenshots, 28 Dec 2026: "dia belum jadi organizer karena gaada campaign yg dia buka", and the page still had Total raised,
+// four tabs and "No live causes" over it, beside what they chose to show of their giving.
+test("a person whose causes are not listed opens as a person too, even where the server called them an organizer", async ({ page }) => {
+  await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => route.fulfill({ json: { ok: true, now: "1800000000", campaigns: [] } }));
+  await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: {
+    handle: "readers_club", rating: null, photoUrl: null, socials: {},
+    profile: { partial: false, now: "1800000000", causes: [], reviews: [], activity: [] },
+    giving: { usdcUnits: "865000000", xlmStroops: "0", causes: 2, since: "2026-11-02T00:00:00.000Z", monthUsdcUnits: "120000000", tipsUsdcUnits: "30000000" },
+    supports: [],
+  } }));
+  await harness(page, "?surface=organizer");
+  await expect(page.getByRole("heading", { level: 1, name: "Profile", exact: true })).toBeVisible();
+  const giving = page.getByTestId("public-giving");
+  await expect(giving).toContainText("Across 2 causes");
+  await expect(page.getByText("Total raised")).toHaveCount(0);
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByText("No live causes")).toHaveCount(0);
+  await expect(page.getByText("Nothing shown yet"), "beside figures it would not be true").toHaveCount(0);
+});
+
 test("a v3 USDC cause joins the organizer's history, Total raised, and Reviews beside an XLM cause [C11]", async ({ page }) => {
   const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000", paused: false,
     goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, state: "Funding" };

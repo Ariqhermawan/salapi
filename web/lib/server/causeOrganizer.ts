@@ -16,6 +16,7 @@ import { publicCauseV5Card } from "@/lib/server/causeV5Lists";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readPublishedOrganizerCauses } from "@/lib/server/causeV1Drafts";
 import { publicD4CreatorCampaigns } from "@/lib/server/d4CreatorCampaigns";
+import { publicCatalogSnapshot } from "@/lib/server/publicCatalogSnapshot";
 import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
 import { readOrganizerV2Reviews } from "@/lib/server/causeV2Reviews";
 import { readOrganizerActivity } from "@/lib/server/organizerActivity";
@@ -51,18 +52,30 @@ function organizerDeployments(): OrganizerDeployment[] {
 }
 
 /**
- * Whether this wallet ever made a cause: a published one on any pinned deployment (unlisted or closed included) or an
- * earlier D4 one. A donor who never made one gets the donor profile (owner, 14 Dec 2026: "the organizer page is only
- * for accounts that have created a campaign"). null when a read fails, so the caller keeps the organizer page.
+ * Whether this wallet's profile has a cause to show: a published one on any pinned deployment or an earlier D4 one. Anyone
+ * else gets the donor profile (owner, 14 Dec 2026: "the organizer page is only for accounts that have created a campaign").
+ * A cause no longer shown to anyone (unlisted, hidden, or ended with no gift) does not count: its maker's page was an
+ * organizer's with nothing but zeros on it (owner, 28 Dec 2026). null when a read fails, so the caller keeps the organizer page.
  */
-export async function createdAnyCause(wallet: string): Promise<boolean | null> {
+export async function showsAnyCause(wallet: string): Promise<boolean | null> {
   try {
     const pages = await Promise.all(organizerDeployments().map(deployment => readPublishedOrganizerCauses(deployment.contractId!, wallet, 1)));
-    if (pages.some(page => page.count > 0)) return true;
+    if (pages.some(page => page.count > 0)) {
+      const shown = await drawnCauses(wallet);
+      if (!shown.ok) return null;
+      if (shown.any) return true;
+    }
     const d4 = await publicD4CreatorCampaigns(wallet);
     return d4.ok ? d4.campaigns.length > 0 : null;
   } catch { return null; }
 }
+
+/** Whether the profile itself draws a cause of this wallet. Kept as the catalog's pages are, so only the first visit waits on
+ *  Stellar for it; the page corrects an older answer from the profile it then reads. */
+const drawnCauses = publicCatalogSnapshot(["organizer-shows"], async (wallet: string) => {
+  const { profile } = await baseOrganizer(wallet, false);
+  return { ok: !!profile && !profile.degraded, any: !!profile?.causes.length };
+});
 
 /** A Cause v5 cause as the profile lists it: the catalog's own card, so the two never disagree. Its organizer is the wallet
  *  that launched it, never the cause wallet a withdrawal passes through. ponytail: no ratings until the app can give one. */

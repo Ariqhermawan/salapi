@@ -94,7 +94,7 @@ test("the shell and the tab bar use the rules; the strip and the update check st
   assert.match(shell, /watchAutoUpdate\(\)/);
   assert.match(shell, /reloadAfterRouteChange\(from, pathname\)/);
   assert.match(shell, /return appUpdate\.apply\(\)/, "the Home strip still updates at once");
-  assert.match(read("../components/BottomNav.tsx"), /if \(navigateFreshIfReady\(id\)\) return;\s*router\.push\(id\);/);
+  assert.match(read("../components/BottomNav.tsx"), /if \(navigateFreshIfReady\(id\)\) return;\s*\/\/[^\n]*\s*if \(id === "\/create"\) \{ router\.push\(id\); return; \}/);
   const update = read("../lib/app-update.ts");
   assert.match(update, /const EVERY_MS = 15 \* 60_000;/, "no extra polling");
   assert.match(update, /if \(!inFlight\) inFlight = ask\(\)/, "the foreground check shares the watcher's request");

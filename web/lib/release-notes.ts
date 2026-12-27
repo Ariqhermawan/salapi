@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 264,
+    date: "2026-12-28",
+    items: {
+      en: ["Going back is quicker and smoother, and a cause’s popup stays just as you left it.", "Back from Home no longer reopens a profile or page you already left.", "The profile of someone without a public cause is tidier, with what they gave in one clear card."],
+      tl: ["Mas mabilis at mas swabe na ang pagbalik, at nananatili ang popup ng fundraiser sa iniwan mong ayos.", "Hindi na muling bumubukas ang profile o page na iniwan mo na kapag nag-Back ka mula sa Home.", "Mas maayos na ang profile ng taong walang pampublikong fundraiser, at nasa isang malinaw na card na ang mga naibigay niya."],
+      id: ["Kembali ke layar sebelumnya kini lebih cepat dan mulus, dan popup galang dana tetap seperti saat kamu tinggalkan.", "Menekan Kembali dari Beranda tidak lagi membuka profil atau halaman yang sudah kamu tinggalkan.", "Profil orang yang tidak punya galang dana publik kini lebih rapi, dengan total donasinya dalam satu kartu yang jelas."],
+      vi: ["Quay lại giờ nhanh và mượt hơn, và cửa sổ của mục đích vẫn y như lúc bạn rời đi.", "Bấm Quay lại từ Trang chủ không còn mở lại hồ sơ hay trang mà bạn đã rời khỏi.", "Hồ sơ của người không có mục đích công khai nào giờ gọn gàng hơn, với số tiền họ đã tặng nằm trong một thẻ rõ ràng."],
+    },
+  },
+  {
     id: 263,
     date: "2026-12-27",
     items: {

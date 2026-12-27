@@ -135,7 +135,7 @@ test("Back/forward restores each entry's scroll and harmless UI selection, new p
 
 test("the tab bar brings a visited tab back at the place it was left; a link to the same screen opens at its top", () => {
   const context = fakeWindow("/causes"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
-  const tab = (path: string) => { tracker.returnTo(path); return navigate(context, tracker, path); };
+  const tab = (path: string) => { let plan: ReturnType<typeof commit> = null; tracker.openTab(path, () => { plan = navigate(context, tracker, path); }); return plan as ReturnType<typeof commit>; };
   context.document.scroll(640);
   assert.deepEqual([tab("/activity")?.top, tab("/causes")?.top], [0, 640], "a tab not visited yet opens at its top");
   // A cause opened from there, then the bar's tab again: still the list where it was.
@@ -152,8 +152,68 @@ test("the tab bar brings a visited tab back at the place it was left; a link to 
   assert.equal(tab("/causes")?.top, 0);
   // Asked for, but another screen came first: the wish is not kept for later.
   context.document.scroll(200);
-  tracker.returnTo("/causes"); navigate(context, tracker, "/activity");
+  tracker.openTab("/causes", () => {}); navigate(context, tracker, "/activity");
   assert.equal(navigate(context, tracker, "/causes")?.top, 0);
+  stop();
+});
+
+// Owner, 28 Dec 2026: from a profile he tapped Home, pressed Back, and stood in the profile again.
+test("Home is the ground floor: Back from Home never reopens a screen left long before, and Back from a tab is Home", () => {
+  const context = fakeWindow("/app"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  const heard: string[] = []; context.target.addEventListener("popstate", () => heard.push(context.win.location.pathname));
+  const pushed: string[] = [];
+  const tap = (path: string, keep?: boolean) => tracker.openTab(path, () => { pushed.push(path); navigate(context, tracker, path); }, keep);
+  const behind = () => [context.win.location.pathname, ...tracker.ancestors()];
+  context.document.scroll(420);
+  tap("/activity");
+  assert.deepEqual(behind(), ["/activity", "/app"], "the first tab stands on Home");
+  navigate(context, tracker, "/organizer/GABC");
+  const closed: string[] = []; const drop = tracker.openLayer(() => { closed.push("sheet"); }); drop();
+  tap("/app");
+  assert.deepEqual([behind(), pushed], [["/app"], ["/activity"]], "Home itself, not another one on top; a closed sheet's entry is passed too");
+  assert.equal(commit(context, tracker)?.top, 420, "where it was left");
+  assert.equal(tracker.claimBack(), "fallback", "nothing of Salapi's behind Home");
+  // From a tab to a tab: the step down to Home is made without anyone hearing of it, so Home is never drawn on the way.
+  tap("/activity"); navigate(context, tracker, "/organizer/GABC"); heard.length = 0;
+  tap("/causes");
+  assert.deepEqual([behind(), heard], [["/causes", "/app"], []]);
+  context.win.history.go(-1);
+  assert.deepEqual([behind(), heard], [["/app"], ["/app"]], "a Back after it is an ordinary one");
+  // A computer's Back walks the pages, as on every website.
+  tap("/causes", true); tap("/activity", true); tap("/app", true);
+  assert.deepEqual(behind(), ["/app", "/activity", "/causes", "/app"]);
+  stop();
+  // A shared link: no Home of ours lies behind, so the tab is added as before.
+  const link = fakeWindow("/cause/v5-1"), other = link.tracker(), end = other.start(); commit(link, other);
+  other.openTab("/app", () => navigate(link, other, "/app"));
+  assert.deepEqual([link.win.location.pathname, ...other.ancestors()], ["/app", "/cause/v5-1"]);
+  end();
+});
+
+// Review of 28 Dec 2026: stepping down to a Home that an earlier page load drew loads Home anew, and the tab tapped was lost with the page.
+test("after a page was loaded anew (an update, a stalled tap) the first tab is added on top, and a tap on Home still goes down to it", () => {
+  const context = fakeWindow("/app"); const first = context.tracker(); const stop = first.start(); commit(context, first);
+  navigate(context, first, "/causes"); stop();
+  const tracker = context.tracker(), end = tracker.start(); commit(context, tracker);
+  const pushed: string[] = [];
+  const tap = (path: string) => tracker.openTab(path, () => { pushed.push(path); navigate(context, tracker, path); });
+  tap("/activity");
+  assert.deepEqual([pushed, context.win.location.pathname, ...tracker.ancestors()], [["/activity"], "/activity", "/causes", "/app"]);
+  tap("/app");
+  assert.deepEqual([pushed, context.win.location.pathname, ...tracker.ancestors()], [["/activity"], "/app"]);
+  end();
+});
+
+test("a screen first drawn knows whether the tab bar brings it back further down, before the address is its own", () => {
+  const context = fakeWindow("/app"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  const drawn: boolean[] = [];
+  const tap = (path: string) => tracker.openTab(path, () => { drawn.push(tracker.isReturn(path)); navigate(context, tracker, path); });
+  tap("/causes"); context.document.scroll(700);
+  tap("/app"); commit(context, tracker);
+  assert.equal(tracker.isReturn(), true, "Home, stepped down to");
+  tap("/causes"); context.document.scroll(0);
+  tap("/activity"); tap("/causes");
+  assert.deepEqual(drawn, [false, true, false, false], "left at 700, then at its top");
   stop();
 });
 

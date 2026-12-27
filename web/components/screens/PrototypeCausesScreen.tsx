@@ -7,7 +7,7 @@ import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
 import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
-import { startTransition, useCallback, useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { createContext, startTransition, use, useCallback, useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CardPeek, type OpenPeek, type PeekGroup } from "@/components/CausePeek";
 import { CategoryArt, CategoryPicker, daysLeftText, PICKS } from "@/components/HomeCausePicks";
@@ -32,7 +32,7 @@ import { causeApiNamespace, causeV2RouteId, causeV5RouteId } from "@/lib/cause-d
 import { fetchCauseV5 } from "@/lib/cause-v5-card";
 import { showToast } from "@/lib/entry-toast";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
-import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
+import { getNavigationEntrySnapshot, isReturnNavigation, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { takeTypedBefore } from "@/lib/ui/typed-before";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
@@ -129,18 +129,24 @@ export function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: 
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
+/** False until the page has come in (globals.css sl-enter-forward and its cards, RouteMotion): the photos past the first screen wait
+ *  for that. Drawn with the tap they were a quarter of a second in which the phone answered nothing (owner, 28 Dec 2026). */
+const Landed = createContext(true);
+const LANDED_MS = 600;
+/** The category rows that can be in sight as the page comes in; the others are drawn once it has. */
+const FIRST_ROWS = 2;
 const noSubscription = () => () => undefined;
 
 function CausePhoto({ cause, width = "180px", live, first = false, far = false }: { cause: PrototypeCause; width?: string; live: boolean; first?: boolean;
   /** Not on the first screen: left out of the server's HTML, where the browser asks for every photo within some 1,250 px
-   *  while the app's code is still coming, and drawn once the page answers taps. Reached by a tap it is drawn at once. */
+   *  while the app's code is still coming, and drawn once the page has come in; come back to, it is drawn at once. */
   far?: boolean;
 }) {
-  const awake = useSyncExternalStore(noSubscription, () => true, () => false);
+  const landed = use(Landed);
   // The cover, joined side by side by the cause's next photos when the card fits more than one (Opsi 3 Kolase).
   const photos = cause.image ? [cause.image, ...(cause.photos ?? []).filter(src => src !== cause.image)].slice(0, COLLAGE_MAX) : [];
   return <span className={styles.photo}>
-    {far && !awake ? null : photos.length ? <CauseCollage photos={photos} draw={(src, sizes) =>
+    {far && !landed ? null : photos.length ? <CauseCollage photos={photos} draw={(src, sizes) =>
       <CardImage src={src} sizes={sizes ?? width} live={live} first={first && sizes === null} />} />
       : <span className={styles.photoEmpty} aria-hidden="true" />}
   </span>;
@@ -674,6 +680,14 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const rows = !savedOnly && !showGrid ? browseCauseRows(shown, categories) : [];
   const spot = !savedOnly && !categorySlugParam && key ? scrollSpots.get(key) : undefined;
   const savedReady = savedCauseList.status === "ready";
+  // A page the server drew keeps every row it came with, and its photos further down come once it answers taps.
+  const [tapped] = useState(useSyncExternalStore(noSubscription, () => true, () => false));
+  const [landed, setLanded] = useState(() => tapped && isReturnNavigation(pathname));
+  useEffect(() => {
+    if (landed) return;
+    const timer = setTimeout(() => startTransition(() => setLanded(true)), LANDED_MS);
+    return () => clearTimeout(timer);
+  }, [landed]);
 
   function updateParams(updates: Record<string, string | null>) {
     const next = new URLSearchParams(window.location.search);
@@ -727,7 +741,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const save: SaveProps = { live, saved, pending: savedCauseList.pending, onSave: cause => void toggleSaved(cause.id), peek };
   const errorLine = loadError ? copy("The Causes catalog is unavailable. Refresh and try again.") : "";
   // Its parts rise in one after another as Donate is entered, as Home's and You's do (owner, 10 Dec 2026).
-  const phone = <div ref={main} className={`${styles.screen} sl-stagger`} data-tab-veil="">
+  const phone = <Landed value={landed}><div ref={main} className={`${styles.screen} sl-stagger`} data-tab-veil="">
     {savedOnly || categorySlugParam ? <header className={styles.header}>
       <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       {headerCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={headerCategory} /></span>}
@@ -759,7 +773,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     </header>}
     {loading && !savedOnly && !showGrid && !categorySlugParam && <CatalogSkeleton part="rows" />}
     {ready && !categorySlugParam && rows.length > 0 && <div className={styles.rows}>
-      {rows.map((row, index) => <CategoryRow key={row.category} {...row} {...save} far={index > (picks.length ? 0 : 1)} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
+      {rows.slice(0, landed || !tapped ? undefined : FIRST_ROWS).map((row, index) => <CategoryRow key={row.category} {...row} {...save} far={index > (picks.length ? 0 : 1)} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
     </div>}
     {ready && !savedOnly && showGrid && shown.length > 0 && (!categorySlugParam || pageCategory) &&
       // The cards on screen as Causes is opened follow one another in (RouteMotion, owner 10 Dec 2026); a page read later stays still.
@@ -796,7 +810,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     {live && archiveLinks && savedOnly && ready && savedReady &&
       <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>{copy("View earlier saved Testnet causes")}</Link>}
     <CardPeek ref={peek} cards={catalog} />
-  </div>;
+  </div></Landed>;
   // Saved causes in the web version on a computer: Donate's cards in a grid (WebSavedCauses), the phone screen kept
   // underneath out of sight (globals.css [data-web-saved] ~ *). The /saved page only: Donate's own web page covers the rest.
   return web && initialSavedOnly ? <>
