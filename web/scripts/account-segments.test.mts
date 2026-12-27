@@ -255,9 +255,10 @@ function open(o: Parameters<typeof server>[0] = {}) {
   };
   return { ...api, get, post };
 }
-/** One real person's tip and network fee, and more of both from a teammate. */
-const rows = [row({ units: 200_000n, payerWallet: wallet(8), toWallet: wallet(2) }), row({ units: 70_000_000n, payerWallet: wallet(2), toWallet: wallet(8) }),
-  gas(wallet(8), 1_234_567n), gas(wallet(2), 90_000_000n), row({ account: named("sponsor"), kind: "other", units: 100_000_000_000n, at: "2026-12-10T05:00:00Z" })];
+/** One real person's tip and network fee, and more of both from a teammate. Yesterday: the route shows the last 30 days by the real clock. */
+const at = new Date(Date.now() - 864e5).toISOString();
+const rows = [row({ units: 200_000n, payerWallet: wallet(8), toWallet: wallet(2), at }), row({ units: 70_000_000n, payerWallet: wallet(2), toWallet: wallet(8), at }),
+  gas(wallet(8), 1_234_567n, { at }), gas(wallet(2), 90_000_000n, { at }), row({ account: named("sponsor"), kind: "other", units: 100_000_000_000n, at: "2026-12-10T05:00:00Z" })];
 const stored = (loadFeeLedger: () => Promise<unknown> = async () => ledger(rows)) => ({ "@/lib/server/feeLedger": { FeeLedgerMissing: class extends Error {}, loadFeeLedger } });
 
 test("the route: each address opens its page, old links still open Pengguna, and only real people are in the headlines", async () => {
