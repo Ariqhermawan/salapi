@@ -319,6 +319,9 @@ test("a page read now says when a part of it did not answer, and every line of a
     const ids = [...open(query).main.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
     assert.deepEqual(ids, [...new Set(ids)], query); assert.equal(ids.filter(id => /^t-[0-9a-f]{64}$/.test(id)).length, query ? 7 : 14, query);
   }
+  // The sponsor's own account is asked for by Gas fee alone: Ringkasan shows the limits it knows, with no account when there is none yet.
+  const unasked = { limits: { ...LIMITS, account: null } };
+  assert.deepEqual([marked(unasked, GAS), marked({ limits: null }, GAS), marked({ limits: { ...LIMITS, account: "missing" } }, GAS), marked(unasked, ""), marked(unasked)], [true, true, false, false, false]);
   assert.deepEqual([marked({ moves: { ...MOVES, moves: "unavailable" } }), marked({ moves: { ...MOVES, moves: "missing" } })], [true, false]);
   // A wallet that does not match Stellar is news, not a hole.
   assert.equal(marked({ ledger: { ...whole, accounts: whole.accounts.map((item, i) => i ? item : { ...item, gap: 5n }) } }), false);

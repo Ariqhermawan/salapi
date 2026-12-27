@@ -112,14 +112,14 @@ test("the money is what people and the team gave, also to a cause of a test acco
   w.gift("v3", 1, 2_000_0000001n); w.gift("v3", 1, 5n * USD, PASSKEY); w.gift("v5", 1, 3n * USD); w.gift("v5", 2, 1n); w.gift("v3", 1, 900n * USD, TESTER); w.gift("v3", 1, null); w.gift("v3", 99, 4n * USD); w.gift("v5", 1, 40n * USD, TEAM);
   const { text } = await w.page();
   assert.deepEqual([tile(text, "aktif"), tile(text, "uang")], ["4", "2.048,00"]);
-  assert.match(text, /title="2\.048,0000002 USDC"/); assert.match(text, /5 donasi dari 2 orang/, "two wallets of one account are one person"); assert.match(text, /3 milik orang asli dan tim, 1 akun tes/);
+  assert.match(text, /title="2\.048,0000002 USDC"/); assert.match(text, /5 donasi dari 2 orang/, "two wallets of one account are one person"); assert.match(text, /3 milik orang asli dan tim, 1 lainnya/);
   assert.match(text, /data-tip="Pendidikan: 43 USDC"/); assert.match(text, /data-tip="Kesehatan: 2\.005,0000002 USDC"/);
   assert.match(text, /dari orang asli dan akun tim, termasuk admin[^<]*\(sejak \d+ \w+ \d{4}\)/);
   const active = (await w.page("grafik=aktif")).text; assert.match(active, /data-tip="Kesehatan: 3 cause aktif"/); assert.match(active, /data-tip="Pendidikan: 1 cause aktif"/);
   const list = rows(text); assert.deepEqual([...list.keys()].sort(), ["v2-1", "v3-1", "v5-1", "v5-2"]);
   assert.match(list.get("v5-1")!, /<b>12\.345,6789012<\/b> dari 100 USDC<\/p>[\s\S]*?<\/span>12\.345%<\/p>/); assert.match(list.get("v3-1")!, /<b>1\.020<\/b> dari 100 USDC<\/p>/, "every donation in full, as on every screen"); assert.match(list.get("v3-1")!, /@qa\.one<\/a> \(akun tes\)/);
   // Without the ledger, or without knowing who counts, no amount is said; the causes still count.
-  for (const [what, note] of [["ledger", /3 milik orang asli dan tim, 1 akun tes/], ["accounts", /Pemiliknya belum terbaca/]] as const) { w.down.add(what); const { text: page } = await w.page(); w.down.clear();
+  for (const [what, note] of [["ledger", /3 milik orang asli dan tim, 1 lainnya/], ["accounts", /Pemiliknya belum terbaca/]] as const) { w.down.add(what); const { text: page } = await w.page(); w.down.clear();
     assert.deepEqual([tile(page, "aktif"), tile(page, "uang")], ["4", "?"], what); assert.match(page, note); assert.match(page, /Donasi belum terbaca|Akun belum terbaca/); assert.match(page, /data-tip="Kesehatan: 3 cause aktif"/); assert.doesNotMatch(page, /data-tip="[^"]*USDC"/); }
 });
 

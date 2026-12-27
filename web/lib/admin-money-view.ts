@@ -241,8 +241,9 @@ export const fresh = (link: string) => `${link}${link.includes("?") ? "&" : "?"}
 const stampLine = (read: SafeHtml | string, link: string, rate = "", holes = false) => html`<p class="stamp"${holes && html` data-partial`}>${read}. Stellar Testnet.${rate} <a href="${fresh(link)}">Baca ulang</a></p>`;
 /** Read now, but not all of it answered: the script keeps a whole page over this one (scripts/admin-panel/client.ts). */
 const holes = ({ data: { ledger, moves } }: Desk) => !ledger!.stored && (!ledger!.caughtUp || ledger!.accounts.some(({ held, gap }) => held === null || gap === null) || moves?.moves === "unavailable");
-/** When the figures were read. Stored ones are being read again behind the page; when that fails the script writes data-failed. */
-export const stamp = (D: Desk, link: string, rate = "") => stampLine(D.data.ledger?.stored ? html`<span data-failed="Angka tersimpan, ${D.data.ledger.accounts.some(({ gap }) => gap === null) ? "belum lengkap" : `lengkap sampai ${moment(D.readAt)}`}">Angka tersimpan, disegarkan</span>` : `Dibaca ${moment(D.readAt)}`, link, rate, holes(D));
+/** When the figures were read. Stored ones are being read again behind the page; when that fails the script writes data-failed. `missed`:
+ *  something only this page asks for did not answer. */
+export const stamp = (D: Desk, link: string, { rate = "", missed = false } = {}) => stampLine(D.data.ledger?.stored ? html`<span data-failed="Angka tersimpan, ${D.data.ledger.accounts.some(({ gap }) => gap === null) ? "belum lengkap" : `lengkap sampai ${moment(D.readAt)}`}">Angka tersimpan, disegarkan</span>` : `Dibaca ${moment(D.readAt)}`, link, rate, missed || holes(D));
 /** What a page opens without and its script brings a moment later (app/admin/route.ts). */
 const coming = (what: string) => html`<p class="card none" data-failed="${what} belum bisa dibaca. Klik Baca ulang.">${what} sedang dibaca…</p>`;
 /** Why every total on this page is a lower bound. Not while the fresh page is on its way: the stamp says that, and the figures do. */
@@ -277,7 +278,7 @@ export function moneyPage(D: Desk, key: FlowKey, q: Query, folded?: ReadonlySet<
   const set = whoSet(D, key, q.who), all = onlyCounted(known).filter(picker(q, set)), period = onlyCounted(known).filter(inCut(q)), hit = period.filter(picker(q, set)), out = known.filter(isOut).filter(inCut(q)).filter(picker(q, set));
   const one = set?.size === 1 ? D.people.get([...set][0])! : null, gaps = Object.keys(D.ends[key]).map(id => D.held[id].gap), miss = gaps.reduce<bigint>((total, gap) => total + abs(gap ?? 0n), 0n);
   const after = !gas && !moves ? ledger?.stored && coming("Pemindahan uang") : moves && !gas && renderFeeMoves(moves, address => ledger?.accounts.find(account => account.address === address)?.held ?? null, asked);
-  const top = html`<header class="top"><div><h1>${F.name}</h1>${stamp(D, here)}</div>${known.length > 0 && html`<div class="whens">${periods("Periode", D, q)}${q.from && q.from === q.to && daySteps(q.from, known[0].day, D.today, day => href(q, { from: day, to: day }), short)}</div>`}</header>
+  const top = html`<header class="top"><div><h1>${F.name}</h1>${stamp(D, here, { missed: gas && !ledger!.stored && !limits?.account })}</div>${known.length > 0 && html`<div class="whens">${periods("Periode", D, q)}${q.from && q.from === q.to && daySteps(q.from, known[0].day, D.today, day => href(q, { from: day, to: day }), short)}</div>`}</header>
     ${unfinished(D, key, q)}${alert && html`<p class="notice" role="status">${alert}</p>`}${figures(D, key, hit, all, q)}`;
   if (!known.length) return html`${top}<p class="card none">Belum pernah ada ${gas ? "gas fee yang dibayar Salapi. Biaya pertama muncul di sini begitu ada pengguna yang memakai Salapi." : "fee yang masuk. Fee pertama muncul di sini begitu ada tip, penarikan cause, atau penarikan USDC."}</p>${gas && limits && foldCard(folded, { id: "gas-batas", title: "Batas sponsor gas fee" }, limitsList(limits))}${after}`;
   return html`${top}
