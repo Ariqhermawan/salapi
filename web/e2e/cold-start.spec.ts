@@ -102,7 +102,7 @@ test("in Dark the moving page is dark, and with Reduce motion it stands still", 
   })).toEqual([["0", "none", "none"], ["0", "none", "none"]]);
 });
 
-test("opened without a connection it ends at the offline page, whose Try again brings Home", async ({ context, baseURL }) => {
+test("opened without a connection it ends at the offline page, and Home comes once the connection is back", async ({ context, baseURL }) => {
   await closedApp(context, baseURL!);
   const page = await newWindow(context);
   await context.setOffline(true);
@@ -110,8 +110,10 @@ test("opened without a connection it ends at the offline page, whose Try again b
   await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();
   await expect(page.locator("main > img[alt=Salapi]")).toHaveCount(0);
   await context.setOffline(false);
-  // Pressed, not waited for: the browser forgets the test's "offline" for the page itself when a window changes process, so
-  // nothing tells this page that the connection came back (scripts/pwa-service-worker.test.mts has that part).
-  await page.getByRole("link", { name: "Try again" }).click();
-  await expect(home(page)).toHaveCount(1, { timeout: 30_000 });
+  // Two ways back, and both are right: the page opens Home by itself when the browser tells it the connection returned, and Try
+  // again does when it does not (the browser forgets the test's "offline" when a window changes process, so that differs by machine).
+  await expect(async () => {
+    if (!await home(page).count()) await page.getByRole("link", { name: "Try again" }).click({ timeout: 2_000 });
+    await expect(home(page)).toHaveCount(1, { timeout: 8_000 });
+  }).toPass({ timeout: 25_000 });
 });
