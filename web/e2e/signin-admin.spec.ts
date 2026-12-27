@@ -30,12 +30,15 @@ const broken = (page: Page) => page.evaluate(() => [...document.images].filter(i
 
 test("a computer gets the web version's Sign in, whose causes and guest button open the app", async ({ page, context, baseURL }) => {
   await page.emulateMedia({ reducedMotion: "reduce" }); // The story floats, so its title is never still to click.
+  // What the page fetches ahead counts too: the open causes (WebCauseLinks), and before or after them the offline drawings.
+  const readAhead = page.waitForRequest(/\/catalog\?/);
   const { html, refused, settled } = await open(page, baseURL!);
   expect(html, "drawn by the server, so no phone frame first").toContain('data-testid="welcome"');
   await expect(page.getByTestId("welcome-google")).toBeEnabled();
   await expect(page.getByRole("img", { name: "Stellar" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Not now" })).toHaveCount(0);
-  await settled();
+  await readAhead;
+  await settled(page, 3_000);
   expect(refused).toEqual([]);
   expect(await broken(page)).toEqual([]);
 

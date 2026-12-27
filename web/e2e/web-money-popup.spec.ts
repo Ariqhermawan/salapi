@@ -398,6 +398,7 @@ test("a double click on a link opens the popup and leaves it open", async ({ pag
   const { dialog, inside } = moneyPopup(page), close = dialog.getByRole("button", { name: "Close", exact: true }).first();
   await (await pageLink(page, "/withdraw")).click();
   await expect(inside.locator("[data-wallet-cta]")).toBeVisible();
+  await dialog.evaluate(node => Promise.all(node.getAnimations().map(move => move.finished))); // It rises as it opens.
   const at = (await close.boundingBox())!;
   await close.click();
   await expect(dialog).toHaveCount(0);
