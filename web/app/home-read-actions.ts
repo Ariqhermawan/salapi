@@ -14,12 +14,12 @@ const WALLET_UNAVAILABLE = { ok: false as const, error: "Your wallet balance is 
  *  when the request has no session, absent when Auth could not answer (never read as a sign-out). `organizer`: Home also
  *  lists this account's own Cause v5 causes; only there for someone who has one, never while SALAPI_CAUSE_V5 is off. */
 export async function homeWalletOverview(fresh?: boolean): Promise<{ wallet: Awaited<ReturnType<typeof walletState>>; handle: string | null; ownerId?: string | null; organizer?: true }> {
-  const [wallet, handle, ownerId] = await Promise.allSettled([walletState({ networkFee: true }), myHandle(fresh === true), verifiedOwnerOrNull()]);
-  const organizer = ownerId.status === "fulfilled" && await homeListsOwnCauses(ownerId.value);
+  const owner = verifiedOwnerOrNull();
+  const [wallet, handle, ownerId, organizer] = await Promise.allSettled([walletState({ networkFee: true }), myHandle(fresh === true), owner, owner.then(homeListsOwnCauses)]);
   return {
     wallet: wallet.status === "fulfilled" ? wallet.value : WALLET_UNAVAILABLE,
     handle: handle.status === "fulfilled" ? handle.value : null,
     ...(ownerId.status === "fulfilled" ? { ownerId: ownerId.value } : {}),
-    ...(organizer ? { organizer } : {}),
+    ...(organizer.status === "fulfilled" && organizer.value ? { organizer: true as const } : {}),
   };
 }

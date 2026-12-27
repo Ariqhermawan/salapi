@@ -220,7 +220,7 @@ test(`${path}: its HTML carries the list for a guest who opens the address, neve
   const LIST = [{ source: "v3" }];
   const page = load<{ default: () => Promise<{ props: { first: unknown } }> }>(file, {
     "next/headers": { headers: async () => new Headers(request) }, [screen]: { default: () => null },
-    "@/lib/server/causePublicRoutes": { [reader]: async () => LIST } }, { NEXT_PUBLIC_SUPABASE_URL: "https://x.supabase.co" });
+    "@/lib/server/causePublicRoutes": { [reader]: async () => LIST }, "@/lib/server/homeFirstReads": { homeFirstReads: () => null } }, { NEXT_PUBLIC_SUPABASE_URL: "https://x.supabase.co" });
   let request: Record<string, string> = {};
   for (const [headers, first] of [
     [{ accept: "text/html,application/xhtml+xml" }, LIST],

@@ -161,6 +161,8 @@ export type PrototypeHomeLiveData = {
   wallet: { address: string; pesos: number; nativeStroops?: string; asset?: "USDC"; usdcUnits?: string; xlmAvailableStroops?: string } | null;
   walletLoading: boolean;
   walletError: string;
+  /** The quote the page itself came with, used only until the app's own is in: a balance in rupiah waits for one. */
+  prices?: MarketPriceResult | null;
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
   /** The LIVE strip's confirmed Cause v2 donations, read after Home's own data has settled; null until then. */
   recentDonations?: HomeRecentDonations | null;
@@ -224,13 +226,18 @@ function Below({ organizer, children }: { organizer: boolean; children: ReactNod
 export default function PrototypeHomeScreen({ liveData, web, organizer }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts; organizer?: HomeOrganizerParts }) {
   const { locale, currency: chosenCurrency, setCurrency } = useT();
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
-  const checkedPrices = validateMarketPrices(prices);
+  const checkedPrices = validateMarketPrices(prices.status === "unavailable" && liveData?.prices ? liveData.prices : prices);
   const copy = (phrase: string) => homeCopy(locale, phrase);
   const [xlmView, setXlmView] = useXlmView(chosenCurrency);
   const [balanceCents, setBalanceCents] = useState(241_226);
   const [newNotification, setNewNotification] = useState(false);
   // Hide balance, the same choice as You › Security's switch (lib/ui/hide-balance.ts), read before the first paint.
   const [hidden, setHidden] = useHideBalance();
+  // What takes the place of the balance's shimmer comes in (.sl-arrive, owner 13 Dec 2026). A balance drawn at once, or
+  // shown again with the eye, stays still.
+  const shimmering = Boolean(liveData?.walletLoading);
+  const [shimmered, setShimmered] = useState(shimmering);
+  if (hidden ? shimmered : shimmering && !shimmered) setShimmered(!hidden);
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [pricesOpen, setPricesOpen] = useState(false);
   const [refreshedAt, setRefreshedAt] = useState("Nov 6, 2026, 8:10:04 PM");
@@ -335,7 +342,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
         <strong>{copy("Guest account")}</strong>{guestSignIn}
-      </div> : <div className={styles.liveBalance}>
+      </div> : <div className={`${styles.liveBalance}${shimmered && !shimmering ? " sl-arrive" : ""}`}>
         {hidden ? <>
           {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and a second line that names no
               amount: a USDC wallet's plain Testnet line (K11 board), an XLM wallet's way to the switch in Security. */}

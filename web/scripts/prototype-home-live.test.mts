@@ -30,6 +30,7 @@ type HomeLiveData = {
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable" };
   recentDonations?: Map<string, unknown[]> | null;
   usdcSignInGrant?: boolean;
+  prices?: MarketPriceResult | null;
   onRetryWallet: () => void;
   onRetryCatalog: () => void;
 };
@@ -444,6 +445,38 @@ test("K11: the eye after Total balance hides and shows the figure with Security'
   root = h.render();
   assert.equal(storage.get("salapi.security.hide-home-balance.v1"), "1");
   assert.equal(findNode(root, node => node.props["data-home-balance"] !== undefined), undefined);
+});
+
+test("a balance comes in only where its shimmer was seen: one drawn at once, hidden, or shown again with the eye stays still", () => {
+  const card = (root: unknown) => findNode(root, node => String(node.props.className).startsWith("liveBalance"))!.props.className;
+  const loading = () => ({ ...liveData(), wallet: null, walletLoading: true });
+  const arrived = { wallet: liveData().wallet, walletLoading: false };
+  const data = loading(), h = renderInteractive(data, { prices: quote() });
+  assert.equal(card(h.render()), "liveBalance");
+  Object.assign(data, arrived);
+  assert.equal(card(h.render()), "liveBalance sl-arrive");
+  // Kept on this device, so drawn at once.
+  assert.equal(card(renderInteractive(liveData(), { prices: quote() }).render()), "liveBalance");
+  // Hidden all along: the dots do not blink when the figure behind them comes, and the eye shows it as it always did.
+  const covered = loading(), hidden = renderInteractive(covered, { prices: quote(), hidden: true });
+  hidden.render();
+  Object.assign(covered, arrived);
+  assert.equal(card(hidden.render()), "liveBalance");
+  (findNode(hidden.root, node => node.props["data-testid"] === "home-balance-eye")!.props.onClick as () => void)();
+  assert.equal(card(hidden.render()), "liveBalance");
+});
+
+test("the page's own quote stands in until the app's is in, and an aged one is no quote", () => {
+  const figure = (page: MarketPriceResult | null, app?: MarketPriceResult) => nodeText(findNode(renderInteractive({ ...usdcWallet(), prices: page },
+    { loading: !app, prices: app, storage: kept("IDR") }).render(), node => node.props["data-home-balance"] !== undefined));
+  assert.equal(figure(null), "Loading price…");
+  assert.match(figure(quote()), /\d/);
+  assert.equal(figure(quote()), figure(null, quote()), "the same figure the app's own quote gives");
+  const app = quote();
+  if (app.status !== "unavailable") app.assets.usdc.prices.idr = 17_000;
+  assert.equal(figure(quote(), app), figure(null, app), "which wins as soon as it is in");
+  assert.notEqual(figure(quote(), app), figure(quote()));
+  assert.equal(figure(quote(Date.now() - 24 * 60 * 60_000)), "Loading price…");
 });
 
 test("K11: a hidden USDC balance names no amount anywhere on the card, in any currency", () => {
