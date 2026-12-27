@@ -257,7 +257,7 @@
    where not even the low card fits, and the strip then takes that room. Home never scrolls and no card is squashed. */
 .below { container:home-below / size; display:flex; min-height:0; flex:1 1 0; flex-direction:column; }
 .below > section > div:first-child { margin:8px 0 4px; }
-.below ul[data-size="home"] { min-height:0; }
+.below > section[data-row], .below ul[data-size="home"] { min-height:0; }
 .below > section > div:first-child > h2 { font-size:20px; line-height:24px; }
 @container home-below (max-height:123.98px) { .below > section { display:none; } }
 /* Where no cause is open, a low row keeps the sentence and leaves the drawing and the buttons out. */

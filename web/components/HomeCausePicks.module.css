@@ -76,7 +76,7 @@
    width, with a 6 px gap under it. */
 @container phone ((width >= 360px) and (height <= 700px)) or ((width < 360px) and (aspect-ratio >= 18 / 35)) {
   :global([data-fit]) .heading { margin-bottom:6px; }
-  :global([data-fit]) .causes[data-row] { min-height:212px; }
+  :global([data-fit]) > .causes[data-row] { min-height:212px; }
   /* Under the LIVE strip the title sits 8 px down on a short phone (ariq-review.css: `[data-fit='short'] > .live-row + *`). */
   :global([data-fit] > :is([data-live-ticker], [data-live-hold="drawn"])) + .causes > .heading,
   :global(html[data-home-live] [data-fit] > [data-live-hold]) + .causes > .heading { margin-top:8px; }
