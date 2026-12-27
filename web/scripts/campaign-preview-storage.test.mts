@@ -253,7 +253,7 @@ test("shared route motion cannot retain a transformed fixed-dialog containing bl
 test("visible app frame explicitly contains fixed dialogs without a transformed scroll wrapper", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   const frame = css.match(/\.sl-app-frame\s*\{([^}]+)\}/)?.[1]; assert.ok(frame);
-  assert.match(frame, /container-type:\s*inline-size\s*;/);
+  assert.match(frame, /container:\s*phone \/ size\s*;/);
   assert.match(frame, /contain:\s*layout\s*;/);
   assert.doesNotMatch(frame, /transform\s*:|filter\s*:|will-change\s*:/);
   const route = css.match(/\.sl-state-enter\s*\{([^}]+)\}/)?.[1]; assert.ok(route);

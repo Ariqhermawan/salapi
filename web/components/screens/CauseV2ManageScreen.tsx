@@ -21,6 +21,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import { causeV2ProofDue } from "@/lib/cause-v2-view";
@@ -687,7 +688,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       </>}
 
       {section === "proof" && <>
-        <section className={styles.card}>
+        <section ref={takeTypedBefore} className={styles.card}>
           {staged && currentStage && <div className={styles.stageFor}>
             <p className={styles.stageForN}>{stageName}</p>
             <p className={styles.stageForTitle}>{currentStage.title}</p>

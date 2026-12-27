@@ -52,6 +52,7 @@ import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
@@ -929,7 +930,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               {/* The "@" is printed in the field, so only the username is typed. 16 px, so iOS never zooms on focus. */}
               <div className={kit.atField}>
                 <span className={kit.at} aria-hidden>@</span>
-                <input id="send-recipient" className={kit.input} value={to.replace(/^@/, "")} maxLength={33} aria-invalid={toError !== null || !!lookupError}
+                <input id="send-recipient" className={kit.input} ref={takeTypedBefore} value={to.replace(/^@/, "")} maxLength={33} aria-invalid={toError !== null || !!lookupError}
                   onChange={e => { lookupVersion.current++; setTo(e.target.value); setLookupError(""); }}
                   placeholder={m("username")} autoCapitalize="none" autoComplete="off" spellCheck={false} />
               </div>

@@ -23,6 +23,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { textBytes } from "@/lib/text-bytes";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { usdcUnitsToCents, usdcUnitsToCentsExact } from "@/lib/usdc-money";
@@ -231,7 +232,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
     <main className={styles.screen} {...web}>
       <CauseScreenHeader title={c("Edit goal")} onBack={back} backLabel={c("Back")} />
       <div className={styles.goalBody}>
-        <section className={styles.card}>
+        <section ref={takeTypedBefore} className={styles.card}>
           <label className={styles.fieldLabel} htmlFor="cause-v2-goal">{c("Goal amount · USD")}</label>
           <input id="cause-v2-goal" className={styles.input} inputMode="decimal" autoComplete="off" value={goalText}
             aria-invalid={goalProblem ? true : undefined} onChange={amountChange(goalText, text => { if (isAmountDraft(text)) setGoalText(text); })} />

@@ -32,6 +32,7 @@ import { VALUE_UNAVAILABLE, dollarsOrUnavailable } from "@/lib/xlm-dollars";
 import { shareCauseText } from "@/lib/cause-poster";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeOrganizerCopy, causeOrganizerText } from "@/lib/i18n/cause-organizer";
 import { CauseScreenHeader, CauseSheet, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
@@ -246,7 +247,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
     return <>
       <main className={styles.screen} {...web}>
         <CauseScreenHeader title={editing ? c("Edit update") : c("Post an update")} onBack={back} backLabel={c("Back")} />
-        <section className={styles.card}>
+        <section ref={takeTypedBefore} className={styles.card}>
           <label className={styles.fieldLabel} htmlFor="update-title">{c("Title")}</label>
           <input id="update-title" className={styles.input} maxLength={CAUSE_V2_UPDATE_TITLE_MAX} value={title} disabled={!owner}
             onChange={event => setTitle(event.target.value)} />

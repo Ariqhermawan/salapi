@@ -1174,6 +1174,7 @@ function sendSetup(options: { /** What Review's server call answers instead of a
     "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "@/lib/ui/useReviewRefresh": { useReviewRefresh: () => {}, reviewStale: () => false }, "@/lib/analytics": { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) }, "@/lib/ui/currency": { CURRENCY, formatLocalAmount, pesoFromLocal }, "@/lib/money": money, "@/lib/format-stroops": stroops,
     "@/lib/local-preview": { isLocalPreview: preview, PREVIEW_WALLET: { handle: "ariqhermawan", address: "preview-public" }, localPreviewUsername: () => "ariqhermawan", previewUsdcBalanceCents: () => 241_226 },
     "@/lib/local-preview-history": { recordPreviewTransfer: () => { calls.localRecords++; return {}; } },
+    "@/lib/ui/typed-before": { takeTypedBefore() {} },
     "@/lib/ui/recent-send-recipients": { listRecentSendRecipients: () => [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} },
     ...walletUiModules(),
     "@/app/actions": { myHandle: async () => "sender", registerUsername: async () => { throw Error("Unexpected registration"); },

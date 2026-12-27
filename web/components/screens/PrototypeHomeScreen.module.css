@@ -168,45 +168,57 @@
 .refresh { display:flex; min-height:46px; align-items:center; justify-content:center; gap:8px; border:1px solid var(--sl-line); border-radius:13px; background:var(--sl-surface); color:var(--sl-ink); font:550 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; }
 .refresh:disabled { cursor:wait; opacity:.7; }
 
-.home[data-fit="short"] { height:calc((100cqh - 8px) / var(--home-zoom,1)); }
 /* Home fills the scroller's room exactly and never scrolls (source DESIGN.md "Home fits the frame"; ariq-review.css
    `.screen[data-route='home']`). A box 1 px over 100cqh made #app-content scroll by 1 px and drew a bar in the handset. */
-.liveHome[data-fit="full"] { height:calc(100cqh / var(--home-zoom,1)); }
-.home[data-fit="short"] .greeting { margin-bottom:6px; }
-.home[data-fit="short"] .balance { min-height:108px; padding:10px 16px; }
-.home[data-fit="short"] .balanceAmount { min-height:36px; margin-top:6px; }
-.home[data-fit="short"] .balanceAmount strong { font-size:30px; line-height:36px; }
-.home[data-fit="short"] .liveBalance { min-height:64px; margin-top:4px; }
-.home[data-fit="short"] .liveGuest { min-height:54px; gap:2px; margin-top:4px; }
-.home[data-fit="short"] .liveGuest strong { font-size:30px; line-height:36px; }
-.home[data-fit="short"] .liveGuest a { margin-top:6px; }
-.home[data-fit="short"] .actions { margin-top:6px; padding-block:4px; }
-.home[data-fit="short"] .action { min-height:52px; gap:2px; font-size:12px; line-height:16px; }
-.home[data-fit="short"] .action > span { width:32px; height:32px; }
-.home[data-fit="short"] .action + .action::before { top:4px; bottom:auto; height:24px; }
-.home[data-fit="short"] .ticker { height:28px; margin-top:8px; }
-/* The web version's parts sit between the actions and the strip and are hidden here: what follows them keeps the room. */
-.home[data-fit="short"] .actions + :not([data-web-only]),
-.home[data-fit="short"] > [data-web-only] + :not([data-web-only]),
-.home[data-fit="short"] .ticker + * { margin-top:8px; }
-.home[data-fit="short"] .sectionHeading { min-height:32px; margin-bottom:6px; }
-.home[data-fit="short"] .sectionHeading h2 { font-size:20px; line-height:24px; }
-.home[data-fit="short"] .causeRow { flex:1 1 0; height:auto; min-height:120px; margin-bottom:-5px; padding-bottom:9px; }
-.home[data-fit="short"] .cover { height:auto; }
-.home[data-fit="short"] .cardBody { min-height:88px; padding-top:7px; padding-bottom:8px; }
-.home[data-fit="short"] .cardBody > strong { min-height:36px; line-height:18px; }
-.home[data-fit="short"] .goal { display:none; }
-.home[data-fit="short"] .causeLayoutB,
-.home[data-fit="short"] .causeLayoutC { min-height:120px; }
-.home[data-fit="short"] .featuredRow + .featuredRow,
-.home[data-fit="short"] .featuredMoney,
-.home[data-fit="short"] .causeTile .ribbon { display:none; }
-.home[data-fit="short"] .featuredBody { justify-content:center; padding:8px 12px; }
-.home[data-fit="short"] .featuredProgress { margin-top:4px; }
-.home[data-fit="short"] .featuredBody > strong,
-.home[data-fit="short"] .causeTileCopy strong { -webkit-line-clamp:1; }
-.home[data-fit="short"] .causeTileCopy { right:8px; bottom:8px; left:8px; }
-.home[data-fit="short"] .causeTileCopy > span { margin-top:2px; }
+.liveHome { height:calc(100cqh / var(--home-zoom,1)); }
+/* Home's fit, decided here so the server's HTML has its final size from the first paint (27 Dec 2026: code measured the
+   phone after it, and the wallet card jumped 26 to 41 px on a short one). Under 360 x 640 Home is drawn smaller; there
+   the app fills the window, whose size as numbers is lib/ui/viewport-size.ts. lib/home-fit.ts is the same rule for tests. */
+@media (max-width:639px), (pointer:coarse) {
+  .home { --fit:clamp(.75, min(var(--vw-n,360) / 360, var(--vh-n,640) / 640), 1); --home-zoom:var(--fit); }
+  @supports (width:round(down, 1px, 1px)) { .home { --home-zoom:calc(round(down, var(--fit) * 1000, 1) / 1000); } }
+}
+/* A short phone: at most 700 px tall once drawn at that size. `[data-fit]` only keeps these over the rules around them. */
+@container phone ((width >= 360px) and (height <= 700px)) or ((width < 360px) and (aspect-ratio >= 18 / 35)) {
+  .home[data-fit] { height:calc((100cqh - 8px) / var(--home-zoom,1)); }
+  .home[data-fit] .greeting { margin-bottom:6px; }
+  .home[data-fit] .balance { min-height:108px; padding:10px 16px; }
+  .home[data-fit] .balanceAmount { min-height:36px; margin-top:6px; }
+  .home[data-fit] .balanceAmount strong { font-size:30px; line-height:36px; }
+  .home[data-fit] .liveBalance { min-height:64px; margin-top:4px; }
+  .home[data-fit] .liveGuest { min-height:54px; gap:2px; margin-top:4px; }
+  .home[data-fit] .liveGuest strong { font-size:30px; line-height:36px; }
+  .home[data-fit] .liveGuest a { margin-top:6px; }
+  .home[data-fit] .actions { margin-top:6px; padding-block:4px; }
+  .home[data-fit] .action { min-height:52px; gap:2px; font-size:12px; line-height:16px; }
+  .home[data-fit] .action > span { width:32px; height:32px; }
+  .home[data-fit] .action + .action::before { top:4px; bottom:auto; height:24px; }
+  .home[data-fit] .ticker { height:28px; margin-top:8px; }
+  /* The web version's parts sit between the actions and the strip and are hidden here: what follows them keeps the room. So
+     does what follows the strip's row while that is not drawn (HomeDonationTicker .hold). */
+  .home[data-fit] .actions + :not([data-web-only]),
+  .home[data-fit] > [data-web-only] + :not([data-web-only]),
+  :global(html:not([data-home-live])) .home[data-fit] > [data-live-hold=""] + *,
+  .home[data-fit] .ticker + * { margin-top:8px; }
+  .home[data-fit] .sectionHeading { min-height:32px; margin-bottom:6px; }
+  .home[data-fit] .sectionHeading h2 { font-size:20px; line-height:24px; }
+  .home[data-fit] .causeRow { flex:1 1 0; height:auto; min-height:120px; margin-bottom:-5px; padding-bottom:9px; }
+  .home[data-fit] .cover { height:auto; }
+  .home[data-fit] .cardBody { min-height:88px; padding-top:7px; padding-bottom:8px; }
+  .home[data-fit] .cardBody > strong { min-height:36px; line-height:18px; }
+  .home[data-fit] .goal { display:none; }
+  .home[data-fit] .causeLayoutB,
+  .home[data-fit] .causeLayoutC { min-height:120px; }
+  .home[data-fit] .featuredRow + .featuredRow,
+  .home[data-fit] .featuredMoney,
+  .home[data-fit] .causeTile .ribbon { display:none; }
+  .home[data-fit] .featuredBody { justify-content:center; padding:8px 12px; }
+  .home[data-fit] .featuredProgress { margin-top:4px; }
+  .home[data-fit] .featuredBody > strong,
+  .home[data-fit] .causeTileCopy strong { -webkit-line-clamp:1; }
+  .home[data-fit] .causeTileCopy { right:8px; bottom:8px; left:8px; }
+  .home[data-fit] .causeTileCopy > span { margin-top:2px; }
+}
 
 
 
@@ -275,7 +287,7 @@
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin:0 0 14px; padding:12px 0; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .organizer { grid-area:mine; margin:0 0 14px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .below { display:contents; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide])[data-fit="short"] > .below > :is([data-live-ticker], [data-live-hold]) { display:none; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .below > :is([data-live-ticker], [data-live-hold]) { @container phone (height <= 700px) { display:none; } }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin:20px 0 12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has([data-web-lead]) section[aria-labelledby="prototype-home-causes"] { display:none; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]):not(:has([data-web-lead])) :is(.liveHome > section, .below > section)[aria-labelledby="prototype-home-causes"] { grid-area:lead; box-sizing:border-box; min-height:max(480px, calc(100dvh - 244px)); padding:24px; border-radius:28px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }

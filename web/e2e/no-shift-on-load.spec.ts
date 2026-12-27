@@ -21,13 +21,13 @@ function cause(id: string, title: string, now: number) {
 }
 
 /** Home's public reads, each answered after `delay` ms, so a page load paints before they arrive. */
-async function publicReads(page: Page, { delay = 400 } = {}) {
+async function publicReads(page: Page, { delay = 400, empty = false } = {}) {
   const now = Math.floor(Date.now() / 1000);
   const late = () => new Promise(resolve => setTimeout(resolve, delay));
   await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
   await page.route("**/api/public/cause-campaign-v3/catalog*", async route => { await late(); await route.fulfill({ json: {
     ok: true, role: "current", listed: true, page: { contractId, now: String(now), nextOffset: null,
-      causes: [cause("29", "A water tank for a school", now), cause("26", "Compost bins for 50 homes", now)] } } }); });
+      causes: empty ? [] : [cause("29", "A water tank for a school", now), cause("26", "Compost bins for 50 homes", now)] } } }); });
   await page.route("**/api/public/cause-campaign-v3/recent-donations*", async route => { await late(); await route.fulfill({ json: {
     ok: true, page: { now: String(now), causes: [
       { id: "29", recentDonors: [{ id: "1", amountStroops: "50000000", createdAt: String(now - 60), display: { kind: "anonymous" } }] },
@@ -68,7 +68,9 @@ const settled = (page: Page) => page.evaluate(() => document.fonts.ready.then(()
 const homeAnswers = (page: Page) => Promise.all(["/cause-campaign-v3/catalog", "/cause-campaign-v3/recent-donations"]
   .map(path => page.waitForResponse(response => new URL(response.url()).pathname.includes(path))));
 
-for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }]) {
+// The last three are short phones, where Home is drawn tighter: that is the server's HTML and CSS too (27 Dec 2026: code measured
+// the phone after the first paint, and the wallet card then lost 26 to 41 px).
+for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }, { width: 390, height: 664 }, { width: 360, height: 640 }, { width: 320, height: 568 }]) {
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
@@ -91,6 +93,18 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }
       await settled(page);
       expect(await shifts(page)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.hasAttribute("data-home-live"))).toBe(false);
+    });
+
+    // On a short phone the strip's row, not drawn yet, held the gap over the causes: 8 px that came only once it was gone.
+    test("Home: with no cause open, the first open never moves", async ({ page, baseURL }) => {
+      await page.context().addCookies([{ name: "salapi_e2e_phase", value: "default", url: baseURL! }]);
+      await publicReads(page, { empty: true });
+      await watchShifts(page);
+      await page.goto("/app");
+      await expect(page.getByRole("heading", { name: "No causes yet" })).toBeVisible();
+      await expect(page.locator("[data-live-hold]")).toHaveCount(0);
+      await settled(page);
+      expect(await shifts(page)).toEqual([]);
     });
 
     test("Settings: a guest's reload never moves (the Install row is in the server's HTML)", async ({ page, baseURL }) => {

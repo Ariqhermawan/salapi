@@ -54,6 +54,7 @@ import MediaImg from "@/components/ui/MediaImg";
 import { useWebLayoutShown, useWebView, WebColumn } from "@/components/WebView";
 import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 import { failureSentence } from "@/lib/spend-check";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 import { Guarded } from "@/components/PressGuard";
@@ -1227,7 +1228,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.") : "")}</p>
 
       <WebColumn className={styles.webCard}>
-      <div key={step} className={styles.stepBody} data-enter={enter}
+      <div key={step} ref={takeTypedBefore} className={styles.stepBody} data-enter={enter}
         onBlur={event => { const { id, value } = event.target as Partial<HTMLInputElement>; if (id && value) checkFields([id]); }}>
       {step === 1 && <section className={styles.card} data-step="1">
         <h1>{c("Tell us what matters.")}</h1>

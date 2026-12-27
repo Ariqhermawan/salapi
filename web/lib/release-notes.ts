@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 261,
+    date: "2026-12-27",
+    items: {
+      en: ["On a phone with a short screen, Home no longer moves just after it opens.", "On a slow connection, what you type while a page is still loading now stays: the person you send to, a search, or your cause's title and story."],
+      tl: ["Sa phone na maikli ang screen, hindi na gumagalaw ang Home pagkabukas nito.", "Kung mabagal ang internet, hindi na nawawala ang tina-type mo habang naglo-load pa ang page: ang padadalhan mo, ang hinahanap mo, o ang title at kuwento ng fundraiser mo."],
+      id: ["Di HP yang layarnya pendek, Beranda tidak lagi bergeser sesaat setelah dibuka.", "Saat internet lambat, yang kamu ketik ketika halaman masih dimuat sekarang tidak hilang: nama penerima, kata pencarian, atau judul dan cerita galang danamu."],
+      vi: ["Trên điện thoại có màn hình ngắn, Trang chủ không còn dịch chuyển ngay sau khi mở.", "Khi mạng chậm, những gì bạn gõ lúc trang còn đang tải nay được giữ lại: người nhận, từ khóa tìm kiếm, hoặc tiêu đề và câu chuyện của mục đích."],
+    },
+  },
+  {
     id: 260,
     date: "2026-12-27",
     items: {

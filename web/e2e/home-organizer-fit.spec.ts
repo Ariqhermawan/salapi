@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { homeFit } from "../lib/home-fit";
+import { expectHomeFit } from "./helpers/home-campaigns";
 import { homeCopy } from "../lib/i18n/revamp-home";
 
 // An organizer's Home: their own causes first, then what fits under them. It stood half empty on 23 Dec 2026 because no
@@ -12,9 +13,7 @@ async function open(page: Page, causes: string, donate = "", locale = "en") {
   const response = await page.goto(`/qa-home-organizer?causes=${causes}&donate=${donate}`);
   test.skip(response?.status() === 404, "The organizer's Home is drawn from sample data on development and CI servers only.");
   const { width, height } = page.viewportSize()!;
-  // Home takes its size once the page's code is in.
-  await expect(page.getByTestId("home-dashboard")).toHaveAttribute("data-fit", homeFit(width, height).tier);
-  await expect(page.getByTestId("home-dashboard")).toHaveCSS("zoom", String(homeFit(width, height).zoom));
+  await expectHomeFit(page.getByTestId("home-dashboard"), homeFit(width, height));
   await expect(page.getByTestId("home-your-causes")).toBeVisible();
 }
 

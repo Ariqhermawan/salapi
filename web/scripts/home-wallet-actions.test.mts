@@ -62,7 +62,6 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
-      if (name === "@/lib/home-fit") return { homeFit: () => ({ tier: "full", zoom: 1 }) };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable" } }) };
       if (name === "@/lib/market-prices") return {
         formatMarketValue: () => null,

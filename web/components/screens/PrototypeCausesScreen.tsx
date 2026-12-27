@@ -7,7 +7,7 @@ import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
 import * as Popover from "@radix-ui/react-popover";
 import { RiArrowDownSLine, RiArrowLeftSLine, RiBookmarkFill, RiBookmarkLine, RiCheckLine, RiCloseCircleFill, RiFireLine, RiHeart3Line, RiSearchLine, RiSeedlingLine, RiUserFollowLine } from "@remixicon/react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { startTransition, useCallback, useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CardPeek, type OpenPeek, type PeekGroup } from "@/components/CausePeek";
 import { CategoryArt, CategoryPicker, daysLeftText, PICKS } from "@/components/HomeCausePicks";
@@ -34,6 +34,7 @@ import { showToast } from "@/lib/entry-toast";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/lib/prototype-causes";
 import type { ForYouPick, ForYouReason } from "@/lib/for-you";
 import { rememberPickChoice, usePrefersGeneralPicks } from "@/lib/ui/causes-pick-choice";
@@ -350,6 +351,11 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
   const { locale } = useT();
   const copy = (phrase: string) => causesCopy(locale, phrase);
   const label = (option: string) => copy(option);
+  // The address holds the search and follows each letter a moment later: the field shows the letter itself meanwhile, or it goes
+  // back to the old words in between and loses the caret and the word a phone's keyboard is still composing.
+  const [words, setWords] = useOptimistic(query);
+  // `await`: words typed before the app's code arrived come in with the first drawing, and Next follows the address only after it.
+  const search = (next: string) => startTransition(async () => { setWords(next); await null; onQuery(next); });
   const [menuOpen, setMenuOpen] = useState(false);
   useBackCloses(menuOpen, () => setMenuOpen(false));
   const menuId = useId();
@@ -362,9 +368,9 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
   return <div className={styles.filters} role="group" aria-label={copy("Filters")}>
     <label className={styles.search}>
       <RiSearchLine size={20} aria-hidden="true" />
-      <input type="search" aria-label={copy("Search causes")} placeholder={copy("Search causes")} autoComplete="off"
-        value={query} onChange={event => onQuery(event.target.value)} />
-      {query && <button type="button" className={styles.searchClear} aria-label={copy("Clear search")} onClick={() => onQuery("")}>
+      <input ref={takeTypedBefore} type="search" aria-label={copy("Search causes")} placeholder={copy("Search causes")} autoComplete="off"
+        value={words} onChange={event => search(event.target.value)} />
+      {words && <button type="button" className={styles.searchClear} aria-label={copy("Clear search")} onClick={() => search("")}>
         <RiCloseCircleFill size={18} aria-hidden="true" /></button>}
     </label>
     {statuses.length > 2 && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
