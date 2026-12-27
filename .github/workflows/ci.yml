@@ -1,13 +1,14 @@
 name: CI
 
-# A pull request is tested once, on the merge of its head and its base. Pushes run only on main: before 22 Dec 2026 most
-# PR commits ran the whole workflow twice. A branch gets no CI until its PR is open, or while the PR has a conflict.
+# A pull request is tested once, on the merge of its head and its base. A branch gets no CI until its PR is open, or while
+# the PR has a conflict. After the merge main.yml calls this only when those files were not tested yet; by hand it runs in full.
+# No job here may be skipped on a condition: GitHub counts a skipped job as passed, and main is locked on these checks.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
+  workflow_dispatch:
 
-# A newer commit on a PR replaces its older run. Every main commit keeps its own run.
+# A newer commit on a PR replaces its older run. A run called for main keeps its own.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -74,10 +75,10 @@ jobs:
       - name: Install deps
         run: npm ci
 
-      # Type-check only — needs no runtime env, so it never goes spuriously red.
-      # Vercel already runs the full `next build` on every push to main.
+      # Needs no runtime env, so it never goes spuriously red. What Next asks of a route's types is written by typegen: the
+      # browser job's build no longer checks it, so without typegen a wrong one would pass.
       - name: Type-check
-        run: npx tsc --noEmit
+        run: npx next typegen && npx tsc --noEmit
 
       # Lint gate — same eslint flat config as local dev. Needs no runtime env.
       # Fails on errors; React-Compiler-readiness rules are warn-only by design.
@@ -201,14 +202,14 @@ jobs:
         run: npm run test:rest
 
   web-e2e-local:
-    name: web E2E (local) ${{ matrix.shard }}/6
+    name: web E2E (local) ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-24.04
-    # Three parts took 10 to 19 min each (26 Dec 2026): about 3 min to set up, the rest tests. Each of the six builds the app
-    # itself and runs a sixth of the tests; together they run every test. More parts gain little: the type check takes 6 to 9 min.
+    # Each part builds the app itself and runs its share of the tests; together they run every test.
+    # The number of parts is the length of this list and stands nowhere else. From 10 parts up "web type-check" is the slowest.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     timeout-minutes: 25
     # Playwright's own image already holds the browsers and their OS libraries. `playwright install --with-deps`
     # apt-installed 181 packages (138 MB) on every run, and when the Ubuntu mirror stalled (8-9 Dec 2026) the job hit
@@ -250,9 +251,11 @@ jobs:
         run: npx playwright install chromium webkit
 
       # The identity check as Production draws it (Didit live). No Didit key here, so it reads as not connected.
+      # "web type-check" checks the types; here that took 40 to 55 s in every part (26 Dec 2026).
       - name: Build production bundle
         env:
           NEXT_PUBLIC_DIDIT_ENVIRONMENT: live
+          SALAPI_BUILD_SKIPS_TYPES: "1"
         run: npm run build
 
       - name: Start local production server
@@ -278,7 +281,7 @@ jobs:
         # another, 26 Dec 2026). The "Total" line stops the run when a dealt test would not run.
         run: |
           npx playwright test --list > all-tests.txt
-          grep ' › ' all-tests.txt | awk 'NR % 6 == ${{ matrix.shard }} % 6' > part.txt
+          grep ' › ' all-tests.txt | awk 'NR % ${{ strategy.job-total }} == ${{ strategy.job-index }}' > part.txt
           npx playwright test --test-list=part.txt --list | grep "^Total: $(wc -l < part.txt) tests"
           npx playwright test --test-list=part.txt
 
