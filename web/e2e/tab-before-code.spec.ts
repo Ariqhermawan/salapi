@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { mockHomeCauses } from "./helpers/home-campaigns";
+import { screenModules } from "./screen-modules";
 
 // On a slow line the page is drawn seconds before its code arrives. The tabs are real links, so a tap in that gap opens the
 // tab (the browser's own move) instead of doing nothing.
@@ -136,4 +138,49 @@ test("Back to a draft shows its story as saved, not the words the browser kept f
   await page.goBack();
   await awake();
   await expect(story).toHaveValue(saved);
+});
+
+// The forms of whoever runs a cause open only after a sign-in, which these servers have none of: the real screens alone, drawn
+// by React's server renderer, typed in, and then taken over by the app's code.
+const manage = screenModules(["CauseV2ActivityManageScreen", "CauseV2ManageScreen", "CauseV2EditScreen"].map(name => `components/screens/${name}`), {
+  ...Object.fromEntries(["cause-v2-actions", "cause-v2-updates-actions", "cause-v2-edit-actions", "xlm-value-actions"].map(name => [`app/${name}`, "actions"])),
+  "components/I18nProvider": "{ useT: () => ({ locale: 'en', t: key => key }) }", "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: null }) }",
+  "components/XlmDisplayProvider": "{ useXlmDollarsOnly: () => false }", "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false }",
+  "lib/supabase/client": "{}", "@stellar/stellar-sdk": "{ StrKey: {} }",
+  "next/navigation": "{ useRouter: () => router, usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
+});
+const renderer = readFileSync("node_modules/react-dom/cjs/react-dom-server-legacy.browser.production.js", "utf8");
+for (const [form, screen, props, fields, ready] of [
+  ["Post an update", "CauseV2ActivityManageScreen", { section: "update-form", updates: [], updatesAvailable: true, editing: null, donations: [], donationsAvailable: true },
+    { "#update-title": "Pump is in", "#update-body": "The new pump works since Monday." }, "Post update"],
+  ["Edit an update", "CauseV2ActivityManageScreen", { section: "update-form", updates: [], updatesAvailable: true, donations: [], donationsAvailable: true,
+    editing: { id: "1", title: "Pump", body: "It came.", photos: [], createdAt: "2026-12-27T00:00:00Z" } }, { "#update-title": " is in", "#update-body": " It works." }, "Save update"],
+  ["Upload proof", "CauseV2ManageScreen", { section: "proof", asset: "USDC" }, { "#cause-v2-note": "Pump and pipes" }, null],
+  ["Edit goal", "CauseV2EditScreen", { section: "goal", goalUsdCents: null, payoutUsername: null, story: null, asset: "USDC" }, { "#cause-v2-goal": "250.50" }, "Save"],
+] as const) test(`${form}: words typed before the app's code has arrived are kept`, async ({ page }) => {
+  const wallet = "G".padEnd(56, "A"), campaign = { id: "1", title: "Clean water for Leyte", category: "Community", summary: "Clean water after the storm.",
+    config: { creator: wallet, beneficiary: wallet, token: "", organizerFeeBps: 400, fundingDeadline: "4102444800", recurring: false }, metadataUri: "", metadataHash: "0".repeat(64), photoCount: 0,
+    createdAt: String(Math.floor(Date.now() / 1000) - 60), state: "Funding", total: "1000000000", netTotal: "940000000", donorCount: 4, goal: "1000000000", escrow: "1000000000",
+    stages: [{ amount: "1000000000", dueDate: "0", title: "One-time goal", funded: "940000000", grossFunded: "1000000000", vaultFee: "10000000", salapiFee: "10000000", organizerFee: "40000000", proofHash: "0".repeat(64),
+      proofUri: "", reviewDeadline: "0", ratingsCount: 0, ratingsSum: 0, approved: false, released: false, approvedAt: null }],
+    currentStage: 0, fundingClosedAt: null, lastReleaseAt: null, paused: false, unlisted: false, refundStarted: false, feeClaims: [null] };
+  await page.route("https://manage.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  await page.goto("https://manage.test/manage/v4-1");
+  await page.addScriptTag({ content: `const router = { push(){}, replace(){}, refresh(){}, prefetch(){} }, actions = new Proxy({}, { get: () => () => new Promise(() => {}) });
+    ${manage}
+    const server = { exports: {} }; (function (module, exports, process) { ${renderer}\n})(server, server.exports, { env: { NODE_ENV: "production" } });
+    const element = require("react").createElement(require("@/components/screens/${screen}").default, ${JSON.stringify({ routeId: "v4-1", campaign, owner: true, ...props })});
+    document.getElementById("root").innerHTML = server.exports.renderToString(element);
+    window.wake = () => { require("react-dom/client").hydrateRoot(document.getElementById("root"), element); };` });
+  const drawn: Record<string, string> = {};
+  for (const [field, words] of Object.entries(fields)) {
+    drawn[field] = await page.locator(field).inputValue();
+    await page.locator(field).focus();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(words);
+  }
+  await page.evaluate("wake()");
+  await expect(page.locator(".cta")).toBeVisible(); // drawn by the app's code only, in the render that used to empty the fields
+  for (const [field, words] of Object.entries(fields)) await expect(page.locator(field)).toHaveValue(drawn[field] + words);
+  if (ready) await expect(page.getByRole("button", { name: ready, exact: true })).toBeEnabled();
 });
