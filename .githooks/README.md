@@ -19,7 +19,7 @@ Blocks a commit (exit 1) if it stages:
 
 A bare `process.env.WALLET_ENC_KEY` reference in code, or base64 in a test, does **not** trigger it. It's a safety net on top of `.gitignore`.
 
-When something under `web/` is staged, it also runs `web/scripts/check-money-path.mjs` (about 0.1 s) and blocks the commit if an amount passes through floating point. Without `node` it says that this was not checked and lets the commit through; the `money-path-integrity` job in CI checks it again.
+When something under `web/` is staged, it also runs `web/scripts/check-money-path.mjs` (about 0.1 s) and blocks the commit if an amount passes through floating point. It reads the files on disk, not what is staged, so a half-staged file is judged by its version on disk. Without `node` it says that this was not checked and lets the commit through; the `money-path-integrity` job in CI checks it again.
 
 ## The same rules in CI
 

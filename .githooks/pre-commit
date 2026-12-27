@@ -176,10 +176,10 @@ money_path() {
 	git diff --cached --quiet --no-ext-diff -- :/web && return 0
 	node "$script" > /dev/null
 	case $? in
-	0) echo 'pre-commit: no floating point in the money path.' ;;
+	0) echo 'pre-commit: no floating point in the money files on disk.' ;;
 	126 | 127) echo 'pre-commit: node did not start, so the money path was NOT checked here. CI checks it.' >&2 ;;
 	*)
-		echo 'BLOCKED: the money check above failed (web/scripts/check-money-path.mjs)' >&2
+		echo 'BLOCKED: the money check above failed on the files on disk, staged or not (web/scripts/check-money-path.mjs)' >&2
 		return 1
 		;;
 	esac
