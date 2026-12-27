@@ -123,9 +123,13 @@ test("another section starts at its top with the focus on it, and the way back i
   await expect(page.locator('.side nav a[aria-current="page"]').first()).toHaveText("Pengguna");
   await page.goBack(); await expect(page).toHaveTitle("Ringkasan"); await expect.poll(() => scrolled(page)).toBe(300);
   // A jump inside the page is the browser's own, there and back, and asks nobody.
-  const asked = salapi.asked.length;
-  await page.getByRole("link", { name: "Ke bawah" }).click(); await expect(page.locator("#bawah")).toBeInViewport();
-  await page.goBack(); await expect.poll(() => scrolled(page)).toBeLessThan(900);
+  const asked = salapi.asked.length, down = page.getByRole("link", { name: "Ke bawah" });
+  // While the page change is still on screen a click is refused, and each new try scrolls the link somewhere else: it ends first.
+  // Back then goes to where the page last rested (kept 150 ms after a scroll), so it is let to rest at the link before the click.
+  await settled(page); await down.scrollIntoViewIfNeeded(); await expect.poll(() => page.evaluate(() => history.state?.y === scrollY)).toBe(true);
+  const from = await scrolled(page);
+  await down.click(); await expect(page.locator("#bawah")).toBeInViewport(); expect(await scrolled(page)).toBeGreaterThan(from);
+  await page.goBack(); await expect.poll(() => scrolled(page)).toBe(from);
   expect(salapi.asked.length).toBe(asked); expect(await kept(page)).toBe(true);
 });
 

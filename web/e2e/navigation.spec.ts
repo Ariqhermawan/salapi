@@ -76,7 +76,12 @@ test("Home shows published Cause v2 campaigns and links to their detail page", a
 });
 
 test("Home See all opens Causes and the separate campaign catalogs remain available", async ({ page }) => {
+  // The fixture is older than the warm windows, so Home reads its lists a second time (lib/catalog-fresh.ts). Emptied before
+  // that read, Home has no cause left and "See all" goes away while it is being pressed.
+  let reads = 0;
+  page.on("response", response => { if (response.url().endsWith("/cause-campaign-v1/catalog?before=0")) reads++; });
   await home(page);
+  await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
   await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: {
     ok: true,
     page: { contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD", now: "1800000000", nextBefore: null,

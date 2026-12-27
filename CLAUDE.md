@@ -108,7 +108,8 @@ Daftar suite yang dijalankan CI ada di `.github/workflows/ci.yml`.
 | Setiap halaman di `app/` muat di HP pendek (4 bahasa) dan komputer kecil | `e2e/every-screen-fit.spec.ts` |
 | Tabel baru mengaktifkan RLS dan memberi grant ke `service_role` | `npm run test:rules` |
 | Rute dan berkas di peta fitur masih ada | `npm run test:rules` |
-| Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` |
+| Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` (juga di hook `pre-commit`) |
+| Pemeriksaan di kode server dan uang tidak lepas diam-diam (nama yang tidak lagi dipakai) | lint `@typescript-eslint/no-unused-vars` di `app/**/*.ts` dan `lib/**/*.ts` |
 | Setiap `scripts/*.test.mts` dijalankan CI | `npm run test:rest` |
 | Tes tidak menyimpan daftar modul buatan tangan | `scripts/app-require.test.mts` |
 | Tes browser menunggu hal yang dibutuhkan, bukan `networkidle` (di Home dan Create tidak pernah tercapai) | lint `no-restricted-syntax` di `e2e/`; gantinya `awake` dan `untilSettled` (`e2e/helpers.ts`) |

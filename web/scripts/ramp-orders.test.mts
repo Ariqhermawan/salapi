@@ -521,8 +521,11 @@ test("withdraw: what the partner answers is paid only when it is about this orde
     const between = world(), order = ok(await between.prepare()); between.partner.tweak = tweak;
     assert.equal(problem(await between.confirm(order)), "partner", `${name}, after the review`); assert.equal(between.chain.submits, 0, name);
   }
-  const moved = world(), order = ok(await moved.prepare()); moved.partner.tweak = answer => { answer.withdraw_anchor_account = OTHER.publicKey(); };
-  assert.equal(problem(await moved.confirm(order)), "partner"); assert.deepEqual([moved.rows[0].status, moved.chain.submits], ["failed", 0]);
+  // Each could be paid, only not as it was read: another account, or another number for the partner to know the payment by.
+  for (const [name, tweak] of [["another account", answer => { answer.withdraw_anchor_account = OTHER.publicKey(); }], ["another memo", answer => { answer.withdraw_memo = "907711454547681330"; }]] satisfies typeof cases) {
+    const moved = world(), order = ok(await moved.prepare()); moved.partner.tweak = tweak;
+    assert.equal(problem(await moved.confirm(order)), "partner", name); assert.deepEqual([moved.rows[0].status, moved.chain.submits], ["failed", 0], name);
+  }
   const down = world(), waiting = ok(await down.prepare()); down.partner.down = true;
   assert.equal(problem(await down.confirm(waiting)), "partner"); assert.deepEqual([down.rows[0].status, down.chain.submits], ["review", 0], "it can be tried again");
 });

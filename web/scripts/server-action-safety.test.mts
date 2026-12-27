@@ -170,6 +170,12 @@ test("a passkey wallet reads as before, but no server path can use its key; Conf
   const other = walletSetup({ user, reads: [row] });
   await assert.rejects(other.api.getConfirmSigning({ ownerId: "someone-else", walletAddress: G }), /authenticated account changed/);
   assert.equal(other.calls.reads, 0);
+  // So is a review made for another wallet than the account's saved one, whoever would sign: no key is opened for it.
+  for (const saved of [row, { data: { public_key: "saved-public", secret_cipher: "saved-secret", custody: "server" } }]) {
+    const moved = walletSetup({ user, reads: [saved] });
+    await assert.rejects(moved.api.getConfirmSigning({ ownerId: owner, walletAddress: "G" + "D".repeat(55), userSignature: "c2ln", userSigner: K }), /saved wallet is unavailable/);
+    assert.equal(moved.calls.decrypts, 0);
+  }
 });
 const plainObject = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 

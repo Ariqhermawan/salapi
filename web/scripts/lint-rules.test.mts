@@ -118,6 +118,18 @@ test("the team's own pages, product names and single words stay out", async () =
   assert.deepEqual(await broken("components/I18nProvider.tsx", `localStorage.setItem(CURRENCY_PREF_KEY, choice);`), [], "the owner itself");
 });
 
+test("a name nobody reads is an error in server and money code, where it is often what a lost check left behind", async () => {
+  const severity = async (filePath: string, code: string) => (await eslint.lintText(code, { filePath }))[0].messages.filter(message => message.ruleId === "@typescript-eslint/no-unused-vars").map(message => message.severity);
+  // Checks like ours, whole and then without the part that decides.
+  const lost: [file: string, whole: string, left: string][] = [
+    ["lib/server/causeWallet.ts", "export const goes = async () => { const [cause, held] = await Promise.all([readCauseV5(), causeHeld()]); return cause?.campaign.frozenAt === null && !held; };", " && !held"],
+    ["lib/server/verifiedAccountOwner.ts", "export async function owner(expected: unknown) { const { ownerId } = await identity(); return ownerId === expected ? ownerId : null; }", " === expected ? ownerId : null"],
+    ["app/cause-v1-actions.ts", 'import { causeRaisedUnits } from "@/lib/cause-money"; export async function edit(goal: bigint) { if (goal < causeRaisedUnits(row)) return no("goal"); return save(goal); }', 'if (goal < causeRaisedUnits(row)) return no("goal"); '],
+    ["app/api/cron/usdc-grants/route.ts", "export async function GET(request: Request) { if (!allowed(request)) return refused(); return run(); }", "if (!allowed(request)) return refused(); "],
+  ];
+  for (const [file, whole, part] of lost) assert.deepEqual([await severity(file, whole), await severity(file, whole.replace(part, ""))], [[], [2]], file);
+});
+
 test("words are never drawn in the orange of borders and icons, which is 2.8 to 1 on white (25 Dec 2026)", () => {
   const root = new URL("..", import.meta.url), faint: string[] = [];
   for (const folder of ["app", "components"]) for (const file of readdirSync(new URL(folder, root), { recursive: true, encoding: "utf8" })) {
