@@ -162,13 +162,7 @@ flowchart TD
 The fee bump wraps a transaction you have already signed. It pays the fee and
 cannot change what is inside, so Salapi can cover the XLM without holding your key.
 
-**What we still have to solve:**
-
-- **Organizers.** Donations stay in a smart contract until the organizer withdraws them. But running a cause still needs wallet keys on Salapi's server, and in the current plan Salapi also approves each withdrawal.
-- **Recovery.** If you lose every copy of your passkey, Salapi cannot recover the wallet. Other ways to recover it are still to be designed.
-- **More actions.** Adding or withdrawing a local currency, claiming a username and deleting an account do not work with these wallets yet.
-- **The law.** Lawyers still have to confirm what Salapi needs in Indonesia and the Philippines. This section describes our plan. It is not legal approval.
-
+Still in progress: organizer wallets, wallet recovery and the legal review.
 [The details](docs/how-it-works.md#wallets-on-mainnet)
 
 ## See it in the app

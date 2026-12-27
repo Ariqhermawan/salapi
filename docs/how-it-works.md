@@ -148,6 +148,8 @@ breach of Salapi's servers would not expose wallet keys.
   withdrawals, the disaster fund's signers, and whether it pays the network fee.
 - **Not covered yet:** wallets that run a cause. Creating one, sending proof and
   withdrawing from it still need the key on Salapi's server.
+- **Not in these wallets yet:** adding or withdrawing a local currency, claiming a
+  username and deleting an account.
 - **A passkey is the only way in.** Someone who loses every copy of it loses the
   wallet, and Salapi cannot recover it. More ways to recover are still to be
   designed.
