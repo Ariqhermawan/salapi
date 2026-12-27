@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { streamedIn } from "./helpers";
 
 // A hard load of the web version on a computer (17 Dec 2026):
 // - A cause page's loading frame draws the page's two web columns, so a frame painted before the page streams in keeps
@@ -33,7 +34,7 @@ test("a cause's cover is tall on a computer, in its loading frame too, with the 
   for (const [width, tall, expected] of [[1366, 768, 320], [1280, 720, 320], [1440, 860, 320], [1920, 1080, 456]]) {
     const size = { width, height: tall }, at = `${width}x${tall}`;
     await page.setViewportSize(size); await frame.setViewportSize(size);
-    await page.goto("/cause/v3-90001"); await frame.goto("/cause/v3-90001");
+    await page.goto("/cause/v3-90001"); await streamedIn(page); await frame.goto("/cause/v3-90001");
     const detail = page.getByTestId("cause-v2-detail");
     for (const seen of [detail.getByRole("heading", { level: 1 }), detail.getByRole("img", { name: /% of goal/ }), page.getByTestId("cause-v2-donate")]) await expect(seen, at).toBeInViewport({ ratio: 1 });
     expect(await height(page, cover), at).toBe(expected);
@@ -43,7 +44,7 @@ test("a cause's cover is tall on a computer, in its loading frame too, with the 
   await page.context().clearCookies(); await page.context().addCookies(cookies([]));
   for (const [width, expected] of [[390, 270], [360, 226]]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/cause/v3-90001");
+    await page.goto("/cause/v3-90001"); await streamedIn(page);
     expect(await height(page, cover), `phone ${width}`).toBe(expected);
   }
 });

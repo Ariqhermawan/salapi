@@ -280,7 +280,10 @@ for (const kind of ["deposit", "withdraw"] as const) for (const taps of [2, 5]) 
 test("local money on: Enter held down on Continue approves nothing, and pressed again on the ready sheet it does", async ({ page, baseURL }) => {
   const server = await openRamp(page, baseURL!, () => ({ ok: true, order: server.order = order("deposit", "processing") }));
   await page.goto("/topup?cur=idr");
-  await page.getByRole("button", { name: "Continue", exact: true }).focus();
+  // Grey until the price is in: it can't be focused, and the key would go to the page.
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(next).toBeEnabled();
+  await next.focus();
   await page.keyboard.down("Enter");
   const confirm = page.getByRole("dialog").getByRole("button", { name: "Confirm" });
   await confirm.focus();

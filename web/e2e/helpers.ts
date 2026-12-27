@@ -10,11 +10,15 @@ export const tapThrough = (last: Locator, under: string) => last.evaluate(async 
   await new Promise(requestAnimationFrame);
   [...document.querySelectorAll<HTMLElement>("button")].filter(each => each.textContent === name && each !== button).at(-1)!.click();
 }, under);
+/** A page opened by its address, from when all of it is in place. What streams in behind a loading frame can still wait beside that
+ *  frame just after `load`, hidden and without a size: a count then finds both, and a measure finds the wrong one or 0. */
+export const streamedIn = (page: Page) => page.waitForFunction(() => !document.querySelector("[hidden][id^=\"S:\"]"));
 /** Opens Donate by its address, until React has it. Its code is a download of its own, so after `load` the form can be drawn by the
  *  server and not live yet: a tap on it then does nothing. */
 export async function openDonate(page: Page, path: string) {
   await page.goto(path);
-  await page.waitForFunction(() => !document.querySelector("[data-testid=donate-loading], [hidden][id^=\"S:\"]")
+  await streamedIn(page);
+  await page.waitForFunction(() => !document.querySelector("[data-testid=donate-loading]")
     && Object.keys([...document.querySelectorAll("#app-content button")].at(-1) ?? {}).some(key => key.startsWith("__reactProps")));
 }
 /** An iPhone's Back with a sheet open (lib/ui/useBackCloses.ts), from when the sheet stands on its history entry: just after the page
