@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sheetBack } from "./helpers";
+import { awake, sheetBack, untilSettled } from "./helpers";
 
 // The guest welcome, Welcome A v2 (Ariq, 18 Dec 2026; components/welcome): shown once to a guest at Home's door, over
 // Home. The CI server has no Supabase, so a spec asks for it with the harness cookie (lib/server/e2eHarness.ts
@@ -235,7 +235,7 @@ test.describe("phone", () => {
     await welcomeHome(page, baseURL!);
     await page.goto("/learn");
     await page.goto("/app");
-    await page.waitForLoadState("networkidle");
+    await awake(page.getByTestId("welcome-cause-title"));
     await page.getByTestId("welcome-cause-title").click();
     const sheet = page.getByTestId("welcome-sheet"), amount = page.getByTestId("welcome-sheet-amount");
     await sheet.getByTestId("welcome-sheet-donate").click();
@@ -255,8 +255,9 @@ test.describe("phone", () => {
   test("a cause's title opens Quick donate on its photos; Donate raises the amount, which leads to the sign-in gate, and nothing is sent", async ({ page, baseURL }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await welcomeHome(page, baseURL!);
+    const settled = untilSettled(page);
     await page.goto("/app");
-    await page.waitForLoadState("networkidle");
+    await settled();
     // From here on nothing is posted: no Server Action, so no prepared or sent donation.
     const posts: string[] = [];
     page.on("request", request => { if (request.method() === "POST") posts.push(request.url()); });

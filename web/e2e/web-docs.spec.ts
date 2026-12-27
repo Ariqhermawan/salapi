@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { untilSettled } from "./helpers";
 
 // Owner, 20 Dec 2026 ("walaupun saya pakai dekstop ketika klik docs itu malah kelempar ke halaman 2, harusnya berubah ke
 // docs versi web"): on a computer the landing's Docs opens the web version's Docs, laid out as Donate (title row, section
@@ -11,6 +12,7 @@ const SPLIT_CAUSES = "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55";
 test("the landing's Docs opens the web Docs on a computer, with the rail and full contract ids", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/landing");
+  const settled = untilSettled(page);
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Docs", exact: true }).click();
   await expect(page).toHaveURL(/\/docs$/, { timeout: 30_000 });
 
@@ -24,7 +26,7 @@ test("the landing's Docs opens the web Docs on a computer, with the rail and ful
   await expect(docs.locator("~ *").first()).toBeHidden();
 
   // A tap right as the page arrives can lose its scroll to the route's own scroll reset, so the page settles first.
-  await page.waitForLoadState("networkidle");
+  await settled();
   await rail.getByRole("button", { name: "Limits" }).click();
   await expect(rail.getByRole("button", { name: "Limits" })).toHaveAttribute("aria-current", "true");
   await expect(docs.getByRole("heading", { level: 2, name: "Limits" })).toBeInViewport();

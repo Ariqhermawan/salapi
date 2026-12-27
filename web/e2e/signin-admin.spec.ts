@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
+import { untilSettled } from "./helpers";
 import { localTarget } from "./helpers/google-own-domain";
 
 // Sign in on the admin host looks as the app's own does (Ariq, 26 Dec 2026): the guest welcome on a computer, the photo
@@ -10,7 +11,7 @@ test.beforeEach(async ({ baseURL }) => {
   test.skip(!localTarget(baseURL), "admin.localhost answers only on a local dev or CI server");
 });
 
-/** Opens the admin host's Sign in and answers its HTML and what the host refused so far (the proxy's own 404). */
+/** Opens the admin host's Sign in and answers its HTML, what the host refused so far (the proxy's own 404) and when all is in. */
 async function open(page: Page, baseURL: string) {
   const at = new URL(baseURL); at.hostname = "admin.localhost";
   await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_first_list", "1"], ["salapi_e2e_google", "1"], ["salapi_e2e_wall", "1"]]
@@ -21,20 +22,20 @@ async function open(page: Page, baseURL: string) {
     const url = new URL(response.url());
     if (url.host === at.host && response.status() >= 400 && (response.status() === 404 || url.pathname === "/_next/image")) refused.push(url.pathname + url.search);
   });
-  const response = await page.goto(`${at.origin}/signin?next=%2F`);
-  return { html: await response!.text(), refused };
+  const settled = untilSettled(page), response = await page.goto(`${at.origin}/signin?next=%2F`);
+  return { html: await response!.text(), refused, settled };
 }
 /** Pictures that did not load; the harness cause's own cover is no real address. */
 const broken = (page: Page) => page.evaluate(() => [...document.images].filter(image => image.complete && !image.naturalWidth && !image.src.includes("salapi.invalid")).map(image => image.src));
 
 test("a computer gets the web version's Sign in, whose causes and guest button open the app", async ({ page, context, baseURL }) => {
   await page.emulateMedia({ reducedMotion: "reduce" }); // The story floats, so its title is never still to click.
-  const { html, refused } = await open(page, baseURL!);
+  const { html, refused, settled } = await open(page, baseURL!);
   expect(html, "drawn by the server, so no phone frame first").toContain('data-testid="welcome"');
   await expect(page.getByTestId("welcome-google")).toBeEnabled();
   await expect(page.getByRole("img", { name: "Stellar" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Not now" })).toHaveCount(0);
-  await page.waitForLoadState("networkidle");
+  await settled();
   expect(refused).toEqual([]);
   expect(await broken(page)).toEqual([]);
 
@@ -49,14 +50,14 @@ test.describe("on a phone", () => {
   const { userAgent, viewport, isMobile, hasTouch, deviceScaleFactor } = devices["Pixel 7"];
   test.use({ userAgent, viewport, isMobile, hasTouch, deviceScaleFactor });
   test("the app's own Sign in: the photo wall, the mark and links that open the app", async ({ page, baseURL }) => {
-    const { html, refused } = await open(page, baseURL!);
+    const { html, refused, settled } = await open(page, baseURL!);
     expect(html, "never the computer's layout first").not.toContain('data-testid="welcome"');
     await expect(page.getByTestId("signin-wall")).toBeVisible();
     // A build without Supabase, as CI's, has the demo button in Google's place.
     await expect(page.getByRole("button", { name: /^(?:Continue with Google|Explore demo)$/ })).toBeEnabled();
     await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "https://salapi.app/terms");
     await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "https://salapi.app/privacy");
-    await page.waitForLoadState("networkidle");
+    await settled();
     expect(refused).toEqual([]);
     expect(await broken(page)).toEqual([]);
   });

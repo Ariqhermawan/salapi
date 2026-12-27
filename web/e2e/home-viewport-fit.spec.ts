@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { untilSettled } from "./helpers";
 import { HOME_CATALOG_NOW, homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 import { homeFit } from "../lib/home-fit";
 
@@ -428,7 +429,9 @@ test("Profile: a guest's card title is never cut on a narrow phone, in any langu
 // Owner, 23 Dec 2026 ("Bangun Opsi 2"): the Disaster Vault card left Home too, and Donate's cards have its room.
 test("Home has no Disaster Vault, Arisan or Social feed tile", async ({ page }) => {
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
-  await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
+  const settled = untilSettled(page);
+  await page.goto("/", { timeout: 45000 });
+  await settled();
   await expect(page.getByTestId("home-cause-pick")).toHaveCount(1);
   await expect(homeLocator(page).locator('a[href^="/vault"]')).toHaveCount(0);
   await expect(page.getByTestId("social-feed-coming-soon")).toHaveCount(0);

@@ -103,6 +103,15 @@ test("the same mistakes in their other shapes", async () => {
   assert.deepEqual(await broken("components/Shape.tsx", 'setError(answer.message); export const n = [total.toLocaleString(tag, { maximumFractionDigits: 2 }), Intl.DateTimeFormat().resolvedOptions().timeZone];'), []);
 });
 
+test("a browser test never waits for networkidle, which Create and Home never reached: 10 s lost on every open (27 Dec 2026)", async () => {
+  const rules = async (filePath: string, code: string) => (await eslint.lintText(code, { filePath }))[0].messages.map(message => message.ruleId);
+  for (const file of ["e2e/one-page-screens.spec.ts", "e2e/helpers.ts", "e2e/helpers/create-session.ts"]) {
+    for (const old of ['await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});', 'await page.goto("/app", { waitUntil: "networkidle" });'])
+      assert.deepEqual(await rules(file, old), ["no-restricted-syntax"], `${file}: ${old}`);
+    assert.deepEqual(await rules(file, 'const settled = untilSettled(page); await page.goto("/create", { waitUntil: "domcontentloaded" }); await settled();'), [], file);
+  }
+});
+
 test("the team's own pages, product names and single words stay out", async () => {
   assert.deepEqual(await broken("app/admin/page.tsx", `export const Head = () => <h1>All accounts today</h1>;`), []);
   assert.deepEqual(await broken("components/Badge.tsx", `export const Badge = () => <p title="Disaster Vault"><input placeholder="https://maps.app.goo.gl/..." />Stellar Testnet <b>USDC</b> →</p>;`), []);

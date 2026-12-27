@@ -1,4 +1,5 @@
 import { expect, test, type FrameLocator, type Locator, type Page } from "@playwright/test";
+import { untilSettled } from "./helpers";
 import { moneyPopup, otherWallet, pageLink, rampOrder, webMoney } from "./web-money";
 
 // Send, Add money, Withdraw and Receive open over the screen in the web version (owner, 25 Dec 2026). The links are the
@@ -9,7 +10,11 @@ test.beforeEach(({ baseURL }) => {
 });
 
 /** Until the page is quiet, the popup's own code included: before that a link still opens its page. */
-const openActivity = (page: Page) => page.goto("/activity", { waitUntil: "networkidle" });
+async function openActivity(page: Page) {
+  const settled = untilSettled(page);
+  await page.goto("/activity");
+  await settled();
+}
 /** How often the page behind asked the server for itself again (not a prefetch, not the frame). A cache event is no proof: Send's own drop reaches this page through `storage`. */
 function readsBehind(page: Page) {
   let reads = 0;
