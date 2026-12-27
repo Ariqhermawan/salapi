@@ -127,8 +127,9 @@ your approval. Salapi will prepare each payment and cover the network fee.
 Today Salapi runs on Testnet, where the money has no value, and its server still holds the
 wallet keys. **Before Mainnet, we will switch on wallets that only you can sign with**, built
 with [Turnkey](https://www.turnkey.com). You approve each payment with a passkey: your
-fingerprint, your face or your screen lock. Mainnet is a separate network, so you will start
-there with a new wallet and a new address. Testnet money does not move with you.
+fingerprint, your face or your screen lock. On Mainnet you will
+start with a new wallet. Its key is new, Salapi's server has never held it, and so its
+address is new too. Testnet money does not move with you.
 
 We tried it on Testnet on 16 December 2026, from a computer: a wallet made with a passkey
 [sent 5 USDC](https://stellar.expert/explorer/testnet/tx/ca740ab7339d7b62b4e0874689cc51f079e3a59465a4f6b8fec526a85c562d14)
