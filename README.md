@@ -127,7 +127,8 @@ your approval. Salapi will prepare each payment and cover the network fee.
 Today Salapi runs on Testnet, where the money has no value, and its server still holds the
 wallet keys. **Before Mainnet, we will switch on wallets that only you can sign with**, built
 with [Turnkey](https://www.turnkey.com). You approve each payment with a passkey: your
-fingerprint, your face or your screen lock. Your address stays the same.
+fingerprint, your face or your screen lock. Mainnet is a separate network, so you will start
+there with a new wallet and a new address. Testnet money does not move with you.
 
 We tried it on Testnet on 16 December 2026, from a computer: a wallet made with a passkey
 [sent 5 USDC](https://stellar.expert/explorer/testnet/tx/ca740ab7339d7b62b4e0874689cc51f079e3a59465a4f6b8fec526a85c562d14)
@@ -143,7 +144,7 @@ and Salapi paid the fees. With this new wallet, sending, donating and withdrawin
 | Your wallet key | On Salapi's server, encrypted | In Turnkey's secure hardware, used only when you approve |
 | Who can sign | Salapi's server. The app asks you to confirm each payment | Only you, with a passkey |
 | Who pays the XLM | Salapi | Still Salapi |
-| Your address | Starts with `G` | Still starts with `G`, so you can send to an exchange that takes USDC on Stellar |
+| Your address | Starts with `G` | A new one. It still starts with `G`, so you can send to an exchange that takes USDC on Stellar |
 
 A payment in the new wallet goes like this:
 
