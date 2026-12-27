@@ -120,18 +120,19 @@ platforms.
 
 <a href="docs/how-it-works.md#wallets-on-mainnet"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-key-still.webp"><img src="docs/readme/highlight-key.webp" width="400" align="right" alt="A drawing of the plan. For now, Salapi keeps your key. Before Mainnet, Turnkey wallets are switched on, control of the key moves to its owner, and she approves a 5 dollar payment with her fingerprint. Salapi pays the network fee."></picture></a>
 
-Today, on Testnet, Salapi's server holds your wallet key. It signs a payment after
-you confirm it in the app.
+**Salapi does not intend to hold customer funds on Mainnet.** We are building it to be
+non-custodial there: you will control your own wallet, and no payment will leave it without
+your approval. Salapi will prepare each payment and cover the network fee.
 
-**Before Mainnet, we will switch on wallets that only you can sign with.** They are
-built with [Turnkey](https://www.turnkey.com). You approve each payment with a passkey:
-your fingerprint, your face or your screen lock. Your address stays the same, and
-Salapi still pays the XLM.
+Today Salapi runs on Testnet, where the money has no value, and its server still holds the
+wallet keys. **Before Mainnet, we will switch on wallets that only you can sign with**, built
+with [Turnkey](https://www.turnkey.com). You approve each payment with a passkey: your
+fingerprint, your face or your screen lock. Your address stays the same.
 
 We tried it on Testnet on 16 December 2026, from a computer: a wallet made with a passkey
 [sent 5 USDC](https://stellar.expert/explorer/testnet/tx/ca740ab7339d7b62b4e0874689cc51f079e3a59465a4f6b8fec526a85c562d14)
 and [gave 1 USDC to a cause](https://stellar.expert/explorer/testnet/tx/a3cbede7aa4697cdf2c5f6ef3e163bbf60b122bea3ea938993ad38f5c750fa3f),
-and Salapi paid the fees. Sending, donating and withdrawing USDC are now built into the app
+and Salapi paid the fees. With this new wallet, sending, donating and withdrawing USDC are built
 ([#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583),
 [#740](https://github.com/Ariqhermawan/salapi/pull/740)), but not open to users yet.
 
@@ -159,10 +160,14 @@ flowchart TD
 The fee bump wraps a transaction you have already signed. It pays the fee and
 cannot change what is inside, so Salapi can cover the XLM without holding your key.
 
-**Not covered yet:** running a cause, and adding or withdrawing money in a local currency.
-Salapi would also still hold the key that approves cause payouts. If you lose every copy of
-your passkey, Salapi cannot recover the wallet. Other ways to recover it are still to be
-designed. [The details](docs/how-it-works.md#wallets-on-mainnet).
+**What we still have to solve:**
+
+- **Organizers.** Donations stay in a smart contract until the organizer withdraws them. But running a cause still needs wallet keys on Salapi's server, and in the current plan Salapi also approves each withdrawal.
+- **Recovery.** If you lose every copy of your passkey, Salapi cannot recover the wallet. Other ways to recover it are still to be designed.
+- **More actions.** Adding or withdrawing a local currency, claiming a username and deleting an account do not work with these wallets yet.
+- **The law.** Lawyers still have to confirm what Salapi needs in Indonesia and the Philippines. This section describes our plan. It is not legal approval.
+
+[The details](docs/how-it-works.md#wallets-on-mainnet)
 
 ## See it in the app
 
