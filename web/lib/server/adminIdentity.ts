@@ -1,5 +1,5 @@
 import "server-only";
-import { accountSegment, markTeam } from "@/lib/admin-users";
+import { accountSegment, isCounted, markTeam } from "@/lib/admin-users";
 import {
   CHECK_STATUSES, SETUP_STAGES, bestChecks, type AccountIdentity, type CheckStatus, type DirectoryIdentity, type IdentityCheck, type SetupStage,
 } from "@/lib/admin-identity";
@@ -138,7 +138,7 @@ export async function loadVerifications(teamIds: ReadonlySet<string>, now = Date
   const handles = await usernames([...owners]);
   const accounts = new Map((users ?? []).map(user => [user.id, user]));
   const best = checks && bestChecks(checks.filter(check => check.mode === mode));
-  const organizers = users && launched ? users.filter(user => accountSegment(user) === "real" && launched.has(user.id.toLowerCase())) : null;
+  const organizers = users && launched ? users.filter(user => isCounted(accountSegment(user)) && launched.has(user.id.toLowerCase())) : null;
   return {
     mode, connected: diditKycReady(), missing, checks, refused, accounts: users !== null,
     names: new Map([...owners].map((id): [string, AccountName] => {

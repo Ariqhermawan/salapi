@@ -15,7 +15,7 @@ import { causeDeployment, causeDeploymentByContract } from "@/lib/server/causeDe
 import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { countVerifications } from "@/lib/server/adminIdentity";
 import { rampAttention } from "@/lib/server/adminRamp";
-import { accountSegment, markTeam, type AdminAuthUser } from "@/lib/admin-users";
+import { accountSegment, isCounted, markTeam, onlyCounted, type AdminAuthUser } from "@/lib/admin-users";
 import { causeReportCampaignId, causeReportDeployment, isCauseV2ReportId } from "@/lib/cause-reports";
 import { causeV2ReportHoldDays, REPORT_HOLD_SECONDS } from "@/lib/cause-v2-manage";
 import { proofBlock, takesProofs } from "@/lib/cause-v5-view-model";
@@ -54,12 +54,13 @@ async function accounts(): Promise<AdminAuthUser[]> {
 
 async function signups(window: Window, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["signups"]> {
   const marked = await directory, twoDaysAgo = Date.parse(window.until) - 2 * WINDOW_HOURS * HOUR_MS;
-  const real = marked.filter(user => accountSegment(user) === "real");
+  const counted = onlyCounted(marked, accountSegment), [real, team] = ["real", "team"].map(segment => counted.filter(user => accountSegment(user) === segment));
   return {
     real: real.filter(user => within(window, user.created_at)).length,
-    team: marked.filter(user => accountSegment(user) === "team" && within(window, user.created_at)).length,
+    team: team.filter(user => within(window, user.created_at)).length,
     totalReal: real.length,
-    signedIn48h: real.filter(user => Date.parse(user.last_sign_in_at ?? "") >= twoDaysAgo).length,
+    totalTeam: team.length,
+    signedIn48h: counted.filter(user => Date.parse(user.last_sign_in_at ?? "") >= twoDaysAgo).length,
   };
 }
 
@@ -72,20 +73,21 @@ async function donations({ since, until }: Window, directory: Promise<AdminAuthU
   const db = createSupabaseAdmin();
   const rows = (await Promise.all(DONATION_TABLES.map(table => everyRow((from, to) => db.from(table).select("owner_id, contract_id, amount_stroops")
     .eq("action", "donate").eq("status", "confirmed").gte("updated_at", since).lt("updated_at", until).order("operation_id").range(from, to))))).flat();
-  let usdc = 0n, xlm = 0n, unread = 0;
+  const users = await directory.catch(() => null);
+  const segments = users && new Map(users.map(user => [user.id, accountSegment(user)]));
+  let usdc = 0n, xlm = 0n, unread = 0, other = 0;
   const owners: string[] = [];
   for (const row of rows as Record<"owner_id" | "contract_id" | "amount_stroops", unknown>[]) {
     const asset = causeDeploymentByContract(row.contract_id)?.asset;
     if (!asset || typeof row.amount_stroops !== "string" || !UNITS.test(row.amount_stroops)) { unread++; continue; }
+    // Nobody can be told apart: everybody is in the figure, and the message says so.
+    if (segments && !isCounted(segments.get(String(row.owner_id)))) { other++; continue; }
     if (asset === "USDC") usdc += BigInt(row.amount_stroops); else xlm += BigInt(row.amount_stroops);
     owners.push(String(row.owner_id));
   }
-  const users = await directory.catch(() => null);
-  const segments = users && new Map(users.map(user => [user.id, accountSegment(user)]));
-  const of = (segment: string) => owners.filter(owner => segments?.get(owner) === segment).length;
-  const real = of("real"), team = of("team");
+  const real = owners.filter(owner => segments?.get(owner) === "real").length;
   return { count: owners.length, donors: new Set(owners).size, usdcUnits: usdc.toString(), xlmStroops: xlm.toString(), unread,
-    split: segments ? { real, team, other: owners.length - real - team } : null };
+    split: segments && { real, team: owners.length - real, other } };
 }
 
 /** USDC grants recorded as paid in the window. `updated_at` for the same reason: `submitted_at` is when the payment was

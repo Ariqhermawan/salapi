@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
-import { ACCOUNT_MARKS, accountMark, accountSegment, activationFunnel, asksForUsers, dailySignups, markTeam, monthlySignups, onlyReal, ruleSegment, storedRows, type AdminAuthUser, type SnapshotState } from "../lib/admin-users.ts";
+import { ACCOUNT_MARKS, accountMark, accountSegment, activationFunnel, asksForUsers, dailySignups, markTeam, monthlySignups, onlyCounted, ruleSegment, storedRows, type AdminAuthUser, type SnapshotState } from "../lib/admin-users.ts";
 import { renderAccountMark } from "../lib/admin-detail-view.ts";
 import { causeTabs, renderAdminPanel, renderShell } from "../lib/admin-view.ts";
 import { html } from "../lib/admin-html.ts";
@@ -42,12 +42,12 @@ test("order: what an account's own data or the server decides beats every mark, 
   assert.deepEqual(accountMark(account(9, { app_metadata: marked("qa") })), { as: "qa", by: ADMIN, at: AT });
 });
 
-test("real only: every headline and chart of Pengguna counts the real account, and one line says who is left out", () => {
-  const users = everyKind(), real = onlyReal(users, accountSegment);
-  assert.deepEqual(real.map(user => user.id), [id(8)]);
-  assert.deepEqual([monthlySignups(real, NOW), dailySignups(real, NOW).reduce((sum, day) => sum + day.count, 0), activationFunnel(real, snapshot(users), NOW).regular],
-    [[{ month: "2026-12", count: 1 }], 1, 1]);
-  // @ts-expect-error A chart takes people from onlyReal() and nothing else: plain accounts do not compile.
+test("every headline and chart of Pengguna counts people and the team, and one line says who is in and who is left out", () => {
+  const users = everyKind(), counted = onlyCounted(users, accountSegment);
+  assert.deepEqual(counted.map(user => user.id), [id(1), id(2), id(6), id(8)]);
+  assert.deepEqual([monthlySignups(counted, NOW), dailySignups(counted, NOW).reduce((sum, day) => sum + day.count, 0), activationFunnel(counted, snapshot(users), NOW).regular],
+    [[{ month: "2026-12", count: 4 }], 4, 4]);
+  // @ts-expect-error A chart takes people from onlyCounted() and nothing else: plain accounts do not compile.
   monthlySignups(users, NOW);
   // @ts-expect-error The same for the 30-day strip.
   dailySignups(users, NOW);
@@ -55,14 +55,14 @@ test("real only: every headline and chart of Pengguna counts the real account, a
   activationFunnel(users, null, NOW);
   const page = renderAdminPanel({ users, rows: storedRows(users, snapshot(users)), query: { segment: "all", q: "", page: 1, month: "", sort: "daftar" }, page: 1, pages: 1, matches: 8,
     adminIds: new Set([ADMIN]), viewerId: ADMIN, viewerEmail: null, snapshot: snapshot(users), now: NOW, appUrl: "https://salapi.app" }).value;
-  for (const [key, figure] of [["daftar-hari", 0], ["daftar-kemarin", 1], ["daftar-bulan", 1], ["asli", 1]] as const) assert.ok(page.includes(`data-n="${key}">${figure}<`), key);
-  assert.match(page, /1 punya wallet · 1 pernah bertransaksi/); assert.match(page, /Sejak 00\.00 WIB · 1 dalam 7 hari/);
-  assert.match(page, /Tidak ikut: <a [^>]*>3 akun tim<\/a>, <a [^>]*>1 akun simulasi<\/a>, <a [^>]*>1 akun uji beban<\/a>, <a [^>]*>2 akun tes<\/a>\.<\/p>/);
+  for (const [key, figure] of [["daftar-hari", 0], ["daftar-kemarin", 4], ["daftar-bulan", 4], ["total", 4]] as const) assert.ok(page.includes(`data-n="${key}">${figure}<`), key);
+  assert.match(page, /4 punya wallet · 4 pernah bertransaksi/); assert.match(page, /Sejak 00\.00 WIB · 4 dalam 7 hari/);
+  assert.match(page, /termasuk admin: <a [^>]*>1 orang asli<\/a>, <a [^>]*>3 akun tim<\/a>\. Tidak ikut: <a [^>]*>1 akun simulasi<\/a>, <a [^>]*>1 akun uji beban<\/a>, <a [^>]*>2 akun tes<\/a>\.<\/p>/);
   const chart = page.slice(page.indexOf('id="pendaftaran"'), page.indexOf('id="aktivasi"'));
-  assert.deepEqual([...chart.matchAll(/<b>(\d*)<\/b><span class="stack"/g)].map(found => found[1]).filter(Boolean), ["1", "1"], "one month, one day");
-  assert.match(chart, /Pendaftaran harian 30 hari terakhir: 1 orang asli/);
+  assert.deepEqual([...chart.matchAll(/<b>(\d*)<\/b><span class="stack"/g)].map(found => found[1]).filter(Boolean), ["4", "4"], "one month, one day");
+  assert.match(chart, /Pendaftaran harian 30 hari terakhir: 4 pendaftar/);
   const recent = page.slice(page.indexOf('id="baru"'), page.indexOf('id="aktif"'));
-  assert.ok(!recent.includes("/?user="), "nobody signed up today"); assert.match(recent, /Hari ini <span>0<\/span>[^]*Kemarin <span>1<\/span>[^]*7 hari <span>1<\/span>/);
+  assert.ok(!recent.includes("/?user="), "nobody signed up today"); assert.match(recent, /Hari ini <span>0<\/span>[^]*Kemarin <span>4<\/span>[^]*7 hari <span>4<\/span>/);
   // The directory still holds everyone.
   for (let n = 1; n <= 8; n++) assert.ok(page.includes(`href="/?user=${id(n)}"`));
   // The landing page keeps counting real and team accounts and leaves test accounts out, marked ones included.
@@ -126,7 +126,8 @@ test("the person behind a wallet: its own account, a cause wallet's creator, Sal
   assert.deepEqual([wallet(1), wallet(2), wallet(3), wallet(6), wallet(7), wallet(91)].map(address => person(address).segment), ["team", "team", "simulation", "team", "qa", "simulation"]);
   for (const stranger of [wallet(92), wallet(99), "", "not a wallet"]) assert.deepEqual(person(stranger), { wallet: stranger, userId: null, username: null, segment: "unknown" });
   assert.deepEqual([USDC_WITHDRAWAL_FEE_WALLET, SALAPI_SECOND_FEE_WALLET].map(address => person(address).segment), ["salapi", "salapi"], "the panel moving its own fees is not a person paying");
-  assert.deepEqual(onlyReal([wallet(8), wallet(90), wallet(3), wallet(99), SALAPI_SECOND_FEE_WALLET], address => person(address).segment), [wallet(8), wallet(90)]);
+  assert.deepEqual(onlyCounted([wallet(8), wallet(90), wallet(3), wallet(99), SALAPI_SECOND_FEE_WALLET], address => person(address).segment), [wallet(8), wallet(90)]);
+  assert.deepEqual(onlyCounted([1, 2, 3, 6, 7, 91].map(wallet), address => person(address).segment), [1, 2, 6].map(wallet), "the team counts, whoever says it is the team");
   assert.ok(!api.reads.database.some(read => /cipher|\*/.test(read)), "public columns only");
   // Without the wallets every payer would look like a stranger: no answer at all, never a smaller one.
   await assert.rejects(server({ tables: { wallets: "down" } }).readAccounts());
@@ -174,10 +175,10 @@ test("the account page offers the mark, says who set it, and offers nothing wher
   assert.match(open, /Dihitung sebagai <b>Orang asli<\/b>\./);
   assert.match(open, new RegExp(`<form method="post" action="/\\?section=users"><input type="hidden" name="userId" value="${id(8)}">`));
   assert.deepEqual([...open.matchAll(/name="as" value="(\w+)"( checked)?/g)].map(found => [found[1], !!found[2]]), [["real", true], ["team", false], ["qa", false]]);
-  assert.match(open, /halaman depan salapi\.app, akun tim tidak/);
+  assert.match(open, /Orang asli dan akun tim ikut dihitung di semua angka dan grafik[^.]*halaman depan salapi\.app\. Akun tes tidak\./);
   assert.match(renderAccountMark(account(8, { app_metadata: marked("team") }), "@user_8", "boss").value, /<b>Akun tim<\/b>\. Ditandai @boss pada 25 Des 2026, 08\.15 WIB\.[^]*value="team" checked/);
   for (const [n, text] of [[1, "akun tim dari setelan server"], [3, "akun simulasi menurut data akunnya"], [4, "akun uji beban menurut"], [5, "akun tes menurut"]] as const) {
-    const ruled = renderAccountMark(everyKind()[n - 1], "@x").value;
+    const ruled = renderAccountMark(everyKind()[n - 1], "@x").value; assert.match(ruled, n === 1 ? /jadi ikut dihitung, dan/ : /jadi tidak dihitung, dan/);
     assert.match(ruled, new RegExp(text)); assert.doesNotMatch(ruled, /<form|<input/);
   }
   assert.doesNotMatch(renderAccountMark(account(8), "<script>").value, /<script>/);
@@ -261,7 +262,7 @@ const rows = [row({ units: 200_000n, payerWallet: wallet(8), toWallet: wallet(2)
   gas(wallet(8), 1_234_567n, { at }), gas(wallet(2), 90_000_000n, { at }), row({ account: named("sponsor"), kind: "other", units: 100_000_000_000n, at: "2026-12-10T05:00:00Z" })];
 const stored = (loadFeeLedger: () => Promise<unknown> = async () => ledger(rows)) => ({ "@/lib/server/feeLedger": { FeeLedgerMissing: class extends Error {}, loadFeeLedger } });
 
-test("the route: each address opens its page, old links still open Pengguna, and only real people are in the headlines", async () => {
+test("the route: each address opens its page, old links still open Pengguna, and the headlines count the team too", async () => {
   const { get } = open({ stubs: stored() });
   for (const [path, name] of [["/", "Ringkasan"], ["/?section=fee-wallets", "Fee masuk"], ["/?section=gas-fee", "Gas fee"], ["/?section=gas-fee&offset=50", "Gas fee"], ["/?section=fee-wallets&notice=busy", "Fee masuk"],
     ["/?section=users", "Pengguna"], ["/?q=user", "Pengguna"], ["/?segment=team", "Pengguna"], ["/?month=2026-12", "Pengguna"], ["/?page=2", "Pengguna"], ["/?sort=tx", "Pengguna"]]) {
@@ -270,8 +271,8 @@ test("the route: each address opens its page, old links still open Pengguna, and
   }
   const { page } = await get("/");
   assert.ok(figures(page)!.length > 20, "what the broken pages are checked against");
-  // The teammate's 7 USDC tip and 9 XLM of gas are in neither.
-  assert.match(page, /data-n="ov-fee">0,02</); assert.match(page, /data-n="ov-gas">0,12<[^]*?untuk 1 orang\./);
+  // The teammate's 7 USDC tip and 9 XLM of gas are in both.
+  assert.match(page, /data-n="ov-fee">7,02</); assert.match(page, /data-n="ov-gas">9,12<[^]*?untuk 2 orang\./);
   assert.match(page, /<a href="\/\?section=users#baru">Pendaftar baru hari ini: /);
   // A refused move is said on Fee masuk, whose menu entry is marked.
   assert.match((await get("/?section=fee-wallets&notice=busy")).page, /role="alert">/);

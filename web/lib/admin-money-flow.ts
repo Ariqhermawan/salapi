@@ -1,7 +1,7 @@
 // The drawing of the admin's money pages: who the money came from, through what, and where it went (flow). And the days, weeks
 // or months the bars above it stand for (buckets), with the colours both share (groupsOf).
 import { html, SafeHtml } from "./admin-html.ts";
-import { type By, count, DAY, dayMs, type Desk, type FlowKey, FLOWS, href, type Hue, int, isFiltered, type MoneyRow, msDay, nameOf, picker, type Query, type RealRow, rounded, sum, tally, text, whoSet, whoValue } from "./admin-money-desk.ts";
+import { type By, count, DAY, dayMs, type Desk, type FlowKey, FLOWS, href, type Hue, int, isFiltered, type MoneyRow, msDay, nameOf, picker, type Query, type CountedRow, rounded, sum, tally, text, whoSet, whoValue } from "./admin-money-desk.ts";
 
 // ---------- the flow ----------
 /** What a name and its amount take above their stream: under each other on a phone, side by side with air on a computer.
@@ -9,7 +9,7 @@ import { type By, count, DAY, dayMs, type Desk, type FlowKey, FLOWS, href, type 
 export const LABEL = 34, LINE = 15, ROOM = 4;
 /** Thinner than this a stream is a hair that says nothing: its node's tip has the amount. */
 const HAIR = .6;
-export type Ribbon = { a: string; b: string; kind: string; on: boolean; rows: RealRow[]; u: bigint; t: number; y0: number; y1: number };
+export type Ribbon = { a: string; b: string; kind: string; on: boolean; rows: CountedRow[]; u: bigint; t: number; y0: number; y1: number };
 export type Node = { id: string; u: bigint; ribbons: Ribbon[]; t: number; h: number; band: number; y: number; at: number };
 export const px = (value: number) => Math.round(value * 100) / 100;
 /** Puts nodes under each other over `height`, with the air shared out between them. */
@@ -30,7 +30,7 @@ export function bowl(node: Node, id: string, hue: (kind: string) => Hue): SafeHt
  * rest, nothing for what did not happen; `fold`: the kinds drawn by name instead of the biggest. Every stream says its amount
  * on hover, and every name lists the amounts of its streams on hover and focus, so the keyboard needs no stop per stream.
  */
-export function flow(D: Desk, key: FlowKey, rows: readonly RealRow[], q: Query, { budget, top = 5, fold }: { budget: number; top?: number; fold?: readonly string[] }): SafeHtml {
+export function flow(D: Desk, key: FlowKey, rows: readonly CountedRow[], q: Query, { budget, top = 5, fold }: { budget: number; top?: number; fold?: readonly string[] }): SafeHtml {
   if (!rows.length) return html``;
   const F = FLOWS[key], gas = key === "gas", ends = D.ends[key], total = sum(rows), set = whoSet(D, key, q.who), hit = picker(q, set), some = isFiltered({ ...q, from: "", to: "" });
   // A ratio for the drawing only, never an amount.
@@ -117,5 +117,5 @@ export function buckets(by: By, first: string, last: string): Bucket[] {
 /** [colour class, name, belongs(row)], in stacking order. */
 export type Group<T> = readonly [Hue, string, (row: T) => boolean];
 /** The legend's parts, in stacking order. A refund shares the colour of a withdrawal, so it is named with it once there is one. */
-export const groupsOf = (key: FlowKey, rows: readonly RealRow[]): Group<MoneyRow>[] => FLOWS[key].legend.map(([hue, name]) =>
+export const groupsOf = (key: FlowKey, rows: readonly CountedRow[]): Group<MoneyRow>[] => FLOWS[key].legend.map(([hue, name]) =>
   [hue, hue === "cause" && rows.some(row => row.kind === "cause_refund") ? "Fee dari donasi dan refund" : name, row => FLOWS[key].kinds[row.kind].hue === hue]);

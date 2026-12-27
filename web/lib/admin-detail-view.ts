@@ -1,6 +1,6 @@
 // Account detail page on the admin host (/?user=<id>). Pure: data in, HTML out.
 import { html, type SafeHtml } from "./admin-html.ts";
-import { SEGMENT_LABEL, accountMark, accountSegment, providerLabel, ruleSegment, type AdminAccountRow, type AdminAuthUser, type Lookup } from "./admin-users.ts";
+import { MARK_MEANS, SEGMENT_LABEL, accountMark, accountSegment, isCounted, providerLabel, ruleSegment, type AdminAccountRow, type AdminAuthUser, type Lookup } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 import { STAGE_LABEL, type AccountIdentity } from "./admin-identity.ts";
 import { checkTable } from "./admin-verifications-view.ts";
@@ -78,16 +78,16 @@ function fact(label: string, value: SafeHtml | string, sub: SafeHtml | string = 
 
 const MARK_LABEL = { real: "Orang asli", team: "Akun tim", qa: "Akun tes" } as const;
 
-/** Who counts as a real person is changed here, on the account, and holds for every page. An account that its own data or the
+/** What an account is, and with that whether it counts, is changed here, and holds for every page. An account that its own data or the
  *  server's settings decide shows that instead of a form. */
 export function renderAccountMark(user: AdminAuthUser, name: string, markedBy?: string | null): SafeHtml {
   const rule = ruleSegment(user), mark = accountMark(user), current = mark?.as ?? "real";
-  if (rule) return html`<p class="quiet">${name} adalah akun ${SEGMENT_LABEL[rule].toLowerCase()} ${rule === "team" ? "dari setelan server" : "menurut data akunnya"}, jadi tidak dihitung dan tidak bisa diubah di sini.</p>`;
+  if (rule) return html`<p class="quiet">${name} adalah akun ${SEGMENT_LABEL[rule].toLowerCase()} ${rule === "team" ? "dari setelan server" : "menurut data akunnya"}, jadi ${isCounted(rule) ? "ikut dihitung," : "tidak dihitung,"} dan tidak bisa diubah di sini.</p>`;
   return html`<details class="mark"><summary>Dihitung sebagai <b>${MARK_LABEL[current]}</b>.${mark ? ` Ditandai ${markedBy ? `@${markedBy}` : mark.by.slice(0, 8)} pada ${date(mark.at, MARKED)} WIB.` : ""} <span>Ubah</span></summary>
     <form method="post" action="/?section=users"><input type="hidden" name="userId" value="${user.id}">
       <fieldset><legend>${name} adalah</legend>${(["real", "team", "qa"] as const).map(as => html`<label><input type="radio" name="as" value="${as}"${as === current ? html` checked` : ""}> ${MARK_LABEL[as]}</label>`)}</fieldset>
       <button class="button" type="submit">Simpan</button>
-      <p>Akun tim dan akun tes keluar dari semua grafik dan total. Riwayatnya tetap ada. Akun tes juga keluar dari jumlah pendaftar di halaman depan salapi.app, akun tim tidak.</p></form></details>`;
+      <p>${MARK_MEANS}</p></form></details>`;
 }
 
 /** An invalid or unknown ?user= id. */

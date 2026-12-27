@@ -54,8 +54,10 @@ const kindOf = (node: Node) => node instanceof Element ? `${node.nodeName}#${nod
  *  typed, open, scrolled to, focused or still moving in the rest stays as it is. `fresh` collects what is new. */
 function patch(was: Element, now: Element, live: Element, fresh: Element[]) {
   if (was.isEqualNode(now)) return;
-  for (const { name } of was.attributes) if (!now.hasAttribute(name)) live.removeAttribute(name);
-  for (const { name, value } of now.attributes) if (was.getAttribute(name) !== value) live.setAttribute(name, value);
+  // A card that stays minimised is the reader's own: an answer asked for before their click never opens or closes it.
+  const theirs = (name: string) => name === "open" && live.matches("[data-fold]");
+  for (const { name } of was.attributes) if (!now.hasAttribute(name) && !theirs(name)) live.removeAttribute(name);
+  for (const { name, value } of now.attributes) if (was.getAttribute(name) !== value && !theirs(name)) live.setAttribute(name, value);
   const old = [...was.childNodes], here = [...live.childNodes], next = [...now.childNodes];
   // A figure, or something a browser add-on (a translator) took apart: as a whole.
   if (live.matches(".nf") || old.length !== here.length) return live.replaceChildren(...next.map(copyOf));
@@ -107,8 +109,12 @@ function put(next: Page, same: boolean, quiet: boolean, back: boolean) {
   // What was pressed stays under the pointer when the text above it grew or shrank. The browser's own anchor would add its move to this one.
   else if (held?.isConnected) {
     if (main().contains(held) && top >= 0 && top <= innerHeight) {
-      root.style.overflowAnchor = "none"; scrollBy({ top: held.getBoundingClientRect().top - top, behavior: "instant" });
-      requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ""; }));
+      // A list that scrolls by itself moves first, then the page for what is left.
+      const moved = () => held.getBoundingClientRect().top - top, list = held.closest<HTMLElement>(".scroll,.tall"), boxes = list ? [list, root] : [root];
+      for (const box of boxes) box.style.overflowAnchor = "none";
+      if (list) list.scrollTop += moved();
+      scrollBy({ top: moved(), behavior: "instant" });
+      requestAnimationFrame(() => requestAnimationFrame(() => { for (const box of boxes) box.style.overflowAnchor = ""; }));
     }
   }
   // The place the keyboard was in, else the page itself, so a screen reader goes on from there.
@@ -142,7 +148,10 @@ function unfold(hash: string): HTMLElement | null {
   return target;
 }
 addEventListener("hashchange", () => unfold(location.hash));
-let turn = 0, pause = 0;
+let turn = 0, landed = 0, pause = 0, read = Date.now();
+const STALE = "Angka terbaru belum bisa dibaca. Yang tampil adalah catatan terakhir.";
+/** Everything on it was read, from the table and from Stellar (`data-partial`: lib/admin-money-view.ts). */
+const whole = ({ ok, main }: Page) => ok && !main.dataset.live && !main.querySelector("[data-partial]");
 /** Opens `url` without a reload. `again`: the server reads it once more. `quiet`: newer figures for the page that is already here. */
 async function go(url: string, { push = true, y, again = false, quiet = false }: { push?: boolean; y?: number; again?: boolean; quiet?: boolean } = {}) {
   const mine = ++turn, wait = quiet ? 0 : window.setTimeout(() => root.classList.add("busy"), 140), to = address(url), { hash } = new URL(url, location.href);
@@ -150,14 +159,16 @@ async function go(url: string, { push = true, y, again = false, quiet = false }:
   try {
     const next = await ask(url, again);
     if (mine !== turn) return;
-    if (quiet && !next.ok) throw new Error("could not be read");
+    // A whole page is not swapped for one with holes in it because Stellar did not answer this once.
+    if (quiet && (!next.ok || whole(page) && !whole(next))) throw new Error("could not be read");
     const same = quiet || placeOf(to, next) === placeOf(shown, page), turned = ["page", "offset"].some(name => asked(to, name) !== asked(shown, name));
     if (push && to !== shown) { keep(); history.pushState({ y: 0 }, "", to + hash); }
     const show = () => {
       if (mine !== turn) return;
-      put(next, same, quiet, y !== undefined); shown = to;
-      say(same && !quiet ? next.main.querySelector("h1")?.textContent ?? "" : "");
-      if (quiet) return;
+      put(next, same, quiet, y !== undefined); shown = to; read = Date.now();
+      // Newer figures take back only what they made wrong. Any other warning stays until the next page.
+      if (quiet) { if (note.textContent === STALE) say(""); return; }
+      say(same ? next.main.querySelector("h1")?.textContent ?? "" : "");
       const target = unfold(hash), box = target?.getBoundingClientRect();
       if (y !== undefined) jump(y);
       // Another page of a list starts at its top. A filter leaves the page where it is, unless what it changed is out of sight.
@@ -170,9 +181,20 @@ async function go(url: string, { push = true, y, again = false, quiet = false }:
     if (mine !== turn) return;
     if (!quiet) return location.assign(url);
     for (const spot of main().querySelectorAll<HTMLElement>("[data-failed]")) spot.textContent = spot.dataset.failed!;
-    say("Angka terbaru belum bisa dibaca. Yang tampil adalah catatan terakhir.", true);
-  } finally { clearTimeout(wait); if (mine === turn) root.classList.remove("busy"); }
+    if (note.textContent !== STALE) say(STALE, true);
+  } finally { clearTimeout(wait); if (mine === turn) { landed = mine; root.classList.remove("busy"); } }
 }
+/** Somebody typed or chose something in a form that sends it, or it came back refused with what they had typed. */
+const filling = () => [...main().querySelectorAll("form")].some(form => !asks(form) && [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input:not([type=hidden]),textarea")]
+  .some(field => field.type === "radio" || field.type === "checkbox" ? (field as HTMLInputElement).checked !== (field as HTMLInputElement).defaultChecked : field.value !== ""));
+/** A page of money left open is read again every minute it is in view, and at once when somebody comes back to it. Never over
+ *  something that is still being asked (the last click wins), nor under somebody who is filling in a form. */
+const MINUTE = 60_000;
+function refresh() {
+  if (document.hidden || landed !== turn || Date.now() - read < MINUTE - 1_000 || !main()?.querySelector(".stamp") || filling()) return;
+  read = Date.now(); void go(shown, { push: false, again: true, quiet: true });
+}
+setInterval(refresh, MINUTE / 4); document.addEventListener("visibilitychange", refresh);
 
 // ── the way back ──
 /** Remembers how far the page in place is scrolled. While another address is still being read, its entry is left alone. */

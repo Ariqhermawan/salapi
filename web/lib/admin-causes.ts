@@ -37,7 +37,7 @@ export type AdminCausesData = {
   held: number | null;
   /** Every open report in the queue, also one about an NGO or an earlier cause with the same number. null: not read. */
   reports: { open: number; review: number } | null;
-  /** What real people gave, by controlKey(), as the ledger had it at `readAt`; `since`: its first day. null: not read. */
+  /** What people and the team gave, by controlKey(), as the ledger had it at `readAt`; `since`: its first day. null: not read. */
   gifts: { byCause: ReadonlyMap<string, CauseGifts>; since: string | null; readAt: string } | null;
   /** The last steps, newest first. null: not read. */
   log: readonly ControlRow[] | null;

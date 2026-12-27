@@ -2,7 +2,7 @@
 // local currency (lib/ramp.ts), read-only. Pure: data in, HTML out. lib/server/adminRamp.ts loads the data.
 import { html, type SafeHtml } from "./admin-html.ts";
 import { sevenDecimals } from "./admin-receipts-view.ts";
-import { onlyReal, SEGMENT_LABEL, type AdminSegment } from "./admin-users.ts";
+import { onlyCounted, SEGMENT_LABEL, type AdminSegment } from "./admin-users.ts";
 import { leftOutLine, renderShell, type AdminViewer } from "./admin-view.ts";
 import { rampMethodName } from "./i18n/ramp.ts";
 import { RAMP_OPEN_STAGES, RAMP_PARTNER_NAME, type RampKind, type RampOrder, type RampStage } from "./ramp.ts";
@@ -44,7 +44,7 @@ function amount(row: AdminRampRow): string {
   return `${sevenDecimals(row.payUnits)} ${pays} → ${row.getUnits === null ? "belum ada" : `${sevenDecimals(row.getUnits)} ${gets}`}`;
 }
 
-/** Totals of all time, of real people only, and every order, the stuck ones first, 50 a page. What needs someone (stuck, or
+/** Totals of all time, of whoever counts, and every order, the stuck ones first, 50 a page. What needs someone (stuck, or
  *  failed after the USDC left) counts everybody's: it is work to do, not a result. */
 export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: Date, wanted = 0): SafeHtml {
   const head = (action: SafeHtml | string) => html`<header class="head"><div><span class="eyebrow">${RAMP_PARTNER_NAME.toUpperCase()}</span><h1>Isi saldo &amp; Tarik dana</h1>
@@ -54,9 +54,9 @@ export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: D
 
   const stuck = data.rows.filter(row => rampStuck(row, now)), rows = [...stuck, ...data.rows.filter(row => !rampStuck(row, now))];
   const failed = rows.filter(row => row.stage === "failed").length, lost = rows.filter(paidOut).length;
-  const real = onlyReal(rows, row => row.segment ?? ""), open = real.filter(row => RAMP_OPEN_STAGES.includes(row.stage)).length;
+  const counted = onlyCounted(rows, row => row.segment ?? ""), open = counted.filter(row => RAMP_OPEN_STAGES.includes(row.stage)).length;
   const finished = (kind: RampKind) => {
-    const done = real.filter(row => row.kind === kind && row.stage === "done");
+    const done = counted.filter(row => row.kind === kind && row.stage === "done");
     // The USDC side of a finished order: what Stellar credited, or what the person sent.
     const units = done.reduce((sum, row) => sum + BigInt((kind === "deposit" ? row.getUnits : row.payUnits) ?? "0"), 0n);
     return html`<strong>${sevenDecimals(units.toString())}</strong><small>USDC dari ${number(done.length)} pesanan selesai</small>`;
@@ -68,7 +68,7 @@ export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: D
     ${stuck.length ? html`<p class="notice warn" role="status">${number(stuck.length)} pesanan masih terbuka lebih dari 30 menit. Cek status mitra dan cron transaction-receipts.</p>` : ""}
     ${lost ? html`<p class="notice warn" role="status">${number(lost)} penarikan gagal sesudah USDC-nya sampai di mitra. Cocokkan nomor pesanan mitra dan transaksi Stellar sebelum menghubungi pengguna.</p>` : ""}
     <section class="ribbon" aria-label="Angka utama Isi saldo dan Tarik dana">
-      <div class="stat blue"><span class="eyebrow">Semua pesanan</span><strong>${number(real.length)}</strong><small>${number(new Set(real.map(row => row.ownerId)).size)} orang asli · ${number(open)} masih terbuka</small></div>
+      <div class="stat blue"><span class="eyebrow">Semua pesanan</span><strong>${number(counted.length)}</strong><small>${number(new Set(counted.map(row => row.ownerId)).size)} orang · ${number(open)} masih terbuka</small></div>
       <div class="stat green"><span class="eyebrow">Isi saldo</span>${finished("deposit")}</div>
       <div class="stat violet"><span class="eyebrow">Tarik dana</span>${finished("withdraw")}</div>
       <div class="stat"><span class="eyebrow">Macet</span><strong>${number(stuck.length)}</strong><small>Semua akun, lebih dari 30 menit · ${number(failed)} gagal sepanjang waktu</small></div>

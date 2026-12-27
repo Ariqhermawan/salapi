@@ -6,13 +6,13 @@ import { runwayDays, type SponsorLimits } from "./admin-gas-fee.ts";
 import { html, SafeHtml } from "./admin-html.ts";
 import { type Bar, bars, choices, copy, daySteps, explorer, foldCard, PERIODS, periodDays, type Tile, tiles } from "./admin-kit.ts";
 import type { Person, Segment } from "./admin-money.ts";
-import { brief, type By, CLEAR, CLOCK, count, DAY, type Desk, deskOf, type End, EXPLORER, FEE_ENDS, type FlowKey, FLOWS, GAS_NAMED, href, inCut, int, isFiltered, long, moment, money, type MoneyData, type MoneyRow, month, nameOf, noValue, onBar, onlyReal, PAGE, people, picker, type Query, readQuery, type RealRow, rounded, SEGMENT, SEGMENT_HEAD, short, span, sum, tally, text, UNREAD, whoSet, whoValue } from "./admin-money-desk.ts";
+import { brief, type By, CLEAR, CLOCK, count, DAY, type Desk, deskOf, type End, EXPLORER, FEE_ENDS, type FlowKey, FLOWS, GAS_NAMED, href, inCut, int, isFiltered, long, moment, money, type MoneyData, type MoneyRow, month, nameOf, noValue, onBar, onlyCounted, PAGE, people, picker, type Query, readQuery, type CountedRow, rounded, SEGMENT, SEGMENT_HEAD, short, span, sum, tally, text, UNREAD, whoSet, whoValue } from "./admin-money-desk.ts";
 import { buckets, flow, type Group, groupsOf } from "./admin-money-flow.ts";
 import { overview } from "./admin-overview.ts";
-import { accountSegment, type AdminAuthUser } from "./admin-users.ts";
+import { accountSegment, type AdminAuthUser, isCounted, MARK_MEANS } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 
-export { onlyReal, type MoneyData, type MoneyRow, type RealRow } from "./admin-money-desk.ts";
+export { onlyCounted, type MoneyData, type MoneyRow, type CountedRow } from "./admin-money-desk.ts";
 export { flow } from "./admin-money-flow.ts";
 
 // ---------- history ----------
@@ -48,28 +48,28 @@ export function did(row: MoneyRow): SafeHtml {
 }
 export const personLink = (row: MoneyRow, q: Query, key: FlowKey) => html`<a class="who" href="${href({ ...q, key }, { who: whoValue(row.person) })}" title="Saring ke ${nameOf(row.person)}">${nameOf(row.person)}</a>${row.segment !== "real" && html` <span class="seg">${SEGMENT[row.segment]}</span>`}`;
 export const proof = (hash: string) => html`<a class="proof" href="${EXPLORER}/tx/${hash}" target="_blank" rel="noopener noreferrer" aria-label="Buka transaksi ${hash.slice(0, 8)} di Stellar Expert">${brief(hash)} ↗</a>`;
-export const isOut = (row: MoneyRow) => row.segment !== "real";
-/** "79 transaksi (69 akun tim, 8 tanpa akun, 2 akun simulasi)": who is behind the rows no chart counts. */
-export function outWords(rows: readonly MoneyRow[]): string {
-  const parts = tally(rows, row => row.segment).sort(([, a], [, b]) => b.hashes.size - a.hashes.size);
-  return parts.length === 1 ? `${int(parts[0][1].hashes.size)} transaksi ${SEGMENT[parts[0][0]]}` : `${int(count(rows))} transaksi (${parts.map(([segment, { hashes }]) => `${int(hashes.size)} ${SEGMENT[segment]}`).join(", ")})`;
+export const isOut = (row: MoneyRow) => !isCounted(row.segment);
+/** "79 transaksi (69 orang asli, 10 akun tim)": how many, and who is behind them, always in this order: the page reads itself again and its words stay put. */
+export function byWhom(rows: readonly MoneyRow[]): string {
+  const order = Object.keys(SEGMENT), parts = tally(rows, row => row.segment).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+  return !parts.length ? "0 transaksi" : parts.length === 1 ? `${int(parts[0][1].hashes.size)} transaksi ${SEGMENT[parts[0][0]]}` : `${int(count(rows))} transaksi (${parts.map(([segment, { hashes }]) => `${int(hashes.size)} ${SEGMENT[segment]}`).join(", ")})`;
 }
 /** Every transaction the filters let through is here, a hundred a page, in a list that scrolls (its id is what it shows, so
- *  another page or filter starts at its top). Real people in full ink; the
- *  others are dimmed, labelled and never added to the sum of the real ones. */
+ *  another page or filter starts at its top). Whoever counts is in full ink; the
+ *  others are dimmed, labelled and never added to that sum. */
 export function history(D: Desk, key: FlowKey, q: Query, set: ReadonlySet<string> | null): SafeHtml {
   const F = FLOWS[key], id = `${key}-riwayat`, rows = D.rows[key].filter(inCut(q)).filter(picker(q, set)), all = lines(rows), pages = Math.max(1, Math.ceil(all.length / PAGE)), page = Math.min(q.page, pages);
-  const shown = Map.groupBy(all.slice((page - 1) * PAGE, page * PAGE), line => line.day), ofDay = Map.groupBy(rows, row => row.day), real = onlyReal(rows), out = rows.filter(isOut);
-  const row = (line: Line) => html`<tr${isOut(line) && html` class="out"`}><td class="t">${CLOCK.format(line.at)}</td><td class="p">${personLink(line, q, key)}</td><td class="w"><i class="k-${F.kinds[line.kind].hue}" title="${F.kinds[line.kind].label}"></i><span>${did(line)}</span></td>
+  const shown = Map.groupBy(all.slice((page - 1) * PAGE, page * PAGE), line => line.day), ofDay = Map.groupBy(rows, row => row.day), counted = onlyCounted(rows), out = rows.filter(isOut);
+  const row = (line: Line) => html`<tr id="t-${line.hash}"${isOut(line) && html` class="out"`}><td class="t">${CLOCK.format(line.at)}</td><td class="p">${personLink(line, q, key)}</td><td class="w"><i class="k-${F.kinds[line.kind].hue}" title="${F.kinds[line.kind].label}"></i><span>${did(line)}</span></td>
           <td class="n g">${line.value ? money(line.value, "USDC") : html`<span class="muted">${noValue(line.kind, key === "fees")}</span>`}</td>
           <td class="n f">${money(line.u, F.unit)}${key === "fees" && html`<small>${line.parts.every(item => item.u === line.parts[0].u) ? `ke ${line.parts.map(item => FEE_ENDS[item.end].label).join(" dan ")}${line.parts.length > 1 ? ", sama besar" : ""}` : `ke ${line.parts.map(item => `${FEE_ENDS[item.end].label} ${text(item.u)}`).join(" + ")}`}${line.vault && ", sama besar ke Disaster Vault"}</small>`}</td><td class="b">${proof(line.hash)}</td></tr>`;
-  const total = (mine: readonly RealRow[], rest: readonly MoneyRow[]) => html`${mine.length > 0 && `${int(count(mine))} transaksi, ${text(sum(mine))} ${F.unit}`}${rest.length > 0 && `${mine.length ? ". " : ""}Tidak dihitung: ${outWords(rest)}, ${text(sum(rest))} ${F.unit}`}`;
+  const total = (mine: readonly CountedRow[], rest: readonly MoneyRow[]) => html`${mine.length > 0 && `${int(count(mine))} transaksi, ${text(sum(mine))} ${F.unit}`}${rest.length > 0 && `${mine.length ? ". " : ""}Tidak dihitung: ${byWhom(rest)}, ${text(sum(rest))} ${F.unit}`}`;
   return html`<section class="card ledger" id="${id}" aria-labelledby="${id}-h">
     <div class="bar"><h2 id="${id}-h">Riwayat</h2>${periods("Periode riwayat", D, q, id)}</div>
     ${!all.length ? html`<p class="none">${D.partial[key] ? `Transaksi yang cocok ${UNREAD}` : "Tidak ada transaksi yang cocok"}. <a href="${href(q, CLEAR)}">Hapus semua saringan</a></p>`
-      : html`<p class="total"><b>${real.length || !D.partial[key] ? html`Orang asli: ${int(count(real))} transaksi, ${money(sum(real), F.unit)}` : `Orang asli: ${UNREAD}`}</b>${out.length > 0 && html` <span>Redup, tidak dihitung: ${outWords(out)}, ${money(sum(out), F.unit)}</span>`}</p>
+      : html`<p class="total"><b>${counted.length || !D.partial[key] ? html`${byWhom(counted)}, ${money(sum(counted), F.unit)}` : `Yang dihitung ${UNREAD}`}</b>${out.length > 0 && html` <span>Redup, tidak dihitung: ${byWhom(out)}, ${money(sum(out), F.unit)}</span>`}</p>
         <div class="scroll log" id="${id}-${[page, q.from, q.to, q.src, q.wallet, encodeURIComponent(q.who)].join("_")}" style="--heads:${new Set(all.slice((page - 1) * PAGE).slice(0, 5).map(line => line.day)).size}" tabindex="0" role="region" aria-label="Riwayat ${F.name}"><table class="hist"><thead><tr><th class="t">Jam</th><th class="p">Siapa</th><th>Melakukan apa</th><th class="n g">Nilainya</th><th class="n f">${key === "gas" ? "Dibayar Salapi" : "Fee untuk Salapi"}</th><th class="n b">Bukti</th></tr></thead>
-        ${[...shown].map(([day, list]) => html`<tbody><tr class="hday"><th colspan="6" scope="rowgroup"><a href="${href(q, { from: day, to: day }, id)}">${long(day)}</a><span>${total(onlyReal(ofDay.get(day)!), ofDay.get(day)!.filter(isOut))}</span></th></tr>${list.map(row)}</tbody>`)}</table></div>
+        ${[...shown].map(([day, list]) => html`<tbody id="h-${day}"><tr class="hday"><th colspan="6" scope="rowgroup"><a href="${href(q, { from: day, to: day }, id)}">${long(day)}</a><span>${total(onlyCounted(ofDay.get(day)!), ofDay.get(day)!.filter(isOut))}</span></th></tr>${list.map(row)}</tbody>`)}</table></div>
         ${pages > 1 && html`<nav class="pager" aria-label="Halaman riwayat"><span>${int((page - 1) * PAGE + 1)} sampai ${int(Math.min(page * PAGE, all.length))} dari ${int(all.length)} transaksi</span><span>${page > 1 && html`<a href="${href(q, { page: page - 1 }, id)}">← Lebih baru</a>`}${page < pages && html`<a href="${href(q, { page: page + 1 }, id)}">Lebih lama →</a>`}</span></nav>`}`}
   </section>`;
 }
@@ -109,7 +109,7 @@ export function sayRunway(D: Desk, say: (left: Runway) => SafeHtml | string): Sa
   return left ? say(left) : !guess ? "" : inRoomOf(say({ ...guess, exact: true }), "Sedang dihitung.", "Berapa hari cukupnya belum bisa dihitung.");
 }
 export const forDays = (days: bigint) => days > 365n ? "lebih dari setahun" : `sekitar ${int(days)} hari`;
-/** What each wallet's contents are made of, the rows no chart counts too: real accounts plus the rest is what it holds. */
+/** What each wallet's contents are made of, the rows no chart counts too: both together are what it holds. */
 export function contents(D: Desk, key: FlowKey): SafeHtml {
   const rows = D.rows[key], cell = (label: string, u: bigint, gap: bigint | null) => html`<td class="n" data-l="${label}">${u ? money(u) : html`<span class="muted">${gap === 0n ? 0 : UNREAD}</span>`}</td>`;
   // Drawn from the table alone, Stellar was not asked: no tick yet, and its room is kept.
@@ -121,14 +121,13 @@ export function contents(D: Desk, key: FlowKey): SafeHtml {
       <tbody><tr><td class="w0">${wallet(D.ends.gas.sponsor)}<small>${D.ends.gas.sponsor.about}${locked > 0n && ` ${text(locked)} XLM di antaranya terkunci sebagai deposit wallet pengguna.`}</small></td>
         ${cell("Diisi", sponsor.other, sponsor.gap)}${segments.map(segment => cell(SEGMENT_HEAD[segment], -(by.get(segment)?.u ?? 0n), sponsor.gap))}<td class="n is" data-l="Isi sekarang">${heldMoney(sponsor.held, "XLM")}${live(sponsor.gap)}</td></tr></tbody></table>`;
   }
-  const outs = rows.filter(isOut), out = outs.every(row => row.segment === "team") ? "Fee dari tim" : "Fee tidak dihitung";
-  return html`<table class="recon"><thead><tr><th>Wallet</th><th class="n">Fee orang asli</th><th class="n">${out}</th><th class="n">Uang lain</th><th class="n">Isi sekarang</th></tr></thead>
+  return html`<table class="recon"><thead><tr><th>Wallet</th><th class="n">Fee masuk</th><th class="n">Fee tidak dihitung</th><th class="n">Uang lain</th><th class="n">Isi sekarang</th></tr></thead>
     <tbody>${Object.entries(FEE_ENDS).map(([id, end]) => { const { held, gap, other } = D.held[id], mine = rows.filter(row => row.end === id);
-      return html`<tr><td class="w0">${wallet(end)}<small>${end.about}</small></td>${cell("Fee orang asli", sum(onlyReal(mine)), gap)}${cell(out, sum(mine.filter(isOut)), gap)}${cell("Uang lain", other, gap)}
+      return html`<tr><td class="w0">${wallet(end)}<small>${end.about}</small></td>${cell("Fee masuk", sum(onlyCounted(mine)), gap)}${cell("Fee tidak dihitung", sum(mine.filter(isOut)), gap)}${cell("Uang lain", other, gap)}
         <td class="n is" data-l="Isi sekarang">${heldMoney(held, "USDC")}${live(gap)}${D.data.moves && !end.owner && held !== 0n && html`<a href="#pindah">Pindahkan ↓</a>`}</td></tr>`; })}</tbody></table>`;
 }
 /** Everyone, or every act, behind the drawing's "lain" line, the biggest first. A link to the table opens the fold around it. */
-export function ranking(key: FlowKey, rows: readonly RealRow[], q: Query, by: "orang" | "jenis"): SafeHtml {
+export function ranking(key: FlowKey, rows: readonly CountedRow[], q: Query, by: "orang" | "jenis"): SafeHtml {
   const F = FLOWS[key], total = sum(rows), list = tally(rows, row => by === "orang" ? row.pid : row.kind), first = new Map(rows.map(row => [row.pid, row]));
   return html`<details class="all" id="${key}-${by}"><summary>Semua ${int(list.length)} ${by}, dari yang paling ${by === "jenis" ? "besar" : key === "gas" ? "banyak dibayari" : "banyak membayar"}</summary>
     <table class="rank" id="${key}-${by}-semua"><thead><tr><th>${by === "orang" ? "Siapa" : F.heads[1]}</th><th class="n">${F.unit}</th><th class="n">Bagian</th><th class="n">Transaksi</th><th class="n">Terakhir</th></tr></thead><tbody>${list.map(([id, item]) => html`<tr><td>${by === "orang" ? personLink(first.get(id)!, q, key) : html`<a class="who" href="${href(q, { src: id })}">${F.kinds[id].label}</a>`}</td><td class="n">${money(item.u)}</td><td class="n">${total ? `${(Number(item.u * 1000n / total) / 10).toLocaleString("id-ID")}%` : ""}</td><td class="n">${int(item.hashes.size)}</td><td class="n">${short(item.last)}</td></tr>`)}</tbody></table></details>`;
@@ -136,8 +135,8 @@ export function ranking(key: FlowKey, rows: readonly RealRow[], q: Query, by: "o
 
 // ---------- the days ----------
 /** Bars of the period: its days, weeks or months. One chosen day stays among the others, in full colour. */
-export function days(D: Desk, key: FlowKey, real: readonly RealRow[], q: Query): SafeHtml {
-  const F = FLOWS[key], groups = groupsOf(key, real), first = D.rows[key][0].day, seen = D.seen[key], by = q.by, small = (day: string, i: number) => by === "bulan" ? month(day).split(" ")[0] : by === "minggu" || list.length <= 12 || !i || day.endsWith("-01") ? short(day) : String(Number(day.slice(8)));
+export function days(D: Desk, key: FlowKey, rows: readonly CountedRow[], q: Query): SafeHtml {
+  const F = FLOWS[key], groups = groupsOf(key, rows), first = D.rows[key][0].day, seen = D.seen[key], by = q.by, small = (day: string, i: number) => by === "bulan" ? month(day).split(" ")[0] : by === "minggu" || list.length <= 12 || !i || day.endsWith("-01") ? short(day) : String(Number(day.slice(8)));
   // The last day that was read may have been read only in part: nothing found on it is not a zero either.
   const unread = (day: string, u: bigint) => seen !== null && (day > seen || !u && day === seen);
   let list = buckets(by, first, D.today);
@@ -152,21 +151,21 @@ export function days(D: Desk, key: FlowKey, real: readonly RealRow[], q: Query):
   // The bars are the newest ones when there are more: said, or they read as all of it.
   const newest = list.length > 0 && list[0].a > start && `, ${int(list.length)} ${by} terakhir saja`;
   const bar = (bucket: (typeof list)[number], i: number): Bar => {
-    const { a, b } = bucket, mine = real.filter(row => row.day >= a && row.day <= b), value = sum(mine), name = by === "bulan" ? month(a) : span(a, b), dark = !value && unread(b, value), on = bucket === chosen;
+    const { a, b } = bucket, mine = rows.filter(row => row.day >= a && row.day <= b), value = sum(mine), name = by === "bulan" ? month(a) : span(a, b), dark = !value && unread(b, value), on = bucket === chosen;
     const parts = groups.map(([hue, label, has]) => ({ hue, label, value: sum(mine.filter(has)) })).filter(item => item.value > 0n);
     return { label: small(a, i), name, value, show: dark ? "?" : onBar(value), parts, on, href: href(q, on ? { from: "", to: "" } : { from: a, to: b }),
       tip: `${name}: ${dark ? "belum terbaca, bukan nol" : !value ? "tidak ada" : `${text(value)} ${F.unit}${parts.length > 1 ? ` (${parts.map(item => `${item.label} ${text(item.value)}`).join(", ")})` : ""}`}` };
   };
-  const used = groups.filter(([, , has]) => real.some(has)), wide = [["hari", "Per hari"], ["minggu", "Per minggu"], ["bulan", "Per bulan"]] as const;
+  const used = groups.filter(([, , has]) => rows.some(has)), wide = [["hari", "Per hari"], ["minggu", "Per minggu"], ["bulan", "Per bulan"]] as const;
   const hint = chosen ? list.length > 1 ? `Klik ${by} lain untuk pindah, klik yang sama untuk melepas.` : "Klik batangnya untuk melepas." : `Klik satu batang untuk melihat ${by} itu saja.`;
   return html`<section class="card desk" aria-labelledby="${key}-hari-h"><div class="bar"><h2 id="${key}-hari-h">${F.name} per ${by} <small>${F.unit}${newest}</small></h2>${choices("Lebar batang", wide.map(([id, label]) => ({ label, href: href(q, { by: id }), on: by === id })))}</div>
     ${bars({ id: `${key}-hari`, label: `${F.name} per ${by}`, list: list.map(bar), tall: 160 })}
     <ul class="legend">${used.length > 1 && used.map(([hue, name]) => html`<li><i class="k-${hue}"></i>${name}</li>`)}${seen && list.some(({ b }) => b > seen) ? html`<li class="miss">${inRoomOf(hint, `Sesudah ${short(seen)} belum terbaca, bukan nol.`)}</li>` : html`<li class="muted">${hint}</li>`}</ul>
-    ${numbers(real, key, by, list, groups, unread)}</section>`;
+    ${numbers(rows, key, by, list, groups, unread)}</section>`;
 }
-function numbers(rows: readonly RealRow[], key: FlowKey, by: By, list: ReturnType<typeof buckets>, groups: readonly Group<MoneyRow>[], unread: (day: string, u: bigint) => boolean): SafeHtml {
+function numbers(rows: readonly CountedRow[], key: FlowKey, by: By, list: ReturnType<typeof buckets>, groups: readonly Group<MoneyRow>[], unread: (day: string, u: bigint) => boolean): SafeHtml {
   return html`<details class="all" id="${key}-angka"><summary>Angkanya per ${by}</summary><table class="rank"><thead><tr><th>${by === "hari" ? "Hari" : by === "minggu" ? "Minggu" : "Bulan"}</th>${groups.map(([, name]) => html`<th class="n">${name}</th>`)}<th class="n">Jumlah ${FLOWS[key].unit}</th></tr></thead>
-    <tbody>${list.toReversed().map(({ a, b }) => { const mine = rows.filter(row => row.day >= a && row.day <= b), show = (list: readonly RealRow[]) => html`<td class="n">${unread(b, sum(mine)) ? html`<span class="muted">belum terbaca</span>` : money(sum(list))}</td>`;
+    <tbody>${list.toReversed().map(({ a, b }) => { const mine = rows.filter(row => row.day >= a && row.day <= b), show = (list: readonly CountedRow[]) => html`<td class="n">${unread(b, sum(mine)) ? html`<span class="muted">belum terbaca</span>` : money(sum(list))}</td>`;
       return html`<tr><td>${by === "bulan" ? month(a) : span(a, b)}</td>${groups.map(([, , has]) => show(mine.filter(has)))}${show(mine)}</tr>`; })}</tbody></table></details>`;
 }
 
@@ -191,21 +190,21 @@ export function filters(D: Desk, key: FlowKey, q: Query, one: Person | null): Sa
 /** Rounded in a sentence, exact under the pointer. */
 export const nearly = (units: bigint, unit: string) => html`<span class="amt" title="${text(units)} ${unit}">${rounded(units)}</span>`;
 /** What of these fees went into a team member's own wallet: income, but not in Salapi's hands. */
-export function lent(rows: readonly RealRow[]): SafeHtml | string {
+export function lent(rows: readonly CountedRow[]): SafeHtml | string {
   const theirs = Object.entries(FEE_ENDS).flatMap(([id, { owner, label }]) => { const units = owner ? sum(rows.filter(row => row.end === id)) : 0n; return units ? [html` Termasuk ${nearly(units, "USDC")} USDC di wallet ${label} milik ${owner}.`] : []; });
   return theirs.length ? html`${theirs}` : "";
 }
-/** A figure of real people. Nothing found while the ledger is not complete is not a zero, and what was found is the least it can be.
+/** A figure of whoever counts. Nothing found while the ledger is not complete is not a zero, and what was found is the least it can be.
  *  With the fresh page on its way both keep the room of its words: `note` is what a page that found something says. */
 export const figure = (D: Desk, key: FlowKey, rows: readonly unknown[], item: Omit<Tile, "text">, units: bigint): Tile => D.partial[key] && !rows.length ? { ...item, text: "?", note: underway(D) ? inRoomOf(item.note ?? "", "Belum terbaca.", "Belum terbaca, bukan nol.") : "Belum terbaca, bukan nol." }
   : { ...item, text: item.unit ? rounded(units) : int(units), title: item.unit && `${text(units)} ${item.unit}`, note: html`${D.partial[key] && (underway(D) ? html`<span data-failed="Sedikitnya. "></span>` : "Sedikitnya. ")}${item.note}` };
 /** What the page opens with. Gas fee: the XLM Salapi has left, and in which wallet. Fee masuk: what came in, from what, and what its wallets hold. */
-export function figures(D: Desk, key: FlowKey, hit: readonly RealRow[], all: readonly RealRow[], q: Query): SafeHtml {
+export function figures(D: Desk, key: FlowKey, hit: readonly CountedRow[], all: readonly CountedRow[], q: Query): SafeHtml {
   const F = FLOWS[key], n = `${int(count(hit))} transaksi, ${when(q)}.`, contents = (held: bigint | null, unit: string) => held === null ? { text: "?" } : { text: rounded(held), title: `${text(held)} ${unit}` };
   if (key === "gas") {
     const { limits } = D.data, account = limits?.account && limits.account !== "missing" ? limits.account : null, held = D.held.sponsor.held ?? account?.nativeStroops ?? null, today = all.filter(row => row.day === D.today), yesterday = periodDays("kemarin", D.today).to, before = sum(all.filter(row => row.day === yesterday)), some = hit.length ? hit : all;
     return html`<div class="figs gas-figs">${tiles("Angka utama", [
-      { key: "gas-sisa", label: "Sisa XLM untuk gas fee", unit: "XLM", tone: "blue", ...contents(held, "XLM"), note: html`${held === null && html`<span class="ln">Isi wallet ${UNREAD}, bukan nol.</span>`}<span class="ln">${sayRunway(D, left => `${left.days === null ? "Tidak terpakai dalam 7 hari terakhir." : `Cukup untuk ${forDays(left.days)} dengan pemakaian 7 hari terakhir.`}${left.free > 0n ? ` ${left.exact ? "" : "Kira-kira "}${rounded(left.free)} XLM lagi sampai sponsor berhenti.` : ""}`)}</span><span class="ln at">${wallet(D.ends.gas.sponsor)}</span>` },
+      { key: "gas-sisa", label: "Sisa XLM untuk gas fee", unit: "XLM", tone: "blue", ...contents(held, "XLM"), note: html`${held === null && html`<span class="ln">Isi wallet ${UNREAD}, bukan nol.</span>`}<span class="ln">${sayRunway(D, left => `${left.days === null ? "Tidak terpakai dalam 7 hari terakhir." : `Cukup untuk ${forDays(left.days)} dengan pemakaian semua akun, termasuk tes, 7 hari terakhir.`}${left.free > 0n ? ` ${left.exact ? "" : "Kira-kira "}${rounded(left.free)} XLM lagi sampai sponsor berhenti.` : ""}`)}</span><span class="ln at">${wallet(D.ends.gas.sponsor)}</span>` },
       figure(D, key, hit, { key: "gas-bayar", label: "Gas fee dibayar", unit: "XLM", note: n }, sum(hit)),
       figure(D, key, today, { key: "gas-hari-ini", label: "Hari ini", unit: "XLM", note: `Kemarin ${!before && D.seen.gas && yesterday >= D.seen.gas ? UNREAD : `${rounded(before)} XLM`}.` }, sum(today)),
       figure(D, key, hit, { key: "gas-orang", label: "Orang yang dibantu", note: hit.length || D.partial.gas ? `Rata-rata ${rounded(sum(some) / BigInt(people(some) || 1))} XLM per orang.` : "" }, BigInt(people(hit)))])}</div>`;
@@ -225,23 +224,25 @@ export function markOf(user: AdminAuthUser): { by: string; at: string } | null {
   const mark = user.app_metadata?.salapi_segment as { by?: unknown; at?: unknown } | null | undefined;
   return typeof mark?.by === "string" && typeof mark.at === "string" && Number.isFinite(Date.parse(mark.at)) ? { by: mark.by, at: mark.at } : null;
 }
-/** Who counts as real is changed here, on the person, and holds for every chart and total. Accounts a rule decides cannot be changed. */
+/** What an account is, and with that whether it counts, is changed here, on the person, and holds for every chart and total. Accounts a rule decides cannot be changed. */
 export function markForm(D: Desk, person: Person): SafeHtml {
   const user = D.accounts.users.find(item => item.id === person.userId);
   if (person.segment === "salapi") return html`<p class="lead">Ini wallet Salapi sendiri, jadi tidak dihitung sebagai orang.</p>`;
   if (!user) return html`<p class="lead">Wallet ini tidak punya akun Salapi sekarang, jadi tidak dihitung.</p>`;
   const unmarked = accountSegment({ ...user, app_metadata: { ...user.app_metadata, salapi_segment: null } });
-  if (unmarked !== "real") return html`<p class="lead">${nameOf(person)} adalah ${SEGMENT[person.segment]} ${unmarked === "team" ? "dari setelan server" : "menurut data akunnya"}, jadi tidak dihitung dan tidak bisa diubah di sini.</p>`;
+  if (unmarked !== "real") return html`<p class="lead">${nameOf(person)} adalah ${SEGMENT[person.segment]} ${unmarked === "team" ? "dari setelan server" : "menurut data akunnya"}, jadi ${isCounted(unmarked) ? "ikut dihitung," : "tidak dihitung,"} dan tidak bisa diubah di sini.</p>`;
   const mark = markOf(user), by = mark && [...D.people.values()].find(item => item.userId === mark.by);
   return html`<details class="mark" id="mark-${user.id}"><summary>Dihitung sebagai <b>${SEGMENT[person.segment]}</b>. <span>Ubah</span></summary><form method="post" action="/?section=users"><input type="hidden" name="userId" value="${user.id}">
       <fieldset><legend>${nameOf(person)} adalah</legend>${([["real", "Orang asli"], ["team", "Akun tim"], ["qa", "Akun tes"]] as const).map(([value, label]) => html`<label><input type="radio" name="as" value="${value}"${person.segment === value && html` checked`}> ${label}</label>`)}</fieldset>
-      <button class="button" type="submit">Simpan</button><p>${mark && `Ditandai ${by ? nameOf(by) : `admin ${mark.by.slice(0, 8)}`} pada ${moment(mark.at)}. `}Akun tim dan akun tes keluar dari semua grafik dan total, riwayatnya tetap ada. Akun tes juga keluar dari angka pendaftar di halaman depan Salapi, akun tim tidak.</p></form></details>`;
+      <button class="button" type="submit">Simpan</button><p>${mark && `Ditandai ${by ? nameOf(by) : `admin ${mark.by.slice(0, 8)}`} pada ${moment(mark.at)}. `}${MARK_MEANS}</p></form></details>`;
 }
 /** The same page, with what is new copied from Stellar first. */
 export const fresh = (link: string) => `${link}${link.includes("?") ? "&" : "?"}fresh=1`;
-const stampLine = (read: SafeHtml | string, link: string, rate = "") => html`<p class="stamp">${read}. Stellar Testnet.${rate} <a href="${fresh(link)}">Baca ulang</a></p>`;
+const stampLine = (read: SafeHtml | string, link: string, rate = "", holes = false) => html`<p class="stamp"${holes && html` data-partial`}>${read}. Stellar Testnet.${rate} <a href="${fresh(link)}">Baca ulang</a></p>`;
+/** Read now, but not all of it answered: the script keeps a whole page over this one (scripts/admin-panel/client.ts). */
+const holes = ({ data: { ledger, moves } }: Desk) => !ledger!.stored && (!ledger!.caughtUp || ledger!.accounts.some(({ held, gap }) => held === null || gap === null) || moves?.moves === "unavailable");
 /** When the figures were read. Stored ones are being read again behind the page; when that fails the script writes data-failed. */
-export const stamp = (D: Desk, link: string, rate = "") => stampLine(D.data.ledger?.stored ? html`<span data-failed="Angka tersimpan, ${D.data.ledger.accounts.some(({ gap }) => gap === null) ? "belum lengkap" : `lengkap sampai ${moment(D.readAt)}`}">Angka tersimpan, disegarkan</span>` : `Dibaca ${moment(D.readAt)}`, link, rate);
+export const stamp = (D: Desk, link: string, rate = "") => stampLine(D.data.ledger?.stored ? html`<span data-failed="Angka tersimpan, ${D.data.ledger.accounts.some(({ gap }) => gap === null) ? "belum lengkap" : `lengkap sampai ${moment(D.readAt)}`}">Angka tersimpan, disegarkan</span>` : `Dibaca ${moment(D.readAt)}`, link, rate, holes(D));
 /** What a page opens without and its script brings a moment later (app/admin/route.ts). */
 const coming = (what: string) => html`<p class="card none" data-failed="${what} belum bisa dibaca. Klik Baca ulang.">${what} sedang dibaca…</p>`;
 /** Why every total on this page is a lower bound. Not while the fresh page is on its way: the stamp says that, and the figures do. */
@@ -273,23 +274,23 @@ export const limitsList = ({ mode, capStroops, dailyLimit, floorStroops, signupF
 /** Fee masuk or Gas fee: the figures, the days, the drawing, the history, and what the wallets hold. */
 export function moneyPage(D: Desk, key: FlowKey, q: Query, folded?: ReadonlySet<string>): SafeHtml {
   const F = FLOWS[key], gas = key === "gas", known = D.rows[key], { ledger, limits, moves, asked } = D.data, alert = gas && limits ? sponsorAlert(limits) : "", here = href(q, { page: q.page });
-  const set = whoSet(D, key, q.who), all = onlyReal(known).filter(picker(q, set)), period = onlyReal(known).filter(inCut(q)), hit = period.filter(picker(q, set)), out = known.filter(isOut).filter(inCut(q)).filter(picker(q, set));
+  const set = whoSet(D, key, q.who), all = onlyCounted(known).filter(picker(q, set)), period = onlyCounted(known).filter(inCut(q)), hit = period.filter(picker(q, set)), out = known.filter(isOut).filter(inCut(q)).filter(picker(q, set));
   const one = set?.size === 1 ? D.people.get([...set][0])! : null, gaps = Object.keys(D.ends[key]).map(id => D.held[id].gap), miss = gaps.reduce<bigint>((total, gap) => total + abs(gap ?? 0n), 0n);
   const after = !gas && !moves ? ledger?.stored && coming("Pemindahan uang") : moves && !gas && renderFeeMoves(moves, address => ledger?.accounts.find(account => account.address === address)?.held ?? null, asked);
   const top = html`<header class="top"><div><h1>${F.name}</h1>${stamp(D, here)}</div>${known.length > 0 && html`<div class="whens">${periods("Periode", D, q)}${q.from && q.from === q.to && daySteps(q.from, known[0].day, D.today, day => href(q, { from: day, to: day }), short)}</div>`}</header>
     ${unfinished(D, key, q)}${alert && html`<p class="notice" role="status">${alert}</p>`}${figures(D, key, hit, all, q)}`;
   if (!known.length) return html`${top}<p class="card none">Belum pernah ada ${gas ? "gas fee yang dibayar Salapi. Biaya pertama muncul di sini begitu ada pengguna yang memakai Salapi." : "fee yang masuk. Fee pertama muncul di sini begitu ada tip, penarikan cause, atau penarikan USDC."}</p>${gas && limits && foldCard(folded, { id: "gas-batas", title: "Batas sponsor gas fee" }, limitsList(limits))}${after}`;
   return html`${top}
-    <p class="quiet whole">Angka dan gambar hanya orang asli.${out.length > 0 && ` Tidak ikut: ${outWords(out)}, ${text(sum(out))} ${F.unit}.`} ${!isFiltered(q) && html`<span>Isi wallet ${ledger?.stored ? checking : check(miss || (D.partial[key] ? null : 0n))}</span>`}</p>
+    <p class="quiet whole">Angka dan gambar menghitung orang asli dan akun tim, termasuk admin.${out.length > 0 && ` Tidak ikut: ${byWhom(out)}, ${text(sum(out))} ${F.unit}.`} ${!isFiltered(q) && html`<span>Isi wallet ${ledger?.stored ? checking : check(miss || (D.partial[key] ? null : 0n))}</span>`}</p>
     ${filters(D, key, q, one)}
     ${one && html`<div class="card person">${markForm(D, one)}${one.userId && html`<p><a href="/?user=${encodeURIComponent(one.userId)}">Buka akun ${nameOf(one)} →</a></p>`}</div>`}
-    ${(!one || one.segment === "real") && html`${days(D, key, all, q)}
+    ${(!one || isCounted(one.segment)) && html`${days(D, key, all, q)}
     <section class="card desk" id="${key}-arus" aria-labelledby="${key}-arus-h"><div class="bar"><h2 id="${key}-arus-h">${gas ? "Ke mana gas fee pergi" : "Dari mana fee datang"}</h2></div>
       ${period.length ? html`<p class="quiet">${gas ? "Baca dari kanan: wallet gas membayar, saat orang melakukan apa, lalu untuk siapa." : "Baca dari kiri: siapa yang membayar, lewat apa, lalu masuk ke wallet mana."} Makin tebal, makin besar. Klik untuk menyaring.</p>
         ${flow(D, key, period, q, gas ? { budget: 150, fold: GAS_NAMED } : { budget: 116 })}<div class="folds">${ranking(key, period, q, "orang")}${ranking(key, period, q, "jenis")}</div>`
-        : html`<p class="none">${D.partial[key] ? `Aliran dari orang asli ${UNREAD}` : "Tidak ada aliran dari orang asli"}${(q.from || q.to) && html`, ${when(q)}. <a href="${href(q, { from: "", to: "" })}">Tampilkan semua waktu</a>`}</p>`}</section>`}
+        : html`<p class="none">${D.partial[key] ? `Aliran ${UNREAD}` : "Tidak ada aliran yang dihitung"}${(q.from || q.to) && html`, ${when(q)}. <a href="${href(q, { from: "", to: "" })}">Tampilkan semua waktu</a>`}</p>`}</section>`}
     ${history(D, key, q, set)}
-    ${(!one || one.segment === "real") && foldCard(folded, { id: `${key}-isi`, title: gas ? "Rincian wallet gas" : "Rincian isi wallet" }, html`${contents(D, key)}${gas ? limits ? html`<h3>Batas sponsor</h3>${limitsList(limits)}` : ""
+    ${(!one || isCounted(one.segment)) && foldCard(folded, { id: `${key}-isi`, title: gas ? "Rincian wallet gas" : "Rincian isi wallet" }, html`${contents(D, key)}${gas ? limits ? html`<h3>Batas sponsor</h3>${limitsList(limits)}` : ""
       : html`<p class="quiet">Salapi mengambil 2%, dibagi rata ke dua wallet. Pada tip sebelum 25 Des 2026 dan cause lama, separuhnya masuk ke Disaster Vault, jadi di sini yang dihitung hanya 1%.${!D.partial.fees && known.every(row => row.kind !== "withdrawal_fee") && " Biaya tarik 0,25 USDC belum pernah masuk."} Di luar tiga wallet ini ada satu fee lama, 0,003 XLM pada 1 Des 2026, di wallet arsip GCVW…MAA4.</p>`}`)}${after}`;
 }
 /** The whole answer to `/`, `?section=fee-wallets` and `?section=gas-fee`: a 503 and no figure when the ledger or the accounts could not be read. */

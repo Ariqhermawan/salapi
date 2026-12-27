@@ -1,9 +1,9 @@
-// Excel export of real Salapi accounts. A minimal .xlsx writer (a ZIP of
+// Excel export of the Salapi accounts that count, people and the team. A minimal .xlsx writer (a ZIP of
 // SpreadsheetML parts, built with node:zlib) so no spreadsheet dependency is
 // needed: real columns, styled header, frozen first row, AutoFilter, and real
 // Excel dates, so the filter groups signups by year and month.
 import { deflateRawSync } from "node:zlib";
-import { providerLabel, wibMonth, type AdminAccountRow, type Lookup } from "./admin-users.ts";
+import { accountSegment, providerLabel, SEGMENT_LABEL, wibMonth, type AdminAccountRow, type Lookup } from "./admin-users.ts";
 import { CHECK_LABEL, type DirectoryIdentity } from "./admin-identity.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type UserDevice } from "./admin-devices.ts";
 
@@ -26,10 +26,10 @@ export function excelWib(iso: string | null | undefined): number | null {
 /** Which signups an export covers; all fields optional (validated by parseAdminQuery). */
 export interface ExportPeriod { month?: string; from?: string; to?: string }
 
-/** e.g. "salapi-akun-asli-2026-11-20.xlsx", or with the period: "salapi-akun-asli-2026-11_2026-11-01-2026-11-15-2026-11-20.xlsx". */
+/** e.g. "salapi-akun-2026-11-20.xlsx", or with the period: "salapi-akun-2026-11_2026-11-01-2026-11-15-2026-11-20.xlsx". */
 export function xlsxFilename(now: Date, period: ExportPeriod = {}): string {
   const scope = [period.month, period.from || period.to ? `${period.from || "awal"}-${period.to || "kini"}` : ""].filter(Boolean).join("_");
-  return `salapi-akun-asli-${scope ? `${scope}-` : ""}${new Date(now.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10)}.xlsx`;
+  return `salapi-akun-${scope ? `${scope}-` : ""}${new Date(now.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10)}.xlsx`;
 }
 
 /** "Semua", or e.g. "Bulan 2026-11 · 2026-11-01 sampai 2026-11-15". */
@@ -51,7 +51,7 @@ const fromLookup = <T>(value: Lookup<T>, ok: (value: T) => Cell, none: Cell = nu
   value.status === "ok" ? ok(value.value) : value.status === "none" ? none : failed;
 
 /**
- * Two sheets: one row per real account, and a summary with totals per signup month. With `devices` (by lowercase user
+ * Two sheets: one row per account with what kind it is, and a summary with totals per signup month. With `devices` (by lowercase user
  * id) each row also names its first device and the device count, and the summary adds the device breakdown; null
  * says in the summary that device data was unavailable. With `identity`, each row also names its identity check and who
  * holds the wallet's key (the accounts carry both, see markIdentity).
@@ -59,7 +59,7 @@ const fromLookup = <T>(value: Lookup<T>, ok: (value: T) => Cell, none: Cell = nu
 export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: ReadonlySet<string>, now: Date, period: ExportPeriod = {},
   devices?: ReadonlyMap<string, readonly UserDevice[]> | null, identity?: Pick<DirectoryIdentity, "checks" | "passkeys">): Buffer {
   const withDevices = Boolean(devices);
-  const header = ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Transaksi terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID",
+  const header = ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Transaksi terkirim", "Login via", "Terakhir masuk (WIB)", "Jenis akun", "User ID",
     ...(withDevices ? ["Perangkat pertama", "Sistem operasi", "Browser", "Jumlah perangkat"] : []), ...(identity ? ["Verifikasi", "Jenis wallet"] : [])];
   const accounts: Cell[][] = rows.map(({ user, wallet, username, sentTx }) => {
     const created = Number.isFinite(Date.parse(user.created_at)) ? user.created_at : null;
@@ -78,7 +78,7 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
       sentTx.status === "later" ? text("belum dihitung") : fromLookup(sentTx, count => num(count, INTEGER), num(0, INTEGER)),
       text(providerLabel(user)),
       num(excelWib(user.last_sign_in_at), DATETIME),
-      adminIds.has(user.id.toLowerCase()) ? text("Ya") : null,
+      text(adminIds.has(user.id.toLowerCase()) ? "Admin" : SEGMENT_LABEL[accountSegment(user)]),
       text(user.id, MONO),
       ...deviceCells,
       ...(identity ? [identity.checks ? text(user.check ? CHECK_LABEL[user.check] : "Belum mulai") : failed,
@@ -88,6 +88,7 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
 
   const months = new Map<string, { accounts: number; tx: number }>();
   const snapshotAt = rows.find(row => row.sentTxAt)?.sentTxAt, later = rows.filter(row => row.sentTx.status === "later").length;
+  const real = rows.filter(({ user }) => accountSegment(user) === "real").length;
   let totalTx = 0, failedTx = 0;
   for (const { user, sentTx } of rows) {
     const key = Number.isFinite(Date.parse(user.created_at)) ? wibMonth(user.created_at) : "";
@@ -98,11 +99,13 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     if (sentTx.status === "error") failedTx += 1;
   }
   const summary: Cell[][] = [
-    [text("Salapi · Akun asli", TITLE)],
+    [text("Salapi · Orang asli dan akun tim", TITLE)],
     [text("Diekspor (WIB)", LABEL), num(excelWib(now.toISOString()), DATETIME)],
     [text("Filter tanggal daftar", LABEL), text(periodLabel(period))],
     [],
-    [text("Total akun asli", LABEL), num(rows.length, INTEGER)],
+    [text("Total akun", LABEL), num(rows.length, INTEGER)],
+    [text("Orang asli", LABEL), num(real, INTEGER)],
+    [text("Akun tim, termasuk admin", LABEL), num(rows.length - real, INTEGER)],
     [text("Total transaksi terkirim", LABEL), num(totalTx, INTEGER)],
     ...(snapshotAt ? [[text("Dari catatan harian (WIB)", LABEL), num(excelWib(snapshotAt), DATETIME)]] : []),
     ...(later ? [[text("Akun belum ada di catatan harian", LABEL), num(later, INTEGER)]] : []),
@@ -116,7 +119,7 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     ...deviceSummary(rows, devices),
   ];
   return xlsx([
-    { name: "Akun asli", widths: [20, 13, 34, 22, 60, 19, 11, 20, 8, 38, ...(withDevices ? [16, 16, 20, 10] : []), ...(identity ? [18, 13] : [])], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
+    { name: "Akun", widths: [20, 13, 34, 22, 60, 19, 11, 20, 8, 38, ...(withDevices ? [16, 16, 20, 10] : []), ...(identity ? [18, 13] : [])], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
     { name: "Ringkasan", widths: [30, 20, 19], rows: summary },
   ]);
 }

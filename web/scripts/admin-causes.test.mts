@@ -7,7 +7,7 @@ import { appRequire } from "./app-require.ts";
 import { createMemorySupabase } from "./seed/memory-supabase.ts";
 
 type Load = ReturnType<typeof appRequire>;
-const USD = 10_000_000n, HOUR = 3_600_000, REAL = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 1)), TESTER = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 2)), CAUSE_WALLET = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 3)), PASSKEY = StrKey.encodeContract(Buffer.alloc(32, 4)), SPONSOR = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 5));
+const USD = 10_000_000n, HOUR = 3_600_000, REAL = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 1)), TESTER = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 2)), CAUSE_WALLET = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 3)), PASSKEY = StrKey.encodeContract(Buffer.alloc(32, 4)), SPONSOR = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 5)), TEAM = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 6));
 const ADMIN = "11111111-1111-4111-8111-111111111111", OWNER = "22222222-2222-4222-8222-222222222222", ORIGIN = "https://project.supabase.co";
 const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * HOUR).toISOString(), seconds = (hoursAgo: number) => BigInt(Math.floor((Date.now() - hoursAgo * HOUR) / 1000));
 const viewer = { viewerId: ADMIN, viewerEmail: null, appUrl: "https://salapi.app" };
@@ -17,7 +17,7 @@ function world() {
   process.env.NEXT_PUBLIC_SUPABASE_URL = ORIGIN;
   process.env.SUPABASE_SERVICE_ROLE_KEY ??= "fixture"; process.env.SALAPI_ADMIN_USER_IDS = ADMIN;
   const db = createMemorySupabase(), down = new Set<string>(), logged: string[] = [], reads: string[] = [], chain: Record<string, Record<string, unknown>[]> = {};
-  const people: Record<string, { username: string; segment: string }> = { [REAL]: { username: "dewi", segment: "real" }, [TESTER]: { username: "qa.one", segment: "qa" }, [PASSKEY]: { username: "passkey", segment: "real" } };
+  const people: Record<string, { username: string; segment: string }> = { [REAL]: { username: "dewi", segment: "real" }, [TESTER]: { username: "qa.one", segment: "qa" }, [PASSKEY]: { username: "passkey", segment: "real" }, [TEAM]: { username: "timsatu", segment: "team" } };
   /** The ledger's donations: network fees Salapi paid, and what each gift was worth. */
   const ledger: FeeRow[] = [];
   const gift = (key: string, campaignId: number, units: bigint | null, payerWallet = REAL) => { const eventId = String(ledger.length + 1); ledger.push({ account: SPONSOR, eventId, leg: 0, kind: "network_fee", action: "donate", units: -100n, amountUnits: units, tipUnits: null, payerWallet, toWallet: null, contractId: pins[key].contractId, campaignId: String(campaignId), hash: `h${eventId}`, at: at(100 - ledger.length) }); };
@@ -30,7 +30,7 @@ function world() {
       return (chain[key] ?? []).filter(row => before === 0n || (row.id as bigint) < before).slice(0, limit);
     } },
     "@/lib/server/accountSegments": { readAccounts: async () => { if (down.has("accounts")) throw new Error("no accounts"); return { users: [{ id: ADMIN, wallet: { username: "ariq" } }],
-      person: (wallet: string) => ({ wallet, userId: people[wallet] ? OWNER : null, username: people[wallet]?.username ?? null, segment: people[wallet]?.segment ?? "unknown" }) }; } },
+      person: (wallet: string) => ({ wallet, userId: wallet === TEAM ? ADMIN : people[wallet] ? OWNER : null, username: people[wallet]?.username ?? null, segment: people[wallet]?.segment ?? "unknown" }) }; } },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => { reads.push(table); if (down.has(table)) throw new Error(`${table} down`); return db.from(table); } }) },
   }, globals: { console: { ...console, error: (...words: unknown[]) => { logged.push(words.join(" ")); } } } });
   const { pinnedCauseDeployments } = load<typeof import("../lib/server/causeDeployments.ts")>("@/lib/server/causeDeployments"), pins = Object.fromEntries(pinnedCauseDeployments().map(pin => [pin.key, pin]));
@@ -106,21 +106,21 @@ test("a report counts for the cause it is about: a bare number is Cause v1, and 
   assert.doesNotMatch(list.get("v3-3")!, /laporan terbuka →/);
 });
 
-test("the money is what real people gave, also to a cause of a test account; every cause donors see counts, and the list says whose", async () => {
+test("the money is what people and the team gave, also to a cause of a test account; every cause donors see counts, and the list says whose", async () => {
   const w = world();
-  w.v5(1n, { donated: 12_345_6789012n }); w.v5(2n, { category: "Medical" }); w.old("v3", 1n, { total: 1_020n * USD, net_total: 999n * USD }); w.old("v2", 1n, { net_total: 7n * USD }, { creator: REAL });
-  w.gift("v3", 1, 2_000_0000001n); w.gift("v3", 1, 5n * USD, PASSKEY); w.gift("v5", 1, 3n * USD); w.gift("v5", 2, 1n); w.gift("v3", 1, 900n * USD, TESTER); w.gift("v3", 1, null); w.gift("v3", 99, 4n * USD);
+  w.v5(1n, { donated: 12_345_6789012n }); w.v5(2n, { category: "Medical" }); w.old("v3", 1n, { total: 1_020n * USD, net_total: 999n * USD }); w.old("v2", 1n, { net_total: 7n * USD }, { creator: TEAM });
+  w.gift("v3", 1, 2_000_0000001n); w.gift("v3", 1, 5n * USD, PASSKEY); w.gift("v5", 1, 3n * USD); w.gift("v5", 2, 1n); w.gift("v3", 1, 900n * USD, TESTER); w.gift("v3", 1, null); w.gift("v3", 99, 4n * USD); w.gift("v5", 1, 40n * USD, TEAM);
   const { text } = await w.page();
-  assert.deepEqual([tile(text, "aktif"), tile(text, "uang")], ["4", "2.008,00"]);
-  assert.match(text, /title="2\.008,0000002 USDC"/); assert.match(text, /4 donasi dari 1 orang/, "two wallets of one account are one person"); assert.match(text, /3 milik orang asli, 1 akun tim dan tes/);
-  assert.match(text, /data-tip="Pendidikan: 3 USDC dari orang asli"/); assert.match(text, /data-tip="Kesehatan: 2\.005,0000002 USDC dari orang asli"/);
-  assert.match(text, /hanya dari orang asli[^<]*\(sejak \d+ \w+ \d{4}\)/);
+  assert.deepEqual([tile(text, "aktif"), tile(text, "uang")], ["4", "2.048,00"]);
+  assert.match(text, /title="2\.048,0000002 USDC"/); assert.match(text, /5 donasi dari 2 orang/, "two wallets of one account are one person"); assert.match(text, /3 milik orang asli dan tim, 1 akun tes/);
+  assert.match(text, /data-tip="Pendidikan: 43 USDC"/); assert.match(text, /data-tip="Kesehatan: 2\.005,0000002 USDC"/);
+  assert.match(text, /dari orang asli dan akun tim, termasuk admin[^<]*\(sejak \d+ \w+ \d{4}\)/);
   const active = (await w.page("grafik=aktif")).text; assert.match(active, /data-tip="Kesehatan: 3 cause aktif"/); assert.match(active, /data-tip="Pendidikan: 1 cause aktif"/);
   const list = rows(text); assert.deepEqual([...list.keys()].sort(), ["v2-1", "v3-1", "v5-1", "v5-2"]);
   assert.match(list.get("v5-1")!, /<b>12\.345,6789012<\/b> dari 100 USDC<\/p>[\s\S]*?<\/span>12\.345%<\/p>/); assert.match(list.get("v3-1")!, /<b>1\.020<\/b> dari 100 USDC<\/p>/, "every donation in full, as on every screen"); assert.match(list.get("v3-1")!, /@qa\.one<\/a> \(akun tes\)/);
-  // Without the ledger, or without knowing who is real, no amount is said; the causes still count.
-  for (const [what, note] of [["ledger", /3 milik orang asli/], ["accounts", /Pemiliknya belum terbaca/]] as const) { w.down.add(what); const { text: page } = await w.page(); w.down.clear();
-    assert.deepEqual([tile(page, "aktif"), tile(page, "uang")], ["4", "?"], what); assert.match(page, note); assert.match(page, /Donasi orang asli belum terbaca|Akun belum terbaca/); assert.match(page, /data-tip="Kesehatan: 3 cause aktif"/); assert.doesNotMatch(page, /USDC dari orang asli/); }
+  // Without the ledger, or without knowing who counts, no amount is said; the causes still count.
+  for (const [what, note] of [["ledger", /3 milik orang asli dan tim, 1 akun tes/], ["accounts", /Pemiliknya belum terbaca/]] as const) { w.down.add(what); const { text: page } = await w.page(); w.down.clear();
+    assert.deepEqual([tile(page, "aktif"), tile(page, "uang")], ["4", "?"], what); assert.match(page, note); assert.match(page, /Donasi belum terbaca|Akun belum terbaca/); assert.match(page, /data-tip="Kesehatan: 3 cause aktif"/); assert.doesNotMatch(page, /data-tip="[^"]*USDC"/); }
 });
 
 test("the filters: a category by its button or bar, a status, a search and an order, and a count is what the click shows", async () => {
@@ -221,8 +221,8 @@ test("a contract that does not answer never makes its held causes disappear: the
   assert.deepEqual(counts((await x.page("status=ditahan")).text), ["Semua kategori 1", "Pendidikan 0", "Aktif 1", "Ditahan 1", "Semua 2"]);
   // Nor does the chart: with a contract unread, a category where nothing was found is not known.
   const chart = async (...down: string[]) => { const z = world(); z.v5(1n); z.old("v2", 1n); z.gift("v5", 1, 50n * USD); down.forEach(key => z.down.add(key)); const { text: page } = await z.page(); return [/<h2 id="per-kategori">([^<]*)</.exec(page)![1], ...[...page.matchAll(/data-tip="((?:Pendidikan|Kesehatan): [^"]+)"/g)].map(([, tip]) => tip).sort()]; };
-  assert.deepEqual(await chart(), ["Per kategori", "Kesehatan: 0 USDC dari orang asli", "Pendidikan: 50 USDC dari orang asli"]);
-  assert.deepEqual(await chart("v3"), ["Per kategori, sedikitnya", "Kesehatan: belum terbaca, bukan nol", "Pendidikan: 50 USDC dari orang asli"]);
+  assert.deepEqual(await chart(), ["Per kategori", "Kesehatan: 0 USDC", "Pendidikan: 50 USDC"]);
+  assert.deepEqual(await chart("v3"), ["Per kategori, sedikitnya", "Kesehatan: belum terbaca, bukan nol", "Pendidikan: 50 USDC"]);
 });
 
 test("a cause of a contract the app sends no new gift to is not active: it is an archive", async () => {
