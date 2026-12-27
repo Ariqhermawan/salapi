@@ -69,6 +69,16 @@ for (const locale of LOCALES) test(`${locale}: all of Settings stands on one pho
     await expect.poll(() => wrong(guest), { message: `guest at ${size.width}x${size.height}` }).toEqual([]);
   }
 
+  // The same settings as a page of their own, over the tab bar (13 px too tall for a guest on salapi.app, 28 Dec 2026).
+  await page.goto("/settings", { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const view = page.locator("#app-content");
+  await expect(view.locator("section[aria-labelledby] > div > *").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await expect.poll(() => view.evaluate(node => node.scrollHeight - node.clientHeight), { message: `the guest's page at ${size.width}x${size.height}` }).toBe(0);
+  }
+
   await signedInYou(page, "nanay_lorna_store");
   const panel = await openPanel(page, baseURL!, locale);
   const tiles = panel.locator("section[aria-labelledby] > div > *");
