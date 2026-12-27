@@ -141,9 +141,10 @@ export async function warmPrivateReads({ again = false, activity = true } = {}):
   await Promise.allSettled(pending);
 }
 
-/** How long after a confirmed write Activity is asked again when its first answer does not list that write yet (the
- *  history service can trail the network by a moment). */
-const ACTIVITY_RETRY_MS = 2_500;
+/** How long after a confirmed write Activity is asked, and asked again while no answer lists that write yet (the history
+ *  service can trail the network by a moment, and a read can fail). The last look comes after the read of readDroppedBalances,
+ *  so a balance that one read too early is read again. */
+const ACTIVITY_WAITS_MS = [0, 2_500, 7_500];
 
 /**
  * After a write the network confirmed (`hash`, as the confirm returned it): read Activity again in the background and keep
@@ -156,15 +157,16 @@ export async function keepActivityAfterWrite(hash: unknown): Promise<void> {
   if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return;
   const owner = await privateCacheOwner().catch(() => null);
   if (!owner) return;
-  for (const wait of [0, ACTIVITY_RETRY_MS]) {
+  for (const wait of ACTIVITY_WAITS_MS) {
     if (wait) await new Promise(resolve => setTimeout(resolve, wait));
     const since = Date.now();
     const result = await readWalletActivity(null, AbortSignal.timeout(20_000), true).catch(() => null);
-    if (!result?.ok || result.ownerId !== owner) return;
+    if (!result?.ok) continue;
+    if (result.ownerId !== owner) return;
     // writeCached refuses an answer read before a later drop of the key (another write, here or in another tab).
     if (result.items.some(item => item.hash === hash)) {
       writeCached(owner, PRIVATE_KEYS.activity, result, { since });
-      refreshMoneyReads();
+      refreshMoneyReads([PRIVATE_KEYS.you, PRIVATE_KEYS.forYou]);
       await warmPrivateReads({ again: true, activity: false });
       return;
     }

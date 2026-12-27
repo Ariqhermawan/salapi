@@ -356,9 +356,10 @@ export function droppingMoneyReads<T extends object>(actions: T, quiet: RegExp):
  * movement on screen reads again, past the server's few-second copy. Unlike a write, nothing is dropped: the kept
  * answers stay on screen until the new reads replace them, so a payment arriving never blanks a form. A read already in
  * flight is never kept (it may predate the payment). This page only: each tab and frame follows the wallet itself.
+ * `also`: keys that are no balance, but gained something too.
  */
-export function refreshMoneyReads() {
-  const keys = new Set<string>(Object.values(PRIVATE_KEYS).filter(isMoneyKey));
+export function refreshMoneyReads(also: readonly string[] = []) {
+  const keys = new Set<string>([...Object.values(PRIVATE_KEYS).filter(isMoneyKey), ...also]);
   for (const map of [memory, inflight] as Map<string, unknown>[]) for (const id of map.keys()) {
     const key = id.slice(id.indexOf("|") + 1);
     if (isMoneyKey(key)) keys.add(key);

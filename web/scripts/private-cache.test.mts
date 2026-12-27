@@ -972,10 +972,11 @@ test("after a confirmed write Activity is read again in the background and kept 
   assert.deepEqual(late.waits, [2_500]);
   assert.deepEqual(late.kept(), page(written, "b".repeat(64)));
 
-  // Neither answer lists it yet: nothing is kept, so the screen reads as before.
-  const missing = afterWriteRead([async () => page("b".repeat(64)), async () => page("b".repeat(64))]);
+  // No answer lists it yet: nothing is kept, so the screen reads as before.
+  const missing = afterWriteRead([async () => page("b".repeat(64)), async () => page("b".repeat(64)), async () => page("b".repeat(64))]);
   await missing.keep(written);
-  assert.equal(missing.calls.length, 2);
+  assert.equal(missing.calls.length, 3);
+  assert.deepEqual(missing.waits, [2_500, 7_500], "the last look is after the read 5 s after the write");
   assert.equal(missing.kept(), undefined);
 });
 
@@ -994,9 +995,10 @@ test("a read overtaken by another write, another account, a failure or an unconf
   assert.equal(other.calls.length, 1, "no retry for another account's answer");
   assert.equal(other.kept(), undefined);
 
-  const failed = afterWriteRead([async () => { throw Error("offline"); }]);
+  const failed = afterWriteRead([]);
   await failed.keep(written);
-  assert.equal(failed.calls.length, 1);
+  assert.equal(failed.calls.length, 3, "a read that failed says nothing of the write: asked again, then left");
+  assert.equal(failed.kept(), undefined);
 
   for (const hash of [undefined, "", "A".repeat(64), "a".repeat(63)]) {
     const none = afterWriteRead([]);
@@ -1088,6 +1090,21 @@ test("a balance read before the write was listed never outlives it", async () =>
   await gift.run();
   assert.equal(gift.asked.length, 6);
   assert.equal(gift.waiting(), false);
+});
+
+test("Profile's totals never come from a read that began before the gift", async () => {
+  const early = deferred<unknown>(), answers: Record<string, unknown> = { ...ANSWERS };
+  let asked = 0;
+  // Profile's card is still being read, from before the gift, when the gift is listed.
+  Object.defineProperty(answers, "/api/account/you", { enumerable: true, get: () => ({ ...ANSWERS["/api/account/you"], gifts: 2 }) });
+  const gift = afterWriteRead([async () => page(written)], ownerA, answers);
+  await gift.api.privateCacheOwner();
+  const reading = gift.cache.revalidateCached(ownerA, "you-overview", () => { asked += 1; return early.promise; }, () => true);
+  await gift.keep(written);
+  early.resolve({ ...ANSWERS["/api/account/you"], gifts: 1 });
+  await reading;
+  assert.equal(asked, 1);
+  assert.equal((gift.cache.readCached(ownerA, "you-overview")?.value as { gifts: number }).gifts, 2);
 });
 
 test("Home's card and For you as GETs name the account the server verified, and stay private", async () => {
