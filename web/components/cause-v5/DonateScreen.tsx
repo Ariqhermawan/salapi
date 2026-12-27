@@ -47,6 +47,7 @@ import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { usdcShortfallLine, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { useNewReads } from "@/lib/ui/useNewReads";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
@@ -64,7 +65,7 @@ export type DonateCause = {
   taking: "open" | "paused" | "held" | "closed";
 };
 /** Reads the route starts on the server; each stands in for the screen's first call only. */
-export type DonateReads = { spending: Promise<unknown> | null; pending: ReturnType<CauseV5GiftActions["pendingGift"]> | null;
+export type DonateReads = { /** When the server started them (ms). */ readAt: number; spending: Promise<unknown> | null; pending: ReturnType<CauseV5GiftActions["pendingGift"]> | null;
   handle: Promise<string | null> | null };
 /** Local preview only: a wallet that nobody owns. */
 export type DonateSample = { xlm: AvailableBalance; usdc: UsdcSpendingBalance; handle: string | null };
@@ -90,7 +91,7 @@ const inDonatePopup = () => { try { return window.frameElement?.getAttribute("da
 const sentKey = (routeId: string, donor: string) => `salapi:testnet:donating:v1:${routeId}:${donor}`;
 const namedKey = (hash: string) => `salapi:testnet:donated-as:v1:${hash}`;
 
-export default function DonateScreen({ cause, actions, initialAmount = "", initialTyped = "", transactionHash = "", donor = "", donorHandle, initialReads = null, sample = null }: {
+export default function DonateScreen({ cause, actions, initialAmount = "", initialTyped = "", transactionHash = "", donor = "", donorHandle, initialReads: early = null, sample = null }: {
   cause: DonateCause; actions: CauseV5GiftActions; initialAmount?: string; transactionHash?: string;
   /** What was typed in a local currency for `initialAmount` (lib/local-amount.ts typedTag), from the address. */
   initialTyped?: string;
@@ -150,6 +151,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   const open = useRef(true);
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
 
+  const initialReads = useNewReads(early);
   const spending = useSpendingBalance(after ? null : "/api/account/spending", sample?.xlm ?? null, initialReads?.spending ?? null);
   const shown = spending.value ?? spending.checking ?? null;
   const rereading = !spending.value && !!spending.checking;

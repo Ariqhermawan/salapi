@@ -784,9 +784,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs],[data-web-notifications],[data-web-saved],[data-web-settings],[data-web-learn],[data-web-legal]) ~ * { display:none; }
   /* A link that points at nothing (page, cause, Manage, organizer, NGO, receipt) is one card in the middle of the window,
      the phone's screen inside it: Back and the title, the drawing, one line and the way on. */
-  html[data-view="web"] :has(> [data-web-missing]) { display:grid; min-height:100dvh; place-items:center; }
+  html[data-view="web"] :has(> [data-web-missing]) { display:grid; box-sizing:border-box; min-height:var(--web-missing-height, 100dvh); padding-top:var(--web-missing-top, 0px); place-items:center; }
   /* Under the menu, whose foot is 78 px down: the same room as a receipt's card (it slid under the menu on a window 657 px tall). */
-  html[data-view="web"] .sl-main:has(~ .sl-tabbar) :has(> [data-web-missing]) { box-sizing:border-box; min-height:calc(100dvh - 32px); padding-top:92px; }
+  html[data-view="web"] .sl-main:has(~ .sl-tabbar) { --web-missing-height:calc(100dvh - 32px); --web-missing-top:92px; }
   html[data-view="web"] [data-web-missing] { box-sizing:border-box; width:min(560px, 100% - 64px); min-height:0; padding:24px 32px 48px; border-radius:24px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
   html[data-view="web"] [data-web-missing] > header { position:static; background:none; backdrop-filter:none; }
   html[data-view="web"] [data-web-missing] > section { min-height:0; padding:24px 4px 0; border:0; background:none; box-shadow:none; text-align:center; }
@@ -890,4 +890,21 @@ html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::af
 .sl-main:has([data-welcome]) { position:static; overflow:hidden; }
 [data-welcome] ~ * { visibility:hidden; content-visibility:hidden; }
 .sl-app-frame:has([data-welcome])::before { background-image:none; }
-.sl-app-frame:has([data-welcome]) > :not(main, #phone-layer) { visibility:hidden; }
+/* Said through the frame's own property. As one rule, `:has(…) > :not(…)` can match any element, so the browser restyled the whole
+   page for every element added anywhere, on every screen (27 Dec 2026; e2e/restyle.spec.ts). */
+.sl-app-frame:has([data-welcome]) { --sl-frame-parts:hidden; }
+.sl-app-frame > :not(main, #phone-layer) { visibility:var(--sl-frame-parts, inherit); }
+
+/* Cold start (public/sw.js BOOT_HTML, lib/ui/cold-start.ts): the first paint of the real page comes out from under the start
+   page's own picture, 240 ms. See-through by itself, so with no animation (reduced motion) it is never seen, and never in
+   the way of a tap. The logo and its rocking are that page's, to the letter (scripts/pwa-service-worker.test.mts). */
+html[data-boot]::before, html[data-boot]::after { position:fixed; z-index:2147483647; inset:0; opacity:0; content:""; pointer-events:none; animation:sl-boot-out 240ms ease-out; }
+html[data-boot]::before { background:var(--sl-canvas); }
+html[data-boot]::after { width:240px; height:240px; margin:auto; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='29 29 454 454'%3E%3Ccircle cx='256' cy='256' r='227' fill='%231d4ed8'/%3E%3Cg transform='translate(138.25 138.25) scale(3.68)' fill='none' stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M 6 46 Q 32 60 58 46' stroke-width='5'/%3E%3Cpath d='M 41 18 A 10 10 0 1 0 32 27 A 10 10 0 1 1 23 36' stroke-width='7'/%3E%3C/g%3E%3C/svg%3E") center / 100% no-repeat; animation:sl-boot-out 240ms ease-out, sl-boot-rock 3600ms var(--boot-t, 0ms) infinite; }
+@keyframes sl-boot-out { from { opacity:1; } }
+@keyframes sl-boot-rock {
+  0% { animation-timing-function:cubic-bezier(.61,1,.88,1); }
+  25% { transform:rotate(-5deg); animation-timing-function:cubic-bezier(.37,0,.63,1); }
+  75% { transform:rotate(5deg); animation-timing-function:cubic-bezier(.12,0,.39,0); }
+}
+/* end of cold start */

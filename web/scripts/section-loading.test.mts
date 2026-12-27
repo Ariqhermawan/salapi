@@ -237,9 +237,9 @@ test("Home reads its wallet in one Server Action, never several queued ones, and
   assert.doesNotMatch(home, /disasterV4State|walletState\(\)|myHandle\(\)/);
   const action = source("../app/home-read-actions.ts");
   assert.match(action, /^"use server";/);
-  // Both reads in one action, side by side; Home asks for a USDC wallet's network-fee figure (Settings does not, PR-12).
+  // Every read in one action, side by side (home-first-reads.test.mts runs it); Home asks for a USDC wallet's network-fee figure (Settings does not, PR-12).
   // The verified owner comes back with them, so the browser keeps the card for that account only (instant taps).
-  assert.match(action, /await Promise\.allSettled\(\[walletState\(\{ networkFee: true \}\), myHandle\(fresh === true\), verifiedOwnerOrNull\(\)\]\)/);
+  assert.match(action, /await Promise\.allSettled\(\[walletState\(\{ networkFee: true \}\), myHandle\(fresh === true\), owner, owner\.then\(homeListsOwnCauses\)\]\)/);
   const vault = source("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /readFeaturedDisaster\(causeKey\)\.then\(setFeaturedResponse/);
   assert.doesNotMatch(vault, /disasterV4FeaturedResponse/);
@@ -279,10 +279,11 @@ test("only data-free tab screens are warmed in full; Create keeps its session ch
   assert.match(causes, /const draw = request\.get\("accept"\)\?\.includes\("text\/html"\) && !hasAuthCookie\(/);
   assert.match(causes, /<CauseV1CausesScreen first=\{draw \? await firstCausesList\(\) : null\} \/>/);
   assert.equal(causes.match(/\bawait\b/g)?.length, 2, "nothing else is read for it");
-  // Home does the same (cause-v3-routes.test.mts runs it too).
+  // Home does the same (cause-v3-routes.test.mts runs it too). A signed-in person's own reads leave with the page, unawaited
+  // (home-first-reads.test.mts).
   const home = source("../app/app/page.tsx");
   assert.match(home, /const draw = request\.get\("accept"\)\?\.includes\("text\/html"\) && !hasAuthCookie\(/);
-  assert.match(home, /<Home first=\{draw \? await firstHomeCauses\(\) : null\} \/>/);
+  assert.match(home, /<Home first=\{draw \? await firstHomeCauses\(\) : null\} reads=\{own \? homeFirstReads\(\) : null\} \/>/);
   assert.equal(home.match(/\bawait\b/g)?.length, 2, "nothing else is read for it");
 });
 

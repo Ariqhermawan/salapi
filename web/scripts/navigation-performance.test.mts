@@ -6,6 +6,9 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
 import * as appTabs from "../lib/ui/app-tabs.ts";
+import { flightFrom } from "../lib/ui/fly-photo.ts";
+import { pullCloses } from "../lib/ui/pull-down.ts";
+import { isNew } from "../lib/ui/useNewReads.ts";
 import * as screenSettled from "../lib/ui/screen-settled.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { donateTabWord } from "../lib/i18n/revamp-home.ts";
@@ -492,4 +495,32 @@ test("no component the root layout loads brings the example causes' texts into e
   const names = new Map([...reached].map(([file, path]) => [appPath(root, file), path]));
   assert.ok(names.has("components/InboxBell") && names.has("lib/inbox-mark"), "the walk reaches the Home bell");
   assert.equal(names.get("lib/i18n/cause-seed-content"), undefined);
+});
+
+// 27 Dec 2026: the cause popup fetches Donate before its tap, and Next keeps that page for five minutes.
+test("what a page fetched ahead says of money is used for ten seconds only, on a phone whose clock is wrong too", () => {
+  const now = 1_798_000_000_000;
+  assert.ok(isNew(now - 9_000, now));
+  assert.ok(!isNew(now - 11_000, now), "older: read again");
+  assert.ok(!isNew(now + 11_000, now), "a phone behind the server: read again");
+  for (const file of ["../components/screens/CauseV2DonationScreen.tsx", "../components/cause-v5/DonateScreen.tsx"]) {
+    const screen = source(file);
+    assert.match(screen, /initialReads: early = null/, file);
+    assert.match(screen, /const initialReads = useNewReads\(early\);/, file);
+    assert.equal(screen.match(/\bearly\b(?=[?.)])/g)?.filter(Boolean).length, screen.match(/useNewReads\(early\)|early \?\?/g)?.length, `${file}: nothing else reads them`);
+  }
+  for (const file of ["../components/screens/CauseV2DonationRoute.tsx", "../components/cause-v5/DonateRoute.tsx"]) assert.match(source(file), /\{\s*readAt: (?:Date\.now|serverNow)\(\),\s*spending: readAccountBalances/, file);
+});
+
+test("the card's photo starts its way into the popup on the card itself, unsqueezed", () => {
+  const card = { left: 20, top: 400, width: 200, height: 150 }, place = { left: 12, top: 100, width: 360, height: 210 };
+  const { x, y, scale } = flightFrom(card, place);
+  assert.equal(place.width * scale, card.width);
+  assert.equal(place.left + x, card.left);
+  assert.equal(place.top + y + place.height * scale / 2, card.top + card.height / 2, "centre on centre");
+});
+
+test("a pull closes the popup when it went far or fast, never for a finger that only slipped", () => {
+  for (const [pulled, speed, closes] of [[100, 0, true], [40, 0.6, true], [40, 0.1, false], [10, 2, false], [96, 0.2, false]] as const)
+    assert.equal(pullCloses(pulled, speed), closes, `${pulled} px at ${speed} px/ms`);
 });

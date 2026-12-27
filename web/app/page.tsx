@@ -2,9 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
+import type { HomeFirstReads } from "@/lib/server/homeFirstReads";
+import type { MarketPriceResult } from "@/lib/market-prices";
 import { shortOverWhole } from "@/lib/cause-v2-catalog";
 import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
@@ -17,7 +19,7 @@ import {
 import { isLocalPreview } from "@/lib/local-preview";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { orReload } from "@/lib/ui/or-reload";
-import { clearPrivateCache, knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
+import { clearPrivateCache, knownOwner, pageReadStands, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 import { keptOwnCauses, privateCacheOwner, readOwnCauses, warmPrivateReads } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
@@ -45,11 +47,13 @@ function PreviewHome() {
   return organizer ? <PreviewOrganizerHome organizer={organizer} /> : <PrototypeHomeScreen />;
 }
 
-export default function Home({ first = null }: {
+export default function Home({ first = null, reads = null }: {
   /** The open causes the page itself came with (app/app/page.tsx); null and Home starts from its own read. */
-  first?: HomeCauseCatalog | null }) {
+  first?: HomeCauseCatalog | null;
+  /** A signed-in person's own: read by the server while this code was loading, each following the page when it is done. */
+  reads?: HomeFirstReads | null }) {
   if (isLocalPreview) return <PreviewHome />;
-  return <LiveHome first={first} />;
+  return <LiveHome first={first} reads={reads} />;
 }
 
 type HomeWalletOverview = Awaited<ReturnType<typeof homeWalletOverview>>;
@@ -81,7 +85,7 @@ function keptOrganizer(owner: string | null): string | null {
   return readCached<KeptHandle>(owner, PRIVATE_KEYS.homeHandle)?.value.organizer === true ? owner : null;
 }
 
-function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
+function LiveHome({ first, reads }: { first: HomeCauseCatalog | null; reads: HomeFirstReads | null }) {
   const photo = useAccountPhoto();
   // The web version (lib/web-view.ts): Home also draws its computer layout, which CSS shows on a computer only.
   const webView = useWebView();
@@ -107,7 +111,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
   const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
-  const [page] = useState<HomeCatalogState | null>(() => first && { status: "ready", ...first, listed: true });
+  const [page, setPage] = useState<HomeCatalogState | null>(() => first && { status: "ready", ...first, listed: true });
   const [catalog, setCatalog] = useState<HomeCatalogState>(lastPublic.catalog ?? page ?? { status: "loading", causes: [], now: "0" });
   // The LIVE strip's donations, kept with the causes they were read for, so a catalog with other causes never shows them.
   const [recent, setRecent] = useState<HomeRecent | null>(lastPublic.recent);
@@ -116,6 +120,9 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   const [liveHeld, setLiveHeld] = useState(false);
   const [recentFailed, setRecentFailed] = useState("");
   const walletRequest = useRef(0);
+  // Whose balance is on screen: the page's own (below), or the answer of Home's read, which that one never replaces.
+  const walletFrom = useRef<"page" | "read" | null>(null);
+  const [pagePrices, setPagePrices] = useState<MarketPriceResult | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
   // The phase's dollars-only rule, for the LIVE mark kept with each copy below (set by the mark's own effect).
   const dollarsOnlyNow = useRef(dollarsOnly);
@@ -153,6 +160,31 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     }
   }, [page]);
 
+  // What the server read for this account while the app's code was loading (lib/server/homeFirstReads.ts): drawn at once,
+  // and Home's own reads below still run behind it and replace it, as they do a kept card. It is drawn for the account this
+  // page belongs to and never over a newer answer, nor after money moved from this device (pageReadStands), so a page the
+  // router kept shows no older balance. In a transition, as the quote (components/MarketPricesProvider.tsx).
+  useLayoutEffect(() => {
+    if (!reads) return;
+    let active = true;
+    const own = (owner: string | null) => { if (pageReadStands(owner, PRIVATE_KEYS.homeHandle)) setOrganizer(owner); };
+    // One that never arrived (the line broke) is no answer: Home's own read says what is wrong.
+    const follow = <T,>(read: Promise<T | null>, draw: (value: T) => void) => void Promise.resolve(read).catch(() => null)
+      .then(value => { if (active && value) startTransition(() => draw(value)); });
+    follow(reads.wallet, value => {
+      if (walletFrom.current === "read" || !pageReadStands(value.ownerId, PRIVATE_KEYS.homeWallet)) return;
+      walletFrom.current = "page";
+      own(value.organizer);
+      setWallet(value.wallet); setWalletError("");
+    });
+    follow(reads.causes, value => {
+      own(value.organizer);
+      if (value.first && !lastPublic.catalog) setPage({ status: "ready", ...value.first, listed: true });
+    });
+    follow(reads.prices, setPagePrices);
+    return () => { active = false; };
+  }, [reads]);
+
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
   // @username), the cause picks and the web version's Vault figure (public GETs). None waits for another.
   // Stale-while-revalidate: the card this tab last read for this account shows at once (never after a money write,
@@ -163,7 +195,9 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     const owner = await privateCacheOwner().catch(() => null);
     if (request !== walletRequest.current) return;
     const kept = keptWallet(owner);
-    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); setOrganizer(kept.organizer); }
+    // The page's own balance, on screen now and newer than any kept one.
+    const pageOwn = () => walletFrom.current === "page" && pageReadStands(owner, PRIVATE_KEYS.homeWallet);
+    if (kept) { setHandle(kept.handle); if (!pageOwn()) { setWallet(kept.wallet); setOrganizer(kept.organizer); } }
     else { const name = keptHandle(owner); if (name !== undefined) setHandle(name); }
     const since = Date.now();
     try {
@@ -187,15 +221,16 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
       setOrganizer(answer.organizer && answer.ownerId || null);
       try {
         setWallet(requireWalletState(state));
+        walletFrom.current = "read";
         // The name on its own key (kept with the same answer the card keeps), so a money write leaves it.
         if (owner) writeCached(owner, PRIVATE_KEYS.homeHandle, { ownerId: owner, handle: name, ...(answer.organizer ? { organizer: true } : {}) } satisfies KeptHandle, { since });
       }
-      catch { if (!kept) setWalletError("Your wallet balance is unavailable."); }
+      catch { if (!kept && !pageOwn()) setWalletError("Your wallet balance is unavailable."); }
     } catch {
       if (request !== walletRequest.current || kept) return;
       // A name this device already read stays; one never read falls back to the plain greeting.
       setHandle(current => current === undefined ? null : current);
-      setWalletError("Your wallet balance is unavailable.");
+      if (!pageOwn()) setWalletError("Your wallet balance is unavailable.");
     }
   }, []);
 
@@ -356,6 +391,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     wallet,
     walletLoading: wallet === null && !walletError,
     walletError,
+    prices: pagePrices,
     catalog,
     liveHold: (liveHeld || stripComing) && !liveSettled,
     recentDonations: recent && recent.ids === tickerIds ? recent.donations : null,

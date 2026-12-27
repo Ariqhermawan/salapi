@@ -37,8 +37,8 @@ function validAddress(address: string) {
  */
 export type TestnetAccountRead = { nativeStroops: bigint; account: Readonly<Record<string, unknown>> };
 
-/** One fixed-host request, including its body, has a finite deadline. */
-async function accountRead(address: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<TestnetAccountRead | null> {
+/** One fixed-host request, including its body, has a finite deadline. Reads only: null for an account that is not active. */
+export async function accountRead(address: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<TestnetAccountRead | null> {
   validAddress(address);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

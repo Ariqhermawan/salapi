@@ -248,6 +248,20 @@ export function readCached<T>(owner: string | null, key: string, maxAgeMs = PRIV
   return entry as { value: T; at: number };
 }
 
+/** How much older than the page load its own answer is counted: a write this device made just before may not be in it yet,
+ *  and the installed app asks for the page while its start page still shows (public/sw.js), a moment before this load. */
+const PAGE_READ_MARGIN_MS = 10_000;
+/** Whether an answer that came with the page load itself (its server part read it) may be shown now: it is this page's
+ *  account's and not past the hour a kept one lives (Back shows the same page however old it is), no newer answer is kept,
+ *  and neither this device nor this page has dropped the key since: a device that keeps nothing still says so by its own
+ *  count. The answer is never kept here. */
+export function pageReadStands(owner: string | null, key: string): boolean {
+  if (!owner || owner !== rememberedOwner) return false;
+  const since = (globalThis.performance?.timeOrigin ?? 0) - PAGE_READ_MARGIN_MS;
+  const kept = readCached(owner, key) as Entry | null;
+  return !tooOld(since, Date.now()) && !stale(key, since) && generationOf(key) === "0:0" && !(kept && kept.from > since);
+}
+
 /** Keep a verified answer for this account. `persist: false` keeps it in memory only (never in localStorage). `since`
  *  is when its read started (Date.now() time, now when absent): an answer read before this device (any tab) last dropped
  *  the key is never kept, and one kept anyway is never shown. */

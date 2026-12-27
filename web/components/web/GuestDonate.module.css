@@ -76,7 +76,7 @@
    the small card leaves out what the popup already shows beside it (the @handle, then the title's second line) and Pay
    from stays on one line, so Donate stays whole at the popup's foot. Dollars in the other languages keep the column. */
 @container quick-frame (max-height: 639.98px) {
-  .donate:is(:has(.big[data-local]), :lang(tl)) .mini b + span:not(.bar) { display:none; }
+  .donate:is(:has(.big[data-local]), :lang(tl)) .by { display:none; }
   .donate:is(:has(.big[data-local]), :lang(tl)) .pay { font-size:14px; }
 }
 @container quick-frame (max-height: 595px) {

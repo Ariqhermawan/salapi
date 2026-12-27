@@ -1,6 +1,6 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
-const CACHE = "salapi-v8";
+const CACHE = "salapi-v9";
 // The offline screen's drawing is cached too, in its Light and Dark files: it is needed exactly when the network is not there.
 const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"];
 
@@ -56,7 +56,79 @@ const offlinePage = () => new Response(OFFLINE_HTML, {
 });
 // With signal but no working data (a finished data package) a page request neither answers nor fails. After this long
 // without an answer the offline page comes, with its Try again. Only the wait for the answer counts, not the page itself.
+// The request is let go then: the browser holds the next one for the same address behind one that is still open, so Try
+// again met 15 more seconds of silence from a server that was well again.
 const PAGE_WAIT_MS = 15_000;
+const openPage = (request) => {
+  const stop = new AbortController();
+  const wait = setTimeout(() => stop.abort(), PAGE_WAIT_MS);
+  return fetch(request, { signal: stop.signal }).catch(offlinePage).finally(() => clearTimeout(wait));
+};
+
+// Cold start of the app on an Android phone (owner, 27 Dec 2026: about 3 s of a still logo before Home). /app is answered
+// at once with this page, which needs no network, while the real one is on its way; it then opens /app again and gets that
+// one answer. Its logo is the one Android's start screen shows (icon-maskable.svg cut round, 240 px, in the middle), so
+// nothing jumps: the boat rocks in its disc, which a turn leaves as it is, and rings run out over the water. No words.
+// lib/ui/cold-start.ts reads `salapi-boot`, and globals.css draws the same logo, so Home fades in from where this page was.
+const BOOT_LOGO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='29 29 454 454'%3E%3Ccircle cx='256' cy='256' r='227' fill='%231d4ed8'/%3E%3Cg transform='translate(138.25 138.25) scale(3.68)' fill='none' stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M 6 46 Q 32 60 58 46' stroke-width='5'/%3E%3Cpath d='M 41 18 A 10 10 0 1 0 32 27 A 10 10 0 1 1 23 36' stroke-width='7'/%3E%3C/g%3E%3C/svg%3E";
+// The first two frames are the still logo; the motion starts as the page leaves. 100 ms: a hidden page draws no frames.
+// Still here after 20 s, later than any answer can come (the worker was stopped, or something broke): the page asks again.
+const BOOT_SCRIPT =
+  "(function(){setTimeout(function(){location.reload()},20000);var left=0,go=function(){if(left++)return;try{sessionStorage.setItem('salapi-boot',Date.now())}catch(e){}" +
+  "document.documentElement.setAttribute('data-go','');location.replace(location.pathname)};" +
+  "requestAnimationFrame(function(){requestAnimationFrame(go)});setTimeout(go,100)})()";
+// The head up to the styles (theme script, browser bar colour) is the offline page's.
+const BOOT_HTML =
+  OFFLINE_HTML.slice(0, OFFLINE_HTML.indexOf("<style>")) +
+  "<style>html{color-scheme:light;background:#f7f7f7}html[data-theme=dark]{color-scheme:dark;background:#171717}" +
+  "body{margin:0;overflow:hidden}main,main::before,main::after,img{position:fixed;inset:0;width:240px;height:240px;margin:auto}img{z-index:1}" +
+  "main::before,main::after{border-radius:50%;background:#1d4ed8;opacity:0;content:''}" +
+  "html[data-theme=dark] main::before,html[data-theme=dark] main::after{background:#4d82ff}" +
+  "@media (prefers-reduced-motion:no-preference){[data-go] img{animation:rock 3600ms infinite}" +
+  "[data-go] main::before,[data-go] main::after{animation:ring 3600ms cubic-bezier(.22,.61,.36,1) infinite}" +
+  "[data-go] main::after{animation-delay:1800ms}}" +
+  "@keyframes rock{0%{animation-timing-function:cubic-bezier(.61,1,.88,1)}25%{transform:rotate(-5deg);animation-timing-function:cubic-bezier(.37,0,.63,1)}" +
+  "75%{transform:rotate(5deg);animation-timing-function:cubic-bezier(.12,0,.39,0)}}" +
+  "@keyframes ring{0%{transform:scale(1);opacity:.22}70%,100%{transform:scale(1.5);opacity:0}}</style>" +
+  `<main><img src="${BOOT_LOGO}" alt=Salapi></main><script>` + BOOT_SCRIPT + "</script></html>";
+
+// The answer a boot page is waiting for: handed over once, to that boot page alone, and never kept longer than this.
+const HELD_MS = 20_000;
+let held = null;
+
+// Only when it is certain. Not a link (the page would lose where the visit came from), a reload, Back, a frame, or a
+// window of ours on screen, which the boot page is too: it never gets a second one. A worker can not see whether the app
+// is installed, so a typed address in a phone's browser counts as well; a computer does not.
+// ponytail: Android only, nobody has tried it on an iPhone. Add iPhone here once someone has.
+const isColdStart = async ({ request, resultingClientId }) => {
+  if (!resultingClientId || request.destination !== "document" || request.cache !== "default") return false;
+  if (request.referrer && !request.referrer.startsWith("android-app:")) return false;
+  if (!/Android/.test(self.navigator.userAgent)) return false;
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  return !held && windows.every((each) => each.visibilityState !== "visible");
+};
+
+const openApp = async (event) => {
+  const { request } = event, boot = held;
+  if (boot && request.referrer === request.url && Date.now() < boot.until) {
+    // Newer browsers name the page a navigation replaces: it must be this boot page. Older ones: it is still open.
+    const from = await self.clients.get(event.clientId || boot.id);
+    if (from?.id === boot.id && held === boot) {
+      held = null;
+      return boot.answer;
+    }
+  }
+  const answer = openPage(request);
+  // A page that is here before this is known needs no boot page.
+  if (!await Promise.race([isColdStart(event).catch(() => false), answer.then(() => false)])) return answer;
+  const mine = held = { answer, id: event.resultingClientId, until: Date.now() + HELD_MS };
+  setTimeout(() => { if (held === mine) held = null; }, HELD_MS);
+  event.waitUntil(answer);
+  // The same opener policy as the app's pages (proxy.ts), so the next page opens in the same process.
+  return new Response(BOOT_HTML, { headers: {
+    "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+  } });
+};
 
 // Each file is saved on its own: cache.addAll keeps nothing when one file fails, so one lost answer used to cost every
 // picture, for good. A file that does not arrive keeps the copy of the version before (activate deletes that cache
@@ -156,13 +228,9 @@ self.addEventListener("fetch", (event) => {
       return;
     }
 
-    let wait;
-    event.respondWith(
-      Promise.race([
-        fetch(request),
-        new Promise((_, giveUp) => { wait = setTimeout(giveUp, PAGE_WAIT_MS); }),
-      ]).catch(offlinePage).finally(() => clearTimeout(wait))
-    );
+    // Whatever goes wrong with a cold start, the page opens as every other one does.
+    event.respondWith(request.url === self.location.origin + "/app"
+      ? openApp(event).catch(() => openPage(request)) : openPage(request));
     return;
   }
 

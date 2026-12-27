@@ -1,10 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type CSSProperties, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { RiCloseLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixicon/react";
-import { loadDonateScreen } from "@/components/cause/CauseScreens";
+import { loadCauseScreen, loadDonateScreen } from "@/components/cause/CauseScreens";
+import { hasAuthCookie } from "@/lib/supabase/client";
 import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown } from "@/components/WebView";
 import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
@@ -20,6 +22,8 @@ import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { PROTOTYPE_CATEGORY_ASSETS, type PrototypeCause } from "@/lib/prototype-causes";
 import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
+import { flyPhoto } from "@/lib/ui/fly-photo";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
@@ -27,7 +31,16 @@ import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import type { PublicCauseOrganizer } from "@/lib/cause-organizer";
 import { OrganizerRowView } from "@/components/ui/CauseOrganizerRow";
 import MediaImg from "@/components/ui/MediaImg";
+import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import { pullDown } from "@/lib/ui/pull-down";
 import styles from "./CausePeek.module.css";
+
+/** The story and the gifts under the figures: a download of its own, asked for once the screen behind has settled. When it cannot
+ *  be fetched the popup stays as it is, with Full page and Donate. */
+const loadDetails = () => import("@/components/CausePeekDetails").catch(() => ({ default: () => null }));
+const CausePeekDetails = dynamic(loadDetails, { ssr: false });
+/** How long the popup takes to rise and to go (CausePeek.module.css), in ms. */
+const OPEN_MS = 320, CLOSE_MS = 220;
 
 export const PICK_LABEL: Record<HomePickKind, string> = { trending: "Trending", new: "New", almost: "Almost there" };
 const PICK_ICON = { trending: RiFireFill, new: RiSparkling2Fill, almost: RiFlag2Fill };
@@ -59,31 +72,29 @@ type Props = {
  *  cards too (`CardPeek` below). */
 export default function CausePeek({ head, causes, start, now, onClose, onMove, returnFocus }: Props) {
   const key = head?.key;
-  const [shown, setShown] = useState<{ head: PeekHead; causes: HomeCause[]; start: string | null; now: string } | null>(null);
+  const [shown, setShown] = useState<{ head: PeekHead; causes: HomeCause[]; start: string | null; now: string; from: HomeCause[] } | null>(null);
   // A cause that leaves the list while its popup is open (it filled up, or its deadline passed) does not close it.
   const open = !!head && (causes.length > 0 || shown?.head.key === key);
-  const [visible, setVisible] = useState(false);
   const [host, setHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => { setHost(document.getElementById("phone-layer")); }, []);
+  const extras = useConnectionAllowsExtras();
+  useEffect(() => extras ? whenScreenSettled(() => { void loadDetails(); }) : undefined, [extras]);
+  // Taken over while drawing, not in an effect after it, so the tap's own frame already has the popup (27 Dec 2026: 0.2 s from
+  // the finger to the first frame). One opening keeps its row: each cause takes its new figures, and one that has left stays as
+  // it last was, so the cause in view, and the one Donate gives to, never becomes the next in line. `start` and the heading are
+  // read once per opening: Home's address follows the cause in view while it is open.
+  if (open && head && (shown?.head.key !== key || shown?.from !== causes)) setShown(shown?.head.key === key && shown
+    ? { ...shown, causes: shown.causes.map(was => causes.find(cause => cause.id === was.id) ?? was), now: causes.length ? now : shown.now, from: causes }
+    : { head, causes, start, now, from: causes });
   useEffect(() => {
-    if (open && head) {
-      // One opening keeps its row: each cause takes its new figures, and one that has left stays as it last was, so the cause
-      // in view, and the one Donate gives to, never becomes the next in line.
-      setShown(current => current && current.head.key === key ? { ...current, causes: current.causes.map(was => causes.find(cause => cause.id === was.id) ?? was), now: causes.length ? now : current.now }
-        : { head, causes, start, now });
-      const frame = requestAnimationFrame(() => setVisible(true));
-      return () => cancelAnimationFrame(frame);
-    }
-    setVisible(false);
-    const timer = window.setTimeout(() => setShown(null), 200);
+    if (open) return;
+    const timer = window.setTimeout(() => setShown(null), CLOSE_MS);
     return () => window.clearTimeout(timer);
-    // `start` and the heading are read once per opening: Home's address follows the cause in view while it is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, key, causes, now]);
+  }, [open]);
 
   if (!shown || !host) return null;
-  return createPortal(<Sheet key={shown.head.key} {...shown} visible={visible && open} onClose={onClose} onMove={onMove} returnFocus={returnFocus} />, host);
+  return createPortal(<Sheet key={shown.head.key} head={shown.head} causes={shown.causes} start={shown.start} now={shown.now} visible={open} onClose={onClose} onMove={onMove} returnFocus={returnFocus} />, host);
 }
 
 /** Donate, Saved causes and an organizer's page: what a tap on a card passes on, and the causes its popup swipes between. */
@@ -126,9 +137,8 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   const track = useRef<HTMLDivElement>(null);
   // Read once: the address follows the cause in view, and the track must not jump back to it mid-swipe.
   const [first] = useState(() => Math.max(0, causes.findIndex(cause => cause.id === start)));
+  const [opened] = useState(() => causes[first] && homeCauseHref(causes[first].id));
   const [at, setAt] = useState(first);
-  const [drag, setDrag] = useState(0);
-  const dragFrom = useRef<number | null>(null);
   const count = causes.length;
   const cause = causes[Math.min(at, count - 1)];
   // The organizers' profile photos, read when the peek opens (never on Home's first load).
@@ -140,18 +150,54 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   useEffect(() => { focusBack.current = returnFocus; }, [returnFocus]);
 
   const left = (i: number) => (track.current?.children[i] as HTMLElement | undefined)?.offsetLeft ?? 0;
-  // It opens on the tapped card's cause, with no cause before it flashing by.
-  useLayoutEffect(() => { if (track.current) track.current.scrollLeft = left(first); }, [first]);
+  // The tap's own frame draws the sheet, the photo and the title: what the eye gets first. The rest is drawn, and the focus moved
+  // (which lays the page out once more), a frame later, while the sheet is already rising.
+  const [begun, setBegun] = useState(false);
   useEffect(() => {
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setBegun(true)); });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => {
+    if (!begun) return;
     const opener = document.activeElement as HTMLElement | null;
     sheet.current?.focus({ preventScroll: true });
     return () => { (focusBack.current() ?? opener)?.focus?.({ preventScroll: true }); };
-  }, []);
+  }, [begun]);
+  // It opens on the tapped card's cause, with no cause before it flashing by, and that card's photo grows into the popup's.
+  const land = useRef(() => {});
+  useLayoutEffect(() => {
+    if (!track.current || !sheet.current) return;
+    if (first) track.current.scrollLeft = left(first);
+    // Reopened on another cause than the card shows (a swipe, its full page, then Back): the sheet rises alone.
+    const card = focusBack.current(), shows = card?.dataset.causeHref;
+    return land.current = flyPhoto(shows && shows !== opened ? null : card, track.current.children[first]?.querySelector<HTMLElement>("[data-peek-photo]") ?? null, sheet.current);
+  }, [first, opened]);
   useEffect(() => { if (cause) onMove?.(cause.id); }, [cause, onMove]);
-  // Donate is one tap away: its code is asked for now, as the cause's page does. With Data Saver or on a 2G/3G-class connection
-  // neither that nor the two pages' loading frames are fetched ahead, as the cards' own are not.
-  const id = cause?.id, ahead = useConnectionAllowsExtras();
+  // The causes beside it are drawn once the sheet has risen, so the tap's own frame draws one cause only.
+  const [risen, setRisen] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setRisen(true), OPEN_MS); return () => window.clearTimeout(timer); }, []);
+  // The cause's page and Donate are one tap away: both are fetched whole, their code too, for the cause the popup stays on, so the
+  // tap opens them at once (27 Dec 2026: a second of loading frame each). One reached by a swipe waits a second, so a look through
+  // the row does not ask the server for every page in it; nothing with Data Saver or on a 2G/3G-class connection. Its loading frame is the first part of the page's own answer, so a tap in between
+  // shows it; asked for by itself it waits for the page's title too. A guest's Donate is a way to Sign in, so only its frame is
+  // fetched. What was fetched is up to five minutes old at the tap: lib/ui/useNewReads.ts.
+  const [stayed, setStayed] = useState<{ on: string; signedIn: boolean } | null>(null);
+  const id = cause?.id, tapped = at === first, extras = useConnectionAllowsExtras(), ahead = extras && stayed?.on === id;
+  useEffect(() => {
+    if (!id) return;
+    const timer = window.setTimeout(() => setStayed({ on: id, signedIn: hasAuthCookie() }), tapped ? OPEN_MS : 1_000);
+    return () => window.clearTimeout(timer);
+  }, [id, tapped]);
   useEffect(() => { if (id && ahead) loadDonateScreen(id); }, [id, ahead]);
+  useEffect(() => { if (id && ahead) loadCauseScreen(id); }, [id, ahead]);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; }, [onClose]);
+  useEffect(() => {
+    if (!visible || !sheet.current) return;
+    const letGo = pullDown(sheet.current, () => close.current());
+    // Closed while the photo is still on its way: it goes with the sheet.
+    return () => { letGo(); land.current(); };
+  }, [visible]);
 
   // A tap on a dot glides there; a key jumps (and nothing glides under reduced motion).
   const go = useCallback((i: number, glide = true) => {
@@ -182,33 +228,19 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
   // Tab goes round inside the popup, never on to the page behind it.
   const keepTab = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== "Tab") return;
-    const stops = [...event.currentTarget.querySelectorAll<HTMLElement>("a[href], button")].filter(node => !node.closest("[inert]"));
+    const stops = [...event.currentTarget.querySelectorAll<HTMLElement>("a[href]:not([tabindex='-1']), button")].filter(node => !node.closest("[inert]"));
     const from = document.activeElement, to = event.shiftKey ? stops.at(-1) : stops[0];
     if (from !== (event.shiftKey ? stops[0] : stops.at(-1)) && !(event.shiftKey && from === event.currentTarget)) return;
     event.preventDefault();
     to?.focus({ preventScroll: true });
   };
 
-  // The handle and the head row drag the sheet down; past a third of a hand's width it closes.
-  const grab = (event: ReactPointerEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest("button")) return;
-    dragFrom.current = event.clientY;
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const move = (event: ReactPointerEvent<HTMLElement>) => { if (dragFrom.current !== null) setDrag(Math.max(0, event.clientY - dragFrom.current)); };
-  const release = () => {
-    if (dragFrom.current === null) return;
-    dragFrom.current = null;
-    if (drag > 96) onClose();
-    setDrag(0);
-  };
   // The next page's loading frame draws this cause at once (components/route-loading).
   const keep = () => keepCauseCard(cause.id, { title: cause.title, cover: cause.coverSrc ?? null, organizer: !cause.organizer ? ""
     : cause.organizer.handle ? `@${cause.organizer.handle}` : `${cause.organizer.wallet.slice(0, 6)}…${cause.organizer.wallet.slice(-4)}`,
     shown: cause.coverSrc && track.current?.children[at]?.querySelector("img")?.currentSrc || undefined });
   // Donate opens Donate, not the cause page on the way to it; a Cause v1 donates on its own page.
   const page = homeCauseHref(cause.id), donate = page.startsWith("/cause/") ? `/donate/${cause.id}` : `${page}?donate=1`;
-  const grabProps = { onPointerDown: grab, onPointerMove: move, onPointerUp: release, onPointerCancel: release, "data-sheet-grab": "" };
 
   return <div className={styles.layer} data-open={visible}>
     <button type="button" className={styles.overlay} aria-label={entryCopy(locale, "Close")} tabIndex={-1} onClick={onClose} />
@@ -216,31 +248,30 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
         link opens that page again. */}
     <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-testid="cause-peek"
       onKeyDown={keepTab}
-      onClickCapture={event => { if ((event.target as HTMLElement).closest("a")?.pathname === window.location.pathname) { event.preventDefault(); onClose(); } }}
-      style={drag ? { transform: `translateY(${drag}px)`, transition: "none" } : undefined}>
-      <div className={styles.handle} aria-hidden="true" {...grabProps} />
-      <div className={styles.head} {...grabProps}>
+      onClickCapture={event => { if ((event.target as HTMLElement).closest("a")?.pathname === window.location.pathname) { event.preventDefault(); onClose(); } }}>
+      <div className={styles.handle} aria-hidden="true" data-sheet-grab="" />
+      <div className={styles.head} data-sheet-grab="">
         <div className={styles.title}>
           <p className={styles.name} aria-hidden="true">{head.icon}{label}</p>
           {count > 1 && <p className={styles.count} aria-live="polite">{entryCopy(locale, "{n} of {count}", { n: at + 1, count })}</p>}
         </div>
         <button type="button" className={styles.close} aria-label={entryCopy(locale, "Close")} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
       </div>
-      {count > 1 && <div className={styles.dots} role="group" aria-label={homeCopy(locale, "Causes")} {...grabProps}>
+      {count > 1 && <div className={styles.dots} role="group" aria-label={homeCopy(locale, "Causes")} data-sheet-grab="">
         {causes.map((item, i) => <button key={item.id} type="button" aria-label={entryCopy(locale, "{n} of {count}", { n: i + 1, count })}
           aria-current={i === at || undefined} onClick={() => go(i)} />)}
       </div>}
       <div ref={track} className={styles.track} role="group" aria-roledescription="carousel" aria-label={label} onScroll={onScroll}>
-        {causes.map((item, i) => <section key={item.id} className={styles.page} role="group" aria-roledescription="slide" aria-label={item.title} inert={i !== at}>
+        {causes.map((item, i) => <section key={item.id} className={styles.page} role="group" aria-roledescription="slide" aria-label={item.title} inert={i !== at} data-sheet-scroll="">
           {/* Two swipes each way are drawn: a tag can hold dozens, and the tap waited for all of them and their photos. */}
-          {Math.abs(i - at) <= 2 && <PeekCause cause={item} now={now} photoUrl={item.organizer ? photos.get(item.organizer.wallet) ?? null : null}
-            rating={item.organizer ? ratings.get(item.organizer.wallet) ?? null : null} />}
+          {Math.abs(i - at) <= (risen ? 2 : 0) && <PeekCause cause={item} now={now} photoUrl={item.organizer ? photos.get(item.organizer.wallet) ?? null : null}
+            rating={item.organizer ? ratings.get(item.organizer.wallet) ?? null : null} inView={i === at} arrives={i === first} begun={begun} closing={!visible} onOpenPage={keep} />}
         </section>)}
       </div>
       {/* Donate for the cause in view, where the cause page keeps it: the pinned glass bar. */}
       <div className={styles.actions}>
-        <Link className={styles.full} href={page} prefetch={ahead ? undefined : false} onClick={keep}>{entryCopy(locale, "Full page")}</Link>
-        <Link className={styles.donate} href={donate} prefetch={ahead ? undefined : false} onClick={keep} data-testid="cause-peek-donate" data-quick-donate="">
+        <Link className={styles.full} href={page} prefetch={ahead} onClick={keep}>{entryCopy(locale, "Full page")}</Link>
+        <Link className={styles.donate} href={donate} prefetch={ahead && (stayed?.signedIn || undefined)} onClick={keep} data-testid="cause-peek-donate" data-quick-donate="">
           {entryCopy(locale, "Donate")}
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m13.17 12-4.95-4.95 1.41-1.41L16 12l-6.37 6.36-1.41-1.41z" /></svg>
         </Link>
@@ -250,12 +281,23 @@ function Sheet({ head, causes, start, now, visible, onClose, onMove, returnFocus
 }
 
 /** One cause from the verified catalog: the cover with its category, the title, the organizer (prototype
- *  `CauseOrganizer`) and what it has raised toward its goal, as the cause page shows them. The story, Activity and
- *  Proof are on the cause's full page. */
-function PeekCause({ cause, now, photoUrl, rating }: {
-  cause: HomeCause; now: string; photoUrl: string | null; rating: PublicCauseOrganizer["rating"];
+ *  `CauseOrganizer`) and what it has raised toward its goal, as the cause page shows them, then its story and newest gifts for
+ *  whoever scrolls on. The photo and the title open the cause's full page, as "Full page" does (Ariq, 27 Dec 2026). */
+function PeekCause({ cause, now, photoUrl, rating, inView, arrives, begun, closing, onOpenPage }: {
+  cause: HomeCause; now: string; photoUrl: string | null; rating: PublicCauseOrganizer["rating"]; inView: boolean;
+  /** The cause it opened on: its parts rise in after one another, once. */ arrives: boolean; /** The popup's first frame is out. */ begun: boolean; closing: boolean; onOpenPage: () => void;
 }) {
   const { locale } = useT();
+  // Come into view once: only then is the story read, does the bar fill and does the amount roll (Ariq, 27 Dec 2026), so a swipe
+  // shows each cause arriving and nothing is spent on one that was never seen. Both wait for the sheet to be in its place.
+  // Under reduced motion the amount and the bar stand there from the start; a popup that is going away starts nothing.
+  const [seen, setSeen] = useState(false), [arrived, setArrived] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    if (!inView || closing) return;
+    setSeen(true);
+    const timer = window.setTimeout(() => setArrived(true), arrives ? OPEN_MS : 60);
+    return () => window.clearTimeout(timer);
+  }, [inView, arrives, closing]);
   // The tapped card's own photo until this wider one is here, as the cause's page has it.
   const [shown] = useState(() => shownCover(cause.id));
   const { prices: marketPrices } = useMarketPrices();
@@ -269,31 +311,37 @@ function PeekCause({ cause, now, photoUrl, rating }: {
   const donors = cause.recentDonorCount ? cause.recentDonorCount === 1 ? entryCopy(locale, "1 donor this week")
     : entryCopy(locale, "{count} donors this week", { count: cause.recentDonorCount }) : null;
   const art = Object.hasOwn(PROTOTYPE_CATEGORY_ASSETS, cause.category) ? PROTOTYPE_CATEGORY_ASSETS[cause.category] : undefined;
+  const page = homeCauseHref(cause.id);
+  const rise = (i: number) => arrives ? { className: styles.rise, style: { "--i": i } as CSSProperties } : {};
   return <>
-    <div className={styles.hero} style={shown} data-photo={cause.coverSrc ? undefined : "none"}>
+    {/* The title under it is the same link by name, so a keyboard and a screen reader meet it once. */}
+    <Link href={page} prefetch={false} onClick={onOpenPage} tabIndex={-1} aria-hidden="true" className={styles.hero} style={shown} data-peek-photo="" data-photo={cause.coverSrc ? undefined : "none"}>
       {/* Catalog covers are validated public media on the configured origin. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" minWidth={384} /> : art ? <img className={styles.art} src={art} alt="" /> : null}
       <span className={styles.chip}>{homeCopy(locale, cause.category)}</span>
-    </div>
-    <h3 className={styles.causeTitle}>{cause.title}</h3>
-    {cause.organizer && <div className={styles.organizer} data-testid="cause-peek-organizer">
+    </Link>
+    <div {...rise(0)}><h3 className={styles.causeTitle}><Link href={page} prefetch={false} onClick={onOpenPage}>{cause.title}</Link></h3></div>
+    {begun && <>
+    {cause.organizer && <div {...rise(1)}><div className={styles.organizer} data-testid="cause-peek-organizer">
       <OrganizerRowView wallet={cause.organizer.wallet} handle={cause.organizer.handle} place={cause.organizer.place} photoUrl={photoUrl}
         rating={rating} />
-    </div>}
-    <div className={styles.funding}>
+    </div></div>}
+    <div {...rise(2)}><div className={styles.funding}>
       {amounts.unit === "XLM" ? <>
-        <p className={styles.raised}>{entryCopy(locale, "{amount} XLM raised", { amount: amounts.raised })}</p>
+        <p className={styles.raised} data-waits={!arrived || undefined}><MoneyLine line={entryCopy(locale, "{amount} XLM raised", { amount: MONEY_SLOT })} value={amounts.raised} arrived={arrived} /></p>
         <p className={styles.goal}>{entryCopy(locale, "Goal {amount} XLM", { amount: amounts.goal })}</p>
       </> : <>
-        <p className={styles.raised}>{amounts.raised === null ? VALUE_UNAVAILABLE[locale] : entryCopy(locale, "{amount} raised", { amount: amounts.raised })}</p>
+        <p className={styles.raised} data-waits={!arrived || undefined}>{amounts.raised === null ? VALUE_UNAVAILABLE[locale] : <MoneyLine line={entryCopy(locale, "{amount} raised", { amount: MONEY_SLOT })} value={amounts.raised} arrived={arrived} />}</p>
         {amounts.goal !== null && <p className={styles.goal}>{entryCopy(locale, "Goal {amount}", { amount: amounts.goal })}</p>}
       </>}
       <span className={styles.progress} role="img" aria-label={homeCopy(locale, "{percent} of goal").replace("{percent}", percent)}>
-        <span style={{ width: `${Math.min(100, progress)}%` }} />
+        <span style={{ translate: `${(arrived ? Math.min(100, progress) : 0) - 100}% 0` }} />
       </span>
-      <p className={styles.meta}><span>{deadline}</span>{donors && <><span aria-hidden="true">·</span><span>{donors}</span></>}<span className={styles.share}>{percent}</span></p>
+      <p className={styles.meta}><span><span>{deadline}</span>{donors && <>{" "}<span aria-hidden="true">·</span>{" "}<span>{donors}</span></>}</span><span className={styles.share}>{percent}</span></p>
       {causeGoalMetStillOpen(cause) && <p className={styles.meta}>{causesCopy(locale, "Goal met, still open")}</p>}
-    </div>
+    </div></div>
+    {seen && <div {...rise(3)}><CausePeekDetails cause={cause} inView={inView} closing={closing} onOpenPage={onOpenPage} /></div>}
+    </>}
   </>;
 }

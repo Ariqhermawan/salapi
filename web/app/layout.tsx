@@ -33,6 +33,7 @@ import { THEME_BOOT_SCRIPT, THEME_COLOR, THEME_KEY, serverTheme } from "@/lib/ui
 import { VIEWPORT_BOOT_SCRIPT } from "@/lib/ui/viewport-size";
 import { WAVES_BOOT_SCRIPT } from "@/lib/ui/waves";
 import { TAB_BOOT_SCRIPT } from "@/lib/ui/app-tabs";
+import { COLD_START_BOOT_SCRIPT } from "@/lib/ui/cold-start";
 import { OfflineOverlay, SkipLink, TopFade, UpdateStrip } from "@/components/AppShell";
 import { WhatsNewOnHome } from "@/components/WhatsNewSheet";
 import UsernameOnHome from "@/components/UsernameOnHome";
@@ -161,6 +162,8 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />
         {/* Keeps Chrome's one-time install event for You › Install Salapi (lib/ui/install.ts). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_BOOT_SCRIPT }} />
+        {/* The installed app's cold start: this page comes out from under the worker's start page (lib/ui/cold-start.ts). */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: COLD_START_BOOT_SCRIPT }} />
         {/* The web version's Home, opened from the landing page, settles into place once (lib/web-view.ts). */}
         {webView && <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: WEB_ENTER_BOOT_SCRIPT }} />}
         {/* On Home only: holds the LIVE strip's row before the first paint when this device's copy draws it at hydration

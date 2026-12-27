@@ -268,7 +268,10 @@ test("a card on Donate, Saved or an organizer's page opens the popup only for a 
   assert.match(source, /if \(web \|\| event\.defaultPrevented \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey \|\| !causes\.some\(cause => cause\.id === id && cause\.peek\)\) return;/);
   // With Data Saver or on a slow connection the popup fetches nothing ahead.
   assert.match(source, /if \(id && ahead\) loadDonateScreen\(id\);/);
-  assert.equal(source.match(/prefetch=\{ahead \? undefined : false\}/g)?.length, 2, "Full page and Donate");
+  assert.match(source, /href=\{page\} prefetch=\{ahead\}/, "Full page: the whole page");
+  assert.match(source, /href=\{donate\} prefetch=\{ahead && \(stayed\?\.signedIn \|\| undefined\)\}/, "Donate: whole for somebody signed in, else its loading frame");
+  assert.match(source, /ahead = extras && stayed\?\.on === id;/, "only for the cause the popup stays on");
+  assert.match(source, /tapped \? OPEN_MS : 1_000\)/, "one reached by a swipe waits a second, so a look through the row does not fetch every page");
 });
 
 test("the peek's organizer row takes the organizer, never a rating summed over Home's open-only catalog [C1]", async () => {

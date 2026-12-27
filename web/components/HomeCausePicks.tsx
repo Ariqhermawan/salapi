@@ -24,7 +24,7 @@ import {
   RiSearchLine,
   RiSparkling2Fill,
 } from "@remixicon/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { causeGoalMetStillOpen } from "@/lib/cause-deployment";
@@ -41,6 +41,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { validateMarketPrices } from "@/lib/market-prices";
 import { causePeekAmounts, causeToGo } from "@/lib/ui/cause-amounts";
+import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
@@ -59,6 +60,15 @@ export const PICKS = {
 /** "9 days left", or "Last day", as every cause card counts them. */
 export function daysLeftText(locale: ReturnType<typeof useT>["locale"], days: number): string {
   return days > 0 ? homeCount(locale, days, "{count} day left", "{count} days left") : causesCopy(locale, "Last day");
+}
+
+const named = (organizer: NonNullable<HomeCause["organizer"]>) => organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}`;
+
+type Peek = { kind: HomePickKind; id: string | null };
+/** The popup an address holds (`?pick=…&cause=…`). */
+function peekAt(search: { get(name: string): string | null }): Peek | null {
+  const kind = (["trending", "new", "almost"] as HomePickKind[]).find(pick => pick === search.get("pick"));
+  return kind ? { kind, id: search.get("cause") } : null;
 }
 
 export default function HomeCausePicks({ causes, listed = null, now, loading, unavailable, onRetry }: {
@@ -82,40 +92,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
   // With no open cause, "No causes yet" is said only when the catalog is known to list none; otherwise causes exist
   // (waiting for proof, in review, paying out) and Home says none is open for donations right now.
   const noneListed = causes.length === 0 && listed === false;
-  // A tap on a card opens the peek over Home with that tag's causes (source `Home08`). It is kept in the address,
-  // pushed as an entry of its own: the phone's back closes it and leaves Home where it was.
-  const requestedPick = search.get("pick");
-  const peek = (["trending", "new", "almost"] as HomePickKind[]).find(kind => kind === requestedPick) ?? null;
-  const peekList = peek ? homeCausePickList(causes, peek, category, now) : [];
-  const openedHere = useRef(false);
-  const closing = useRef(false);
-  useEffect(() => { if (!peek) closing.current = false; }, [peek]);
-
-  function openPeek(kind: HomePickKind, id: string) {
-    const params = new URLSearchParams(search);
-    params.set("pick", kind);
-    params.set("cause", id);
-    openedHere.current = true;
-    window.history.pushState(null, "", `${pathname}?${params}${window.location.hash}`);
-  }
-  const closePeek = useCallback(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (!params.has("pick") || closing.current) return;
-    closing.current = true;
-    if (openedHere.current) { openedHere.current = false; window.history.back(); return; }
-    // Opened from a link: the popup goes, with no step back past Home.
-    params.delete("pick"); params.delete("cause");
-    const query = params.toString();
-    window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}${window.location.hash}`);
-  }, [pathname]);
-  const movePeek = useCallback((id: string) => {
-    const params = new URLSearchParams(window.location.search);
-    if (!params.has("pick") || closing.current || params.get("cause") === id) return;
-    params.set("cause", id);
-    window.history.replaceState(window.history.state, "", `${pathname}?${params}${window.location.hash}`);
-  }, [pathname]);
-  // Focus comes back to the card that opened it.
-  const peekCard = () => document.querySelector<HTMLElement>(`[data-testid="home-cause-pick"][data-pick="${peek}"]`);
+  const peek = useRef<OpenHomePeek>(null);
   // Each card names who runs the cause and what it has raised of its goal, as the Causes cards do (board
   // farreledwin/salapi#15, 17 Dec 2026: a title and a percentage alone read as untrustworthy). The figures are the
   // peek's own (Home's one money format).
@@ -158,7 +135,13 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         // Before the app's code is in, a tap submits the empty form below: the browser itself opens the cause's page.
         return <li key={cause.id}><button type="submit" form="home-picks" formAction={homeCauseHref(cause.id)} className={causeSwipeCardClass} data-pick={kind} aria-haspopup="dialog"
           data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
-          onClick={event => { event.preventDefault(); openPeek(kind, cause.id); }}>
+          onClick={event => {
+            event.preventDefault();
+            // The photo already on the card stands in the popup until the wider one is in, as Donate's cards do.
+            keepCauseCard(cause.id, { title: cause.title, cover: cause.coverSrc ?? null, organizer: organizer ? named(organizer) : "",
+              shown: cause.coverSrc && event.currentTarget.querySelector("img")?.currentSrc || undefined });
+            peek.current?.(kind, cause.id);
+          }}>
           <CauseSwipeCard title={cause.title} percent={homeCauseProgress(cause)}
             // Catalog covers are validated public media on the configured origin. The first card is usually Home's largest
             // paint: fetch its cover first. A portrait or square cover is joined by the cause's next photos side by side
@@ -169,7 +152,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
                 fetchPriority={index === 0 && !sizes && !covered ? "high" : undefined}
                 sizes={sizes ?? "292px"} minWidth={256} />} />
               : <span className={styles.noPhoto} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
-            organizer={organizer ? organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}` : null}
+            organizer={organizer ? named(organizer) : null}
             photoUrl={organizer ? photos.get(organizer.wallet) ?? null : null} place={organizer?.place}
             tag={<><Icon size={14} aria-hidden="true" />{copy(label)}</>} note={daysLeftText(locale, causeDaysLeft(cause.fundingDeadline, now))}
             raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} goalMet={causeGoalMetStillOpen(cause)} />
@@ -190,8 +173,69 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       </div>
     </section>}
     <form id="home-picks" hidden />
-    <CausePeek head={peek && pickHead(peek, locale)} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
+    <HomePeek ref={peek} causes={causes} category={category} now={now} />
   </section>;
+}
+
+type OpenHomePeek = (kind: HomePickKind, id: string) => void;
+/** Home's popup and the address it is kept in. A part of its own, so a tap draws the popup and not the cards behind it again. */
+function HomePeek({ ref, causes, category, now }: { ref: Ref<OpenHomePeek>; causes: HomeCause[]; category: string; now: string }) {
+  const { locale } = useT();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  // A tap on a card opens the peek over Home with that tag's causes (source `Home08`). It is kept in the address,
+  // pushed as an entry of its own: the phone's back closes it and leaves Home where it was.
+  // It is drawn in the tap's own frame: Next takes a new address over in a transition, which drew it 0.2 s after the finger
+  // (Ariq's recording, 27 Dec 2026). So it is held here, and read from the address whenever that has moved on its own: the
+  // phone's Back and Forward, or a link.
+  const [peek, setPeek] = useState(() => peekAt(search));
+  const peekList = peek ? homeCausePickList(causes, peek.kind, category, now) : [];
+  const openedHere = useRef(false);
+  /** Closed here, with the step back still on its way: the address holds the popup until then. */
+  const closing = useRef(false);
+  const follow = useCallback((landed: boolean) => {
+    const next = peekAt(new URLSearchParams(window.location.search));
+    if (next && closing.current && !landed) return;
+    closing.current = false;
+    setPeek(was => was?.kind === next?.kind && was?.id === next?.id ? was : next);
+  }, []);
+  useEffect(() => follow(false), [follow, search]);
+  // Kept for as long as Home stands: Next draws the new address while it hears the same event, and a listener taken away and
+  // put back by that drawing is not called for it.
+  useEffect(() => {
+    const landed = () => follow(true);
+    window.addEventListener("popstate", landed);
+    return () => window.removeEventListener("popstate", landed);
+  }, [follow]);
+
+  useImperativeHandle(ref, () => (kind, id) => {
+    if (closing.current) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set("pick", kind);
+    params.set("cause", id);
+    openedHere.current = true;
+    setPeek({ kind, id });
+    window.history.pushState(null, "", `${pathname}?${params}${window.location.hash}`);
+  }, [pathname]);
+  const closePeek = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("pick") || closing.current) return;
+    setPeek(null);
+    if (openedHere.current) { openedHere.current = false; closing.current = true; window.history.back(); return; }
+    // Opened from a link: the popup goes, with no step back past Home.
+    params.delete("pick"); params.delete("cause");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [pathname]);
+  const movePeek = useCallback((id: string) => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("pick") || closing.current || params.get("cause") === id) return;
+    params.set("cause", id);
+    window.history.replaceState(window.history.state, "", `${pathname}?${params}${window.location.hash}`);
+  }, [pathname]);
+  // Focus comes back to the card that opened it.
+  const peekCard = () => document.querySelector<HTMLElement>(`[data-testid="home-cause-pick"][data-pick="${peek?.kind}"]`);
+  return <CausePeek head={peek && pickHead(peek.kind, locale)} causes={peekList} start={peek?.id ?? null} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />;
 }
 
 const CATEGORY_ICONS = {

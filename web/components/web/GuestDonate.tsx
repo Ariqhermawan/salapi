@@ -74,7 +74,7 @@ export default function GuestDonate({ cause, onSignIn, mini = true, heading = tr
       <h3>{welcomeCopy(locale, "Donate")}</h3></div> : null}
     {mini ? <div className={styles.mini}>
       {photo ? <MediaImg src={photo} alt="" sizes="80px" minWidth={128} /> : <span />}
-      <div><b>{cause.title}</b>{cause.organizer?.handle ? <span>@{cause.organizer.handle}</span> : null}
+      <div><b>{cause.title}</b>{cause.organizer?.handle ? <span className={styles.by}>@{cause.organizer.handle}</span> : null}
         <span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, homeCauseProgress(cause))}%` }} /></span>
         {raised && goal ? <span>{raised} {causeGoalMetStillOpen(cause) ? `${causesCopy(locale, "raised")} · ${causesCopy(locale, "Goal met, still open")}` : causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</span> : null}</div>
     </div> : null}

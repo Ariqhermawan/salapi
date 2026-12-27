@@ -42,7 +42,7 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
     if (causeV5Phase() === "off") notFound();
     redirect(`/signin?${new URLSearchParams({ next: causeV2DonatePath(routeId, success ? "success" : "amount", { amount, typed, anonymous: causeV2DonateAnonymous(query.anon), tx }) })}`);
   }
-  const initialReads = success ? null : { spending: readAccountBalances().catch(() => null), pending: account.ok ? causeV5PendingGift(routeId) : null,
+  const initialReads = success ? null : { readAt: serverNow(), spending: readAccountBalances().catch(() => null), pending: account.ok ? causeV5PendingGift(routeId) : null,
     handle: account.ok ? myHandle().catch(() => null) : null };
   initialReads?.pending?.catch(() => {});
   const view = await causeRead;

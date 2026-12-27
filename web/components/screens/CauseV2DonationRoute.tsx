@@ -47,6 +47,7 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, type
   // beside the cause read, instead of after hydration one after another. The same functions and guards run; each
   // answer streams to the screen, which uses it once in place of its first call. Never in the E2E harness.
   const initialReads: CauseV2DonateInitialReads | null = harness || !route || step === "success" ? null : {
+    readAt: Date.now(),
     spending: readAccountBalances().catch(() => null),
     signedIn: causeV1SignedInState().catch(() => null),
     pending: account.ok ? causeV2ReadPendingOperation(causeV2LinkId(parsed.routeId), "donate").catch(() => null) : null,
@@ -63,16 +64,17 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, type
   const phase = (await harnessRolloutPhase()) ?? usdcRolloutPhase();
   const archived = !!deployment && causeDeploymentRole(deployment, account.ok ? account.ownerId : null, phase) === "archive";
   // Ariq, 22 Dec 2026: the donor's name and whether a tip can be offered are in the first paint when they are back in time.
-  const [handle, tips] = await Promise.all([harness ? harnessUsername() : inTime(initialReads?.handle), inTime(initialReads?.tips)]);
+  // The cause's own page data is read beside them, not after.
+  const [handle, tips, display] = await Promise.all([harness ? harnessUsername() : inTime(initialReads?.handle), inTime(initialReads?.tips),
+    harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId)]);
   const donor: CauseV2DonateDonor = { ownCause: account.ok && account.address === result.campaign.config.creator, handle, tips };
   // A USDC cause (PR-09) is exact: its gift needs no market quote, so none is read for it.
   if (harness ? harness.key !== "v2" : deployment?.asset === "USDC") {
-    const display = harness ? harness.display : await publicCauseV2Display(result.campaign, result.contractId);
     return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
       initialAmount={amount} initialTyped={typed} transactionHash={transactionHash} now={nowSeconds()} archived={archived} donor={donor} asset="USDC" initialReads={initialReads}
       xlmPriceUsd={null} quoteFresh={false} harnessBalance={await harnessSpendingBalance()} harnessUsdc={await harnessUsdcSpending()} />;
   }
-  const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), getMarketPrices()]);
+  const market = await getMarketPrices();
   return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
     initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} donor={donor} initialReads={initialReads}
     xlmPriceUsd={market.status === "unavailable" ? null : market.assets.xlm.prices.usd} quoteFresh={market.status !== "unavailable"}

@@ -28,9 +28,9 @@ import { PoweredBy } from "@/components/wallet/WalletKit";
 import styles from "@/components/cause/CauseSource.module.css";
 import kit from "@/components/wallet/WalletKit.module.css";
 import { drawCausePoster } from "@/lib/cause-poster";
-import { causeV5Activity } from "@/lib/cause-v5-card";
+import { causeV5Activity, fetchCauseV5 } from "@/lib/cause-v5-card";
 import { CAUSE_HELD } from "@/lib/cause-controls";
-import type { CauseV5PublicView, CauseV5RefundActions } from "@/lib/cause-v5-view";
+import { causeV5Refunding, type CauseV5PublicView, type CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeStoryStart, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -41,6 +41,7 @@ import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
 import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
 import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useNewest } from "@/lib/ui/useNewReads";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import { failureSentence } from "@/lib/spend-check";
@@ -52,8 +53,10 @@ const usdc = (units: string) => formatUsdcList(units).replace("$", "");
 
 /** `now`: the server's clock in milliseconds, so the first client frame matches the markup. `isOwner`: the reader runs it.
  *  `refund`: what this reader can take back, once refunds are open. */
-export default function DonorScreen({ view, isOwner, now, refund }: { view: CauseV5PublicView; isOwner: boolean; now: number;
+export default function DonorScreen({ view: given, isOwner, now, refund }: { view: CauseV5PublicView; isOwner: boolean; now: number;
   refund?: { status: RefundStatus; actions: CauseV5RefundActions } }) {
+  // A newer read with a part missing (it could not be read) never takes away what is here.
+  const view = useNewest(given, now, signal => fetchCauseV5(given.routeId, signal).then(found => found?.page && found.withdrawals && found.proofs && found.gifts ? found : null));
   const { routeId, title, state, page } = view;
   const router = useRouter();
   const search = useSearchParams();
@@ -78,7 +81,10 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState("");
   // Money this reader can take back: it stands in the bar, where Donate was, as the card itself is under the first screen.
-  const [owed, setOwed] = useState(refund ? refundUnits(refund.status) : "0");
+  const [read, setOwed] = useState<string | null>(null), owed = read ?? (refund ? refundUnits(refund.status) : "0");
+  // Refunds opened after this page was fetched ahead: the server is asked once for what this reader can take back.
+  const refundsOpened = causeV5Refunding(view) && !causeV5Refunding(given);
+  useEffect(() => { if (refundsOpened) router.refresh(); }, [refundsOpened, router]);
   const takeBack = !barInCard && owed !== "0";
   const savedCauses = useSavedCauses(true);
   const saved = savedCauses.ids.includes(routeId);
