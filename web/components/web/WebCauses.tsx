@@ -18,6 +18,7 @@ import { WEB_CAUSE_CATEGORY, webCausesCopy, type WebCausesPhrase } from "@/lib/i
 import { webCopy } from "@/lib/i18n/web-version";
 import type { PrototypeCause } from "@/lib/prototype-causes";
 import { useLandingFigures } from "@/lib/ui/useLandingFigures";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 import styles from "./WebCauses.module.css";
 
 const FOR_YOU = "for-you";
@@ -290,7 +291,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
       <label className={styles.search}>
         <RiSearchLine size={18} aria-hidden="true" />
         <span className="sr-only">{causesCopy(locale, "Search causes")}</span>
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={causesCopy(locale, "Search causes")} />
+        <input ref={takeTypedBefore} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={causesCopy(locale, "Search causes")} />
       </label>
     </header>
     {waiting ? <section className={styles.stats} aria-hidden="true">

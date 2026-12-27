@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mockHomeCauses } from "./helpers/home-campaigns";
 
 // On a slow line the page is drawn seconds before its code arrives. The tabs are real links, so a tap in that gap opens the
@@ -51,6 +51,18 @@ test("the tab a visit started on opens without asking the server on the first re
   expect(asked).toEqual([]);
 });
 
+/** Opens a page whose app code waits until `release`. No Server Action reaches the server: nothing is prepared, signed or sent. */
+async function openBeforeCode(page: Page, baseURL: string, path: string, more: Record<string, string> = {}) {
+  await page.context().addCookies(Object.entries({ salapi_e2e_balance: "5000000000", salapi_e2e_usdc: "1000000000", salapi_e2e_phase: "default", salapi_e2e_ramp: "1", ...more })
+    .map(([name, value]) => ({ name, value, url: baseURL })));
+  let release!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/_next/static/**/*.js*", async route => { await released; await route.continue(); });
+  await page.route("**/*", route => route.request().method() === "POST" ? route.abort() : route.fallback());
+  await page.goto(path, { waitUntil: "commit" });
+  return release;
+}
+
 // The amount is drawn by the server, so on a slow line it takes digits before its code arrives. React then drew it empty again
 // (25 Dec 2026). What was typed is an amount like any other: the field's own rules read it, and the screen holds it.
 for (const [screen, path, field, typed, kept] of [
@@ -62,14 +74,7 @@ for (const [screen, path, field, typed, kept] of [
   ["Add money in dollars", "/topup?cur=usd", "#ramp-amount", "25", "25"],
 ] as const) test(`${screen}: an amount typed before the app's code has arrived is kept`, async ({ page, baseURL }) => {
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The flow harness runs only on a local dev or CI server");
-  await page.context().addCookies(Object.entries({ salapi_e2e_balance: "5000000000", salapi_e2e_usdc: "1000000000", salapi_e2e_phase: "default", salapi_e2e_ramp: "1" })
-    .map(([name, value]) => ({ name, value, url: baseURL! })));
-  let release!: () => void;
-  const released = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/_next/static/**/*.js*", async route => { await released; await route.continue(); });
-  // No Server Action reaches the server: nothing is prepared, signed or sent.
-  await page.route("**/*", route => route.request().method() === "POST" ? route.abort() : route.fallback());
-  await page.goto(path, { waitUntil: "commit" });
+  const release = await openBeforeCode(page, baseURL!, path);
   const amount = page.locator(field);
   await amount.fill(typed);
   await expect(amount).toHaveValue(typed);
@@ -80,4 +85,55 @@ for (const [screen, path, field, typed, kept] of [
   await expect(amount).toHaveAttribute("value", kept); // what React drew: the screen's own amount, not only what is on the page
   await page.keyboard.press("Backspace");
   await expect(amount).toHaveValue(kept === "75.000" ? "7.500" : kept.slice(0, -1));
+});
+
+// The same for words (27 Dec 2026): the name to send to, a search, a cause's title and story. What they change on the screen
+// changes too, and the caret stays inside the word, which a phone's keyboard is still writing and then finishes.
+const DRAFT = "/create?draft=00000000-0000-4000-8000-00000000e2e1";
+for (const [screen, path, field, shown, view] of [
+  ["Send", "/send", "#send-recipient", "No one matches “wa.ter”."],
+  ["Causes", "/causes", "input[type=search]", 'No results for "wa.ter"'],
+  ["Causes on a computer", "/causes", "input[type=search]", "No causes match", "web"],
+  ["Earlier campaigns", "/campaigns?mode=testnet", "input[type=search]", null],
+  ["Create, the title", "/create", "#create-title", "6 / 90 characters"],
+  ["Create, the story", "/create", "#create-story", "6 / 1,500 characters. Use at least 40."],
+  // React writes a story it already has over the field itself, which ends the keyboard's word: the text and caret are kept.
+  ["A draft opened again, the story", `${DRAFT}&step=1`, "#create-story", "101 / 1,500 characters. Use at least 40."],
+  ["A draft opened again, who it is for", `${DRAFT}&step=2`, "#beneficiary-about", null],
+] as const) test.describe(screen, () => {
+  if (view) test.use({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false });
+  test("words typed before the app's code has arrived are kept", async ({ page, baseURL }) => {
+    test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The flow harness runs only on a local dev or CI server");
+    const release = await openBeforeCode(page, baseURL!, path, { salapi_e2e_first_list: "1", salapi_view: view ?? "app" });
+    const words = page.locator(field).filter({ visible: true });
+    const drawn = await words.inputValue();
+    await words.evaluate((node: HTMLInputElement) => { node.focus(); node.setSelectionRange(node.value.length, node.value.length); });
+    const keyboard = await page.context().newCDPSession(page), kept = path.startsWith(DRAFT);
+    await page.keyboard.type(kept ? "wa.ter" : "wa.");
+    if (kept) for (let step = 0; step < 3; step++) await page.keyboard.press("ArrowLeft");
+    else await keyboard.send("Input.imeSetComposition", { text: "ter", selectionStart: 0, selectionEnd: 0 });
+    release();
+    await expect.poll(() => words.evaluate(node => Object.keys(node).some(key => key.startsWith("__reactProps")))).toBe(true);
+    if (shown) await expect(page.getByText(shown, { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(words).toHaveValue(`${drawn}wa.ter`);
+    await expect(words).toBeFocused();
+    await keyboard.send("Input.insertText", { text: kept ? "l" : "lter" });
+    await expect(words).toHaveValue(`${drawn}wa.lter`);
+  });
+});
+
+test("Back to a draft shows its story as saved, not the words the browser kept from the last visit", async ({ page, baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The flow harness runs only on a local dev or CI server");
+  const release = await openBeforeCode(page, baseURL!, `${DRAFT}&step=1`);
+  release();
+  const story = page.locator("#create-story"), awake = () => expect.poll(() => story.evaluate(node => Object.keys(node).some(key => key.startsWith("__reactProps")))).toBe(true);
+  await awake();
+  const saved = await story.inputValue();
+  await story.press("End");
+  await page.keyboard.type(" Not saved.");
+  await expect(story).not.toHaveValue(saved);
+  await page.goto("/version.json");
+  await page.goBack();
+  await awake();
+  await expect(story).toHaveValue(saved);
 });

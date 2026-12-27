@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import { BookmarkSimple, CaretDown, Check, GridFour, ImageSquare, ListBullets, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { campaignState } from "@/app/campaign-actions";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
@@ -20,6 +20,7 @@ import { d4CampaignDisplayTitle } from "@/lib/d4-campaign-title";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatIllustrativeUsd } from "@/lib/money";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { takeTypedBefore } from "@/lib/ui/typed-before";
 import { useLegacyXlmDollars } from "@/lib/ui/useLegacyXlmDollars";
 import { useNavigationViewState } from "@/lib/ui/useNavigationViewState";
 import { getNavigationViewStateSnapshot, writeNavigationViewState } from "@/lib/ui/app-navigation";
@@ -195,6 +196,9 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false, donationsClosed }:
     const queryString = next.toString();
     router.replace(`${pathname}${queryString ? `?${queryString}` : ""}`, { scroll: false });
   }, [params, pathname, router]);
+  // The address follows each letter a moment later: the field shows the letter itself meanwhile (as DonateBar, PrototypeCausesScreen).
+  const [words, setWords] = useOptimistic(query);
+  const search = (next: string) => startTransition(() => { setWords(next); updateParams({ q: next || null }); });
 
   const refresh = useCallback(async () => {
     if (isLocalPreview) return;
@@ -400,9 +404,9 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false, donationsClosed }:
 
     {!savedOnly && !mineOnly && <section className={styles.search} aria-label={copy("Cause search")}>
       <MagnifyingGlass size={18} aria-hidden="true" />
-      <input type="search" aria-label={searchLabel} placeholder={searchPlaceholder} autoComplete="off" value={query}
-        onChange={event => updateParams({ q: event.target.value || null })} />
-      {query && <button type="button" aria-label={copy("Clear search")} onClick={() => updateParams({ q: null })}><X size={18} aria-hidden="true" /></button>}
+      <input ref={takeTypedBefore} type="search" aria-label={searchLabel} placeholder={searchPlaceholder} autoComplete="off" value={words}
+        onChange={event => search(event.target.value)} />
+      {words && <button type="button" aria-label={copy("Clear search")} onClick={() => search("")}><X size={18} aria-hidden="true" /></button>}
     </section>}
 
     {!savedOnly && !mineOnly && state?.ok && <div className={styles.filters}>

@@ -69,7 +69,7 @@ function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; s
   const jsx = (type: unknown, props: Record<string, unknown>) => typeof type === "function" ? type(props) : ({ type, props });
   const icons = new Proxy({}, { get: () => () => null });
   const kit = new Proxy({ T: {}, Ico: icons }, { get(target, key: string) { return key in target ? target[key as keyof typeof target] : key; } });
-  const document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(value: string) { calls.cookies++; calls.cookieValues.push(value); }, getElementById: () => ({ focus() {} }) };
+  const document = { visibilityState: "visible", querySelectorAll: () => [], addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(value: string) { calls.cookies++; calls.cookieValues.push(value); }, getElementById: () => ({ focus() {} }) };
   const walletUi = walletUiModules(path => calls.navigations.push(path));
   const hooks = {
     useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
