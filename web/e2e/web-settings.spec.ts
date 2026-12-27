@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { REFERRAL_HIDDEN } from "../lib/referral";
+import { untilSettled } from "./helpers";
 
 // Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp!"): on a computer with
 // the web version on, the settings pages, Learn and the legal pages have their own layout (title row, sticky rail, wide
@@ -17,6 +18,7 @@ async function webVersion(page: Page, baseURL: string | undefined, width = 1440,
 
 test("Currency on a computer is the settings page: rail of every setting, the currencies as cards", async ({ page, baseURL }) => {
   await webVersion(page, baseURL);
+  const settled = untilSettled(page);
   await page.goto("/settings/currency");
   const web = page.locator("[data-web-settings]");
   await expect(web).toBeVisible({ timeout: 30_000 });
@@ -30,7 +32,7 @@ test("Currency on a computer is the settings page: rail of every setting, the cu
   // The phone screen stays mounted underneath, out of sight.
   await expect(web.locator("~ *").first()).toBeHidden();
 
-  await page.waitForLoadState("networkidle");
+  await settled();
   await cards.filter({ hasText: "Philippine Peso" }).click();
   await expect(cards.filter({ hasText: "Philippine Peso" })).toHaveAttribute("aria-checked", "true");
   await expect(cards.filter({ hasText: "US Dollar" })).toHaveAttribute("aria-checked", "false");
@@ -126,6 +128,7 @@ for (const view of ["phone", "web"] as const) {
 
 test("Learn on a computer opens every guide with a rail of their titles, and a tap scrolls to one", async ({ page, baseURL }) => {
   await webVersion(page, baseURL);
+  const settled = untilSettled(page);
   await page.goto("/learn");
   const web = page.locator("[data-web-learn]");
   await expect(web).toBeVisible({ timeout: 30_000 });
@@ -137,7 +140,7 @@ test("Learn on a computer opens every guide with a rail of their titles, and a t
   await expect(web.getByRole("link", { name: "Privacy" })).toHaveCount(1);
   await expect(web.locator("~ *").first()).toBeHidden();
 
-  await page.waitForLoadState("networkidle");
+  await settled();
   const last = rail.getByRole("button").last();
   const title = await last.textContent();
   await last.click();

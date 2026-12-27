@@ -45,6 +45,9 @@ const eslintConfig = defineConfig([
     "no-restricted-globals": ["error", ...windowScroll.map(name => ({ name, message: scrollMessage }))],
     "no-restricted-properties": ["error", ...windowScroll.map(property => ({ object: "window", property, message: scrollMessage }))],
   } },
+  // Some screens never reach it: the app leaves the text of a refused answer unread, and Chromium keeps such a request open.
+  { files: ["e2e/**/*.ts"], rules: { "no-restricted-syntax": ["error", { selector: 'Literal[value="networkidle"]',
+    message: "Wait for what the test needs: an element, awake(locator), or untilSettled(page) for a finished screen (e2e/helpers.ts)." }] } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

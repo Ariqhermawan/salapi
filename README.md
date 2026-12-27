@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ariqhermawan/salapi/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/Ariqhermawan/salapi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://github.com/Ariqhermawan/salapi/actions/workflows/main.yml?query=branch%3Amain"><img src="https://github.com/Ariqhermawan/salapi/actions/workflows/main.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="https://github.com/Ariqhermawan/salapi/actions/workflows/e2e.yml?query=branch%3Amain"><img src="https://github.com/Ariqhermawan/salapi/actions/workflows/e2e.yml/badge.svg?branch=main" alt="E2E status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
   <a href="#proof-on-stellar"><img src="https://img.shields.io/badge/network-Stellar%20Testnet-orange" alt="Network: Stellar Testnet"></a>
