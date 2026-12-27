@@ -1,5 +1,12 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { HomeCause } from "../../lib/home-campaigns";
+import type { HomeFit } from "../../lib/home-fit";
+
+/** Home is drawn at the size of `fit` (lib/home-fit.ts): the header row's gap is 6 px on a short phone, 10 px on others. */
+export async function expectHomeFit(home: Locator, { tier, zoom }: HomeFit) {
+  await expect(home.locator("header").first()).toHaveCSS("margin-bottom", tier === "short" ? "6px" : "10px");
+  await expect(home).toHaveCSS("zoom", String(zoom));
+}
 
 export const HOME_CATALOG_NOW = Math.floor(Date.UTC(2026, 10, 28, 12) / 1000);
 const CONTRACT_ID = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";

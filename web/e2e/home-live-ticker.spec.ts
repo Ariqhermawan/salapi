@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { homeFit } from "../lib/home-fit";
+import { expectHomeFit } from "./helpers/home-campaigns";
 
 // Home's LIVE strip (prototype `LiveTicker`, owner request 4 Dec 2026): confirmed Cause v2 donations, Anonymous unless
 // the donor opted in to show their @username. Every read is mocked; the strip reads only after Home's own data.
@@ -79,13 +81,13 @@ test("Home runs the LIVE strip from confirmed donations after its picks, and a d
     const strip = document.querySelector<HTMLElement>("[data-live-ticker]")!.getBoundingClientRect();
     const actions = document.querySelector<HTMLElement>('[aria-label="Wallet actions"]')!.getBoundingClientRect();
     const heading = document.querySelector<HTMLElement>("#prototype-home-causes")!.getBoundingClientRect();
-    return { fit: home.dataset.fit, zoom: Number(getComputedStyle(home).zoom) || 1,
+    return { zoom: Number(getComputedStyle(home).zoom) || 1,
       overflow: main.scrollHeight - main.clientHeight, stripTop: strip.top, stripBottom: strip.bottom, stripHeight: strip.height,
       actionsBottom: actions.bottom, headingTop: heading.top };
   });
   expect(geometry.overflow).toBeLessThanOrEqual(1);
   // The prototype's 48 px strip (42 on a short phone), at Home's zoom.
-  expect(geometry.stripHeight).toBeCloseTo((geometry.fit === "short" ? 42 : 48) * geometry.zoom, 0);
+  expect(geometry.stripHeight).toBeCloseTo((homeFit(390, 844).tier === "short" ? 42 : 48) * geometry.zoom, 0);
   expect(geometry.stripTop).toBeGreaterThan(geometry.actionsBottom);
   expect(geometry.headingTop).toBeGreaterThan(geometry.stripBottom);
 
@@ -119,7 +121,7 @@ test("the LIVE strip slides at one reading speed, about 32 px a second, and keep
 
   // A short phone draws the strip in smaller type: the strip is narrower, the loop shorter, the speed the same.
   await page.setViewportSize({ width: 320, height: 568 });
-  await expect(page.getByTestId("home-dashboard")).toHaveAttribute("data-fit", "short");
+  await expectHomeFit(page.getByTestId("home-dashboard"), homeFit(320, 568));
   await expect.poll(async () => (await loop()).pass, { timeout: 5_000 }).toBeLessThan(tall.pass - 20);
   await expect.poll(async () => Math.abs((await loop()).speed - 32), { timeout: 5_000 }).toBeLessThan(0.5);
   expect((await loop()).seconds).toBeLessThan(tall.seconds);

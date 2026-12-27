@@ -241,10 +241,11 @@ test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 
   assert.match(css, /\.item:active \{ scale: \.96; \}/);
   assert.match(css, /\.face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 999px; background: var\(--sl-fill\);/);
   assert.match(css, /\.thumb \{ flex: none; width: 46px; height: 32px; border-radius: 4px; object-fit: cover; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \{ height: 42px; margin-top: 8px; border-radius: 21px; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \.item \{ height: 42px; gap: 6px; font-size: 13px; line-height: 18px; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \.face \{ width: 28px; height: 28px; font-size: 11px; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \.thumb \{ width: 40px; height: 28px; \}/);
+  const short = css.slice(css.indexOf("@container phone"), css.indexOf("\n}", css.indexOf("@container phone")));
+  assert.match(short, /:global\(\[data-fit\]\) \.row \{ height: 42px; margin-top: 8px; border-radius: 21px; \}/);
+  assert.match(short, /:global\(\[data-fit\]\) \.row \.item \{ height: 42px; gap: 6px; font-size: 13px; line-height: 18px; \}/);
+  assert.match(short, /:global\(\[data-fit\]\) \.row \.face \{ width: 28px; height: 28px; font-size: 11px; \}/);
+  assert.match(short, /:global\(\[data-fit\]\) \.row \.thumb \{ width: 40px; height: 28px; \}/);
   // Hover pauses only where a pointer hovers; focus pauses everywhere.
   assert.match(css, /\.row:focus-within \.track \{ animation-play-state: paused; \}/);
   assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{ \.row:hover \.track \{ animation-play-state: paused; \} \}/);
@@ -384,7 +385,7 @@ test("while the catalog loads, the strip's row is held only for a page load whos
   assert.match(render([cause("v3-1", "One")], null, { hold: true }), /^<div class="row" aria-hidden="true" data-live-hold="drawn">/);
   assert.match(css, /\.hold \{ display: none; \}\n:global\(html\[data-home-live\]\) \.hold \{ display: flex; \}/);
   assert.match(read("../components/HomeCausePicks.module.css"),
-    /:global\(html\[data-home-live\] \[data-fit="short"\] > \[data-live-hold\]\) \+ \.causes > \.heading \{ margin-top:8px; \}/);
+    /:global\(html\[data-home-live\] \[data-fit\] > \[data-live-hold\]\) \+ \.causes > \.heading \{ margin-top:8px; \}/);
 });
 
 test("the boot script marks <html data-home-live> before the first paint only while the copy Home reads then draws the strip", () => {

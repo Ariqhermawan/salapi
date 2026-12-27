@@ -86,8 +86,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 640 }
   const card = page.getByTestId("home-cause-pick").first();
   await page.goto("/app");
   await expect(page.locator("[data-live-hold]")).toBeVisible();
-  // Home has measured its phone (a short one draws smaller): from here only the strip could move the card.
-  await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-testid=home-dashboard]")?.style.getPropertyValue("--home-zoom"));
   const before = await card.boundingBox();
   answer();
   await expect(page.getByTestId("home-donation-ticker")).toBeVisible();

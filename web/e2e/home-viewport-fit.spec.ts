@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { HOME_CATALOG_NOW, homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 import { homeFit } from "../lib/home-fit";
+import { expectHomeFit } from "./helpers/home-campaigns";
 
 const homeLocator = (page: Page) => page.locator('[data-testid="home-dashboard"], [data-testid="prototype-home"]');
 const viewports = [
@@ -38,8 +39,7 @@ for (const viewport of viewports) {
 
     const fitted = await frame.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
     const expectedFit = homeFit(fitted.width, fitted.height);
-    await expect(home).toHaveAttribute("data-fit", expectedFit.tier);
-    await expect(home).toHaveCSS("zoom", String(expectedFit.zoom));
+    await expectHomeFit(home, expectedFit);
     expect(Number(await home.evaluate(element => getComputedStyle(element).zoom))).toBeCloseTo(expectedFit.zoom, 3);
 
     const geometry = await page.evaluate(() => {
@@ -319,7 +319,7 @@ test.describe("the drawn phone on a computer", () => {
     await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
     const home = homeLocator(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect(home).toHaveAttribute("data-fit", "full");
+    await expectHomeFit(home, { tier: "full", zoom: 1 });
     await expect(home.getByText("Guest account", { exact: true })).toBeVisible();
     await expect(home.getByRole("heading", { name: "No causes yet" })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -502,7 +502,8 @@ test.describe("the landing's phone page on a computer", () => {
     const app = page.frameLocator("iframe.live-app");
     await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "framed", { timeout: 20000 });
     const home = app.locator('[data-testid="home-dashboard"]');
-    await expect(home).toHaveAttribute("data-fit", "full", { timeout: 20000 });
+    await expect(home).toBeVisible({ timeout: 20000 });
+    await expectHomeFit(home, { tier: "full", zoom: 1 });
     await expect(app.getByTestId("home-cause-pick")).toHaveCount(1);
     const main = app.locator("#app-content");
     await expect(main).toHaveCSS("scrollbar-width", "none");
@@ -532,7 +533,7 @@ test.describe("app theme on desktop", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light", { timeout: 15000 });
     expect(await frame.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(247, 247, 247)");
     const home = homeLocator(page);
-    await expect(home).toHaveAttribute("data-fit", "full");
+    await expectHomeFit(home, { tier: "full", zoom: 1 });
     expect(Number(await home.evaluate(element => getComputedStyle(element).zoom))).toBe(1);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

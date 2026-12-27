@@ -1,7 +1,7 @@
 /* Prototype `LiveTicker` with photos (Home layout C): ariq-review.css `.live-*` and home-causes.css
    `.live-row[data-photos]`, `.live-face`, `.live-thumb`. A 48 px strip on the tint, "Live" pinned at the left, each
    donation led by the donor's round face (32 px) with the cause's thumbnail (46 x 32, radius 4) before its title, the
-   words 14/20. On a short phone (Home's `data-fit="short"`) the strip is 42 px, the face 28, the thumbnail 40 x 28,
+   words 14/20. On a short phone (Home's `@container phone`) the strip is 42 px, the face 28, the thumbnail 40 x 28,
    the words 13/18. The cause's title keeps its weight here: it is part of a sentence, not a title (DESIGN.md). */
 .row { flex: none; display: flex; align-items: center; height: 48px; margin: 12px 0 0; overflow: hidden; border-radius: 24px; background: #476cff1a; color: var(--sl-ink); }
 .tag { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; }
@@ -28,10 +28,12 @@ img.face { display: block; object-fit: cover; }
 @keyframes liveSlide { to { transform: translateX(-50%); } }
 @keyframes liveDot { 50% { opacity: .35; } }
 
-:global([data-fit="short"]) .row { height: 42px; margin-top: 8px; border-radius: 21px; }
-:global([data-fit="short"]) .row .item { height: 42px; gap: 6px; font-size: 13px; line-height: 18px; }
-:global([data-fit="short"]) .row .face { width: 28px; height: 28px; font-size: 11px; }
-:global([data-fit="short"]) .row .thumb { width: 40px; height: 28px; }
+@container phone ((width >= 360px) and (height <= 700px)) or ((width < 360px) and (aspect-ratio >= 18 / 35)) {
+  :global([data-fit]) .row { height: 42px; margin-top: 8px; border-radius: 21px; }
+  :global([data-fit]) .row .item { height: 42px; gap: 6px; font-size: 13px; line-height: 18px; }
+  :global([data-fit]) .row .face { width: 28px; height: 28px; font-size: 11px; }
+  :global([data-fit]) .row .thumb { width: 40px; height: 28px; }
+}
 
 /* Reduced motion: nothing slides or blinks; the strip scrolls by hand instead, with the repeated copy gone. */
 @media (prefers-reduced-motion: reduce) {

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
   RiArrowDownLine,
   RiArrowDownSLine,
@@ -29,7 +29,6 @@ import { useT } from "@/components/I18nProvider";
 import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
-import { homeFit } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
@@ -227,7 +226,6 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
   const checkedPrices = validateMarketPrices(prices);
   const copy = (phrase: string) => homeCopy(locale, phrase);
-  const homeRef = useRef<HTMLDivElement>(null);
   const [xlmView, setXlmView] = useXlmView(chosenCurrency);
   const [balanceCents, setBalanceCents] = useState(241_226);
   const [newNotification, setNewNotification] = useState(false);
@@ -249,21 +247,6 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
   const greeting = liveData && !liveData.guest && liveData.handle
     ? copy("Welcome, {username}").replace("{username}", `@${liveData.handle}`)
     : liveData && !liveData.guest && liveData.handlePending ? "" : copy("Welcome to Salapi");
-
-  useLayoutEffect(() => {
-    const home = homeRef.current;
-    const phone = home?.closest<HTMLElement>(".sl-app-frame");
-    if (!home || !phone) return;
-    const fit = () => {
-      const { tier, zoom } = homeFit(phone.clientWidth, phone.clientHeight);
-      home.dataset.fit = tier;
-      home.style.setProperty("--home-zoom", String(zoom));
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(phone);
-    return () => observer.disconnect();
-  }, []);
 
   const isLive = Boolean(liveData);
   const walletStroops = liveData && !liveData.guest ? nativeStroops(liveData.wallet?.nativeStroops) : null;
@@ -319,7 +302,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
     {liveData?.usdcSignInGrant ? <span>{entry("Sign in to get 100 Testnet USDC")}</span> : copy("Sign in with Google")}
   </GuestSignIn>;
 
-  return <div ref={homeRef} className={`${styles.home} sl-stagger${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
+  return <div className={`${styles.home} sl-stagger${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
       {/* The web version only (owner, 17 Dec 2026): the way back to the landing page, as the landing's own App view has.
           A plain link: the landing is a static page outside the app. */}
