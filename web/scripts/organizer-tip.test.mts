@@ -808,7 +808,7 @@ test("when the saved reviews cannot be read, no incoming sender on the page is n
   assert.equal(named.items[0].counterparty, null);
   // walletActivity.ts drops withheld identities, and fails closed if the whole tip read throws.
   const server = read("../lib/server/walletActivity.ts");
-  assert.match(server, /identities: identities\.filter\(identity => !withheld\.has\(identity\.address\)\)/);
+  assert.match(server, /identities: identities\.filter\(identity => shown\.has\(identity\.address\) && !withheld\.has\(identity\.address\)\)/);
   assert.match(server, /\.catch\(\(\) => \(\{ items: withdrawals, withheld: new Set\(withdrawals\.filter\(item => item\.direction === "received"/);
 });
 

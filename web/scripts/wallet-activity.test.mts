@@ -149,6 +149,8 @@ type Options = { preview?: boolean; configured?: boolean; adminConfigured?: bool
   owners?: string; harnessPhase?: "default" | null; phaseThrow?: unknown;
   /** What the tip fold returns for the rows it is given (organizerTips.ts has its own suite); default: the rows as they are. */
   fold?: (items: WalletActivityItem[]) => WalletActivityItem[];
+  /** The names read for the page, before its labels. */
+  identities?: { address: string; handle: string | null; photoUrl: string | null }[];
   /** The cause each of these transactions gives back, as readCauseReturns answers it (its own suite: cause-v5-return.test.mts). */
   returns?: Map<string, WalletActivityItem["context"]> };
 const serverCode = code("../lib/server/walletActivity.ts");
@@ -189,7 +191,7 @@ function setup(options: Options = {}) {
     async maybeSingle() { if ("dbThrow" in options) throw options.dbThrow; return "dbResult" in options ? options.dbResult : { data: { public_key: address }, error: null }; } }, "query");
   const api = isolated<{ currentWalletActivity(cursor?: unknown, detail?: { hash: string; operationId: string; itemId: string }): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@supabase/supabase-js": { isAuthSessionMissingError }, "../wallet-activity": activity,
-    "./walletActivityIdentity": { readActivityIdentities: async () => { calls.order.push("identities"); return []; } },
+    "./walletActivityIdentity": { readActivityIdentities: async () => { calls.order.push("identities"); return options.identities ?? []; } },
     "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items,
       // A title only for a cause it was asked about, as the real one reads them.
       resolveActivityContextTitles: async (asked: WalletActivityItem[]) => { const known = new Set(asked.flatMap(item => item.context?.referenceId ?? []));
@@ -622,6 +624,16 @@ test("a confirmed fee-bump receipt is read once per instance; a failed read is a
     assert.deepEqual(again.items.map(item => item.fee), first.items.map(item => item.fee));
     assert.equal(again.items[0].fee.status, "available");
   }
+});
+
+test("the answer names only this wallet and the people its final rows still show", async () => {
+  const identities = [address, other].map(wallet => ({ address: wallet, handle: "someone", photoUrl: null }));
+  const named = await setup({ identities }).invoke();
+  assert.ok(named.ok && named.items.some(item => item.counterparty === other));
+  assert.deepEqual(named.ok && named.identities?.map(entry => entry.address), [address, other]);
+  const unnamed = await setup({ identities, fold: items => items.map(item => ({ ...item, counterparty: null, fee: { status: "unavailable" as const } })) }).invoke();
+  assert.deepEqual(unnamed.ok && unnamed.identities?.map(entry => entry.address), [address]);
+  assert.doesNotMatch(JSON.stringify(unnamed), new RegExp(other));
 });
 
 test("names, titles, values and grants are read beside the withdrawal and tip labels, not after them", async () => {

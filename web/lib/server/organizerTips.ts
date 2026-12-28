@@ -216,7 +216,7 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   try { admin = createSupabaseAdmin(); }
   catch { for (const wallet of receivedFrom) withheld.add(wallet); return { items, withheld, unread: true }; }
   const consumedTips = () => admin.from(INTENTS).select("id, owner_id, wallet_address, payload, transaction_xdr")
-    .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip");
+    .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip").order("consumed_at", { ascending: false });
   const [rowsRead, sentRead, receivedRead, innerByOuter] = await Promise.all([
     Promise.resolve(admin.from(TABLE).select("id, transaction_hash, organizer_wallet, tipper_wallet, asset, amount_units, organizer_units, show_username")
       .in("transaction_hash", hashes).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } })),

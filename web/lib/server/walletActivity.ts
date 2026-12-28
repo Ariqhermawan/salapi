@@ -239,7 +239,9 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
     // rows open its archive.
     const vault = currentVaultKey(userId, phase);
     const items = markArchivedVaultRows(titled, vault);
-    return { ...page, items: markSalapiGrants(withValuesAtTime(items, values), grants), ownerId: userId, identities: identities.filter(identity => !withheld.has(identity.address)),
+    // Names were read from the page before its labels: only this wallet's own and those its final rows still show go out.
+    const shown = new Set([page.address, ...items.flatMap(item => [item.counterparty, item.fee.status === "available" ? item.fee.payer : null])]);
+    return { ...page, items: markSalapiGrants(withValuesAtTime(items, values), grants), ownerId: userId, identities: identities.filter(identity => shown.has(identity.address) && !withheld.has(identity.address)),
       ...(ramp ? {} : { labelsUnread: true as const }) };
   } catch { return sessionUnavailable(userId); }
 }
