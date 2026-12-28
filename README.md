@@ -83,6 +83,38 @@ This is the goal Salapi is built around, not a result we can show yet.
 
 <br clear="all">
 
+## What makes Salapi different
+
+GoFundMe and Kitabisa showed that people will give online. Salapi is not a copy of them. It starts from the person who does the work: organizers set their own fee, and donors who want to help the organizer too can add an optional tip. Donors see both before they give.
+
+| | Salapi (Testnet) | GoFundMe | Kitabisa |
+|---|---|---|---|
+| Pay for the organizer | **0% to 5%, set by the organizer, shown before you give** | None built in that we found | Operating costs, by written agreement |
+| Optional tip | **Goes to the organizer**, less the fixed 2% | Goes to GoFundMe | None that we found |
+| Where it pays out | A USDC wallet, the same in every country | 20 countries, none in Southeast Asia | Indonesia |
+| Proof | Photos first, then the organizer's pay. Public receipts on Stellar | Updates from the organizer | Updates from the organizer |
+| Platform fee | 2%. On Mainnet, adding money and cashing out will cost extra | 2.9% + $0.30 (US) | 5%, plus payment costs |
+
+<sub>From each platform's public pages, December 2026: GoFundMe [fees](https://www.gofundme.com/c/pricing), [terms](https://www.gofundme.com/c/terms) and [countries](https://support.gofundme.com/hc/en-us/articles/360001972748-Countries-supported-on-GoFundMe), Kitabisa [fees](https://kitabisa.zendesk.com/hc/en-us/articles/63750178332953) and [rules for organizers](https://kitabisa.zendesk.com/hc/en-us/articles/6838736566041). Kitabisa takes no 5% on zakat and natural disasters.</sub>
+
+## The market
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/market-dark.webp"><img src="docs/readme/market-light.webp" width="100%" alt="People already give and send billions. More than 50 billion dollars raised on GoFundMe since 2010. About 45 million dollars, or 830 billion rupiah, sent to causes by Kitabisa in 2024. 729 billion dollars sent home by migrants in 2025. This is the market, not Salapi's results."></picture>
+</p>
+
+- **Giving online is already a habit.** [GoFundMe](https://www.gofundme.com/gofundme-2026-year-in-help) has raised more than $50 billion since 2010, with over 83 million donations in 2026. In Indonesia, [Kitabisa](https://kitabisa.com/about-us) sent about $45 million (Rp830 billion, at Rp18,500 to a dollar) to causes in 2024, from 8 million donors.
+- **Sending money home is bigger still.** Migrants sent [$729 billion](https://www.ifad.org/en/w/news/remittances-nearly-doubled-in-a-decade-to-reach-us-729-billion-in-2025-new-ifad-report-finds) to low- and middle-income countries in 2025. Cash remittances to the Philippines were [$35.6 billion](https://www.bworldonline.com/top-stories/2026/02/16/730762/ofw-remittances-soar-to-all-time-high-35-63-billion-in-2025/), and migrant workers sent [$17.2 billion](https://www.fortuneidn.com/news/nilai-remitansi-pmi-capai-rp288-1-triliun-dampak-ke-kesejahteraan-masih-terbatas-00-ccw2k-0f4g80/amp) to Indonesia. The World Bank puts the average cost of sending money at [6.36%](https://remittanceprices.worldbank.org/).
+- **Giving still runs into borders.** Salapi uses USDC, a digital dollar that works the same way in every country, so a donor in New York and an organizer in Manila can use the same app. Opening in a country still depends on its rules, so we plan to start with a small pilot in Indonesia and the Philippines.
+
+### Made for people who have never used crypto
+
+Donors and organizers should not have to learn crypto to use Salapi. Today you sign in with Google, see amounts in your own currency, send to a name, and never buy a second coin.
+
+The next step is to make the two ends just as simple. Our goal for Mainnet is that adding money and cashing out feel like any payment app: top up with the methods people already use, such as QRIS in Indonesia or GCash in the Philippines, and withdraw to a bank account or an e-wallet. The lower the barrier to entry, the more people can give, send and earn.
+
+This part is not ready yet. On Testnet it runs through the Stellar test anchor, with the bank side simulated. Real money needs a licensed partner, and none is connected.
+
 ## Try it
 
 1. **Look around** at [the open causes](https://salapi.app/causes). No account needed.
