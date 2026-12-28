@@ -114,6 +114,20 @@ test("private history GET omits wallet hints, cookies stay same-origin and reads
   assert.deepEqual(requests.map(r => r.url), ["/api/account/activity", "/api/account/activity?cursor=123"]);
   for (const { options } of requests) { assert.equal(options.cache, "no-store"); assert.equal(options.credentials, "same-origin"); assert.equal(options.redirect, "error"); assert.equal(options.signal, controller.signal); assert.equal(options.method, undefined); }
 });
+// Owner report, 28 Dec 2026: a limit of 30 rows here showed "could not be loaded" to someone who tips often.
+test("a page is 30 transactions, never 30 rows: a longer answer is shown, and one of the wrong shape is reported", async () => {
+  const reported: string[] = [];
+  let answer: unknown;
+  const { readWalletActivity } = appRequire({ globals: {
+    fetch: async () => ({ ok: true, json: async () => answer }), reportError: (error: Error) => reported.push(error.message),
+  } })<typeof import("../lib/ui/wallet-activity-read.ts")>("@/lib/ui/wallet-activity-read");
+  answer = { ok: true, ownerId: "verified-owner", items: Array.from({ length: 48 }, (_, id) => ({ id })) };
+  const page = await readWalletActivity(null, new AbortController().signal);
+  assert.equal(page.ok && page.items.length, 48); assert.deepEqual(reported, []);
+  answer = { ok: true, items: [] };
+  await assert.rejects(readWalletActivity(null, new AbortController().signal), /Invalid activity response/);
+  assert.deepEqual(reported, ["Invalid activity response"], "it reaches the error log, not only Try again");
+});
 test("history API accepts only one bounded cursor and delegates ownership to verified server auth", async () => {
   const calls: unknown[] = [];
   const { dynamic, GET } = appRequire({ stubs: {

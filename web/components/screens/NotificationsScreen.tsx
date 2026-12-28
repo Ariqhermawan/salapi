@@ -116,7 +116,7 @@ function validActivityItem(value: unknown): value is WalletActivityItem {
 function validWalletActivity(value: unknown): value is WalletActivityRead {
   if (!isRecord(value) || value.ok !== true || typeof value.ownerId !== "string" || !UUID.test(value.ownerId)
     || value.address !== null && (typeof value.address !== "string" || !/^G[A-Z2-7]{55}$/.test(value.address))
-    || !Array.isArray(value.items) || value.items.length > 30 || !value.items.every(validActivityItem)) return false;
+    || !Array.isArray(value.items) || !value.items.every(validActivityItem)) return false;
   return value.nextCursor === null || isWalletActivityCursor(value.nextCursor);
 }
 

@@ -202,7 +202,9 @@ function savedTip(row: unknown): SavedTip | null {
 export async function attachOrganizerTips(walletAddress: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string>; unread: boolean }> {
   const withheld = new Set<string>();
   if (isLocalPreview || !supabaseAdminConfigured() || !tipWallet(walletAddress) || !items.length) return { items, withheld, unread: false };
-  const candidates = items.filter(item => !item.context && tipWallet(item.counterparty) && tipHash(item.hash)).slice(0, 30);
+  // Every row of the page: it holds at most 30 transactions, but a tip through the router is three rows of one. Counting
+  // rows here left the oldest tips of a page unread (28 Dec 2026).
+  const candidates = items.filter(item => !item.context && tipWallet(item.counterparty) && tipHash(item.hash));
   if (!candidates.length) return { items, withheld, unread: false };
   const hashes = [...new Set(candidates.map(item => item.hash))];
   const sentTo = [...new Set(candidates.filter(item => item.direction === "sent").map(item => item.counterparty as string))];
@@ -214,7 +216,7 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   try { admin = createSupabaseAdmin(); }
   catch { for (const wallet of receivedFrom) withheld.add(wallet); return { items, withheld, unread: true }; }
   const consumedTips = () => admin.from(INTENTS).select("id, owner_id, wallet_address, payload, transaction_xdr")
-    .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip");
+    .eq("action", "username_send").not("consumed_at", "is", null).eq("payload->context->>kind", "tip").order("consumed_at", { ascending: false });
   const [rowsRead, sentRead, receivedRead, innerByOuter] = await Promise.all([
     Promise.resolve(admin.from(TABLE).select("id, transaction_hash, organizer_wallet, tipper_wallet, asset, amount_units, organizer_units, show_username")
       .in("transaction_hash", hashes).abortSignal(timeout())).catch(() => ({ data: null, error: { code: "unavailable" } })),
