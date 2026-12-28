@@ -87,13 +87,13 @@ This is the goal Salapi is built around, not a result we can show yet.
 
 GoFundMe and Kitabisa showed that people will give online. Salapi is not a copy of them. It starts from the person who does the work: organizers set their own fee, and donors who want to help the organizer too can add an optional tip. Donors see both before they give.
 
-| | GoFundMe | Kitabisa | Salapi (Testnet) |
+| | Salapi (Testnet) | GoFundMe | Kitabisa |
 |---|---|---|---|
-| Pay for the organizer | None built in that we found | Operating costs, by written agreement | **0% to 5%, set by the organizer, shown before you give** |
-| Optional tip | Goes to GoFundMe | None that we found | **Goes to the organizer**, less the fixed 2% |
-| Where it pays out | 20 countries, none in Southeast Asia | Indonesia | A USDC wallet, the same in every country |
-| Proof | Updates from the organizer | Updates from the organizer | Photos first, then the organizer's pay. Public receipts on Stellar |
-| Platform fee | 2.9% + $0.30 (US) | 5%, plus payment costs | 2%. On Mainnet, adding money and cashing out will cost extra |
+| Pay for the organizer | **0% to 5%, set by the organizer, shown before you give** | None built in that we found | Operating costs, by written agreement |
+| Optional tip | **Goes to the organizer**, less the fixed 2% | Goes to GoFundMe | None that we found |
+| Where it pays out | A USDC wallet, the same in every country | 20 countries, none in Southeast Asia | Indonesia |
+| Proof | Photos first, then the organizer's pay. Public receipts on Stellar | Updates from the organizer | Updates from the organizer |
+| Platform fee | 2%. On Mainnet, adding money and cashing out will cost extra | 2.9% + $0.30 (US) | 5%, plus payment costs |
 
 <sub>From each platform's public pages, December 2026: GoFundMe [fees](https://www.gofundme.com/c/pricing), [terms](https://www.gofundme.com/c/terms) and [countries](https://support.gofundme.com/hc/en-us/articles/360001972748-Countries-supported-on-GoFundMe), Kitabisa [fees](https://kitabisa.zendesk.com/hc/en-us/articles/63750178332953) and [rules for organizers](https://kitabisa.zendesk.com/hc/en-us/articles/6838736566041). Kitabisa takes no 5% on zakat and natural disasters.</sub>
 
