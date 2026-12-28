@@ -10,9 +10,16 @@ export async function readWalletActivity(cursor: string | null, signal: AbortSig
   });
   if (!response.ok) throw Error("Activity unavailable");
   const result = await response.json();
+  // No limit on rows: a page is 30 transactions, and one transaction can be several rows. A limit here hid the whole
+  // history of someone who tips often (28 Dec 2026).
   if (!result || typeof result !== "object" || typeof result.ok !== "boolean"
-    || (result.ok && (typeof result.ownerId !== "string" || !Array.isArray(result.items) || result.items.length > 30))
-    || (!result.ok && typeof result.code !== "string")) throw Error("Invalid activity response");
+    || (result.ok && (typeof result.ownerId !== "string" || !Array.isArray(result.items)))
+    || (!result.ok && typeof result.code !== "string")) {
+    const invalid = Error("Invalid activity response");
+    // Our own server's answer was refused: a bug, so it goes to the error log too, not only to "Try again".
+    if (typeof reportError === "function") reportError(invalid);
+    throw invalid;
+  }
   return result;
 }
 

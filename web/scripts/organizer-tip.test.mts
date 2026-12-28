@@ -907,6 +907,23 @@ test("the tipper's routed tip is one Activity row: the whole tip, with its fee p
   assert.equal(feeOnly.items[0].tip, undefined);
 });
 
+// Owner report, 28 Dec 2026: with nine tips among the last 30 transactions, the oldest one was past the 30th row, stayed
+// three rows, and the page of 32 was refused by the app, so the whole history read as an error.
+test("every tip of a full page is one row, and an Anonymous tip stays Anonymous however far down it is", async () => {
+  const hashes = Array.from({ length: 30 }, (_, index) => index.toString(16).padStart(64, "0"));
+  const usdc = (txHash: string, part: number, amountStroops: string, counterparty: string) =>
+    item({ id: `${txHash.slice(-3)}:sac-${part}`, hash: txHash, asset: USDC_ACTIVITY_ASSET, amountStroops, counterparty });
+  const rows = hashes.map(transaction_hash => ({ transaction_hash, organizer_wallet: organizer, tipper_wallet: tipper, asset: "USDC", amount_units: "50000000",
+    organizer_units: "49000000", show_username: true }));
+  const page = hashes.flatMap(txHash => [usdc(txHash, 0, "500000", TIP_SECOND), usdc(txHash, 1, "500000", TIP_MAIN), usdc(txHash, 2, "49000000", organizer)]);
+  const sent = await tipServer({ rows }).api.attachOrganizerTips(tipper, page, owner);
+  assert.deepEqual(sent.items.map(entry => [entry.hash, entry.amountStroops]), hashes.map(txHash => [txHash, "50000000"]));
+
+  const above = hashes.slice(0, 29).flatMap((txHash, index) => [0, 1].map(part => item({ id: `${index}:sac-${part}`, hash: txHash, direction: "received", counterparty: shy })));
+  const { items } = await tipServer({ rows: [shyRow], intents: [shyIntent] }).api.attachOrganizerTips(organizer, [...above, shyTip]);
+  assert.equal(items.at(-1)!.counterparty, null, "the 59th row is still an Anonymous tip");
+});
+
 test("a routed tip whose row is missing is reconciled from its saved review with what reached the organizer", async () => {
   const routedTx = preparedFrom(tipper, "12");
   const intent = { id: intentId, owner_id: owner, wallet_address: tipper, action: "username_send", consumed_at: "2026-12-13T09:59:00Z",

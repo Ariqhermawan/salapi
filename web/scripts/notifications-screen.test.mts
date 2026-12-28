@@ -151,6 +151,12 @@ test("a report on an NGO stays readable while the Vault is hidden, with no link 
   }
 });
 
+test("a wallet page of more than 30 rows (30 transactions, tips are several rows) still shows its notices", () => {
+  const items = Array.from({ length: 48 }, (_, index) => ({ ...activity.items[0], id: `${index}:payment` }));
+  const rendered = text(setup({ activityValue: { ...activity, items } }));
+  assert.match(rendered, /You sent 2\.5 XLM/); assert.doesNotMatch(rendered, /could not be verified/);
+});
+
 test("malformed report or wallet read is not rendered as notification content", () => {
   const badReport = { ...reports, reports: [{ ...reports.reports[0], status: "invented" }] };
   const badActivity = { ...activity, items: [{ ...activity.items[0], asset: { code: "USDC", issuer: "G" + "A".repeat(55), contractId: "C" + "A".repeat(55), decimals: 7, network: "testnet" } }] };

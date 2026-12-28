@@ -202,7 +202,9 @@ function savedTip(row: unknown): SavedTip | null {
 export async function attachOrganizerTips(walletAddress: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string>; unread: boolean }> {
   const withheld = new Set<string>();
   if (isLocalPreview || !supabaseAdminConfigured() || !tipWallet(walletAddress) || !items.length) return { items, withheld, unread: false };
-  const candidates = items.filter(item => !item.context && tipWallet(item.counterparty) && tipHash(item.hash)).slice(0, 30);
+  // Every row of the page: it holds at most 30 transactions, but a tip through the router is three rows of one. Counting
+  // rows here left the oldest tips of a page unread (28 Dec 2026).
+  const candidates = items.filter(item => !item.context && tipWallet(item.counterparty) && tipHash(item.hash));
   if (!candidates.length) return { items, withheld, unread: false };
   const hashes = [...new Set(candidates.map(item => item.hash))];
   const sentTo = [...new Set(candidates.filter(item => item.direction === "sent").map(item => item.counterparty as string))];
