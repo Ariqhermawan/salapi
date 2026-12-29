@@ -245,8 +245,8 @@ function Sheet({ head, causes, start, now, back, visible, onClose, onMove, retur
     : cause.organizer.handle ? `@${cause.organizer.handle}` : `${cause.organizer.wallet.slice(0, 6)}…${cause.organizer.wallet.slice(-4)}`,
     shown: cause.coverSrc && track.current?.children[at]?.querySelector("img")?.currentSrc || undefined, thumbs: (cause.morePhotos?.length ?? 0) + (cause.video ? 1 : 0) });
   // The tapped link lets go of the focus while its page is on the way: a page taken out with the focus still in it is worked out
-  // once more just before it goes (a seventh of a second on a phone).
-  const leave = (event: ReactMouseEvent) => { keep(); if (!event.metaKey && !event.ctrlKey && !event.shiftKey) (document.activeElement as HTMLElement | null)?.blur(); };
+  // once more just before it goes (a seventh of a second on a phone). Pressed with a key (detail 0), the focus stays in the popup.
+  const leave = (event: ReactMouseEvent) => { keep(); if (event.detail && !event.metaKey && !event.ctrlKey && !event.shiftKey) (document.activeElement as HTMLElement | null)?.blur(); };
   // Donate opens Donate, not the cause page on the way to it; a Cause v1 donates on its own page.
   const page = homeCauseHref(cause.id), donate = page.startsWith("/cause/") ? `/donate/${cause.id}` : `${page}?donate=1`;
 

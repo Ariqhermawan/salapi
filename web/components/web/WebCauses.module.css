@@ -70,7 +70,8 @@
 .knob { position: absolute; top: 0; right: 0; left: 0; height: 44px; border-radius: 12px; background: var(--sl-primary-10); transition: transform .55s var(--spring), height .55s var(--spring); }
 
 .list { display: grid; gap: 40px; min-width: 0; }
-/* As the page is first opened, and for a view chosen in it. Come back to, the page stands there at once (RouteMotion). */
+/* As the page is first opened from another one, and for a view chosen in it. Come back to, or loaded by its address, it stands
+   there at once (RouteMotion). */
 :global(.sl-route[data-enter]) .view, .view[data-turned] { animation: viewIn .4s var(--ease) both; }
 @keyframes viewIn { from { opacity: 0; filter: blur(6px); transform: translateY(6px); } }
 .page .state { margin: 48px 0; color: var(--sl-sub); font-size: 15px; text-align: center; }
