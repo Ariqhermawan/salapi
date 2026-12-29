@@ -323,8 +323,8 @@ The demo is the app's own code with **sample data**. Nothing is sent to Stellar,
 | [`/manage/v5-1`](http://localhost:3000/manage/v5-1) | The organizer's side: withdraw, add photos, then claim the fee and tips |
 | [`/send`](http://localhost:3000/send) | Sending to a `@username` |
 
-The list beside the phone also has screens that are closed in the live app, such as Arisan and the Disaster Vault. For
-real Testnet transactions, use the live app or [the links above](#proof-on-stellar).
+The list beside the phone also opens screens that are not in the live app today. For real Testnet transactions, use the
+live app or [the links above](#proof-on-stellar).
 
 ### The contracts
 

@@ -115,6 +115,8 @@ test("README's commands exist, and .env.example names every setting the app read
   const scripts = JSON.parse(read("package.json")).scripts as Record<string, string>;
   const commands = [...read("../README.md").matchAll(/npm run ([\w:-]+)/g)].map(match => match[1]);
   assert.ok(commands.includes("demo"));
+  // Closed in the live app, so the README leaves them out (owner, 22 and 23 December 2026).
+  assert.doesNotMatch(read("../README.md"), /arisan|paluwagan|disaster vault/i);
   for (const name of commands) assert.ok(scripts[name], `README: npm run ${name}`);
   for (const [, file] of read("../README.md").matchAll(/scripts\/([\w-]+\.mts)/g)) assert.ok(read(`scripts/${file}`), file);
 
