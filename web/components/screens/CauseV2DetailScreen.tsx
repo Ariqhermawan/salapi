@@ -56,6 +56,7 @@ import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
+import { noWait } from "@/lib/ui/no-wait";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import PersonLink from "@/components/ui/PersonLink";
 import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
@@ -801,7 +802,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       <p className="sl-powered-by" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, margin: 0, padding: "16px 0 9px", color: "var(--sl-sub)", fontSize: 14 }}>
         {t("Powered by")} {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
-        <img src="/stellar.png" width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
+        <img src="/stellar.png" onLoad={noWait} width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
     </main>
 
     {frame && !barInCard && createPortal(ctaBar, frame)}

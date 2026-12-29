@@ -14,6 +14,7 @@ import { validateMarketPrices } from "@/lib/market-prices";
 import { accountPhotoSrc } from "@/lib/public-account-photo";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
 import { placeLiveTicker, watchLiveTicker } from "@/lib/ui/live-ticker";
+import { noWait } from "@/lib/ui/no-wait";
 import styles from "./HomeDonationTicker.module.css";
 
 /** Prototype `initials`: the first letters of a handle's words, at most two ("@jamal_r" → "JR"). */
@@ -30,7 +31,7 @@ function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: str
     // A same-origin public photo (lib/public-account-photo.ts), sized by the strip's own CSS.
     // eslint-disable-next-line @next/next/no-img-element
     ? <img src={accountPhotoSrc(photoUrl, 32)} alt="" className={styles.face} width={32} height={32} decoding="async" referrerPolicy="no-referrer"
-      onError={() => setFailed(photoUrl)} data-testid="home-donation-ticker-photo" />
+      onLoad={noWait} onError={() => setFailed(photoUrl)} data-testid="home-donation-ticker-photo" />
     : <span className={styles.face} aria-hidden="true">{handle ? initials(handle) : <RiUser3Line size={16} />}</span>;
 }
 

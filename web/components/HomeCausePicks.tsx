@@ -48,6 +48,7 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { donateTabWord, homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
+import { noWait } from "@/lib/ui/no-wait";
 import styles from "./HomeCausePicks.module.css";
 
 /** Each pick's word and icon, here and on Donate's tabs. */
@@ -267,7 +268,7 @@ export function CategoryArt({ name, size = 32, full = false }: { name: string; s
   const thumb = !full && size <= 32;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} srcSet={thumb ? `${src.replace(/\.png$/, "-96.png")} 96w, ${src} 192w` : undefined}
-    sizes={thumb ? `${size}px` : undefined} alt="" width={size} height={size} />;
+    sizes={thumb ? `${size}px` : undefined} onLoad={noWait} alt="" width={size} height={size} />;
 }
 
 export function CategoryPicker({ categories, value, onChange, copy, look = "pill" }: {

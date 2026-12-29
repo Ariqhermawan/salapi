@@ -8,6 +8,7 @@ import { useT } from "@/components/I18nProvider";
 import { formatCauseDate } from "@/lib/cause-date";
 import type { FeaturedDisaster } from "@/lib/featured-disaster";
 import MediaImg from "@/components/ui/MediaImg";
+import { noWait } from "@/lib/ui/no-wait";
 import { VAULT_HIDDEN } from "@/lib/vault-key";
 import styles from "./DisasterShowcase.module.css";
 
@@ -27,7 +28,7 @@ export function IllustrationChip({ copy, label = "Illustration · Testnet", clas
 export function NewsMark({ news, size = 20 }: { news: ShowcaseNews; size?: number }) {
   // The publisher's own favicon (owner, 17 Dec 2026: the source should look credible), on white so a dark logo reads in Dark.
   // eslint-disable-next-line @next/next/no-img-element -- a 64 px logo from this origin, drawn as is
-  if (news.logo) return <img className={styles.markLogo} src={news.logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+  if (news.logo) return <img className={styles.markLogo} src={news.logo} onLoad={noWait} alt="" width={size} height={size} style={{ width: size, height: size }} />;
   // <b>, not <span>: the rows it sits in lay out their spans as text columns.
   return <b className={styles.mark} style={{ width: size, height: size, background: news.tone, fontSize: news.mark.length > 2 ? size * 0.36 : size * 0.48 }}
     aria-hidden="true">{news.mark}</b>;
@@ -36,7 +37,7 @@ export function NewsMark({ news, size = 20 }: { news: ShowcaseNews; size?: numbe
 export function AidGroupLogo({ slug, size }: { slug: AidGroupSlug; size: number }) {
   // A real group's own logo, shown as an illustration only; the files are in /public/aid-groups.
   // eslint-disable-next-line @next/next/no-img-element -- a 160 px logo from this origin, drawn as is
-  return <img className={styles.logo} src={AID_GROUPS[slug].logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+  return <img className={styles.logo} src={AID_GROUPS[slug].logo} onLoad={noWait} alt="" width={size} height={size} style={{ width: size, height: size }} />;
 }
 
 /** The disaster's clip as its banner: muted, looping and inline, as X and TikTok play a feed video, with a sound
@@ -78,7 +79,7 @@ export function ShowcaseNewsCard({ showcase, href, open, copy }: {
   const news = showcase.news[0];
   return <article className={styles.newsCard}>
     {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
-    <img src={showcase.photos[0].src} alt={copy(showcase.photos[0].alt)} />
+    <img src={showcase.photos[0].src} onLoad={noWait} alt={copy(showcase.photos[0].alt)} />
     <div>
       <p className={styles.source}><NewsMark news={news} size={16} /><strong>{news.outlet}</strong> · <NewsDay day={news.date} /></p>
       <a className={styles.headline} href={news.url} target="_blank" rel="noopener noreferrer">
@@ -227,12 +228,12 @@ export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
       onOpen?.(at - 1);
     }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
-      <img src={photo.src} alt={copy(photo.alt)} draggable={false} />
+      <img src={photo.src} onLoad={noWait} alt={copy(photo.alt)} draggable={false} />
     </button> : <ShowcaseVideo showcase={showcase} copy={copy} />}
     {onOpen ? <div className={styles.heroBar}>{chips}<div className={styles.heroThumbs} role="group" aria-label={copy("Photos · {n}").replace("{n}", String(total))}>
       <button type="button" aria-current={at === 0 || undefined} aria-label={copy("Video")} onClick={() => setAt(0)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the clip's poster from this origin */}
-        <img src={showcase.video.poster} alt="" /><RiPlayFill size={14} aria-hidden="true" />
+        <img src={showcase.video.poster} onLoad={noWait} alt="" /><RiPlayFill size={14} aria-hidden="true" />
       </button>
       {showcase.photos.map((item, index) => <button key={item.src} type="button" aria-current={at === index + 1 || undefined}
         aria-label={copy(item.alt)} onClick={() => setAt(index + 1)}>

@@ -39,6 +39,7 @@ import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/
 import type { ForYouPick, ForYouReason } from "@/lib/for-you";
 import { rememberPickChoice, usePrefersGeneralPicks } from "@/lib/ui/causes-pick-choice";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
+import { noWait } from "@/lib/ui/no-wait";
 import styles from "./PrototypeCausesScreen.module.css";
 
 /** Saved causes in the web version (components/web/WebSavedCauses): loaded only for it, drawn by the server with the page. */
@@ -163,7 +164,7 @@ function CardImage({ src, sizes, live, first = false }: { src: string; sizes: st
   // A picture drawn as given keeps the address Home's card asks for (MediaImg): next/image adds the deployment's number
   // to a file of ours, and a phone that came from Home fetched the disaster photo a second time.
   // eslint-disable-next-line @next/next/no-img-element
-  if (!optimize) return <img src={src} alt="" loading={first ? "eager" : "lazy"} decoding="async" fetchPriority={priority} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />;
+  if (!optimize) return <img src={src} alt="" loading={first ? "eager" : "lazy"} decoding="async" fetchPriority={priority} onLoad={noWait} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />;
   return <Image src={src} fill sizes={sizes} alt="" loading={first ? "eager" : undefined} fetchPriority={priority}
     onError={live ? () => setFailed(true) : undefined} />;
 }
