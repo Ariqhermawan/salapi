@@ -142,7 +142,9 @@ test("screen changes slide forward into deeper screens, back out of them, and fa
   const route = read("../components/RouteMotion.tsx");
   assert.match(route, /useRef<Motion>\(\{ last: pathname, key: pathname \}\)/, "nothing animates on a direct load");
   // Donate's Thank you opens in place after Confirm: the announced path keeps the mounted screen (same key, no slide).
-  assert.match(route, /if \(inPlacePath !== pathname\) \{ motion\.enter = routeEnter\(motion\.last, pathname\); motion\.key = pathname; \}/);
+  assert.match(route, /if \(inPlacePath !== pathname\) \{\s+motion\.change = routeEnter\(motion\.last, pathname\);[^}]+motion\.key = pathname;\s+\}/);
+  // Ariq, 29 Dec 2026: on a computer the cards come in on a page's first visit only; the page change itself always plays.
+  assert.match(route, /motion\.enter = web && shown\.has\(pathname\) && typeof document\.startViewTransition === "function" \? undefined : motion\.change;/);
   // null, as Next documents: passing Next's own state (__NA) would skip the usePathname sync.
   assert.match(route, /window\.history\.replaceState\(null, "", url\)/);
 });

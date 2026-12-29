@@ -5,7 +5,12 @@ import { usePathname } from "next/navigation";
 import { useWebView } from "@/components/WebView";
 import { routeEnter } from "@/lib/ui/app-tabs";
 
-type Motion = { last: string; key: string; enter?: "forward" | "back" | "fade" };
+/** `change` is how the page changes; `enter` also brings its cards in (globals.css [data-enter]). */
+type Enter = "forward" | "back" | "fade";
+type Motion = { last: string; key: string; enter?: Enter; change?: Enter };
+
+/** The pages this tab has shown since the app opened. */
+const shown = new Set<string>();
 
 // The one path an in-place address change is about to show (see replaceInPlace).
 let inPlacePath: string | null = null;
@@ -65,10 +70,17 @@ export function markEntering(root: HTMLElement) {
   rise(marks);
 }
 
-/** A new path gets a new screen and its direction, unless replaceInPlace announced it. */
-function follow(motion: Motion, pathname: string) {
+/** A new path gets a new screen and its direction, unless replaceInPlace announced it. On a computer the cards come in only
+ *  the first time a page is opened: come back to, it stands there as the page before it fades (Ariq, 29 Dec 2026: that page
+ *  was gone after 160 ms and the cards took up to 1.1 s to come in, so every return showed an empty window). Without view
+ *  transitions (off a computer too, components/WebView.tsx) the screen keeps its entry. */
+function follow(motion: Motion, pathname: string, web: boolean) {
   if (motion.last === pathname) return;
-  if (inPlacePath !== pathname) { motion.enter = routeEnter(motion.last, pathname); motion.key = pathname; }
+  if (inPlacePath !== pathname) {
+    motion.change = routeEnter(motion.last, pathname);
+    motion.enter = web && shown.has(pathname) && typeof document.startViewTransition === "function" ? undefined : motion.change;
+    motion.key = pathname;
+  }
   inPlacePath = null;
   motion.last = pathname;
 }
@@ -79,9 +91,12 @@ export default function RouteMotion({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const motion = useRef<Motion>({ last: pathname, key: pathname });
   const screen = useRef<HTMLDivElement>(null);
+  // The cookie decides, as on the server, so the tree below has one shape from the first render.
+  const web = useWebView();
   // Read during render, like the source, so the new screen mounts with its direction already set.
   // eslint-disable-next-line react-hooks/refs
-  follow(motion.current, pathname);
+  follow(motion.current, pathname, web);
+  useLayoutEffect(() => { shown.add(pathname); }, [pathname]);
   // Once per entering screen, before its first paint, so its cards and rows start where they rise from (an in-place
   // address change keeps the screen, and what it shows stays still).
   const marked = useRef<string | null>(null);
@@ -99,14 +114,12 @@ export default function RouteMotion({ children }: { children: ReactNode }) {
   });
   // The web version (owner, 17 Dec 2026: "jeda yg terlihat seperti website murahan"): the screen that leaves fades out
   // while the next one fades in over it, as one view transition of the browser (React's <ViewTransition>, which Next
-  // starts for each navigation), instead of the old screen vanishing and the new one fading in from nothing. The cookie
-  // decides, as on the server, so the tree has one shape from the first render; the phone app never mounts it (React
-  // starts a view transition for every mounted boundary, even one set to "none"). Off a computer, and with reduced
-  // motion, CSS turns it off (app/globals.css).
-  const web = useWebView();
+  // starts for each navigation), instead of the old screen vanishing and the new one fading in from nothing. The phone app
+  // never mounts it (React starts a view transition for every mounted boundary, even one set to "none"). Off a computer,
+  // and with reduced motion, CSS turns it off (app/globals.css).
   // eslint-disable-next-line react-hooks/refs
   const route = <div key={motion.current.key} ref={screen} className="sl-state-enter sl-route" data-enter={motion.current.enter}>{children}</div>;
   if (!web) return route;
   // eslint-disable-next-line react-hooks/refs
-  return <ViewTransition key={motion.current.key} enter={`sl-page-${motion.current.enter ?? "fade"}`} exit="sl-page-out" default="none">{route}</ViewTransition>;
+  return <ViewTransition key={motion.current.key} enter={`sl-page-${motion.current.change ?? "fade"}`} exit="sl-page-out" default="none">{route}</ViewTransition>;
 }
