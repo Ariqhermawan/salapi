@@ -64,20 +64,23 @@ test("the first tap on Donate shows its causes from its first frame: Home had re
 
 // 30 Dec 2026: on a phone slowed down four times Donate took about 0.7 s to stand. Its first frame holds what the window shows and no
 // more: the rest was drawn with it, every figure as ten digits for each of its own, and the page's code was put in twice.
-test("Donate's first frame holds what the window shows, and the rest is there right after, below it", async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+// A tall phone and an upright tablet show more: there a row that came later would come into view (review, 30 Dec 2026).
+for (const { width, height, rows, picks } of [{ width: 390, height: 844, rows: 1, picks: 2 }, { width: 440, height: 956, rows: 2, picks: 2 }, { width: 1024, height: 1366, rows: 3, picks: 4 }])
+test(`Donate's first frame holds what a ${width} x ${height} window shows, and the rest is there right after, below it`, async ({ page, baseURL }) => {
+  await page.setViewportSize({ width, height });
   const settled = untilSettled(page);
   await open(page, baseURL!);
   await page.goto("/app");
   await awake(tab(page, "/causes"));
   await settled(page, 3_000);
-  const seen = await page.evaluate(() => new Promise<Record<string, unknown>[]>(done => {
+  const seen = await page.evaluate(drawnFirst => new Promise<Record<string, unknown>[]>(done => {
     const look = () => {
       const main = document.getElementById("app-content")!, rows = [...main.querySelectorAll("[data-category-row]")];
       const files = [...document.querySelectorAll<HTMLScriptElement>("script[src]")].map(script => script.src);
-      return { rows: rows.length, rolling: document.querySelectorAll("number-flow-react").length, figures: main.querySelectorAll('[role="img"][aria-label^="$"]').length,
-        codeTwice: files.length - new Set(files).size, below: rows.length > 1 ? rows[1].parentElement!.getBoundingClientRect().top >= innerHeight : null,
-        first: rows[0]?.getBoundingClientRect().top };
+      const bare = [...main.querySelectorAll('[class*="photo"]:empty')], inSight = (box: DOMRect) => box.top < innerHeight && box.left < innerWidth;
+      return { rows: rows.length, picks: main.querySelectorAll('[role="tabpanel"] li').length, noPhoto: bare.filter(photo => inSight(photo.getBoundingClientRect())).length,
+        rolling: document.querySelectorAll("number-flow-react").length, figures: main.querySelectorAll('[role="img"][aria-label^="$"]').length,
+        codeTwice: files.length - new Set(files).size, below: rows.length > drawnFirst ? rows[drawnFirst].parentElement!.getBoundingClientRect().top >= innerHeight : null };
     };
     const frames: Record<string, unknown>[] = [];
     // React puts the whole page in at once: this is its first frame, before anything else can be added to it.
@@ -89,11 +92,11 @@ test("Donate's first frame holds what the window shows, and the rest is there ri
       rest();
     }).observe(document.getElementById("app-content")!, { childList: true, subtree: true });
     document.querySelector<HTMLElement>('.sl-tabbar a[href="/causes"]')!.click();
-  }));
+  }), rows);
   const [first, whole] = seen;
-  expect({ rows: first.rows, rolling: first.rolling, codeTwice: first.codeTwice }).toEqual({ rows: 1, rolling: 0, codeTwice: 0 });
+  expect({ rows: first.rows, picks: first.picks, noPhoto: first.noPhoto, rolling: first.rolling, codeTwice: first.codeTwice }).toEqual({ rows, picks, noPhoto: 0, rolling: 0, codeTwice: 0 });
   expect(first.figures).toBeGreaterThan(0);
-  expect({ rows: whole.rows, rolling: whole.rolling, below: whole.below }).toEqual({ rows: 4, rolling: 0, below: true });
+  expect({ rows: whole.rows, picks: whole.picks, rolling: whole.rolling, below: whole.below }).toEqual({ rows: 4, picks: 4, rolling: 0, below: true });
 });
 
 test("a tab comes back at the place it was left, and a tap on the open one goes to its top", async ({ page, baseURL }) => {
