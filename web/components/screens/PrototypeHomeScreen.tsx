@@ -30,7 +30,7 @@ import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
-import MoneyFlow from "@/components/ui/MoneyFlow";
+import CardMoney from "@/components/ui/CardMoney";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import HomeAccountButton from "@/components/HomeAccountButton";
@@ -529,8 +529,8 @@ function UsdcFirstBalance({ units, xlmAvailable, feeLow, currency, prices, price
   return <>
     <div className={styles.balanceAmount} data-usdc-units={units.toString()}>
       <strong data-home-balance data-balance-currency={currency} data-balance-asset="USDC" aria-live="polite">
-        {/* The kept balance rolls to the fresh one (MoneyFlow, owner decisions 10 Dec 2026); a new currency starts still. */}
-        {display !== null ? <MoneyFlow key={currency} value={display} /> : pricesLoading ? entry("Loading price…") : entry("Market price unavailable")}
+        {/* The kept balance rolls to the fresh one (CardMoney, owner decisions 10 Dec 2026); a new currency starts still. */}
+        {display !== null ? <CardMoney key={currency} value={display} /> : pricesLoading ? entry("Loading price…") : entry("Market price unavailable")}
       </strong>
       <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={onCurrency}>
         {currency}<RiArrowDownSLine size={18} aria-hidden="true" />

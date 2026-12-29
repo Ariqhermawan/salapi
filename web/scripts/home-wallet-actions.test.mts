@@ -76,8 +76,8 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
-      if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
+      // The balance figure rolls through CardMoney (@number-flow/react); here it is its plain text.
+      if (name === "@/components/ui/CardMoney") return { default: function CardMoney({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
       if (name === "@/components/HomeLanguageMenu") return { default: () => null };
       if (name === "@/components/HomeTour") return { default: () => null };

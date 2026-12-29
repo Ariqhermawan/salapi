@@ -105,8 +105,8 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
-      if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
+      // The balance figure rolls through CardMoney (@number-flow/react); here it is its plain text.
+      if (name === "@/components/ui/CardMoney") return { default: function CardMoney({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
       if (name === "@/components/HomeLanguageMenu") return { default: () => null };
       if (name === "@/components/HomeTour") return { default: () => null };
@@ -217,8 +217,8 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "./PrototypeHomeScreen.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       if (name === "@/lib/arisan-availability") return arisanAvailability(true);
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
-      // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
-      if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
+      // The balance figure rolls through CardMoney (@number-flow/react); here it is its plain text.
+      if (name === "@/components/ui/CardMoney") return { default: function CardMoney({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
       if (name === "@/components/HomeLanguageMenu") return { default: () => null };
       if (name === "@/components/HomeTour") return { default: () => null };
@@ -249,8 +249,8 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
 }
 
 /** Child components the interactive renderer draws in place, because the card's own figures live in them (PR-12, and the
- *  balance's MoneyFlow since 10 Dec 2026). */
-const DRAWN_IN_PLACE = new Set(["UsdcFirstBalance", "MoneyFlow"]);
+ *  balance's CardMoney since 10 Dec 2026). */
+const DRAWN_IN_PLACE = new Set(["UsdcFirstBalance", "CardMoney"]);
 
 function nodes(root: unknown): ElementNode[] {
   if (!root || typeof root !== "object") return [];

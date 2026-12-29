@@ -19,6 +19,7 @@ import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
+import CardMoney from "@/components/ui/CardMoney";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import CauseCollage from "@/components/ui/CauseCollage";
 import { COLLAGE_MAX } from "@/lib/cause-collage";
@@ -124,18 +125,19 @@ export function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: 
   if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
   const text = raisedText(cause);
   const figure = usdcAsDollars(text) || text;
-  // The featured card rolls its raised figure with its share (MoneyFlow); a small card's ellipsis line keeps it as text,
-  // since one NumberFlow box cannot be cut short with "…".
-  return <>{flow ? <MoneyFlow value={figure} /> : figure}
+  // A card rolls its raised figure to a new total (CardMoney); a small card's ellipsis line keeps it as text, since one
+  // NumberFlow box cannot be cut short with "…".
+  return <>{flow ? <CardMoney value={figure} /> : figure}
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
 /** False until the page has come in (globals.css sl-enter-forward and its cards, RouteMotion): the photos past the first screen wait
  *  for that. Drawn with the tap they were a quarter of a second in which the phone answered nothing (owner, 28 Dec 2026). */
 const Landed = createContext(true);
-const LANDED_MS = 600;
-/** The category rows that can be in sight as the page comes in; the others are drawn once it has. */
-const FIRST_ROWS = 2;
+const LANDED_MS = 450;
+/** The cards of a strip that can be in sight as the page comes in: a row's card and its gap take 256 px, a pick's more. The
+ *  rows and cards past the window are drawn once it has (30 Dec 2026: they were five of the eight cards a phone drew first). */
+const cardsInSight = () => Math.ceil((window.innerWidth - 16) / 256);
 const noSubscription = () => () => undefined;
 
 function CausePhoto({ cause, width = "180px", live, first = false, far = false }: { cause: PrototypeCause; width?: string; live: boolean; first?: boolean;
@@ -411,8 +413,8 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
   </div>;
 }
 
-function DonatePicks({ picks, kind, onKind, ...save }: {
-  picks: PickList[]; kind: string; onKind: (kind: PickList["kind"]) => void;
+function DonatePicks({ picks, kind, onKind, cards, ...save }: {
+  picks: PickList[]; kind: string; onKind: (kind: PickList["kind"]) => void; cards?: number;
 } & SaveProps) {
   const { locale } = useT();
   const id = useId();
@@ -463,7 +465,7 @@ function DonatePicks({ picks, kind, onKind, ...save }: {
         <p className={styles.pickRule} data-kind={current.kind}><Icon size={16} aria-hidden="true" /><span>{webCausesCopy(locale, rule)}</span>
           <span>{homeCount(locale, current.causes.length, "{count} cause", "{count} causes")}</span></p>
         <SwipeStrip key={current.causes.map(cause => cause.id).join(",")} size="pick">
-          {current.causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} {...save} group={group}
+          {current.causes.slice(0, cards).map((cause, index) => <DonateCard key={cause.id} cause={cause} {...save} group={group}
             far={index > 1} width={current.causes.length > 1 ? "312px" : undefined} reason={current.reasons?.get(cause.id)} first={index === 0} />)}
         </SwipeStrip>
       </div>
@@ -471,8 +473,8 @@ function DonatePicks({ picks, kind, onKind, ...save }: {
   </section>;
 }
 
-function CategoryRow({ category, causes, restore, far, onSeeAll, ...save }: SaveProps & {
-  category: string; causes: PrototypeCause[]; restore?: number; far: boolean; onSeeAll: () => void;
+function CategoryRow({ category, causes, restore, far, cards, onSeeAll, ...save }: SaveProps & {
+  category: string; causes: PrototypeCause[]; restore?: number; far: boolean; cards?: number; onSeeAll: () => void;
 }) {
   const { locale } = useT();
   const ref = useRef<HTMLUListElement>(null);
@@ -490,7 +492,7 @@ function CategoryRow({ category, causes, restore, far, onSeeAll, ...save }: Save
       </Link>
     </header>
     <SwipeStrip list={ref} size="row" data-category-row={category} aria-label={name}>
-      {causes.map((cause, index) => <DonateCard key={cause.id} cause={cause} row far={far || index > 1} group={categoryGroup(locale, category, causes)} {...save} />)}
+      {causes.slice(0, cards).map((cause, index) => <DonateCard key={cause.id} cause={cause} row far={far || index > 1} group={categoryGroup(locale, category, causes)} {...save} />)}
     </SwipeStrip>
   </section>;
 }
@@ -526,7 +528,10 @@ export function CatalogSkeleton({ part, label }: { part: "picks" | "rows" | "lis
 type ScrollSpot = { top: number; strips: Map<string, number> };
 const scrollSpots = new Map<string, ScrollSpot>();
 const navigationKey = () => getNavigationEntrySnapshot().split(":")[0];
-const noNavigationKey = () => "";
+/** The place kept under this history entry. The screen listens to it, not to the entry's id: a tab opens under a new id, and
+ *  hearing of it had every card drawn a second time while the page came in (30 Dec 2026). */
+const scrollSpot = () => scrollSpots.get(navigationKey());
+const noScrollSpot = () => undefined;
 
 /** Prototype `EmptyState`: a page-level one has its gray drawing and sits in the middle of the room left;
  *  one inside a card (`card`) has no drawing. At most one way out, a lighter link under it. */
@@ -634,7 +639,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const pathname = usePathname();
   const router = useRouter();
   const goBack = useGoBack(categorySlugParam ? "/causes" : "/you");
-  const key = useSyncExternalStore(subscribeNavigationViewState, navigationKey, noNavigationKey);
+  const keptSpot = useSyncExternalStore(subscribeNavigationViewState, scrollSpot, noScrollSpot);
   const main = useRef<HTMLDivElement>(null);
   const savedOnly = initialSavedOnly || params.get("saved") === "1";
   const peek = useRef<OpenPeek>(null);
@@ -679,7 +684,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const prefersGeneral = usePrefersGeneralPicks();
   const firstPick = picks[0]?.kind === "foryou" && !prefersGeneral ? "foryou" : "trending";
   const rows = !savedOnly && !showGrid ? browseCauseRows(shown, categories) : [];
-  const spot = !savedOnly && !categorySlugParam && key ? scrollSpots.get(key) : undefined;
+  const spot = !savedOnly && !categorySlugParam ? keptSpot : undefined;
   const savedReady = savedCauseList.status === "ready";
   // A page the server drew keeps every row it came with, and its photos further down come once it answers taps.
   const [tapped] = useState(useSyncExternalStore(noSubscription, () => true, () => false));
@@ -689,6 +694,9 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     const timer = setTimeout(() => startTransition(() => setLanded(true)), LANDED_MS);
     return () => clearTimeout(timer);
   }, [landed]);
+  const cards = landed || !tapped ? undefined : cardsInSight();
+  // Under the picks a second row starts below the window, on a phone and on a tablet.
+  const firstRows = picks.length ? 1 : 2;
 
   function updateParams(updates: Record<string, string | null>) {
     const next = new URLSearchParams(window.location.search);
@@ -701,7 +709,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   }
 
   function keepSpot() {
-    const scroller = main.current?.closest<HTMLElement>("#app-content");
+    const scroller = main.current?.closest<HTMLElement>("#app-content"), key = navigationKey();
     if (!scroller || !key) return;
     const strips = new Map(Array.from(main.current?.querySelectorAll<HTMLElement>("[data-category-row]") ?? [],
       row => [row.dataset.categoryRow ?? "", row.scrollLeft] as const));
@@ -759,7 +767,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
       ? <CatalogSkeleton part={savedOnly ? "saved" : "list"} label={copy("Loading Testnet causes…")} />
       : <CatalogSkeleton part="picks" label={copy("Loading Testnet causes…")} />)}
     {picksPending ? <CatalogSkeleton part="picks" label={copy("Loading Testnet causes…")} />
-      : picks.length > 0 && <DonatePicks picks={picks} kind={params.get("pick") ?? firstPick} {...save}
+      : picks.length > 0 && <DonatePicks picks={picks} kind={params.get("pick") ?? firstPick} cards={cards} {...save}
       onKind={next => {
         // With For you first, Trending goes in the URL too, so it holds where the choice cannot be kept.
         const personal = picks[0]?.kind === "foryou";
@@ -774,7 +782,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     </header>}
     {loading && !savedOnly && !showGrid && !categorySlugParam && <CatalogSkeleton part="rows" />}
     {ready && !categorySlugParam && rows.length > 0 && <div className={styles.rows}>
-      {rows.slice(0, landed || !tapped ? undefined : FIRST_ROWS).map((row, index) => <CategoryRow key={row.category} {...row} {...save} far={index > (picks.length ? 0 : 1)} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
+      {rows.slice(0, cards && firstRows).map((row, index) => <CategoryRow key={row.category} {...row} {...save} cards={cards} far={index >= firstRows} onSeeAll={keepSpot} restore={spot?.strips.get(row.category)} />)}
     </div>}
     {ready && !savedOnly && showGrid && shown.length > 0 && (!categorySlugParam || pageCategory) &&
       // The cards on screen as Causes is opened follow one another in (RouteMotion, owner 10 Dec 2026); a page read later stays still.

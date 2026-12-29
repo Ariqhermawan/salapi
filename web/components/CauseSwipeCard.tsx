@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
-import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import { CardMoneyLine } from "@/components/ui/CardMoney";
+import { MONEY_SLOT } from "@/components/ui/MoneyFlow";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
@@ -58,7 +59,7 @@ export default function CauseSwipeCard({ photo, organizer, photoUrl, place, tag,
     </span>}
     <span className={styles.money}>
       <span>{raised === null ? VALUE_UNAVAILABLE[locale] : <><b>{raised}</b> {causesCopy(locale, "raised")}</>}</span>
-      {toGo !== null ? <span className={styles.toGo}><MoneyLine line={webCausesCopy(locale, "{amount} to go", { amount: MONEY_SLOT })} value={toGo} /></span>
+      {toGo !== null ? <span className={styles.toGo}><CardMoneyLine line={webCausesCopy(locale, "{amount} to go", { amount: MONEY_SLOT })} value={toGo} /></span>
         : goalMet ? <span>{causesCopy(locale, "Goal met, still open")}</span> : goalText && <span>{causesCopy(locale, raised === null ? "Goal {goal}" : "of {goal}").replace("{goal}", () => goalText)}</span>}
     </span>
     {children}

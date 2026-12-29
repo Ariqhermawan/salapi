@@ -156,7 +156,7 @@ test("the strip goes on from where it would be: leaving Home and coming back nev
 });
 
 test("the strip is placed through its running slide before the first paint, again for other donations or another loop time", () => {
-  assert.match(read("../components/HomeDonationTicker.tsx"), /useLayoutEffect\(\(\) => \{\s*if \(track\.current && seconds !== null\) placeLiveTicker\(track\.current, seconds\);\s*\}, \[seconds, shown\]\);/);
+  assert.match(read("../components/HomeDonationTicker.tsx"), /useLayoutEffect\(\(\) => \{\s*if \(!track\.current \|\| seconds === null\) return;\s*const left = placeLiveTicker\(track\.current, seconds\);[^}]*\}, \[seconds, shown\]\);/);
   const source = read("../lib/ui/live-ticker.ts");
   assert.match(source, /track\.getAnimations\(\)\[0\]/);
   assert.match(source, /slide\.currentTime = placed\.position \/ \(pass \/ seconds\) \* 1000;/);
@@ -210,7 +210,7 @@ test("the strip measures half its doubled track now and again on every resize, a
   assert.deepEqual(once, [20]);
   // The component measures before paint, again for other donations or another language, and keeps no count-based time.
   const source = read("../components/HomeDonationTicker.tsx");
-  assert.match(source, /useLayoutEffect\(\(\) => \{\s*const element = track\.current;\s*if \(!element\) return;\s*return watchLiveTicker\(element, setSeconds\);\s*\}, \[shown, locale\]\);/);
+  assert.match(source, /useLayoutEffect\(\(\) => \{\s*const element = track\.current;\s*if \(!element\) return;\s*return watchLiveTicker\(element, measured => \{ [^}]*\}; setSeconds\(measured\); \}\);\s*\}, \[shown, locale\]\);/);
   assert.match(source, /<div ref=\{track\} className=\{styles\.track\} style=\{style\} data-live-track="">/);
   assert.doesNotMatch(source, /items\.length \* 4|Math\.max\(12,/);
 });

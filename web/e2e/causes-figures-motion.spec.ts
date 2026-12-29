@@ -57,7 +57,7 @@ test("a Causes card's raised figure rolls and its bar slides when the read behin
   // First visit: the cards appear with their figures where they are; nothing rolls or slides.
   await page.goto("/causes");
   const main = page.locator("#app-content");
-  await expect(main.locator('number-flow-react[aria-label="5.00 XLM"]').first()).toBeVisible();
+  await expect(main.getByRole("img", { name: "5.00 XLM", exact: true }).first()).toBeVisible();
   await expect(main.getByRole("img", { name: "50% of goal", exact: true }).first()).toBeVisible();
   await page.waitForTimeout(800);
   expect(await moves(page)).toEqual([]);
@@ -71,7 +71,7 @@ test("a Causes card's raised figure rolls and its bar slides when the read behin
   held = new Promise(done => { release = done; });
   await tabs.getByRole("link", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
-  await expect(main.locator('number-flow-react[aria-label="5.00 XLM"]').first()).toBeVisible();
+  await expect(main.getByRole("img", { name: "5.00 XLM", exact: true }).first()).toBeVisible();
   await page.waitForTimeout(600);
   expect(await moves(page)).toEqual([]);
 

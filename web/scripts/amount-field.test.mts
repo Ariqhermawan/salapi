@@ -5,6 +5,7 @@ import { formatToData } from "number-flow/lite";
 import { moneyFlowParts } from "../lib/ui/money-flow.ts";
 import { formatUsdcList } from "../lib/usdc-money.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -54,7 +55,7 @@ test("the deferred caret move never collapses a selection, so typing over a sele
 // Owner, 10 Dec 2026 (decision 11 and §3 "only real changes"): money figures that change while the user watches roll
 // with @number-flow/react, through one wrapper, MoneyFlow, in place of the source Money roll (PR #322).
 test("Home's USDC balance, a cause's raised figure and the amount card roll through MoneyFlow", () => {
-  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /display !== null \? <MoneyFlow key=\{currency\} value=\{display\} \/>/);
+  assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /display !== null \? <CardMoney key=\{currency\} value=\{display\} \/>/);
   assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /raisedFigure \? <>\{usdcCause \? "" : "≈ "\}<MoneyFlow value=\{raisedFigure\} \/> USDC<\/>/);
   // The figure keeps the raised line's own size and colour: only the trailing "raised" word is the small grey label.
   const causeCss = read("../components/cause/CauseSource.module.css");
@@ -78,6 +79,28 @@ test("Home's USDC balance, a cause's raised figure and the amount card roll thro
   assert.equal(JSON.parse(read("../package.json")).dependencies["@number-flow/react"], "0.6.2");
 });
 
+// 30 Dec 2026: on the screens the tab bar opens a figure is text until it changes. MoneyFlow's 0 to 9 for every digit were three
+// quarters of what a phone drew before Donate could come in, and none of them moves on first sight.
+test("a card's figure and Home's balance stand as text, and roll from what they said once it changes", () => {
+  const React = { state: [] as unknown[], at: 0, effects: [] as (() => void)[] };
+  const { default: CardMoney, CardMoneyLine } = appRequire({ stubs: {
+    react: { useState: (first: unknown) => { const n = React.at++; if (!(n in React.state)) React.state[n] = first; return [React.state[n], (next: unknown) => { React.state[n] = next; }]; },
+      useEffect: (effect: () => void) => { React.effects.push(effect); } },
+    "@/components/ui/MoneyFlow": { default: "MoneyFlow", MONEY_SLOT: "#" } } })<{ default: (props: { value: string }) => Drawn; CardMoneyLine: (props: { line: string; value: string }) => Drawn }>("@/components/ui/CardMoney");
+  type Drawn = { type: unknown; props: Record<string, unknown> };
+  const draw = (value: string) => { React.at = 0; React.effects = []; const drawn = CardMoney({ value }), effects = React.effects; effects.forEach(effect => effect()); return drawn; };
+  for (const time of ["first", "again"]) {
+    const still = draw("$467.46");
+    assert.deepEqual([still.type, still.props.role, still.props["aria-label"], still.props.children], ["span", "img", "$467.46", "$467.46"], time);
+  }
+  assert.deepEqual([draw("$500.00")].map(drawn => [drawn.type, drawn.props.value]), [["MoneyFlow", "$467.46"]], "it starts from the figure that was there");
+  assert.deepEqual([draw("$500.00")].map(drawn => [drawn.type, drawn.props.value]), [["MoneyFlow", "$500.00"]], "and rolls to the new one");
+  assert.deepEqual([draw("$467.46")].map(drawn => [drawn.type, drawn.props.value]), [["MoneyFlow", "$467.46"]], "back to the first one it rolls as well");
+  const line = CardMoneyLine({ line: "lagi # menuju target", value: "$1.00" }).props.children as [string, Drawn, string];
+  assert.deepEqual([line[0], line[1].type, line[1].props.value, line[2]], ["lagi ", CardMoney, "$1.00", " menuju target"]);
+  assert.equal(CardMoneyLine({ line: "Goal met", value: "$1.00" }).props.children, "Goal met", "a line with no slot stays as it is");
+});
+
 // The rest of the figures that change while they are watched (owner, 10 Dec 2026: only real changes move): the Vault
 // pool (source Vault44 `<Money id="vault">`) and a featured Causes card's raised figure and share of its goal roll,
 // and the cause bars slide as the source ProgressFill does (translate, 500 ms), never from 0: a first value is drawn
@@ -87,7 +110,7 @@ test("the Vault pool, a featured Causes card's raised figure and share, and the 
   // Row H: the USDC pool carries the USDC mark beside its figure.
   assert.match(vault, /\{usdc \? <><img className=\{vault\.usdcMark\} src="\/home-money\/usdc\.svg" alt="" width=\{26\} height=\{26\} \/><MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/><\/>\s+: marketEstimate \? <>≈ <MoneyFlow key=\{currency\} value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
   const causes = read("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(causes, /return <>\{flow \? <MoneyFlow value=\{figure\} \/> : figure\}/);
+  assert.match(causes, /return <>\{flow \? <CardMoney value=\{figure\} \/> : figure\}/);
   assert.match(causes, /<b><Raised cause=\{cause\} flow \/><\/b>/);
   // The bar's label already says the share to assistive tech, so the rolling copy is hidden from it (as on Home).
   assert.match(causes, /\{target && <strong aria-hidden="true"><MoneyFlow value=\{`\$\{percent\(cause\)\}%`\} \/><\/strong>\}/);

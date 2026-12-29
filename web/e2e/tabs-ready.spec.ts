@@ -62,6 +62,40 @@ test("the first tap on Donate shows its causes from its first frame: Home had re
   expect(donate.filter(frame => frame.grey > 0 || frame.cards === 0)).toEqual([]);
 });
 
+// 30 Dec 2026: on a phone slowed down four times Donate took about 0.7 s to stand. Its first frame holds what the window shows and no
+// more: the rest was drawn with it, every figure as ten digits for each of its own, and the page's code was put in twice.
+test("Donate's first frame holds what the window shows, and the rest is there right after, below it", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const settled = untilSettled(page);
+  await open(page, baseURL!);
+  await page.goto("/app");
+  await awake(tab(page, "/causes"));
+  await settled(page, 3_000);
+  const seen = await page.evaluate(() => new Promise<Record<string, unknown>[]>(done => {
+    const look = () => {
+      const main = document.getElementById("app-content")!, rows = [...main.querySelectorAll("[data-category-row]")];
+      const files = [...document.querySelectorAll<HTMLScriptElement>("script[src]")].map(script => script.src);
+      return { rows: rows.length, rolling: document.querySelectorAll("number-flow-react").length, figures: main.querySelectorAll('[role="img"][aria-label^="$"]').length,
+        codeTwice: files.length - new Set(files).size, below: rows.length > 1 ? rows[1].parentElement!.getBoundingClientRect().top >= innerHeight : null,
+        first: rows[0]?.getBoundingClientRect().top };
+    };
+    const frames: Record<string, unknown>[] = [];
+    // React puts the whole page in at once: this is its first frame, before anything else can be added to it.
+    new MutationObserver((_, watcher) => {
+      if (!document.querySelector("#app-content [data-category-row]")) return;
+      watcher.disconnect();
+      frames.push(look());
+      const rest = () => { if (document.querySelectorAll("#app-content [data-category-row]").length < 4) requestAnimationFrame(rest); else { frames.push(look()); done(frames); } };
+      rest();
+    }).observe(document.getElementById("app-content")!, { childList: true, subtree: true });
+    document.querySelector<HTMLElement>('.sl-tabbar a[href="/causes"]')!.click();
+  }));
+  const [first, whole] = seen;
+  expect({ rows: first.rows, rolling: first.rolling, codeTwice: first.codeTwice }).toEqual({ rows: 1, rolling: 0, codeTwice: 0 });
+  expect(first.figures).toBeGreaterThan(0);
+  expect({ rows: whole.rows, rolling: whole.rolling, below: whole.below }).toEqual({ rows: 4, rolling: 0, below: true });
+});
+
 test("a tab comes back at the place it was left, and a tap on the open one goes to its top", async ({ page, baseURL }) => {
   const settled = untilSettled(page);
   await open(page, baseURL!);
