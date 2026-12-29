@@ -36,7 +36,7 @@ import SwipeStrip from "@/components/ui/SwipeStrip";
 import CauseCollage from "@/components/ui/CauseCollage";
 import MediaImg from "@/components/ui/MediaImg";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
-import MoneyFlow from "@/components/ui/MoneyFlow";
+import CardMoney from "@/components/ui/CardMoney";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { validateMarketPrices } from "@/lib/market-prices";
@@ -156,7 +156,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
             organizer={organizer ? named(organizer) : null}
             photoUrl={organizer ? photos.get(organizer.wallet) ?? null : null} place={organizer?.place}
             tag={<><Icon size={14} aria-hidden="true" />{copy(label)}</>} note={daysLeftText(locale, causeDaysLeft(cause.fundingDeadline, now))}
-            raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} goalMet={causeGoalMetStillOpen(cause)} />
+            raised={raised === null ? null : <CardMoney value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} goalMet={causeGoalMetStillOpen(cause)} />
         </button></li>;
       })}
     </SwipeStrip> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}

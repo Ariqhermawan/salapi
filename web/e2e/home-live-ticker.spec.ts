@@ -178,6 +178,21 @@ test("leaving Home and coming back, the strip goes on from where it would be ins
   await page.locator("nav").getByText("Donate", { exact: true }).click();
   await expect(page).toHaveURL(/\/causes/);
   await page.waitForTimeout(4_000);
+  // 30 Dec 2026: come back to, the strip is drawn once at first (its copy is far out of the window) and the copy follows; the
+  // window is never short of a donation meanwhile.
+  await page.evaluate(() => {
+    const strips: { items: number; short: boolean }[] = [];
+    (window as unknown as { strips: typeof strips }).strips = strips;
+    const look = () => {
+      const track = document.querySelector<HTMLElement>("[data-live-track]");
+      if (track) {
+        const items = track.querySelectorAll("a"), view = track.parentElement!.getBoundingClientRect();
+        strips.push({ items: items.length, short: items[items.length - 1].getBoundingClientRect().right < view.right });
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   await page.goBack();
   await expect(track()).toHaveAttribute("style", /--live-time:\s*[\d.]+s/, { timeout: 15_000 });
   const away = await page.evaluate(start => performance.now() - start, left);
@@ -185,4 +200,7 @@ test("leaving Home and coming back, the strip goes on from where it would be ins
   // A remounted strip used to start at 0; it now stands where four-odd seconds of sliding took it.
   expect(back.loop).toBeGreaterThan(away);
   expect(back.at).toBeGreaterThan(away - 1_000);
+  const strips = () => page.evaluate(() => (window as unknown as { strips: { items: number; short: boolean }[] }).strips);
+  await expect.poll(async () => (await strips()).at(-1)!.items).toBe(2 * (await strips())[0].items);
+  expect((await strips()).filter(strip => strip.short)).toEqual([]);
 });
