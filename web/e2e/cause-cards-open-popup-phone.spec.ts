@@ -588,11 +588,13 @@ test("Saved causes: each card opens the popup, and the bookmark only takes it of
 /** How many elements the browser works the style of out again when one empty element comes into `where`. */
 async function workedOut(page: Page, where: string) {
   const cdp = await page.context().newCDPSession(page);
-  const events: { name: string; args?: { elementCount?: number } }[] = [];
+  const events: { name: string; ts: number; pid: number; tid: number; args?: { elementCount?: number; data?: { message?: string } } }[] = [];
   cdp.on("Tracing.dataCollected", ({ value }) => events.push(...value as unknown as typeof events));
   await page.evaluate(() => { for (const animation of document.getAnimations()) animation.pause(); });
   await cdp.send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline"] } });
   await page.locator(where).first().evaluate(host => {
+    void (host as HTMLElement).offsetTop;
+    console.timeStamp("from");
     for (let n = 0; n < 5; n++) {
       const added = document.createElement("i");
       host.append(added);
@@ -600,12 +602,16 @@ async function workedOut(page: Page, where: string) {
       added.remove();
       void (host as HTMLElement).offsetTop;
     }
+    console.timeStamp("to");
   });
   const done = new Promise(resolve => cdp.once("Tracing.tracingComplete", resolve));
   await cdp.send("Tracing.end");
   await done;
   await cdp.detach();
-  return events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0) / 5;
+  // Only what the loop itself asked for: work the page finished by chance during the trace made this read 115 for 30 (CI, 29 Dec 2026).
+  const [from, to] = ["from", "to"].map(mark => events.find(event => event.name === "TimeStamp" && event.args?.data?.message === mark)!);
+  return events.filter(event => event.name === "UpdateLayoutTree" && event.pid === from.pid && event.tid === from.tid && event.ts >= from.ts && event.ts <= to.ts)
+    .reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0) / 5;
 }
 // Ariq's recording, 28 Dec 2026: "lambat terasa patah ketika back". One empty element put anywhere on Home made the browser work out
 // every card twice and every span of the screen, so each step of a rolling figure, of the LIVE strip and of a sheet did too: 13 to
@@ -621,6 +627,8 @@ test("on Home, on Donate and in the popup, one small change is a small piece of 
   await pick.click();
   await expect(popup(page).getByTestId("cause-peek-donate")).toBeInViewport({ ratio: 1 });
   await expect(popup(page).locator(IN_VIEW)).toContainText("25%");
+  // With its story in: before it, a rule for every button on the page (WebVault.module.css) went unseen here.
+  await expect(popup(page).locator(IN_VIEW)).toContainText("The water came up to the windows");
   work.popup = await workedOut(page, "[data-testid=cause-peek]");
   await page.goto("/causes");
   await expect(page.locator("[data-category-row]").first()).toBeVisible({ timeout: 30_000 });
