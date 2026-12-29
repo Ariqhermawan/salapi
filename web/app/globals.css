@@ -607,8 +607,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:2px; min-width:0; height:52px; border-radius:26px; color:var(--sl-sub);
   font-size:14px; font-weight:500; line-height:18px;
-  /* The tapped tab lights at once and eases in (source index.css `.tab`); BottomNav lights it before the path moves. */
-  transition:background-color 150ms ease, color 150ms ease;
+  /* The tapped tab lights at once (BottomNav lights it before the path moves) and its icon springs up, below. Its colours do not
+     ease in as in the source: a colour in motion is painted again on every frame, 20 of them while a phone draws Donate, and the
+     screen came in that much later (30 Dec 2026). The web version's menu keeps its own. */
   /* A link that feels like the button it was: no double-tap zoom, and no link preview on a long press. */
   touch-action:manipulation; -webkit-touch-callout:none; user-select:none; text-align:center;
 }

@@ -439,19 +439,10 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
     photos.get(cause.creatorWallet), dollarsOnly, locale));
 }
 
-/** The code Home read ahead is this page's too. Its tags carry no `async` attribute (Turbopack leaves it out), and React looks a
- *  page's code up by that attribute as it puts the page in: finding none, it added each file a second time, and the phone
- *  prepared them all again before Donate could be seen (30 Dec 2026). With the attribute React keeps the ones that are there. */
-function keepLoadedCode() {
-  if (typeof document === "undefined") return;
-  for (const script of document.querySelectorAll<HTMLScriptElement>("script[src]:not([async])")) script.async = true;
-}
-
 export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam, first = null }: { initialSavedOnly?: boolean; categorySlugParam?: string;
   /** The list the page itself came with (app/causes/page.tsx); null and the screen starts from its own read. */
   first?: UsdcCatalogSet[] | null }) {
   const web = useWebView();
-  useState(keepLoadedCode);
   // The code of the page a tap opens, once the list has settled, so the first cause opened waits for its record only.
   useEffect(() => connectionAllowsExtras() ? whenScreenSettled(() => { loadCauseScreen("v3-"); loadCauseScreen("v5-"); }) : undefined, []);
   // The newer of this tab's kept copy and the page's own list; the read below replaces either.

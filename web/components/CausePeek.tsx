@@ -244,6 +244,9 @@ function Sheet({ head, causes, start, now, back, visible, onClose, onMove, retur
   const keep = () => keepCauseCard(cause.id, { title: cause.title, cover: cause.coverSrc ?? null, organizer: !cause.organizer ? ""
     : cause.organizer.handle ? `@${cause.organizer.handle}` : `${cause.organizer.wallet.slice(0, 6)}…${cause.organizer.wallet.slice(-4)}`,
     shown: cause.coverSrc && track.current?.children[at]?.querySelector("img")?.currentSrc || undefined, thumbs: (cause.morePhotos?.length ?? 0) + (cause.video ? 1 : 0) });
+  // The tapped link lets go of the focus while its page is on the way: a page taken out with the focus still in it is worked out
+  // once more just before it goes (a seventh of a second on a phone).
+  const leave = (event: ReactMouseEvent) => { keep(); if (!event.metaKey && !event.ctrlKey && !event.shiftKey) (document.activeElement as HTMLElement | null)?.blur(); };
   // Donate opens Donate, not the cause page on the way to it; a Cause v1 donates on its own page.
   const page = homeCauseHref(cause.id), donate = page.startsWith("/cause/") ? `/donate/${cause.id}` : `${page}?donate=1`;
 
@@ -275,8 +278,8 @@ function Sheet({ head, causes, start, now, back, visible, onClose, onMove, retur
       </div>
       {/* Donate for the cause in view, where the cause page keeps it: the pinned glass bar. */}
       <div className={styles.actions}>
-        <Link className={styles.full} href={page} prefetch={ahead} onClick={keep}>{entryCopy(locale, "Full page")}</Link>
-        <Link className={styles.donate} href={donate} prefetch={ahead && (stayed?.signedIn || undefined)} onClick={keep} data-testid="cause-peek-donate" data-quick-donate="">
+        <Link className={styles.full} href={page} prefetch={ahead} onClick={leave}>{entryCopy(locale, "Full page")}</Link>
+        <Link className={styles.donate} href={donate} prefetch={ahead && (stayed?.signedIn || undefined)} onClick={leave} data-testid="cause-peek-donate" data-quick-donate="">
           {entryCopy(locale, "Donate")}
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m13.17 12-4.95-4.95 1.41-1.41L16 12l-6.37 6.36-1.41-1.41z" /></svg>
         </Link>

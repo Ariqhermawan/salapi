@@ -287,9 +287,12 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 /* Recent donations (owner's Galeri v2.6): the cause's newest confirmed gifts beside the flow, live. */
 .feed { display:grid; grid-template-columns:minmax(0, 1fr); gap:4px; padding:12px 14px; border:1px solid var(--sl-line); border-radius:16px; background:var(--sl-surface); }
 .feed header { display:flex; align-items:center; justify-content:space-between; margin-bottom:2px; color:var(--sl-sub); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
-.feed header span { display:inline-flex; align-items:center; gap:6px; color:var(--sl-success); letter-spacing:.04em; }
-.feed header span::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; animation:feed-pulse 2.4s ease-out infinite; }
-@keyframes feed-pulse { 0% { box-shadow:0 0 0 0 currentColor; } 70%, 100% { box-shadow:0 0 0 6px transparent; } }
+.feed header span { position:relative; display:inline-flex; align-items:center; gap:6px; color:var(--sl-success); letter-spacing:.04em; }
+.feed header span::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+/* Its ring is a disc of its own that grows and fades. As a shadow it was painted again on every frame for as long as the feed was in
+   the page, seen or not, and the phone's cause popup gave its page's frames away to it (30 Dec 2026). */
+.feed header span::after { content:""; position:absolute; top:calc(50% - 3.5px); left:0; width:7px; height:7px; border-radius:50%; background:currentColor; animation:feed-pulse 2.4s ease-out infinite; }
+@keyframes feed-pulse { 0% { transform:none; } 70%, 100% { transform:scale(2.7); opacity:0; } }
 /* One column no wider than the card: a long line (Tagalog "Nagbigay si Isang donor ng $30.00 · 1 minuto ang nakaraan")
    ends in an ellipsis instead of pushing the time and Live past the card's edge. */
 .feed ol { display:grid; grid-template-columns:minmax(0, 1fr); margin:0; padding:0; list-style:none; }
@@ -318,7 +321,7 @@ button.feedSaid:hover { color:var(--sl-ink); }
 
 @media (prefers-reduced-motion: reduce) {
   .quickStage, .quickChips, .quickCopy, .quickStory, .quickCause[data-mode="story"] .quickStory, .frameBox[data-ready] .frame { transition:none; }
-  .quickCause[data-mode="story"] .storyIn > div, .feed li[data-new], .feed header span::before { animation:none; }
+  .quickCause[data-mode="story"] .storyIn > div, .feed li[data-new], .feed header span::after { animation:none; }
 }
 
 /* Recent donations in the story too, right under its figures (Welcome A v2, 18 Dec 2026). */

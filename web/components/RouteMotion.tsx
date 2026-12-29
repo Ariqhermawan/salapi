@@ -70,12 +70,20 @@ export function markEntering(root: HTMLElement) {
   rise(marks);
 }
 
+/** The code read ahead is the next page's too. Its tags carry no `async` attribute (Turbopack leaves it out), and React looks a page's
+ *  code up by that attribute as it puts the page in: finding none, it added each file a second time (6 to 9 for Donate, up to 16 for
+ *  Activity), and the phone prepared them all again before the page could be seen (30 Dec 2026). With it, React keeps the ones there. */
+function keepLoadedCode() {
+  for (const script of document.querySelectorAll<HTMLScriptElement>("script[src]:not([async])")) script.async = true;
+}
+
 /** A new path gets a new screen and its direction, unless replaceInPlace announced it. On a computer the cards come in only
  *  the first time a page is opened: come back to, it stands there as the page before it fades (Ariq, 29 Dec 2026: that page
  *  was gone after 160 ms and the cards took up to 1.1 s to come in, so every return showed an empty window). Without view
  *  transitions (off a computer too, components/WebView.tsx) the screen keeps its entry. */
 function follow(motion: Motion, pathname: string, web: boolean) {
   if (motion.last === pathname) return;
+  keepLoadedCode();
   if (inPlacePath !== pathname) {
     motion.change = routeEnter(motion.last, pathname);
     motion.enter = web && shown.has(pathname) && typeof document.startViewTransition === "function" ? undefined : motion.change;

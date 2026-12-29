@@ -284,7 +284,8 @@ test("a tapped tab lights at once and stays lit until the path moves, then the p
   assert.equal(ui.render()!.props.active, "/you");
   ui.setPath("/app"); // Back
   assert.equal(ui.render()!.props.active, "/app", "Once the path has moved, the old tap never lights a tab again");
-  assert.match(source("../app/globals.css"), /\.sl-tabbar-tab \{[^}]*transition:background-color 150ms ease, color 150ms ease;/);
+  // A colour that eases in is painted on every frame, just while the phone draws the screen the tap asked for.
+  assert.doesNotMatch(source("../app/globals.css"), /\n\.sl-tabbar-tab \{[^}]*transition:/);
 });
 
 // Tester D4 (board farreledwin/salapi#18, 17 Dec 2026): Home's "See all" opened Donate while Home stayed lit, so it
