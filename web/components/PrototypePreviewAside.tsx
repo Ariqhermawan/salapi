@@ -109,8 +109,8 @@ export default function PrototypePreviewAside() {
   }
 
   return <aside className={styles.aside} lang="en">
-    <h1>Salapi prototype</h1>
-    <p>Every flow in the Figma v4.2 look. No real money moves.</p>
+    <h1>Salapi demo</h1>
+    <p>Sample data. No money moves, and no receipt here is a real transaction.</p>
     <nav className={styles.links} aria-label="Screens">
       {FLOW.map((column, index) => <ul key={index}>{column.map(feature => <li key={feature.href}>
         <Link href={feature.href} aria-current={activeRoute === cleanHref(feature.href) ? "page" : undefined}>{feature.label}</Link>

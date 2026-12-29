@@ -50,4 +50,4 @@ contact, with no details.
   [salapi.app](https://salapi.app).
 
 To run the project on your own machine, see
-[Run it locally](README.md#run-it-locally).
+[How to run](README.md#how-to-run).

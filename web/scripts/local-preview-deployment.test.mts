@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
@@ -105,4 +106,25 @@ test("Production root serves the landing with its static CSP while the app alias
   }));
   assert.match(readFileSync(new URL("../public/landing/index.html", import.meta.url), "utf8"), /class="live-app" title="Interactive Salapi app preview"/);
   assert.match(readFileSync(new URL("../app/app/page.tsx", import.meta.url), "utf8"), /import Home from "\.\.\/page"/);
+});
+
+// People who clone the repo follow README.md, "How to run". On 29 December 2026 it sent them to Supabase values that
+// .env.example did not name, and the app then opened with nothing in it.
+test("README's commands exist, and .env.example names every setting the app reads", () => {
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const scripts = JSON.parse(read("package.json")).scripts as Record<string, string>;
+  const commands = [...read("../README.md").matchAll(/npm run ([\w:-]+)/g)].map(match => match[1]);
+  assert.ok(commands.includes("demo"));
+  for (const name of commands) assert.ok(scripts[name], `README: npm run ${name}`);
+  for (const [, file] of read("../README.md").matchAll(/scripts\/([\w-]+\.mts)/g)) assert.ok(read(`scripts/${file}`), file);
+
+  const named = new Set([...read(".env.example").matchAll(/^(?:# )?([A-Z][A-Z0-9_]+)=/gm)].map(match => match[1]));
+  // Set by Node, Next or Vercel, or only by our own tests and CI: nobody fills these in.
+  const given = /^(NODE_ENV|NEXT_RUNTIME|VERCEL(_\w+)?|SALAPI_E2E_HARNESS|SALAPI_BUILD_SKIPS_TYPES)$/;
+  const files = ["app", "components", "hooks", "lib"].flatMap(folder => readdirSync(fileURLToPath(new URL(`../${folder}`, import.meta.url)), { recursive: true, encoding: "utf8" })
+    .filter(name => /\.tsx?$/.test(name)).map(name => `${folder}/${name}`)).concat("next.config.ts", "proxy.ts", "instrumentation-client.ts");
+  assert.ok(files.length > 300, String(files.length));
+  const missing = new Set(files.flatMap(file => [...read(file.replaceAll("\\", "/")).matchAll(/\benv\.([A-Z][A-Z0-9_]+)/g)].map(match => match[1])
+    .filter(name => !named.has(name) && !given.test(name))));
+  assert.deepEqual([...missing], []);
 });

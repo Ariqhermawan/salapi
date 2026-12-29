@@ -9,10 +9,11 @@
 
 <p align="center">
   <a href="https://salapi.app"><b>Live app</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film"><b>Watch the film</b></a> &nbsp;·&nbsp;
+  <a href="https://youtu.be/Aojg6eSni3Y"><b>Watch the film</b></a> &nbsp;·&nbsp;
   <a href="https://salapi.app/docs"><b>Docs</b></a> &nbsp;·&nbsp;
   <a href="docs/how-it-works.md"><b>How it works</b></a> &nbsp;·&nbsp;
-  <a href="#built-during-full-orbit-14-to-29-december-2026"><b>Built during Full Orbit</b></a>
+  <a href="#how-to-run"><b>How to run</b></a> &nbsp;·&nbsp;
+  <a href="#built-during-full-orbit-since-14-december-2026"><b>Built during Full Orbit</b></a>
 </p>
 
 <p align="center">
@@ -36,7 +37,7 @@ account are enough to start.
 ## Watch the film
 
 <p align="center">
-  <a href="https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film"><img src="docs/readme/film.webp" width="100%" alt="Watch the film, 2 minutes 55 with sound. Give with proof, send by name. Beside the words are two screens of the live app: a cause for a day-care reading corner, and Send money with a username typed in."></a>
+  <a href="https://youtu.be/Aojg6eSni3Y"><img src="docs/readme/film.webp" width="100%" alt="Watch the film, 2 minutes 55 with sound. Give with proof, send by name. Beside the words are two screens of the live app: a cause for a day-care reading corner, and Send money with a username typed in."></a>
 </p>
 
 <p align="center"><sub>A payment by <code>@username</code>, every fee before you give, and the receipt on Stellar. Recorded on the live app in December 2026, with test money. <a href="https://github.com/Ariqhermawan/salapi/releases/tag/sprint-2-film">Chapters, transactions and downloads</a></sub></p>
@@ -253,7 +254,9 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 - **Usernames work outside Salapi.** Each one is a Stellar federation address, such as [`ariqhermawan*salapi.app`](https://stellar.expert/explorer/testnet/search?term=ariqhermawan*salapi.app).
 - **A route to local cash.** Stellar anchors (SEP-24) are the planned way in and out. Salapi's Add money and Withdraw work with the Stellar test anchor on Testnet. No partner that moves real local money is connected yet.
 
-## Built during Full Orbit (14 to 29 December 2026)
+<a name="built-during-full-orbit-14-to-29-december-2026"></a>
+
+## Built during Full Orbit (since 14 December 2026)
 
 Salapi existed before this hackathon: sending USDC by `@username`, network fees paid by Salapi, and causes paid in stages after proof were already live on Testnet. This is the main work merged in the submission period:
 
@@ -275,7 +278,7 @@ Salapi existed before this hackathon: sending USDC by `@username`, network fees 
 | Clearer when something fails: a transfer with an unknown result is not paid a second time, data that could not be read is not shown as empty, and a withdrawal that failed after the USDC left stays in sight | [#778](https://github.com/Ariqhermawan/salapi/pull/778), [#779](https://github.com/Ariqhermawan/salapi/pull/779) |
 | Checks that stop repeated mistakes and leaked secrets | [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
-Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`
+Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z`
 
 ## Security
 
@@ -293,17 +296,71 @@ The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 3. Switch on [the wallet only you can sign with](#who-holds-the-keys).
 4. Run a small Mainnet pilot, once lawyers confirm what it needs in Indonesia and the Philippines.
 
-## Run it locally
+<a name="run-it-locally"></a>
+
+## How to run
+
+**The live app needs no setup.** Open [the causes on salapi.app](https://salapi.app/causes), or continue with Google
+for a wallet and 100 test USDC. It runs on Stellar Testnet.
+
+### The demo, with one command
+
+You need [Node.js](https://nodejs.org) 22.12 or newer. There is no account to make, no secret and no `.env` file.
 
 ```bash
-cd web
+git clone https://github.com/Ariqhermawan/salapi.git
+cd salapi/web
 npm ci
-cp .env.example .env.local   # fill in the Supabase values and server secrets
+npm run demo                 # http://localhost:3000
+```
+
+The demo is the app's own code with **sample data**. Nothing is sent to Stellar, and its receipts are made up. Good places to start:
+
+| Open | What it shows |
+|---|---|
+| [`/cause/v5-1`](http://localhost:3000/cause/v5-1) | A cause, as donors see it: the organizer's fee, the gifts and the proof |
+| [`/donate/v5-1`](http://localhost:3000/donate/v5-1) | How a gift is split, before you give |
+| [`/manage/v5-1`](http://localhost:3000/manage/v5-1) | The organizer's side: withdraw, add photos, then claim the fee and tips |
+| [`/send`](http://localhost:3000/send) | Sending to a `@username` |
+
+The list beside the phone also has screens that are closed in the live app, such as Arisan and the Disaster Vault. For
+real Testnet transactions, use the live app or [the links above](#proof-on-stellar).
+
+### The contracts
+
+You need [Rust](https://rustup.rs). On Windows, use WSL. From the top folder:
+
+```bash
+rustup target add wasm32v1-none
+cargo test --workspace --locked
+cargo build --workspace --target wasm32v1-none --release --locked
+```
+
+To see that the contracts are live, this reads them from Stellar Testnet. It needs no secret and changes nothing. From `web/`:
+
+```bash
+node --experimental-strip-types scripts/contract-ttl.mts
+```
+
+### The full app, with your own services
+
+Signing in and saved data need your own [Supabase](https://supabase.com) project, with Google sign-in switched on and the SQL
+in [`web/supabase`](web/supabase). From `web/`:
+
+```bash
+cp .env.example .env.local   # then fill in the values below
 npm run dev                  # http://localhost:3000
 ```
 
-The contracts need Rust, the `wasm32v1-none` target and the Stellar CLI. Build
-them with `stellar contract build` and test them with `cargo test --workspace --locked`.
+| Setting | What it is for |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Your Supabase project. Without them the app opens, but causes can't load |
+| `WALLET_ENC_KEY` | Encrypts the wallet keys. Make one with `openssl rand -base64 32` |
+| `CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET`, `SALAPI_CAUSE_V5` | New causes. The contract only accepts permits signed with its own key, so creating a cause needs your own deployment of it |
+| `SALAPI_USDC_ROLLOUT` | `default` uses USDC, as the live app does |
+
+Every other setting is optional, and [`web/.env.example`](web/.env.example) explains each one. We have not tried this full setup on an empty Supabase
+project, so expect gaps. The demo above is the quick way in.
 
 Found a bug? Open an [issue](https://github.com/Ariqhermawan/salapi/issues). For
 a security problem, read [`SECURITY.md`](SECURITY.md) first and keep the details
