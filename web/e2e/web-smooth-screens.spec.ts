@@ -105,12 +105,12 @@ test("a cause looked at for less than a moment asks for no page", async ({ page,
   await page.evaluate(() => {
     const look = () => {
       const close = document.querySelector<HTMLButtonElement>('[data-testid="web-quick-donate"] button[aria-label="Close"]');
-      if (close) { close.click(); (window as unknown as { closed: boolean }).closed = true; } else requestAnimationFrame(look);
+      if (close) { close.click(); (window as unknown as { leftAtOnce: boolean }).leftAtOnce = true; } else requestAnimationFrame(look);
     };
     look();
   });
   await card.click();
-  await page.waitForFunction(() => (window as unknown as { closed?: boolean }).closed);
+  await page.waitForFunction(() => (window as unknown as { leftAtOnce?: boolean }).leftAtOnce);
   await expect(page.getByTestId("web-quick-donate")).toHaveCount(0);
   await page.waitForTimeout(900);
   expect(asked).toEqual([]);
