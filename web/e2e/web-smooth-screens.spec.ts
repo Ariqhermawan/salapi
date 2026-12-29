@@ -32,8 +32,10 @@ async function causesWithCard(page: Page) {
 /** Watches every frame from here on: the cards in the window that are not wholly there on the new page, any loading
  *  frame, and how often the page left stood there without its popup, or the popup over the new one. */
 const watch = (page: Page) => page.evaluate(() => {
-  const seen = { faint: [] as string[], frames: [] as string[], cards: 0, bare: 0, over: 0, from: location.pathname };
+  const seen = { faint: [] as string[], frames: [] as string[], cards: 0, bare: 0, over: 0, took: 0, from: location.pathname };
   (window as unknown as { seen: typeof seen }).seen = seen;
+  let clicked = 0;
+  addEventListener("click", () => { clicked ||= performance.now(); }, true);
   const look = () => {
     if (location.pathname !== seen.from) for (const card of document.querySelectorAll<HTMLElement>("#app-content :is(.sl-stagger > :not(.sl-stagger, header), .sl-enter-rise, [data-reveal])")) {
       const { top, height } = card.getBoundingClientRect();
@@ -43,14 +45,14 @@ const watch = (page: Page) => page.evaluate(() => {
       if (+getComputedStyle(card).opacity < 0.99) seen.faint.push(`${location.pathname} ${getComputedStyle(card).opacity} ${card.className.slice(0, 40)}`);
     }
     const popup = document.querySelector('[data-testid="web-quick-donate"]');
-    if (location.pathname === seen.from) { if (!popup) seen.bare++; } else if (popup) seen.over++;
+    if (location.pathname === seen.from) { if (!popup) seen.bare++; } else { seen.took ||= performance.now() - clicked; if (popup) seen.over++; }
     const frame = document.querySelector('[data-testid="cause-detail-loading"]');
     if (frame) seen.frames.push(frame.outerHTML.slice(0, 80));
     requestAnimationFrame(look);
   };
   requestAnimationFrame(look);
 });
-const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: { faint: string[]; frames: string[]; cards: number; bare: number; over: number } }).seen);
+const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: { faint: string[]; frames: string[]; cards: number; bare: number; over: number; took: number } }).seen);
 
 test("a page come back to never starts from empty", async ({ page, baseURL }) => {
   await setUp(page, baseURL!);
@@ -87,11 +89,11 @@ test("Full page opens whole once the popup has stood a moment, also before the p
   expect(new URL(page.url()).pathname).toBe(CAUSE);
   expect(await page.evaluate(() => history.length), "a double click opens the page once").toBe(entries + 1);
   await expect(popup).toHaveCount(0);
-  const { frames, bare, over } = await seen(page);
+  const { frames, bare, over, took } = await seen(page);
   expect(frames).toEqual([]);
   expect(over, "the popup over the page it opened").toBe(0);
-  // Under a slow machine's 200 ms the popup goes first (WebQuickDonate `handing`).
-  expect(bare, "Donate in view between the popup and the page").toBeLessThan(12);
+  // On a machine that takes longer the popup goes first (WebQuickDonate HAND_MS).
+  if (took < 180) expect(bare, "Donate in view between the popup and the page").toBe(0);
 });
 
 test("a cause looked at for less than a moment asks for no page", async ({ page, baseURL }) => {
@@ -99,11 +101,17 @@ test("a cause looked at for less than a moment asks for no page", async ({ page,
   const card = await causesWithCard(page);
   const asked: string[] = [];
   page.on("request", request => { if (new URL(request.url()).pathname === CAUSE && !request.headers()["next-router-prefetch"]) asked.push(request.url()); });
+  // Closed from inside the page as soon as it is there, however slow the machine: the popup never stands its 600 ms.
+  await page.evaluate(() => {
+    const look = () => {
+      const close = document.querySelector<HTMLButtonElement>('[data-testid="web-quick-donate"] button[aria-label="Close"]');
+      if (close) { close.click(); (window as unknown as { closed: boolean }).closed = true; } else requestAnimationFrame(look);
+    };
+    look();
+  });
   await card.click();
-  const popup = page.getByTestId("web-quick-donate");
-  await expect(popup).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(popup).toHaveCount(0);
+  await page.waitForFunction(() => (window as unknown as { closed?: boolean }).closed);
+  await expect(page.getByTestId("web-quick-donate")).toHaveCount(0);
   await page.waitForTimeout(900);
   expect(asked).toEqual([]);
 });

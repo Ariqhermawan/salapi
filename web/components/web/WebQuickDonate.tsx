@@ -74,17 +74,23 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const [gaveV5, setGaveV5] = useState(false);
   const giftAt = gaveV5 ? `${liveAt}+` : liveAt;
   const [fresh, setFresh] = useState<HomeCause | null>(null);
+  const router = useRouter();
+  const counted = useRef(given.total);
   useEffect(() => {
     if (!giftAt) return;
     noteLiveGift(giftAt);
     const request = new AbortController();
     const read = causeV5RouteId(given.id) ? readWebCauseV5(given.id, giftAt)
       : readPublicHomeCauses(request.signal).then(result => result.causes.find(item => item.id === given.id));
-    read.then(next => { if (next && !request.signal.aborted) setFresh(next); }).catch(() => {});
+    read.then(next => {
+      if (!next || request.signal.aborted) return;
+      setFresh(next);
+      // The page fetched ahead (`ahead`, below) is from before this gift, its Activity too: Next drops it and fetches it again.
+      if (next.total !== counted.current) { counted.current = next.total; router.refresh(); }
+    }).catch(() => {});
     return () => request.abort();
-  }, [giftAt, given.id]);
+  }, [giftAt, given.id, router]);
   const cause = localizeHomeCause(fresh ?? given, locale);
-  const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const donatePath = causeV2DonatePath(cause.id);
@@ -212,11 +218,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const pathname = usePathname();
   const [from] = useState(pathname);
   const [handing, setHanding] = useState(false);
-  useEffect(() => {
-    if (!handing) return;
-    const timer = window.setTimeout(() => { dialog.current?.close(); closeRef.current(); }, HAND_MS);
-    return () => window.clearTimeout(timer);
-  }, [handing]);
+  const late = useRef(0);
+  useEffect(() => () => window.clearTimeout(late.current), []);
   const gone = handing && pathname !== from;
   // A page link in the popup (its title, Full page, See all comments, View profile) closes the popup first, then opens
   // the page (owner, 16 Dec 2026: the popup stayed on top for a moment while the cause page
@@ -231,7 +234,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     leaving.current = true;
     const href = event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id);
     // After a gift the page is read again, and so is this one: the popup closes as ever.
-    if (ahead && !gave.current && href === homeCauseHref(cause.id)) setHanding(true);
+    if (ahead && !gave.current && href === homeCauseHref(cause.id) && href !== pathname) { setHanding(true); late.current = window.setTimeout(shut, HAND_MS); }
     else shut();
     router.push(href);
   };
@@ -268,7 +271,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const at = STEPS.findIndex(([id]) => id === step);
   if (gone) return null;
 
-  return <><dialog ref={dialog} className={styles.quick} style={{ viewTransitionName: "sl-quick" }} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
+  return <><dialog ref={dialog} className={styles.quick} style={{ viewTransitionName: "sl-quick" }} inert={handing} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
     {...ownClicks} onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
