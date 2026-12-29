@@ -967,10 +967,11 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       if (!previous || deps.some((value, index) => !Object.is(value, previous.deps[index]))) scheduled.set(n, { callback, deps });
     },
     startTransition: (callback: () => void) => callback(),
+    useMemo: (make: () => unknown) => make(), memo: (component: unknown) => component,
   };
   const Sheet = ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? React.createElement("div", { "data-sheet": "" }, children) : null;
   const { default: Feed } = appRequire({ globals: {
-    window: { sessionStorage: session, requestAnimationFrame(callback: () => void) { frames.push(callback); return frames.length; }, cancelAnimationFrame() {} },
+    window: { innerHeight: 844, sessionStorage: session, requestAnimationFrame(callback: () => void) { frames.push(callback); return frames.length; }, cancelAnimationFrame() {} },
   }, stubs: {
     react: hooks, "react/jsx-runtime": jsxRuntime, "next/navigation": { useRouter: () => router },
     "@remixicon/react": new Proxy({}, { get: (_, key) => () => React.createElement("svg", { "data-icon": String(key) }) }),
@@ -1006,7 +1007,9 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
   /** Opens the Details sheet of the donation at `index` and returns the sheet's markup. */
   async function details(index: number) {
     await html();
-    const buttons = nodes(render()).filter(node => node.type === "button" && node.props["aria-haspopup"] === "dialog");
+    // A donation is a component of its own (DonationRow): what it draws is where its Details stands.
+    const buttons = nodes(render()).flatMap(node => typeof node.type === "function" && node.type.name === "DonationRow"
+      ? nodes((node.type as (props: object) => unknown)(node.props)) : node).filter(node => node.type === "button" && node.props["aria-haspopup"] === "dialog");
     (buttons[index].props.onClick as () => void)();
     const markup = renderToStaticMarkup(render());
     return markup.slice(markup.indexOf("data-sheet"));
@@ -1028,6 +1031,14 @@ test("the newest 50 donations are called the latest, never every record", async 
     .split('data-testid="cause-activity-older-comment"')[1]?.match(/<q[^>]*>[^<]+/g) ?? [];
   assert.deepEqual(await below(50), ['<q data-anonymous="undefined">Well done', `<q data-anonymous="undefined">Add to ${hash(6)}`], "never told it is Anonymous when that is not known");
   assert.deepEqual([await below(49), await below(50, {}), await below(50, { ...comments, standing: { own: [], free: [hash(1)] } })], [[], [], []], "a gift with its own row keeps its comment there");
+});
+
+test("while the page comes in the feed draws a window of donations and still says how many there are", async () => {
+  const donations = Array.from({ length: 50 }, (_, index) => ({ ...donation(1, null), id: `gift-${index}` }));
+  const drawn = async (extra: object) => { const markup = await causePage(sessionStore(), { ...STALE, donations }, 120, "4", OWNER, { ...extra }).html();
+    return [markup.split('data-testid="cause-activity-donation"').length - 1, /Latest \d+ donations/.exec(markup)?.[0]]; };
+  assert.deepEqual(await drawn({ whole: false }), [9, "Latest 50 donations"], "844 px hold no more than nine of at least 98 px");
+  assert.deepEqual(await drawn({}), [50, "Latest 50 donations"]);
 });
 
 test("the cause Activity feed renders an Anonymous donation as Anonymous with no photo and no receipt link", async () => {

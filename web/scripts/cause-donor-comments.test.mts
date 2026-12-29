@@ -396,7 +396,7 @@ test("every new word is in all four languages, and the page, Done step, story po
   assert.match(read("../app/cause/[id]/page.tsx"), /tab === "activity" \|\| tab === "comments" \? "Activity"/);
   assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<CauseDonorCommentButton routeId=\{routeId\} transactionHash=\{tx\} check preview card className=\{styles\.successComment\}/);
   const feed = read("../components/cause/CauseActivityFeed.tsx");
-  assert.match(feed, /<CauseRowComment routeId=\{routeId\} transactionHash=\{row\.transactionHash\} comment=\{comments\.byHash\.get\(row\.transactionHash\)\}/);
+  assert.match(feed, /<DonationRow key=\{row\.id\} row=\{row\}[^>]* comment=\{comments\.byHash\.get\(row\.transactionHash\)\}[\s\S]+<CauseRowComment routeId=\{routeId\} transactionHash=\{row\.transactionHash\} comment=\{comment\}/);
   assert.match(component, /return free \? <CauseDonorCommentButton className=\{styles\.row\} routeId=\{routeId\} transactionHash=\{transactionHash\}/, "a row opens the same sheet");
   assert.doesNotMatch(component, /Only donors to this cause can comment\."\)|data-quick-donate/, "no who-can-comment line on the cause page");
   assert.match(read("../components/web/WebQuickStory.tsx"), /<CauseDonorComments key=\{cause\.id\} routeId=\{cause\.id\} preview=\{3\} \/>/);
