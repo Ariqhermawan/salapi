@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine, RiExpandDiagonalLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
@@ -45,6 +45,8 @@ const STEPS: [QuickDonateStep, "Donate" | "Done"][] = [["amount", "Donate"], ["s
 const FOLLOW_MS = 250;
 /** The popup stands this long before the cause's own page is fetched behind it, so a look from cause to cause asks for none. */
 const STAY_MS = 600;
+/** The longest the popup waits for the page that takes its place before it goes without it. */
+const HAND_MS = 200;
 /**
  * Quick donate on the web version's Home (owner, 16 Dec 2026: a cause opens in a popup, never the cause's page). The
  * cause and its organizer on the left; on the right the app's own donation flow, Donate → Thank you, in a
@@ -205,6 +207,17 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   useEffect(() => { if (ahead) loadCauseScreen(cause.id); }, [ahead, cause.id]);
   const handle = cause.organizer?.handle ?? null;
   const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
+  // The cause's page, fetched ahead, takes the popup's place in one change (`gone`, in the very render that draws the page):
+  // closed first, the popup left Donate in view for a moment on the way. Should the page be a while yet, it goes without it.
+  const pathname = usePathname();
+  const [from] = useState(pathname);
+  const [handing, setHanding] = useState(false);
+  useEffect(() => {
+    if (!handing) return;
+    const timer = window.setTimeout(() => { dialog.current?.close(); closeRef.current(); }, HAND_MS);
+    return () => window.clearTimeout(timer);
+  }, [handing]);
+  const gone = handing && pathname !== from;
   // A page link in the popup (its title, Full page, See all comments, View profile) closes the popup first, then opens
   // the page (owner, 16 Dec 2026: the popup stayed on top for a moment while the cause page
   // loaded; 17 Dec: it stayed over the organizer's profile). While a gift is on its way they open nothing, like X and Esc:
@@ -212,12 +225,15 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const openPage = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (locked()) return;
+    if (locked() || leaving.current) return; // a second click while the page is on its way would open it twice
     keepCauseCard(cause.id, { title: cause.title, cover: cause.coverSrc, organizer: name ?? "", thumbs: (cause.morePhotos?.length ?? 0) + (cause.video ? 1 : 0),
       shown: story.at === 0 && cause.coverSrc && dialog.current?.querySelector("img")?.currentSrc || undefined });
     leaving.current = true;
-    shut();
-    router.push(event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id));
+    const href = event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id);
+    // After a gift the page is read again, and so is this one: the popup closes as ever.
+    if (ahead && !gave.current && href === homeCauseHref(cause.id)) setHanding(true);
+    else shut();
+    router.push(href);
   };
   // Any other way the page changes (Back, a link a later change adds) closes it too.
   useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
@@ -250,8 +266,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   };
 
   const at = STEPS.findIndex(([id]) => id === step);
+  if (gone) return null;
 
-  return <><dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
+  return <><dialog ref={dialog} className={styles.quick} style={{ viewTransitionName: "sl-quick" }} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
     {...ownClicks} onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>

@@ -29,9 +29,10 @@ async function causesWithCard(page: Page) {
   return card;
 }
 
-/** Watches every frame from here on: the cards in the window that are not wholly there on the new page, and any loading frame. */
+/** Watches every frame from here on: the cards in the window that are not wholly there on the new page, any loading
+ *  frame, and how often the page left stood there without its popup, or the popup over the new one. */
 const watch = (page: Page) => page.evaluate(() => {
-  const seen = { faint: [] as string[], frames: [] as string[], cards: 0, from: location.pathname };
+  const seen = { faint: [] as string[], frames: [] as string[], cards: 0, bare: 0, over: 0, from: location.pathname };
   (window as unknown as { seen: typeof seen }).seen = seen;
   const look = () => {
     if (location.pathname !== seen.from) for (const card of document.querySelectorAll<HTMLElement>("#app-content :is(.sl-stagger > :not(.sl-stagger, header), .sl-enter-rise, [data-reveal])")) {
@@ -41,13 +42,15 @@ const watch = (page: Page) => page.evaluate(() => {
       seen.cards++;
       if (+getComputedStyle(card).opacity < 0.99) seen.faint.push(`${location.pathname} ${getComputedStyle(card).opacity} ${card.className.slice(0, 40)}`);
     }
+    const popup = document.querySelector('[data-testid="web-quick-donate"]');
+    if (location.pathname === seen.from) { if (!popup) seen.bare++; } else if (popup) seen.over++;
     const frame = document.querySelector('[data-testid="cause-detail-loading"]');
     if (frame) seen.frames.push(frame.outerHTML.slice(0, 80));
     requestAnimationFrame(look);
   };
   requestAnimationFrame(look);
 });
-const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: { faint: string[]; frames: string[]; cards: number } }).seen);
+const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: { faint: string[]; frames: string[]; cards: number; bare: number; over: number } }).seen);
 
 test("a page come back to never starts from empty", async ({ page, baseURL }) => {
   await setUp(page, baseURL!);
@@ -78,11 +81,17 @@ test("Full page opens whole once the popup has stood a moment, also before the p
   // No picture asked for from here on ever arrives: React held the whole page for those without an onLoad (lib/ui/no-wait.ts).
   await page.route("**/*", route => route.request().resourceType() === "image" ? undefined : route.fallback());
   await watch(page);
-  await popup.getByTestId("web-quick-full-page").click();
+  const entries = await page.evaluate(() => history.length);
+  await popup.getByTestId("web-quick-full-page").dblclick();
   await expect(page.getByTestId("cause-v2-detail")).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(CAUSE);
+  expect(await page.evaluate(() => history.length), "a double click opens the page once").toBe(entries + 1);
   await expect(popup).toHaveCount(0);
-  expect((await seen(page)).frames).toEqual([]);
+  const { frames, bare, over } = await seen(page);
+  expect(frames).toEqual([]);
+  expect(over, "the popup over the page it opened").toBe(0);
+  // Under a slow machine's 200 ms the popup goes first (WebQuickDonate `handing`).
+  expect(bare, "Donate in view between the popup and the page").toBeLessThan(12);
 });
 
 test("a cause looked at for less than a moment asks for no page", async ({ page, baseURL }) => {
