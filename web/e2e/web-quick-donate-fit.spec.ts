@@ -572,20 +572,22 @@ test("a cause on screen has its donation fetched before any pointer comes near, 
   await harness(page, baseURL!, "light");
   await signedIn(page, baseURL!);
   await page.setViewportSize({ width: 1440, height: 900 });
-  const asked: string[] = [], came: string[] = [];
-  for (const [event, list] of [["request", asked], ["requestfinished", came]] as const)
-    // The page only: the open form reads its balance again by a POST to the same address.
-    page.on(event as "request", request => { if (request.method() === "GET" && new URL(request.url()).pathname === "/donate/v3-90001") list.push(request.url()); });
+  // The page only: the open form reads its balance again by a POST to the same address.
+  const asked: string[] = [];
+  page.on("request", request => { if (request.method() === "GET" && new URL(request.url()).pathname === "/donate/v3-90001") asked.push(request.url()); });
   await page.goto("/causes");
   const link = page.locator('a[href="/cause/v3-90001"]:not([data-full-story])').filter({ hasText: "Harness cause" }).first();
   await expect.poll(() => frames(page), { timeout: 30_000 }).toEqual(["/donate/ready function waiting"]);
-  await link.evaluate(node => node.scrollIntoView({ block: "center" }));
+  // The end of a scroll is said out loud: with the card in view already the browser has none to report.
+  const scrollTo = () => link.evaluate(node => { node.scrollIntoView({ block: "center" }); document.dispatchEvent(new Event("scrollend")); });
+  await scrollTo();
   // The route's tree, then the page itself.
-  await expect.poll(() => asked.length > 1 && came.length === asked.length, { timeout: 15_000 }).toBe(true);
-  const before = asked.length;
+  await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(2);
+  await scrollTo();
+  await scrollTo();
   await link.evaluate((node: HTMLElement) => node.click());
   await expect(page.getByTestId("web-quick-donate").frameLocator('iframe[data-web-popup="donate"]').getByTestId("cause-v2-donation-amount")).toBeVisible();
-  expect(asked.length, "the popup opened from what was already here").toBe(before);
+  expect(asked.length, "the popup opened from what was already here").toBe(2);
 });
 
 // The same recording: the comment row came 4 s after Thank you, a posted comment was a plain toast, and nothing led to it.

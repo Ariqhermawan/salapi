@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { catalogFreshQuery } from "@/lib/catalog-fresh";
 import { causeV5RouteId } from "@/lib/cause-deployment";
@@ -81,6 +81,8 @@ export function useQuickDonateOpen(): boolean {
  */
 export default function WebCauseLinks() {
   const router = useRouter();
+  const pathname = usePathname();
+  const look = useRef(() => {});
   const open = useSyncExternalStore(watchQuick, () => quick, () => null);
 
   useEffect(() => {
@@ -111,7 +113,7 @@ export default function WebCauseLinks() {
     const idOf = (on: HTMLElement) => on.closest("[data-full-story]") ? null
       // Home's own Donate is a button that names its cause.
       : on instanceof HTMLAnchorElement ? quickDonateCauseId(on.href, window.location.href, on.hasAttribute("data-quick-donate")) : on.dataset.quickCause ?? null;
-    const ahead = (id: string) => void readOpenCause(id).then(cause => { if (cause) aheadInFrame(causeV2DonatePath(id)); });
+    const ahead = async (id: string) => await readOpenCause(id) !== null && aheadInFrame(causeV2DonatePath(id));
     let rest = 0, near: (() => void) | null = null;
     const onHover = (event: PointerEvent) => {
       window.clearTimeout(rest);
@@ -120,42 +122,57 @@ export default function WebCauseLinks() {
       const id = on && idOf(on);
       if (!id) return;
       void readOpenCause(id);
-      near = () => { near = null; ahead(id); };
+      near = () => { near = null; void ahead(id); };
     };
     const onMove = () => { if (near) { window.clearTimeout(rest); rest = window.setTimeout(near, REST_MS); } };
-    // The causes on screen have theirs fetched before a pointer comes near, once the frame waits and wherever a scroll ends: the
-    // click then finds the form there (Production, 30 Dec 2026: 0.1 s, against 0.7 when the server is asked at the click). Next
-    // keeps each for five minutes, so a cause is asked for once in that time.
-    let step = 0, waits = false;
-    const onScreen = (event: Event) => {
-      waits ||= event.type === READY_EVENT;
+    // The causes on screen have theirs fetched before a pointer comes near: once the frame waits, on each new screen, wherever a
+    // scroll ends, and when the tab is come back to. The click then finds the form there (Production, 30 Dec 2026: 0.1 s,
+    // against 0.7 when the server is asked at the click). One the frame holds already takes no turn.
+    let step = 0, round = 0, waits = false;
+    const onScreen = (event?: Event) => {
+      waits ||= event?.type === READY_EVENT;
       window.clearTimeout(step);
+      const mine = round += 1;
       if (!waits || document.hidden) return;
       const ids = new Set<string>();
       for (const on of document.querySelectorAll<HTMLElement>('a[href*="/cause/"], [data-quick-cause]')) {
         const id = idOf(on), at = id ? on.getBoundingClientRect() : null;
         if (id && at?.height && at.bottom > 0 && at.right > 0 && at.top < window.innerHeight && at.left < window.innerWidth) ids.add(id);
       }
-      const next = () => { for (const id of ids) { ids.delete(id); ahead(id); step = window.setTimeout(next, NEXT_MS); return; } };
-      next();
+      const next = async () => {
+        for (const id of ids) {
+          ids.delete(id);
+          const asked = await ahead(id);
+          if (mine !== round) return;
+          if (asked) { step = window.setTimeout(next, NEXT_MS); return; }
+        }
+      };
+      void next();
     };
+    look.current = onScreen;
     const stopWarm = computer.matches ? whenScreenSettled(() => { void readOpenCauses(); }) : () => {};
     document.addEventListener("click", onClick, true);
     document.addEventListener("pointerover", onHover, { passive: true });
     document.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("scrollend", onScreen, true);
+    document.addEventListener("visibilitychange", onScreen);
     window.addEventListener(READY_EVENT, onScreen);
     return () => {
       stopWarm();
       window.clearTimeout(rest);
       window.clearTimeout(step);
+      round += 1;
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("pointerover", onHover);
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("scrollend", onScreen, true);
+      document.removeEventListener("visibilitychange", onScreen);
       window.removeEventListener(READY_EVENT, onScreen);
     };
   }, [router]);
+
+  // A new screen shows other causes without a scroll.
+  useEffect(() => window.matchMedia(COMPUTER).matches ? whenScreenSettled(() => look.current()) : undefined, [pathname]);
 
   // The popup's frame waits ready from here on (lib/ui/ready-frame.ts), also after a popup that took its own away.
   const closed = !open;
