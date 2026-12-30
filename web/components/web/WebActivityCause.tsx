@@ -23,7 +23,7 @@ import styles from "./WebActivity.module.css";
 type Catalog = Awaited<ReturnType<typeof readCausesCatalog>>;
 type UsdcKey = "v3" | "v4" | "v5";
 /** A cause's donations, and what its Proof & news is drawn from. */
-type Feed = { donorCount: number; activity: CauseV2Activity } & ({ campaign: CauseV2Campaign } | { view: CauseV5PublicView; now: string });
+type Feed = { donorCount: number; activity: CauseV2Activity } & ({ campaign: CauseV2Campaign; contractId?: string } | { view: CauseV5PublicView; now: string });
 const TABS = ["gifts", "activity", "proof"] as const;
 type Tab = typeof TABS[number];
 
@@ -51,9 +51,9 @@ async function causeFeed(key: UsdcKey, id: string, at: string, signal: AbortSign
     return view && { view, now: causeV5Now(view), donorCount: view.donorCount, activity: causeV5Activity(view) };
   }
   const response = await fetch(`/api/public/${causeApiNamespace(key)}/${id}/activity${at ? `?at=${at}` : ""}`, { signal, cache: "no-store" });
-  const value = await response.json() as { ok?: unknown; campaign?: CauseV2Campaign; activity?: CauseV2Activity } | null;
+  const value = await response.json() as { ok?: unknown; contractId?: string; campaign?: CauseV2Campaign; activity?: CauseV2Activity } | null;
   return value?.ok === true && value.campaign && Array.isArray(value.activity?.donations) && Array.isArray(value.activity?.updates)
-    ? { campaign: value.campaign, donorCount: value.campaign.donorCount, activity: value.activity } : null;
+    ? { campaign: value.campaign, contractId: value.contractId, donorCount: value.campaign.donorCount, activity: value.activity } : null;
 }
 
 /**
@@ -128,9 +128,9 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
     <div className={styles.causePane} role="tabpanel" id="web-cause-pane" aria-labelledby={`web-cause-tab-${tab}`} tabIndex={0}>
       {tab === "gifts" ? gifts
         : shown && feedProps ? tab === "activity" ? <CauseActivityFeed only="User" {...feedProps} />
-          : "view" in shown ? <MoneyWent view={shown.view} className={styles.causeProof} />
-          : <><CauseActivityFeed only="Organizer" {...feedProps} />
-            <CauseProofOfDelivery campaign={shown.campaign} namespace={causeApiNamespace(key)} activity={shown.activity} className={styles.causeProof} /></>
+          : "view" in shown ? <MoneyWent view={shown.view} now={Number(shown.now) * 1000} className={styles.causeProof} />
+          : <><CauseProofOfDelivery campaign={shown.campaign} routeId={causeId} now={catalog ? catalog.now : "0"} contractId={shown.contractId} className={styles.causeProof} />
+            <CauseActivityFeed only="Organizer" {...feedProps} /></>
           : <p className={styles.causeWait}>{feed === "failed" ? <>{t(tab === "activity" ? "Donations couldn't be loaded right now." : "Updates couldn't be loaded right now.")}{" "}
             <button type="button" onClick={refresh} disabled={reading}>{t("Try again")}</button></> : t("Loading activity…")}</p>}
     </div>

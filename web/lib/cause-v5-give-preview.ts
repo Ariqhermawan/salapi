@@ -40,7 +40,7 @@ export function giveView(sample: string): CauseV5PublicView {
     state: name === "paused" ? "Paused" : name === "ended" ? "Ended" : name === "closed" ? "Refunding" : name === "frozen" ? "Frozen" : "Open",
     ...(name === "held" ? { held: true as const } : {}), unlisted: false, kycWaived: true, creator: PREVIEW_ADDRESS, createdAt: GIVE_NOW - (name === "closed" ? 80 : 9) * DAY,
     deadlineAt: GIVE_NOW + (name === "ended" ? -2 * DAY : name === "closed" ? -62 * DAY : 21 * DAY), goalUnits: String(usd(300)), donatedUnits: String(donated),
-    donorCount: name === "new" ? 0 : 9, withdrawnUnits: String(withdrawn), poolUnits: String(donated - withdrawn), organizerFeeBps: 500,
+    donorCount: name === "new" ? 0 : 9, withdrawnUnits: String(withdrawn), refundedUnits: "0", poolUnits: String(donated - withdrawn), organizerFeeBps: 500,
     proofCount: outs.length ? 1 : 0, lastProofAt: outs.length ? GIVE_NOW - DAY - 7_200_000 : null,
     withdrawals: name === "unread" ? null : withdrawals,
     proofs: name === "unread" ? null : outs.length ? [{ index: 0, at: GIVE_NOW - DAY - 7_200_000, photos: ["/circles/generated/tarlac-school-kits.png", "/circles/generated/barangay-library.png"] }] : [],

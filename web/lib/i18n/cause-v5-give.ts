@@ -59,14 +59,16 @@ export const CAUSE_V5_GIVE_COPY = {
     "Khoản quyên góp của bạn nằm trong mục đích này đến khi người tổ chức rút. Mỗi lần rút đều có trên Stellar, kèm ghi chú dùng để làm gì."],
 
   // The cause page
-  "Where the money went": ["Saan napunta ang pera", "Ke mana uangnya", "Tiền đã đi đâu"],
-  "The organizer withdraws to an exchange to get local money, then posts photos of what it bought.": [
-    "Wini-withdraw ito ng organizer sa isang exchange para maging lokal na pera, tapos nagpo-post ng photos ng nabili.",
-    "Penggalang dana menarik uangnya ke exchange untuk jadi uang lokal, lalu mengunggah foto hasil belanjanya.",
-    "Người tổ chức rút về sàn giao dịch để đổi sang tiền địa phương, rồi đăng ảnh những gì đã mua."],
+  "The organizer takes money out when they need it, then posts photos of what it bought. There is no set date.": [
+    "Kumukuha ng pera ang organizer kapag kailangan, tapos nagpo-post ng photos ng nabili. Walang takdang petsa.",
+    "Penggalang dana menarik uang saat dibutuhkan, lalu mengunggah foto hasil belanjanya. Tidak ada tanggal pasti.",
+    "Người tổ chức rút tiền khi cần, rồi đăng ảnh những gì đã mua. Không có ngày cố định."],
+  "Next come photos of what the last withdrawal bought. There is no set date.": ["Susunod ang photos ng nabili sa huling withdrawal. Walang takdang petsa.", "Berikutnya foto hasil belanja dari penarikan terakhir. Tidak ada tanggal pasti.", "Tiếp theo là ảnh những gì đã mua từ lần rút gần nhất. Không có ngày cố định."],
+  "Until they post photos, any fee or tips for them stay locked.": ["Hangga't walang photos, naka-lock ang fee o tips para sa kanila.", "Selama belum ada foto, bagian dan tip untuk mereka tetap terkunci.", "Khi chưa đăng ảnh, phí hoặc tip dành cho họ vẫn bị khóa."],
+  "Everything given so far was withdrawn, and photos were posted after that.": ["Na-withdraw na ang lahat ng ibinigay, at may photos na pagkatapos noon.", "Semua donasi sejauh ini sudah ditarik, dan fotonya sudah diunggah setelah itu.", "Toàn bộ số tiền đã quyên góp đến nay đã được rút và ảnh đã được đăng sau đó."],
+  "Never taken back by donors": ["Hindi binawi ng mga donor", "Tidak diambil kembali oleh donatur", "Người quyên góp không lấy lại"],
   "In the cause now": ["Nasa fundraiser pa", "Belum ditarik", "Chưa rút"],
   "Withdrawn so far": ["Na-withdraw na", "Sudah ditarik", "Đã rút đến nay"],
-  "Fees included": ["Kasama ang fees", "Termasuk biaya", "Gồm cả phí"],
   "Nothing has been withdrawn yet.": ["Wala pang na-withdraw.", "Belum ada yang ditarik.", "Chưa rút lần nào."],
   "The withdrawals could not be read. Refresh the page in a moment.": ["Hindi mabasa ang mga withdrawal. I-refresh ang page mamaya.", "Daftar penarikan belum bisa dibaca. Muat ulang halaman ini sebentar lagi.", "Chưa đọc được các lần rút. Hãy tải lại trang sau giây lát."],
   "The photos could not be read. Refresh the page in a moment.": ["Hindi mabasa ang photos. I-refresh ang page mamaya.", "Foto-fotonya belum bisa dibaca. Muat ulang halaman ini sebentar lagi.", "Chưa đọc được các ảnh. Hãy tải lại trang sau giây lát."],

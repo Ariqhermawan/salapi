@@ -959,7 +959,7 @@ test("a USDC cause's public Activity read: v3 only, the page's own data, one sha
   assert.deepEqual(calls, [], "a refused request reads nothing");
   const answer = await get("/api/public/cause-campaign-v3/14/activity?at=1797425969000");
   assert.equal(answer.status, 200);
-  assert.deepEqual(await answer.json(), { ok: true, campaign, activity });
+  assert.deepEqual(await answer.json(), { ok: true, contractId: "CV3", campaign, activity });
   assert.equal(answer.headers.get("Cache-Control"), "no-store");
   assert.equal(answer.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
   assert.deepEqual(calls, [["detail", "14", { allowUnlisted: true, deployment: { key: "v3" } }], ["activity", "CV3", campaign]]);

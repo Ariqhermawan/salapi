@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiInformationFill, RiMoreFill, RiPauseFill, RiPlayFill, RiSettings3Line,
+  RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiMoreFill, RiPauseFill, RiPlayFill, RiSettings3Line,
   RiShareLine, RiStarFill, RiStarLine,
 } from "@remixicon/react";
 import { createPortal } from "react-dom";
@@ -12,7 +12,7 @@ import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CAUSE_HELD } from "@/lib/cause-controls";
-import { causeFeeClaimStatus, causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
@@ -22,8 +22,8 @@ import { formatUsdcList } from "@/lib/usdc-money";
 import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
-  CAUSE_STATUS_TONE, type StatusLine, causeStoryStart, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
-  causeV2ProofDue, causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
+  CAUSE_STATUS_TONE, type StatusLine, causeStoryStart, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
+  causeV2ProofDue, causeV2ReleasedStroops, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
@@ -37,7 +37,6 @@ import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody } from "
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
-import CausePayoutLink from "@/components/cause/CausePayoutLink";
 import CauseBudget from "@/components/cause/CauseBudget";
 import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import CausePartnerCard from "@/components/cause/CausePartner";
@@ -45,12 +44,12 @@ import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
 import type { CauseBudgetLine } from "@/lib/cause-budget";
 import type { CausePartner } from "@/lib/cause-partner";
-import { causeApiNamespace, causeGoalMetStillOpen, causeRaisedUnits, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeGoalMetStillOpen, causeRaisedUnits, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
-import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
+import { CauseGallery, CauseSheet, CauseToast, DATE_HERE, DatedText, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useLowOnPage } from "@/components/cause/useLowOnPage";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -220,7 +219,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [reportOpen, setReportOpen] = useState(false);
   const [reportChecking, setReportChecking] = useState(false);
   const [reportAccessError, setReportAccessError] = useState("");
-  const [info, setInfo] = useState<"confirmed" | "escrow" | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const [more, setMore] = useState(false);
   const [canRate, setCanRate] = useState(false);
@@ -240,7 +238,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [commentFresh, setCommentFresh] = useState(false);
   const handledInitialReport = useRef(false);
   const routeId = causeV2LinkId(routeIdProp);
-  const namespace = causeApiNamespace(causeV2RouteId(routeId)?.key ?? "v2");
   const savedId = routeId;
   const saved = savedCauses.ids.includes(savedId);
 
@@ -311,9 +308,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const proofDue = causeV2ProofDue(campaign);
   const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(escrow), released: amountWords(released) });
   const categories = [campaign.category];
-  const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
-  // K14: on the split-claims contract donors see whether the organizer has taken their fee yet, and when.
-  const feeClaim = causeFeeClaimStatus(campaign);
   const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
   const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
 
@@ -507,10 +501,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     footer: t("Give on Salapi · Powered by Stellar"),
   }), [t, organizerName, media.cover, campaign.title, campaign.goal, raisedUnits, story, progress, raisedFigure, amountWords, goalFigure, amounts.targetDisplay, reachNote]);
 
-  const steps = causeV2PayoutSteps(campaign, now);
-  const stageViews = causeV2StageViews(campaign);
   const staged = campaign.config.recurring && campaign.stages.length > 1;
-  const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(escrow) * 100n / BigInt(campaign.total)) : 0;
   // Donor comments sit under their donation in Activity (Ariq, 17 Dec 2026, option C: no Comments tab).
   const tabs: Tab[] = reviewsTab ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
   const commentBox = <>
@@ -717,67 +708,15 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} whole={drawn === "all"}
         outsideUrl={campaign.state === "Funding" ? undefined : `https://stellar.expert/explorer/testnet/contract/${contractId}`} />}
 
-      {tab === "Proof" && <section className={styles.card}>
-        <div className={styles.proofStats}>
-          {/* Confirmed is every settled donation in full, as escrow and the raised figure are; the line under it is what is left after the fees. */}
-          {([["confirmed", campaign.total], ["escrow", escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
-            <p className={styles.statLabel}>{kind === "escrow" ? t("Held in escrow") : t("Confirmed contributions")}
-              <button type="button" className={styles.info} aria-haspopup="dialog"
-                aria-label={kind === "escrow" ? t("What is escrow?") : t("What is a confirmed contribution?")} onClick={() => setInfo(kind)}>
-                <RiInformationFill size={16} aria-hidden="true" /></button></p>
-            {xlmHidden && !usdc(stroops) ? <p className={styles.statTotal}>{noValue}</p>
-              : <p className={styles.statTotal}>{usdc(stroops) ?? formatXlmDisplay(stroops)} <small>{usdc(stroops) ? "USDC" : "XLM"}</small></p>}
-            {!usdcCause && !xlmHidden && <p className={styles.statLine}>{formatXlmDisplay(stroops)} XLM</p>}
-            {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
-              {t(campaign.config.organizerFeeBps > 0 ? "After the 2% and organizer fees · {amount}" : "After the 2% fee · {amount}", { amount: lineAmount(campaign.netTotal) })}</p>}
-            {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
-              {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`, amount: lineAmount(organizerFee) })}</p>}
-            {kind === "confirmed" && feeClaim && <p className={styles.statNote} data-testid="cause-fee-claim">{feeClaim.claimedAt
-              ? <>{t("Organizer fee claimed")} · <LocalDate seconds={feeClaim.claimedAt} locale={locale} />
-                <CausePayoutLink activity={activity} action="claim_fee" stageIndex={campaign.feeClaims?.lastIndexOf(feeClaim.claimedAt) ?? -1} /></> : t("Organizer fee not claimed yet")}</p>}
-            {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was donated", { n: escrowPart })}</p>}
-          </div>)}
-        </div>
-        {(BigInt(raisedUnits) > 0n || BigInt(escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
-      </section>}
-
-      {tab === "Proof" && staged && <section className={`${styles.card} ${styles.mt3}`}>
-        <h2 className={styles.cardTitle}>{t("Payout stages")}</h2>
-        <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Funds leave escrow one stage at a time, each after three donors to that stage rate its proof.")}</p>
-        <ol className={styles.steps}>{stageViews.map(view => <li key={view.index} className={styles.step} data-current={view.current || undefined}>
-          <span><span className={styles.stepCopy}>
-            <span className={styles.stepTop}><span className={styles.labelSm}>{view.title}</span>
-              <span className={`${styles.badge} ${styles.chip}`} data-tone={view.tone}>{view.state === "Paid" ? t("Paid") : view.state === "Waiting" ? t("Waiting") : t(view.state)}</span></span>
-            <span className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`} style={{ display: "block" }}>
-              {amountWords(view.amount)}{view.dueDate !== "0" && <> · {t("due")} <LocalDate seconds={view.dueDate} locale={locale} /></>}</span>
-            {(view.current && view.state === "In review") && <span className={`${styles.paraXs} ${styles.sub}`} style={{ display: "block" }}>
-              {t("{n} of 3 donor ratings", { n: Math.min(view.ratings, 3) })}</span>}
-          </span></span>
-        </li>)}</ol>
-      </section>}
-
-      {tab === "Proof" && !staged && <section className={`${styles.card} ${styles.mt3}`}>
-        <h2 className={styles.cardTitle}>{t("Payout steps")}</h2>
-        <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Funds stay in escrow until every step is done.")}</p>
-        <ol className={styles.steps}>{steps.map(step => <li key={step.name} className={styles.step}>
-          <span><span className={styles.stepCopy}>
-            <span className={`${styles.labelSm}`} style={{ display: "block" }}>{t(step.name)}</span>
-            {step.note && <span className={`${styles.paraXs} ${styles.sub}`} style={{ display: "block" }}>{t(step.note)}</span>}
-          </span></span>
-          <span className={`${styles.badge} ${styles.chip}`} data-tone={step.tone}>{typeof step.state === "object"
-            ? t("{n} of 3", { n: step.state.ratings }) : t(step.state)}</span>
-        </li>)}</ol>
-      </section>}
-
-      {tab === "Proof" && <div className={styles.proofNews}><ActivitySection only="Organizer" donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
-        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} /></div>}
-
-      {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} activity={activity} className={styles.mt3}
-        feeAmount={usdcCause ? undefined : units => xlmHidden && !usdc(units) ? null : units !== "0" && usdc(units) === "0.00" ? "< $0.01" : lineAmount(units)}>
+      {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} routeId={routeId} now={now} contractId={contractId} held={held} amount={usdcCause ? undefined : lineAmount}
+        feeAmount={usdcCause ? undefined : units => xlmHidden && !usdc(units) ? null : units !== "0" && usdc(units) === "0.00" ? "< $0.01" : lineAmount(units)}
+        note={raisedFigure && !usdcCause && <p className={`${styles.paraXs} ${styles.sub} ${styles.mt3}`}>{t("USDC at the last known price.")}</p>}>
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </CauseProofOfDelivery>}
 
+      {tab === "Proof" && <div className={styles.proofNews}><ActivitySection only="Organizer" donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} /></div>}
 
       {tab === "Reviews" && reviewsTab && <section className={styles.card}>
         <div className={styles.pfHeader}>
@@ -881,13 +820,6 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       {reportAccessError && <p className={styles.error} role="status">{reportAccessError}</p>}
     </CauseSheet>
 
-    <CauseSheet open={info !== null} onClose={() => setInfo(null)} title={info === "escrow" ? t("Held in escrow") : t("Confirmed contributions")} closeLabel={t("Close")}>
-      <p className={styles.sheetText}>{info === "escrow"
-        ? t("Donations are not paid to the organizer at once. They wait in escrow on Stellar until the organizer uploads proof of delivery and donors rate it. The percentage is the part of everything donated that is still waiting.")
-        : t("Every donation that has settled on Stellar, counted in full. A donation still on its way is not counted yet. The organizer fee under it is the part the organizer keeps for running the cause, at the rate donors saw before they gave.")}</p>
-      <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} onClick={() => setInfo(null)}>{t("Got it")}</button>
-    </CauseSheet>
-
     <CauseToast message={toast.message} open={toast.open} />
   </>;
 }
@@ -904,10 +836,8 @@ function StandingLine({ line }: { line: StatusLine }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const { key, ...values } = line;
-  const vars: Record<string, string | number> = { ...values };
-  if (!("date" in values)) return <>{t(key, vars)}</>;
-  const [before, after] = t(key, { ...vars, date: "\u0000" }).split("\u0000");
-  return <>{before}<LocalDate seconds={values.date} locale={locale} withYear={false} />{after ?? ""}</>;
+  if (!("date" in values)) return <>{t(key, values)}</>;
+  return <DatedText text={t(key, { ...values, date: DATE_HERE })} seconds={values.date} locale={locale} withYear={false} />;
 }
 
 type FeedProps = Omit<Parameters<typeof CauseActivityFeed>[0], "activity">;
@@ -920,7 +850,7 @@ const isPending = (activity: ActivityRead): activity is PromiseLike<CauseV2Activ
  *  boundary while it is still being hydrated. */
 const ActivitySection = memo(function ActivitySection({ activity, loadingLabel, ...feed }: FeedProps & { activity: ActivityRead; loadingLabel: string }) {
   if (!isPending(activity)) return <CauseActivityFeed activity={activity} {...feed} />;
-  return <Suspense fallback={<SkeletonRows label={loadingLabel} rows={3} testId="cause-activity-loading" />}>
+  return <Suspense fallback={feed.only === "Organizer" ? null : <SkeletonRows label={loadingLabel} rows={3} testId="cause-activity-loading" />}>
     <StreamedActivityFeed activity={activity} {...feed} />
   </Suspense>;
 });

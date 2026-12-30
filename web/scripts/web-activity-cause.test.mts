@@ -15,7 +15,7 @@ const row = (title: string) => ({ id: "1", title, category: "Medical", summary: 
   location: "Manila, PH", coverSrc: "https://media.example/cause.jpg", media: [], createdAt: String(now - DAY), fundingDeadline: String(now + DAY),
   goal: "1000", total: "100", netTotal: "100", goalUsdCents: null, donorCount: 1, recentDonorCount: 0, state: "Funding", paused: false, recurring: false });
 const catalog = (causes: unknown[], listed = true) => Response.json({ ok: true, role: "current", listed, page: { contractId, now: listed ? String(now) : "0", nextOffset: null, causes } });
-const activity = (key: string) => Response.json({ ok: true, campaign: { id: "1", donorCount: 3, key },
+const activity = (key: string) => Response.json({ ok: true, contractId, campaign: { id: "1", donorCount: 3, key },
   activity: { donations: [], donationsAvailable: true, updates: [], updatesAvailable: true } });
 
 type Answers = Record<string, () => Response>;
@@ -84,6 +84,7 @@ test("a gift to v5-1 opens Cause v5's own card, donations and proof, and reads n
   assert.deepEqual(feed.activity.donations.map(gift => [gift.donor, gift.grossStroops]), [["@anaruiz", "200000000"], [null, "500000000"], ["@bagussaputra", "500000000"]]);
   h.open("proof");
   assert.equal((h.find("MoneyWent")!.props.view as CauseV5PublicView).routeId, "v5-1");
+  assert.ok(Math.abs(Number(h.find("MoneyWent")!.props.now) - Date.now()) < 60_000, "in milliseconds");
   assert.equal(h.find("CauseProofOfDelivery"), undefined);
   assert.deepEqual(h.causesAsked(), ["cause-campaign-v5/1"], "one read of its own page answers all of them");
 });
@@ -94,7 +95,8 @@ test("v3-1 and v4-1 read their own Activity, and never Cause v5's page", async (
     await h.settle();
     assert.deepEqual([h.card()?.id, h.card()?.title], [`${key}-1`, `The ${key} cause`]);
     h.open("proof");
-    assert.deepEqual([(h.find("CauseProofOfDelivery")!.props.campaign as { key: string }).key, h.find("CauseProofOfDelivery")!.props.namespace], [key, `cause-campaign-${key}`]);
+    const proof = h.find("CauseProofOfDelivery")!.props;
+    assert.deepEqual([(proof.campaign as { key: string }).key, proof.routeId, proof.contractId, proof.now], [key, `${key}-1`, contractId, String(now)]);
     assert.equal(h.find("MoneyWent"), undefined);
     assert.deepEqual(h.causesAsked(), [`cause-campaign-${key}/1/activity`]);
   }

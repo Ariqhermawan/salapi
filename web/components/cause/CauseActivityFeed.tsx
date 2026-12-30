@@ -98,6 +98,8 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
     iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [], [ready, whole, activity, justDonated, locale]);
   const amount = detail && dollars(detail, { asset, dollarsOnly }, t);
 
+  // Under the Proof tab's card, which already says when nothing was shown yet: a second "nothing" is not drawn. A failed read is.
+  if (source === "Organizer" && activity.updatesAvailable && updates.length === 0) return null;
   return <>
     <div className={styles.feed} data-testid="cause-activity-feed">
       {source === "User" && donations.length > 0 && <header className={styles.caHead}>
@@ -141,8 +143,7 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
       </section>}
 
       {source === "Organizer" && <header className={styles.caHead}><h3 className={styles.labelLg}>{t("Updates from the organizer")}</h3></header>}
-      {source === "Organizer" && updates.length === 0 && <p className={`${styles.paraSm} ${styles.sub}`}>
-        {activity.updatesAvailable ? t("No updates yet") : t("Updates couldn't be loaded right now.")}</p>}
+      {source === "Organizer" && updates.length === 0 && <p className={`${styles.paraSm} ${styles.sub}`}>{t("Updates couldn't be loaded right now.")}</p>}
       {source === "Organizer" && updates.length > 0 && <div className={styles.caRail}>
         {updates.map(update => <article key={update.id} className={styles.caItem} data-testid="cause-activity-update">
           <span className={`${styles.caFace} ${styles.caOrg}`} aria-hidden="true"><RiMegaphoneLine size={18} /></span>

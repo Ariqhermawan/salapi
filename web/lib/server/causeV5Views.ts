@@ -41,7 +41,7 @@ export async function causeV5ToShow(id: bigint): Promise<CauseV5ForPage> {
     if (!read) return null;
     const [withdrawals, proofs, pages, gifts, held] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
       causeV5Pages(read.contractId, [read.campaign]), publicCauseV5Gifts(read.contractId, id), causeHeld(read.contractId, id).catch(() => false)]);
-    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs, gifts, held });
+    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs, gifts, held, contractId: read.contractId });
   } catch (error) { return whyNot(error); }
 }
 
@@ -51,7 +51,7 @@ export async function causeV5ToDonate(id: bigint): Promise<CauseV5ForPage> {
     const read = await readCauseV5(id);
     if (!read) return null;
     const [pages, held] = await Promise.all([causeV5Pages(read.contractId, [read.campaign]), causeHeld(read.contractId, id).catch(() => false)]);
-    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals: null, proofs: null, gifts: null, held });
+    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals: null, proofs: null, gifts: null, held, contractId: read.contractId });
   } catch (error) { return whyNot(error); }
 }
 

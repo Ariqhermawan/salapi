@@ -22,6 +22,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const detail = await publicCauseV2Detail(id, { allowUnlisted: true, deployment });
   if (!detail.ok) return Response.json(detail, { status: 503, headers: noSniff });
   const activity = await publicCauseV2Activity(detail.contractId, detail.campaign);
-  return Response.json({ ok: true, campaign: detail.campaign, activity },
+  return Response.json({ ok: true, contractId: detail.contractId, campaign: detail.campaign, activity },
     { status: 200, headers: { ...noSniff, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-revalidate=20" } });
 }

@@ -1446,8 +1446,9 @@ test("the cause Activity feed shows one side: donations for Activity, the organi
   assert.match(news, /data-testid="cause-activity-update"[\s\S]*Lamps up/);
   assert.doesNotMatch(news, /cause-activity-donation/);
   assert.match(news, /Updates from the organizer/);
-  // With no update yet the card says so, and the Proof tab is where the cause page puts it.
-  assert.match(await causePage(sessionStore(), { ...read, updates: [] }, 1, "4", OWNER, { only: "Organizer" }).html(), /No updates yet/);
+  // It sits under the Proof tab's card, which says when nothing was shown yet: with no update it draws nothing, and an unread one is said.
+  assert.equal(await causePage(sessionStore(), { ...read, updates: [] }, 1, "4", OWNER, { only: "Organizer" }).html(), "");
+  assert.match(await causePage(sessionStore(), { ...read, updates: [], updatesAvailable: false }, 1, "4", OWNER, { only: "Organizer" }).html(), /Updates couldn(?:'|&#x27;)t be loaded right now\./);
   assert.match(readFileSync(new URL("../components/screens/CauseV2DetailScreen.tsx", import.meta.url), "utf8"), /\{tab === "Proof" && <div className=\{styles\.proofNews\}><ActivitySection only="Organizer"/);
 });
 

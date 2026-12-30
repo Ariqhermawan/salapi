@@ -1,94 +1,77 @@
 "use client";
 
-import { RiStarFill } from "@remixicon/react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { RiArrowDownSLine } from "@remixicon/react";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
-import type { CauseV2Activity } from "@/lib/cause-v2-activity";
-import { stageFees } from "@/lib/cause-history";
-import CausePayoutLink from "./CausePayoutLink";
-import { useCauseCopy } from "./useCauseCopy";
+import { CAUSE_HELD } from "@/lib/cause-controls";
+import type { CauseHistoryItem } from "@/lib/cause-history";
+import { causeV2FundingOpen, causeV2Money, causeV2Next, causeV2StageViews } from "@/lib/cause-v2-view";
+import { readPublicCauseHistory } from "@/lib/ui/public-read";
+import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
+import CauseHistory from "./CauseHistory";
+import { DATE_HERE, DatedText } from "./CauseParts";
+import CauseProof from "./CauseProof";
+import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
-import WithdrawalFees, { type FeeAmount } from "./WithdrawalFees";
-
-type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
-/** Proofs already read this visit, by URL: a verified proof never changes, so coming back to the tab shows it at once. */
-const readProofs = new Map<string, Proof>();
+import type { FeeAmount } from "./WithdrawalFees";
 
 /**
- * A cause's Proof of delivery card: each stage's verified proof (note, photo, hash) with its donor ratings, read from
- * the public proof route when it mounts. The cause page's Proof tab and the web Activity's cause panel show the same
- * card; `children` closes it (the cause page's Rate this cause).
+ * The Proof tab of a Cause v2 to v4, on the cause page and in the web Activity's cause panel. The money and the next step
+ * come from the contract's record (lib/cause-v2-view.ts), the photos and payments from the public history once there is one.
+ * `children` closes the next step (the cause page's Rate this cause).
  */
-export default function CauseProofOfDelivery({ campaign, namespace, activity, className, feeAmount, children }: {
-  campaign: Pick<CauseV2Campaign, "id" | "stages" | "config">;
-  /** The cause's public API namespace (lib/cause-deployment causeApiNamespace). */
-  namespace: string;
-  /** The cause's Activity read, for the transaction behind "Funds released". */
-  activity?: CauseV2Activity | PromiseLike<CauseV2Activity>;
+export default function CauseProofOfDelivery({ campaign, routeId, now, contractId, held = false, className, amount, feeAmount, note, children }: {
+  campaign: CauseV2Campaign;
+  /** The cause in full: `v3-5`. */
+  routeId: string;
+  /** The server's clock, in seconds. */
+  now: string;
+  contractId?: string;
+  /** Salapi holds the cause: nothing is paid out meanwhile. */
+  held?: boolean;
   className?: string;
-  /** A fee's money, when the cause does not hold USDC. */
-  feeAmount?: FeeAmount;
+  /** An amount and a fee, when the cause does not hold USDC, and a word on how they were worked out. */
+  amount?: (units: string) => string; feeAmount?: FeeAmount; note?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useCauseCopy();
-  const [proofs, setProofs] = useState<Record<number, Proof | "unavailable">>(() => Object.fromEntries(campaign.stages.flatMap((_, index) => {
-    const known = readProofs.get(`/api/public/${namespace}/${campaign.id}/proof/${index}`);
-    return known ? [[index, known]] : [];
-  })));
-  const stagesWithProof = useMemo(() => campaign.stages.flatMap((stage, index) => stage.proofHash ? [index] : []), [campaign.stages]);
-  const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
-  const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
-  const staged = campaign.config.recurring && campaign.stages.length > 1;
-
+  const locale = useCauseLocale();
+  const { stages, state } = campaign;
+  // A cause with no photo and no payment has no history to read. A new one of either is read again.
+  const told = stages.map(stage => `${stage.proofHash ?? ""}${stage.released}`).join(), some = stages.some(stage => stage.proofHash || stage.released);
+  const [items, setItems] = useState<CauseHistoryItem[] | null>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (stagesWithProof.length === 0) return;
-    let cancelled = false;
-    for (const stageIndex of stagesWithProof) {
-      const url = `/api/public/${namespace}/${campaign.id}/proof/${stageIndex}`;
-      if (readProofs.has(url)) continue;
-      void fetch(url, { cache: "no-store" })
-        .then(response => response.json()).then((value: unknown) => {
-          if (cancelled) return;
-          const data = value && typeof value === "object" && (value as Record<string, unknown>).ok === true
-            ? (value as Record<string, unknown>).proof as Record<string, unknown> : null;
-          const proof = data && typeof data.note === "string" && typeof data.imageUrl === "string"
-            && typeof data.transactionHash === "string" && typeof data.proofHash === "string"
-            ? { stageIndex, note: data.note, imageUrl: data.imageUrl, transactionHash: data.transactionHash, proofHash: data.proofHash } : null;
-          if (proof) readProofs.set(url, proof);
-          setProofs(current => ({ ...current, [stageIndex]: proof ?? "unavailable" }));
-        }).catch(() => { if (!cancelled) setProofs(current => ({ ...current, [stageIndex]: "unavailable" })); });
-    }
-    return () => { cancelled = true; };
-  }, [campaign.id, namespace, stagesWithProof]);
+    if (!some) return;
+    let left = false;
+    void readPublicCauseHistory(routeId).then(read => read.history, () => null).then(read => { if (!left) setItems(read); });
+    return () => { left = true; };
+  }, [routeId, some, told, attempt]);
 
-  return <section className={`${styles.card} ${className ?? ""}`}>
-    <div className={styles.pfHeader}>
-      <h2 className={styles.cardTitle} style={{ margin: 0 }}>{t("Proof of delivery")}</h2>
-      {ratingTotals.count > 0 && <span className={`${styles.pfScore} ${styles.labelSm}`}><RiStarFill size={16} aria-hidden="true" />{ratingAverage}
-        <span className={styles.sub}>({ratingTotals.count})</span></span>}
-    </div>
-    {stagesWithProof.length === 0 ? <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginTop: 8 }}>{staged
-      ? t("No proof yet. The organizer sends proof for each stage, starting after donations close.")
-      : t("No proof yet. The organizer sends it after donations close.")}</p>
-      : <ol className={styles.pfLine}>{stagesWithProof.map(index => {
-        const stage = campaign.stages[index];
-        const proof = proofs[index];
-        return <li key={index}>
-          <p className={styles.labelSm}>{staged ? t("Stage {n} · Proof uploaded", { n: index + 1 }) : t("Proof uploaded")}</p>
-          {proof && typeof proof === "object" ? <>
-            <p className={`${styles.paraSm} ${styles.sub}`}>{proof.note}</p>
-            <div className={styles.pfPhotos}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- proof image verified against its on-chain hash */}
-              <img src={proof.imageUrl} alt={t("Proof photo")} loading="lazy" /></div>
-            <a className={styles.hash} href={`https://stellar.expert/explorer/testnet/tx/${proof.transactionHash}`} target="_blank" rel="noreferrer">
-              {t("Proof hash")} · {proof.proofHash}</a>
-          </> : <p className={`${styles.paraSm} ${styles.sub}`}>{proof === "unavailable"
-            ? t("The proof is anchored on Stellar and its public image is syncing.") : t("Loading proof…")}</p>}
-          <p className={`${styles.paraXs} ${styles.sub}`} style={{ marginTop: 6 }}>{stage.released ? <>{t("Funds released")}<CausePayoutLink activity={activity} action="release" stageIndex={index} /></>
-            : stage.approved ? t("Donors approved this proof") : t("{n} of 3 donor ratings", { n: Math.min(stage.ratingsCount, 3) })}</p>
-          {stage.released && stage.funded !== "0" && <WithdrawalFees units={stage.funded} fees={stageFees(stage)} amount={feeAmount} />}
-        </li>;
-      })}</ol>}
-    {children}
-  </section>;
+  const money = causeV2Money(campaign), plan = causeV2Next(campaign, now), over = state === "Refundable" || state === "Closed";
+  const stopped = held && !over && state !== "Released" && plan;
+  const say = ({ key, ...vars }: { key: Parameters<typeof t>[0]; date?: string; n?: number; stage?: string }) => vars.date === undefined ? t(key, vars)
+    : <DatedText text={t(key, { ...vars, date: DATE_HERE })} seconds={vars.date} locale={locale} />;
+  const back = plan?.back && t(plan.back);
+  // The stages' cents add up to the figure over them, as the rows' do.
+  const parts = causeV2StageViews(campaign), figures = amount ? parts.map(part => amount(part.gross)) : formatUsdcFees(0n, parts.map(part => part.gross));
+  return <CauseProof className={className} raised={BigInt(campaign.total)} amount={amount} note={note}
+    none={t(causeV2FundingOpen(campaign, now) ? "No money has come in yet." : "This cause ended before anyone gave.")}
+    rows={money && [
+      { key: "held", label: t("Held safely"), units: money.held, small: money.fee === 0n ? t("Not paid to anyone yet") : money.fee === money.held ? t("The organizer's fee, not taken yet")
+        : t("Includes the organizer's {amount} fee, not taken yet", { amount: (amount ?? formatUsdcList)(money.fee.toString()) }) },
+      { key: "paid", label: t("Paid out"), units: money.paid, small: t(money.fee === 0n ? "Fees included" : "Includes Salapi's 2%") },
+      { key: "returned", label: t("Returned to donors"), units: money.returned, small: t("Fees included") }]}
+    history={<CauseHistory items={some ? items : []} none={t(over ? "No photos were posted." : "No photos or payments yet.")} onRetry={() => { setItems(undefined); setAttempt(value => value + 1); }}
+      amount={amount && (item => amount(item.units ?? "0"))} feeAmount={feeAmount && ((_, ...fee) => feeAmount(...fee))} />}
+    next={stopped ? t(CAUSE_HELD) : plan && <>{say(plan.next)}{!plan.otherwise && back && <> {back}</>}</>}
+    otherwise={!stopped && plan?.otherwise && <>{say(plan.otherwise)} {back}</>}
+    parts={campaign.config.recurring && stages.length > 1 && plan && state !== "Closed" && <details className={styles.proofStages}>
+      <summary>{t("See all {n} stages", { n: stages.length })}<RiArrowDownSLine size={20} aria-hidden="true" /></summary>
+      <ol>{parts.map((view, at) => <li key={view.index}>
+        <b>{view.title}</b><strong>{figures[at]}</strong>
+        <span>{view.opensAt && <DatedText text={t("Photos from {date}", { date: DATE_HERE })} seconds={view.opensAt} locale={locale} />}</span>
+        <span className={`${styles.badge} ${styles.chip}`} data-tone={view.tone}>{t(view.state)}</span>
+      </li>)}</ol></details>}
+    link={contractId && `https://stellar.expert/explorer/testnet/contract/${contractId}`}>{children}</CauseProof>;
 }

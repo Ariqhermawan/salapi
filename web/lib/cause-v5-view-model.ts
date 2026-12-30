@@ -13,14 +13,17 @@ import { ledgerMs } from "./ledger-time.ts";
 
 /** The cause as anyone may see it. A null list could not be read; a cause that has none says so either way. */
 export function causeV5PublicView(campaign: CauseV5Campaign,
-  { page, withdrawals, proofs, gifts, held }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
-    gifts: CauseV5PublicGift[] | null; held?: boolean }): CauseV5PublicView {
+  { page, withdrawals, proofs, gifts, held, contractId }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
+    gifts: CauseV5PublicGift[] | null; held?: boolean; contractId?: string }): CauseV5PublicView {
+  // A stop after refunds had opened on their own changes nothing for those taken before it.
+  const refundFee = campaign.refunded > 0n && (campaign.frozenAt === null || campaign.frozenAt > withdrawClosesAt({ ...campaign, frozenAt: null }));
   return {
     routeId: `v5-${campaign.id}`, title: campaign.title, category: campaign.category, summary: campaign.summary, photoUrl: page?.photos[0] ?? null, page,
     network: "testnet", state: campaign.state, ...(held ? { held } : {}), unlisted: campaign.unlisted, kycWaived: campaign.kycWaived,
     creator: campaign.creator, createdAt: ledgerMs(campaign.createdAt), deadlineAt: ledgerMs(campaign.deadline),
     goalUnits: campaign.goal.toString(), donatedUnits: campaign.donated.toString(), donorCount: campaign.donorCount,
     withdrawnUnits: campaign.withdrawn.toString(), poolUnits: campaign.pool.toString(),
+    refundedUnits: campaign.refunded.toString(), ...(refundFee ? { refundFee } : {}), ...(contractId ? { contractId } : {}),
     organizerFeeBps: campaign.organizerFeeBps, proofCount: campaign.proofCount,
     lastProofAt: campaign.lastProofAt === null ? null : ledgerMs(campaign.lastProofAt),
     withdrawals: campaign.withdrawalCount === 0 ? [] : withdrawals,

@@ -1,4 +1,4 @@
-import { causeRaisedUnits } from "./cause-deployment.ts";
+import { causeHeldFeeStroops, causeRaisedUnits } from "./cause-deployment.ts";
 import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
 import type { PrototypeCause } from "./prototype-causes.ts";
 import { causeBrowseStatus } from "./donate-catalog.ts";
@@ -70,6 +70,8 @@ export function causeV2ReleasedStroops(campaign: Pick<CauseV2Campaign, "stages">
 
 /** The contract's proof and rating windows, and how long an approved stage waits for its identity check or waiver. */
 const PROOF_WINDOW_SECONDS = 7n * 86_400n;
+/** The app takes a payout no earlier than this after the third rating (lib/cause-v2-manage.ts). */
+const PAYOUT_WAIT_SECONDS = 86_400n;
 export const KYC_WINDOW_SECONDS = 30n * 86_400n;
 type StageClock = Pick<CauseV2Campaign, "state" | "escrow" | "currentStage" | "fundingClosedAt" | "lastReleaseAt" | "stages" | "config">;
 const later = (a: bigint, b: bigint) => a > b ? a : b;
@@ -142,53 +144,80 @@ export function causeV2StatusLine(campaign: CauseV2Campaign, now: string, amount
   }
 }
 
-export type PayoutStepState = "Ongoing" | "Paused" | "Closed" | "Done" | "Waiting" | "In review";
-export type PayoutStep = {
-  name: "Funding" | "Proof uploaded" | "Donor ratings" | "Funds released";
-  state: PayoutStepState | { ratings: number }; tone: ChipTone;
-  note?: "After donations close." | "At least 3 donors rate the proof.";
-};
-
-/** The payout steps a donor follows on Proof (prototype `payoutSteps`), read from the one-time stage. */
-export function causeV2PayoutSteps(campaign: CauseV2Campaign, now: string): PayoutStep[] {
-  const stage = campaign.stages[0];
-  const open = causeV2FundingOpen(campaign, now);
-  const proof = !!stage?.proofHash;
-  const approved = !!stage && (stage.approved || stage.released);
-  const released = !!stage?.released;
-  const states: PayoutStep["state"][] = [
-    open ? campaign.paused ? "Paused" : "Ongoing" : "Closed",
-    proof ? "Done" : "Waiting",
-    approved ? "Done" : proof ? { ratings: Math.min(stage?.ratingsCount ?? 0, 3) } : "Waiting",
-    released ? "Done" : "Waiting",
-  ];
-  const first = states.findIndex((state, index) => index > 0 && state !== "Done");
-  const next = !open && states[first] === "Waiting" ? first : -1;
-  const names: PayoutStep["name"][] = ["Funding", "Proof uploaded", "Donor ratings", "Funds released"];
-  return names.map((name, index) => {
-    const state = states[index];
-    const tone: ChipTone = state === "Done" || state === "Closed" ? "success"
-      : typeof state === "object" || state === "Ongoing" ? "info" : index === next ? "warning" : "faded";
-    return { name, state, tone,
-      note: index === 1 ? "After donations close." : index === 2 ? "At least 3 donors rate the proof." : undefined };
-  });
+/**
+ * Where every unit given to a cause is now, for its Proof tab. `held`: not paid to anyone; `fee`: the part of it that is
+ * the organizer's own fee for a paid stage, which they have not taken yet (K14); `paid`: gone out with the paid stages,
+ * fees included; `returned`: taken back by donors. Held, paid and returned add up to the total. Null when the record
+ * contradicts itself, so nothing is guessed.
+ */
+export function causeV2Money(campaign: Pick<CauseV2Campaign, "total" | "escrow" | "stages" | "feeClaims">) {
+  const fee = causeHeldFeeStroops(campaign), held = BigInt(campaign.escrow) + fee;
+  const paid = campaign.stages.reduce((sum, stage) => stage.released ? sum + BigInt(stage.grossFunded) : sum, 0n) - fee;
+  const returned = BigInt(campaign.total) - held - paid;
+  return returned < 0n ? null : { held, fee, paid, returned };
 }
 
-export type StageView = { index: number; title: string; amount: string; dueDate: string; current: boolean; ratings: number;
+/** What happens next on a cause's Proof tab, and what if it does not. Dates stay ledger seconds. `back`: what donors can
+ *  take back then, or now that refunds are open: all they gave, or their part of the stages not paid yet. */
+export type CauseNext = {
+  next: { key: "The organizer posts a photo of the work by {date}. After 3 donors rate it, the money can be paid out."; date: string }
+    | { key: "The organizer posts a photo for stage {n} ({stage}) by {date}. After 3 donors rate it, that stage can be paid out."; n: number; stage: string; date: string }
+    | { key: "Donors are rating the photo, {n} of 3 so far. After the third rating, the payout can follow."; n: number }
+    | { key: "3 donors rated the photo. The organizer can take the payout no earlier than {date}."; date: string }
+    | { key: "3 donors rated the photo. The organizer can take the payout next." | "Refunds are open now." | "Nothing more. All the money was paid out."
+      | "All the money was paid out except the organizer's own fee, which they have not taken yet." | "Nothing more. All refunds are done." };
+  otherwise?: { key: "If no photo comes by then, refunds open." }
+    | { key: "If 3 donors have not rated it by {date}, refunds open." | "If their identity check is not done by {date}, refunds open."; date: string };
+  back?: "Donors can take their money back, fees included." | "Donors can take back the money for the unpaid stages, fees included.";
+};
+
+/** Null once a cause nobody gave to has ended: nothing happens next. */
+export function causeV2Next(campaign: CauseV2Campaign, now: string): CauseNext | null {
+  const stage = campaign.stages[campaign.currentStage];
+  const back = campaign.stages.some(item => item.released) ? "Donors can take back the money for the unpaid stages, fees included." : "Donors can take their money back, fees included.";
+  const ended = BigInt(campaign.total) === 0n && !causeV2FundingOpen(campaign, now);
+  if (ended) return null;
+  switch (campaign.state) {
+    case "InReview": return { next: { key: "Donors are rating the photo, {n} of 3 so far. After the third rating, the payout can follow.", n: Math.min(stage?.ratingsCount ?? 0, 3) },
+      otherwise: { key: "If 3 donors have not rated it by {date}, refunds open.", date: stage?.reviewDeadline ?? "0" }, back };
+    case "Approved": case "TestnetWaived": {
+      const from = BigInt(stage?.approvedAt ?? "0") + PAYOUT_WAIT_SECONDS;
+      return { next: from > BigInt(now) ? { key: "3 donors rated the photo. The organizer can take the payout no earlier than {date}.", date: from.toString() }
+        : { key: "3 donors rated the photo. The organizer can take the payout next." },
+      // A payout wallet whose check was waived has none left to miss.
+      ...(campaign.state === "Approved" && stage?.approvedAt ? { otherwise: { key: "If their identity check is not done by {date}, refunds open." as const,
+        date: (BigInt(stage.approvedAt) + KYC_WINDOW_SECONDS).toString() }, back } : {}) };
+    }
+    case "Refundable": return { next: { key: "Refunds are open now." }, back };
+    case "Released": return { next: { key: causeHeldFeeStroops(campaign) > 0n ? "All the money was paid out except the organizer's own fee, which they have not taken yet." : "Nothing more. All the money was paid out." } };
+    case "Closed": return { next: { key: "Nothing more. All refunds are done." } };
+    default: {
+      const date = proofDeadline(campaign).toString();
+      return { next: campaign.config.recurring && campaign.stages.length > 1 && stage
+        ? { key: "The organizer posts a photo for stage {n} ({stage}) by {date}. After 3 donors rate it, that stage can be paid out.", n: campaign.currentStage + 1, stage: stage.title, date }
+        : { key: "The organizer posts a photo of the work by {date}. After 3 donors rate it, the money can be paid out.", date },
+      otherwise: { key: "If no photo comes by then, refunds open." }, back };
+    }
+  }
+}
+
+export type StageView = { index: number; title: string; /** Everything given to it, fees included. */ gross: string;
+  /** The first day its photo can come, until one does (ledger seconds). */ opensAt: string | null;
   state: "Paid" | "Proof approved" | "In review" | "Awaiting proof" | "Refunds open" | "Waiting"; tone: ChipTone };
 
 /** Each payout stage of a recurring cause with where it stands (prototype `stageViews` and `StageRow`). */
 export function causeV2StageViews(campaign: CauseV2Campaign): StageView[] {
   return campaign.stages.map((stage, index) => {
-    const current = campaign.currentStage === index && !stage.released;
+    const current = campaign.currentStage === index && !stage.released, refunds = campaign.state === "Refundable";
+    // Refunds open for every stage not paid yet, not only for the one that missed its photo.
     const state: StageView["state"] = stage.released ? "Paid"
-      : current && campaign.state === "Refundable" ? "Refunds open"
+      : refunds ? "Refunds open"
         : current && (stage.approved || campaign.state === "Approved" || campaign.state === "TestnetWaived") ? "Proof approved"
           : current && stage.proofHash ? "In review"
             : current && campaign.state === "AwaitingProof" ? "Awaiting proof" : "Waiting";
     const tone: ChipTone = state === "Paid" || state === "Proof approved" ? "success"
       : state === "In review" ? "info" : state === "Awaiting proof" || state === "Refunds open" ? "warning" : "faded";
-    return { index, title: stage.title, amount: stage.amount, dueDate: stage.dueDate, current, ratings: stage.ratingsCount, state, tone };
+    return { index, title: stage.title, gross: stage.grossFunded, opensAt: stage.released || stage.proofHash || refunds || stage.dueDate === "0" ? null : stage.dueDate, state, tone };
   });
 }
 

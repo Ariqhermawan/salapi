@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
+import { CAUSE_HELD } from "../lib/cause-controls.ts";
+import { causeStageHistory } from "../lib/cause-history.ts";
 import { giveView, GIVE_NOW } from "../lib/cause-v5-give-preview.ts";
 import { causeStoryStart } from "../lib/cause-v2-view.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
 import { causeHistoryCopy } from "../lib/i18n/cause-history.ts";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer.ts";
+import { causeV5GiveCopy } from "../lib/i18n/cause-v5-give.ts";
+import { causeV5RefundCopy } from "../lib/i18n/cause-v5-refund.ts";
 import { causesCopy } from "../lib/i18n/causes-catalog.ts";
 import { homeCopy } from "../lib/i18n/revamp-home.ts";
 import { youCopy } from "../lib/i18n/you-profile.ts";
@@ -17,7 +21,7 @@ import { appRequire } from "./app-require.ts";
 const LOCALES = ["en", "tl", "id", "vi"] as const;
 const WALLET = `G${"A".repeat(55)}`;
 /** v3-9 on 25 Dec 2026: three gifts add up to 409.00 USDC, 400.82 after the 2% fee, and all of it is in escrow. */
-const stage = { title: "Delivery", amount: "4008200000", netFunded: "4008200000", organizerFee: "0", dueDate: "0", proofHash: null, proofUri: "",
+const stage = { title: "Delivery", amount: "4008200000", netFunded: "4008200000", organizerFee: "0", grossFunded: "4090000000", dueDate: "0", proofHash: null, proofUri: "",
   proofSubmittedAt: null, released: false, ratingsCount: 0, ratingsSum: 0 };
 const CAMPAIGN = {
   id: "9", title: "Formula for the twins", category: "Family", summary: "Formula and diapers for two newborns.", metadataUri: "", metadataHash: "0".repeat(64),
@@ -43,50 +47,167 @@ const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, 
 const v3 = (locale: string, props: Record<string, unknown>) => plain(draw("CauseV2DetailScreen", locale,
   { routeId: "v3-9", contractId: `C${"A".repeat(55)}`, campaign: CAMPAIGN, now: "1799000000", asset: "USDC", ...props }));
 
-for (const locale of LOCALES) test(`Proof: confirmed is every gift in full, never less than escrow, and names the figure after the fee (${locale})`, () => {
-  const t = causeCopy(locale), proof = v3(locale, { initialTab: "Proof" });
-  const [confirmed, escrow] = [proof.indexOf(t("Confirmed contributions")), proof.indexOf(t("Held in escrow"))];
-  assert.ok(confirmed > 0 && escrow > confirmed);
-  assert.match(proof.slice(confirmed, escrow), /409\.00 USDC/);
-  assert.match(proof.slice(escrow), /409\.00 USDC/);
-  assert.ok(proof.slice(confirmed, escrow).includes(t("After the 2% fee · {amount}", { amount: "$400.82" })));
-  assert.ok(proof.includes(t("{n}% of what was donated", { n: 100 })));
+/** The Proof tab's one card, as drawn, and as text. A date is drawn as its ledger seconds: "[1800604800]". */
+const DATES = { "@/components/cause/CauseParts": { DatedText: ({ text, seconds }: { text: string; seconds: string | number }) => text.replace("\u0000", `[${seconds}]`) } };
+const proofCard = (html: string) => html.match(/<section[^>]* data-testid="cause-proof">.*?<\/section>/s)![0];
+const words = (html: string) => plain(html).replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replace(/ ([.,)])/g, "$1");
+const proofOf = (locale: string, campaign: unknown, props: Record<string, unknown> = {}, stubs: Record<string, unknown> = {}) => proofCard(draw("CauseV2DetailScreen", locale,
+  { routeId: "v3-9", contractId: `C${"A".repeat(55)}`, campaign, now: "1799000000", asset: "USDC", initialTab: "Proof", ...props }, { ...DATES, ...stubs }));
+const proofOfV5 = (locale: string, view: unknown, now = GIVE_NOW) => proofCard(draw("cause-v5/MoneyWent", locale, { view, now }, DATES));
+/** Its money rows as printed: label, figure in cents, and the total under them when there is one. */
+function moneyOn(card: string) {
+  const list = card.match(/<ul class="moneyRows">(.*?)<\/ul>/s)?.[1] ?? "";
+  const rows = [...list.matchAll(/<li( data-total="true")?>(.*?)<\/li>/gs)].map(([, total, row]) => ({ total: !!total, label: words(row.match(/<b>(.*?)<\/b>/)?.[1] ?? ""),
+    cents: Number(row.match(/<strong>\$([\d,]+\.\d\d)<\/strong>/)![1].replace(/[,.]/g, "")) }));
+  return { rows: rows.filter(row => !row.total), total: rows.find(row => row.total)?.cents ?? null };
+}
+
+/** A stage of `gross` with 2% for Salapi and 5% for the organizer, each rounded down as the contract does. */
+function monthly(title: string, dueDate: number, gross: bigint, change: Record<string, unknown> = {}) {
+  const one = gross / 100n, five = gross * 5n / 100n;
+  return { ...stage, title, dueDate: String(dueDate), amount: "4800000000", grossFunded: String(gross), vaultFee: String(one), salapiFee: String(one), organizerFee: String(five),
+    funded: String(gross - 2n * one - five), reviewDeadline: "0", approved: false, approvedAt: null, ...change };
+}
+const DAY = 86_400, CLOSES = 1_800_000_000, HASH = "ab".repeat(32);
+const GIFTS = [1_882_666_667n, 1_882_566_666n, 1_882_566_667n];
+/** The cause of the owner's recording: $564.78 for three monthly stages, photos from 30, 60 and 90 days after it closes. */
+const months = (state: string, change: Record<string, unknown> = {}, ...stages: Record<string, unknown>[]) => {
+  const all = GIFTS.map((gross, index) => monthly(`Month ${index + 1} meals`, CLOSES + 30 * DAY * (index + 1), gross, stages[index]));
+  const kept = all.reduce((sum, item) => "released" in item && item.released ? sum : sum + BigInt(item.grossFunded), 0n);
+  return { ...CAMPAIGN, state, total: String(GIFTS.reduce((sum, gross) => sum + gross, 0n)), escrow: String(kept), config: { ...CAMPAIGN.config, recurring: true, organizerFeeBps: 500 }, stages: all, ...change };
+};
+const PAID = { released: true, approved: true, approvedAt: "1802700000", proofHash: HASH, ratingsCount: 3, ratingsSum: 15 };
+const once = (state: string, change: Record<string, unknown> = {}, item: Record<string, unknown> = {}) => ({ ...CAMPAIGN, state, stages: [{ ...monthly("Delivery", 0, 4_090_000_000n), ...item }], ...change });
+
+for (const locale of LOCALES) test(`Proof: one card says where the money is, and its rows add up to what was raised (${locale})`, () => {
+  const t = causeCopy(locale), v = causeV5GiveCopy(locale);
+  const held = t("Held safely"), paid = t("Paid out"), back = t("Returned to donors"), inCause = v("In the cause now"), out = v("Withdrawn so far");
+  const v5 = (sample: string, change: Record<string, unknown> = {}) => ({ ...giveView(sample), contractId: `C${"A".repeat(55)}`, ...change });
+  const open = giveView("open");
+  const cases: [string, string, string, string[]][] = [
+    ["nothing paid yet", months("AwaitingProof").total, proofOf(locale, months("AwaitingProof")), [held]],
+    ["one stage paid", months("Funding").total, proofOf(locale, months("AwaitingProof", { currentStage: 1 }, PAID)), [held, paid]],
+    ["one paid, refunds under way", months("Funding").total, proofOf(locale, months("Refundable", { currentStage: 1, escrow: "1882566667" }, PAID)), [held, paid, back]],
+    ["all paid", CAMPAIGN.total, proofOf(locale, once("Released", { escrow: "0" }, PAID)), [paid]],
+    ["v4, the organizer's fee not taken", CAMPAIGN.total, proofOf(locale, once("Released", { escrow: "0", feeClaims: [null] }, PAID), { routeId: "v4-9" }), [held, paid]],
+    ["v4, the organizer's fee taken", CAMPAIGN.total, proofOf(locale, once("Released", { escrow: "0", feeClaims: ["1802800000"] }, PAID), { routeId: "v4-9" }), [paid]],
+    ["all taken back", CAMPAIGN.total, proofOf(locale, once("Closed", { escrow: "0" })), [back]],
+    ["v5 open", open.donatedUnits, proofOfV5(locale, v5("open")), [inCause, out]],
+    ["v5 before a withdrawal", open.donatedUnits, proofOfV5(locale, v5("open", { withdrawnUnits: "0", poolUnits: open.donatedUnits, withdrawals: [], proofs: [], lastProofAt: null })), [inCause]],
+    ["v5 refunds under way", open.donatedUnits, proofOfV5(locale, v5("closed", { refundedUnits: "123456789", refundFee: true })), [inCause, out, back]],
+    ["v5 stopped", open.donatedUnits, proofOfV5(locale, v5("frozen", { refundedUnits: "123456789" })), [inCause, out, back]],
+    ["v5 closed", open.donatedUnits, proofOfV5(locale, v5("closed", { state: "Closed", poolUnits: "0", refundedUnits: "123456789", refundFee: true })), [v("Never taken back by donors"), out, back]],
+  ];
+  for (const [what, raised, card, labels] of cases) {
+    const { rows, total } = moneyOn(card), cents = Number((BigInt(raised) + 99n) / 100_000n);
+    assert.deepEqual(rows.map(row => row.label), labels, what);
+    assert.equal(rows.reduce((sum, row) => sum + row.cents, 0), cents, `${what}: the cents add up`);
+    assert.equal(total, labels.length > 1 ? cents : null, `${what}: the total stands under more than one row only`);
+    assert.equal(card.includes("moneyBar"), labels.length > 1, what);
+    assert.doesNotMatch(words(card), /escrow|\bhash\b|anchored|on-chain|mã băm|ký quỹ/i, what);
+    assert.doesNotMatch(card.replace(/ (?:href|class|id|aria-labelledby)="[^"]*"/g, ""), new RegExp(HASH), what);
+    assert.equal(card.match(/href="https:\/\/stellar\.expert\/explorer\/testnet\/contract\/C[A-Z]+"/g)?.length, 1, `${what}: one way to check it on Stellar`);
+  }
   // The top of the page says the same: raised is every gift in full (owner, 26 Dec 2026).
-  assert.match(proof.slice(0, confirmed), /409\.00 USDC/);
-  assert.doesNotMatch(proof.slice(0, confirmed), /400\.82/);
-  // An organizer fee comes off that figure too, so the line does not blame the 2% alone.
-  const withFee = v3(locale, { initialTab: "Proof", campaign: WITH_FEE });
-  assert.ok(withFee.includes(t("After the 2% and organizer fees · {amount}", { amount: "$380.37" })));
-  assert.ok(!withFee.includes(t("After the 2% fee · {amount}", { amount: "$380.37" })));
+  assert.match(v3(locale, { initialTab: "Proof" }).split(t("Where the money is now"))[0], /409\.00 USDC/);
+  // A fee the organizer has not taken is said to be theirs, and a cause's 2% is not called theirs.
+  assert.ok(words(cases[4][2]).includes(t("The organizer's fee, not taken yet")) && words(cases[4][2]).includes(t("Includes Salapi's 2%")));
+  assert.ok(words(proofOf(locale, months("AwaitingProof", { currentStage: 1, feeClaims: [null, null, null] }, PAID), { routeId: "v4-9" })).includes(t("Includes the organizer's {amount} fee, not taken yet", { amount: "$9.41" })));
+  // Salapi's 2% comes off a v5 refund, and off none once Salapi stopped the cause.
+  assert.ok(words(cases[9][2]).includes(t("Includes Salapi's 2%")) && !words(cases[10][2]).includes(t("Includes Salapi's 2%")));
+  // A contract's rounding dust is no row, a record that contradicts itself has none, and nothing given is said in words.
+  assert.deepEqual(moneyOn(proofOfV5(locale, v5("open", { withdrawnUnits: String(BigInt(open.donatedUnits) - 3n), poolUnits: "0" }))), { rows: [{ total: false, label: out, cents: 12_000 }], total: null });
+  assert.deepEqual(moneyOn(proofOf(locale, once("AwaitingProof", { escrow: "4090000001" }))), { rows: [], total: 40_900 });
+  assert.deepEqual(moneyOn(proofOfV5(locale, v5("open", { refundedUnits: undefined }))), { rows: [], total: 12_000 }, "an older answer: what went back is not known");
+  const none = { total: "0", netTotal: "0", escrow: "0" };
+  assert.ok(words(proofOf(locale, once("Funding", none, { grossFunded: "0" }))).includes(t("No money has come in yet.")));
+  assert.ok(words(proofOf(locale, once("Closed", none, { grossFunded: "0" }))).includes(t("This cause ended before anyone gave.")));
+  assert.ok(words(proofOfV5(locale, v5("new"))).includes(t("No money has come in yet.")));
+});
+
+for (const locale of LOCALES) test(`Proof: what happens next, and what if it does not, for every state of a cause (${locale})`, () => {
+  const t = causeCopy(locale), v = causeV5GiveCopy(locale), say = (key: Parameters<typeof t>[0], vars = {}) => t(key, vars);
+  const all = t("Donors can take their money back, fees included."), rest = t("Donors can take back the money for the unpaid stages, fees included.");
+  const photo = (n: number, date: number) => say("The organizer posts a photo for stage {n} ({stage}) by {date}. After 3 donors rate it, that stage can be paid out.", { n, stage: `Month ${n} meals`, date: `[${date}]` });
+  const work = say("The organizer posts a photo of the work by {date}. After 3 donors rate it, the money can be paid out.", { date: `[${CLOSES + 7 * DAY}]` }), late = t("If no photo comes by then, refunds open.");
+  const review = { proofHash: HASH, ratingsCount: 2, ratingsSum: 9, reviewDeadline: "1801000000" }, rated = { proofHash: HASH, approved: true, approvedAt: "1801000000", ratingsCount: 3, ratingsSum: 14 };
+  const wait = say("3 donors rated the photo. The organizer can take the payout no earlier than {date}.", { date: `[${1_801_000_000 + DAY}]` });
+  const check = say("If their identity check is not done by {date}, refunds open.", { date: `[${1_801_000_000 + 30 * DAY}]` });
+  const cases: [string, unknown, string, Record<string, unknown>?][] = [
+    ["taking gifts", once("Funding"), `${work} ${late} ${all}`],
+    ["stage 1, 7 days after its own day", months("AwaitingProof"), `${photo(1, CLOSES + 37 * DAY)} ${late} ${all}`],
+    ["stage 2, one paid", months("AwaitingProof", { currentStage: 1, lastReleaseAt: "1802800000" }, PAID), `${photo(2, CLOSES + 67 * DAY)} ${late} ${rest}`],
+    ["donors are rating", once("InReview", {}, review), `${say("Donors are rating the photo, {n} of 3 so far. After the third rating, the payout can follow.", { n: 2 })} ${say("If 3 donors have not rated it by {date}, refunds open.", { date: "[1801000000]" })} ${all}`],
+    ["rated today", once("Approved", {}, rated), `${wait} ${check} ${all}`, { now: "1801000100" }],
+    ["rated two days ago", once("Approved", {}, rated), `${t("3 donors rated the photo. The organizer can take the payout next.")} ${check} ${all}`, { now: String(1_801_000_000 + 2 * DAY) }],
+    ["rated, the check waived", once("TestnetWaived", {}, rated), wait, { now: "1801000100" }],
+    ["refunds open", once("Refundable"), `${t("Refunds are open now.")} ${all}`],
+    ["refunds open, one stage paid", months("Refundable", { currentStage: 1 }, PAID), `${t("Refunds are open now.")} ${rest}`],
+    ["all paid", once("Released", { escrow: "0" }, PAID), t("Nothing more. All the money was paid out.")],
+    ["all paid but the organizer's fee", once("Released", { escrow: "0", feeClaims: [null] }, PAID), t("All the money was paid out except the organizer's own fee, which they have not taken yet.")],
+    ["all taken back", once("Closed", { escrow: "0" }), t("Nothing more. All refunds are done.")],
+    ["Salapi holds it", once("AwaitingProof"), t(CAUSE_HELD), { display: { held: true } }],
+  ];
+  // The step ends where the list of stages, the way to Stellar or the card itself begins.
+  const next = (card: string) => words(card).split(t("What happens next"))[1]?.split(t("See all {n} stages", { n: 3 }))[0].split(t("Check it on Stellar"))[0].trim();
+  for (const [what, campaign, sentence, props] of cases) assert.equal(next(proofOf(locale, campaign, props)), sentence, what);
+  assert.equal(next(proofOf(locale, once("Closed", { total: "0", escrow: "0" }))), undefined, "nobody gave: nothing happens next");
+  // Cause v5 has no day for its photos, so none is said, and refunds are named only once they are open.
+  const plan = v("The organizer takes money out when they need it, then posts photos of what it bought. There is no set date."), photos = v("Next come photos of what the last withdrawal bought. There is no set date."), locked = v("Until they post photos, any fee or tips for them stay locked.");
+  const open = giveView("open"), refunds = causeV5RefundCopy(locale);
+  const later: [string, unknown, string][] = [
+    ["v5 open, nothing given", giveView("new"), `${plan} ${locked}`],
+    ["v5 with a withdrawal after the last photos", { ...open, lastProofAt: open.withdrawals![0].at - 1 }, `${photos} ${locked}`],
+    ["v5 with photos of the last withdrawal", { ...open, lastProofAt: open.withdrawals![0].at + 1 }, `${plan} ${locked}`],
+    ["v5 all withdrawn and shown", { ...open, withdrawnUnits: open.donatedUnits, poolUnits: "0", lastProofAt: open.withdrawals![0].at + 1 }, v("Everything given so far was withdrawn, and photos were posted after that.")],
+    ["v5 its withdrawals unread", { ...open, withdrawals: null, poolUnits: "0" }, `${plan} ${locked}`],
+    ["v5 refunds open", giveView("closed"), refunds("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.")],
+    ["v5 closed", { ...open, state: "Closed", poolUnits: "0" }, v("Donations and withdrawals are closed.")],
+    ["v5 stopped", giveView("frozen"), refunds("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.")],
+    ["v5 held by Salapi", giveView("held"), t(CAUSE_HELD)],
+  ];
+  for (const [what, view, sentence] of later) assert.equal(next(proofOfV5(locale, view)), sentence, what);
+  // The stages, each with what was given to it (its cents add up to $564.78 too), and the first day of a photo only where one is still to come.
+  const list = (card: string) => words(card.match(/<details.*?<\/details>/s)![0]);
+  const from = (index: number) => t("Photos from {date}", { date: `[${CLOSES + 30 * DAY * index}]` });
+  assert.equal(list(proofOf(locale, months("AwaitingProof", { currentStage: 1 }, PAID))).trim(), [t("See all {n} stages", { n: 3 }), "Month 1 meals $188.27", t("Paid"),
+    "Month 2 meals $188.25", from(2), t("Awaiting proof"), "Month 3 meals $188.26", from(3), t("Waiting")].join(" "));
+  assert.equal(list(proofOf(locale, months("Refundable"))).split(t("Refunds open")).length - 1, 3, "refunds are open for every stage not paid");
 });
 
 for (const locale of LOCALES) test(`Proof: money that left the cause names the fees that came out with it (${locale})`, () => {
   const c = causeHistoryCopy(locale), both = (salapi: string, organizer: string) => c("Fees: Salapi 2% {salapi} · organizer {organizer}", { salapi, organizer });
-  // The figures of v4-1 on Stellar Testnet.
-  const paid = { ...stage, amount: "502200000", funded: "502200000", vaultFee: "5400000", salapiFee: "5400000", organizerFee: "27000000", proofHash: "ab".repeat(32), released: true };
-  const page = (changes: Record<string, unknown>, props: Record<string, unknown> = {}) => v3(locale, { initialTab: "Proof", campaign: { ...CAMPAIGN, stages: [{ ...paid, ...changes }] }, ...props }).replace(/ (?= )/g, "");
-  const fees = causeHistoryCopy(locale)("Fees: Salapi 2% {salapi}", { salapi: "" }).trim();
+  // The figures of v4-1 on Stellar Testnet. The history is read in the browser, so it is drawn here with what the page gave it.
+  const paid = { ...stage, amount: "502200000", funded: "502200000", grossFunded: "540000000", vaultFee: "5400000", salapiFee: "5400000", organizerFee: "27000000", proofHash: HASH, released: true };
+  const page = (changes: Record<string, unknown>, props: Record<string, unknown> = {}) => {
+    let given: Record<string, unknown> | undefined;
+    const item = { ...paid, ...changes }, campaign = { ...CAMPAIGN, escrow: String(BigInt(CAMPAIGN.total) - (item.released ? 540_000_000n : 0n)), stages: [item] };
+    proofOf(locale, campaign, props, { "@/components/cause/CauseHistory": { default: (props: Record<string, unknown>) => { given = props; return null; } } });
+    if (!item.released) { assert.ok(given!.items === undefined, "a photo alone is history to read too"); return ""; }
+    return words(draw("cause/CauseHistory", locale, { ...given, items: causeStageHistory({ key: "v4", contractId: "C", campaign: campaign as never, operations: [], notes: new Map() }) }));
+  };
+  const fees = c("Fees: Salapi 2% {salapi}", { salapi: "" }).trim();
   assert.ok(page({}).includes(both("$1.08", "$2.70")), page({}));
   assert.ok(!page({ released: false }).includes(fees), "nothing left the cause yet");
   // The cause that held XLM names it, and says that a value is not known to someone whose money is USDC.
   const held = { asset: "XLM" };
   assert.ok(page({}, held).includes(both("1.08 XLM", "2.70 XLM")));
-  const inDollars = page({}, { ...held, dollarsOnly: true }).replaceAll("&#x27;", "'");
+  const inDollars = page({}, { ...held, dollarsOnly: true });
   assert.ok(inDollars.includes(c("These fees can't be shown right now.")));
   assert.ok(!inDollars.includes(fees));
   // A fee worth less than half a cent is small, never nothing.
   const at = Math.floor(Date.now() / 1000), prices = (usd: number) => ({ updatedAt: at, prices: { usd, php: usd * 58, idr: usd * 16_000, vnd: usd * 25_000 } });
   const market = { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: { xlm: prices(.2), usdc: prices(1) } };
   const tiny = { funded: "9500000", vaultFee: "100000", salapiFee: "100000", organizerFee: "500000" };
-  for (const dollarsOnly of [false, true]) assert.ok(page(tiny, { ...held, market, dollarsOnly }).replaceAll("&lt;", "<").includes(both("< $0.01", dollarsOnly ? "≈ $0.01" : "$0.01")));
+  for (const dollarsOnly of [false, true]) assert.ok(page(tiny, { ...held, market, dollarsOnly }).includes(both("< $0.01", dollarsOnly ? "≈ $0.01" : "$0.01")));
   // Cause v5, every withdrawal of its own page.
-  const view = giveView("open")!, money = plain(draw("cause-v5/MoneyWent", locale, { view }));
+  const view = giveView("open")!, money = words(proofOfV5(locale, view));
   assert.ok(view.withdrawals!.length > 0);
   assert.equal(money.split(fees).length - 1, view.withdrawals!.length);
   // One that Salapi stopped: the page never says the organizer's fee is gone while its refund card offers it.
   const back = c("Fees: Salapi 2% {salapi} · {organizer} back to donors", { salapi: "$1.07", organizer: "$2.69" });
   assert.ok(!money.includes(back));
-  assert.ok(plain(draw("cause-v5/MoneyWent", locale, { view: giveView("frozen-back") })).replace(/ (?= )/g, "").includes(back));
+  assert.ok(words(proofOfV5(locale, giveView("frozen-back"))).includes(back));
 });
 
 for (const locale of LOCALES) test(`Activity: the page says raised for all that was given, so its gifts add up to it (${locale})`, () => {
@@ -134,8 +255,7 @@ for (const locale of LOCALES) test(`a full bar on an older cause that still take
     for (const change of [{ total: "4499999999", netTotal: "4409999999" }, { state: "AwaitingProof" }]) assert.ok(!manage(section, change).includes(words), `${section} ${JSON.stringify(change)}`);
   }
   assert.ok(manage("payout").includes(c("After donations close.")) && manage("payout").includes(c("Proof opens after donations close.")));
-  const proof = v3(locale, { initialTab: "Proof", campaign: GAP }), t = causeCopy(locale);
-  assert.ok(proof.includes(t("No proof yet. The organizer sends it after donations close.")) && proof.includes(t("After donations close.")));
+  assert.ok(v3(locale, { initialTab: "Proof", campaign: GAP }).includes(causeCopy(locale)("No photos or payments yet.")));
 });
 
 for (const locale of LOCALES) test(`the share picture of a full bar says the cause is still open, on every version (${locale})`, () => {
