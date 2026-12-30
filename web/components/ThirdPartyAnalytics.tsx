@@ -54,8 +54,9 @@ function loadTags() {
 
 /**
  * GA4, the Meta Pixel and the X Pixel (lib/analytics). Mounted only when one of their ids is set. Calls made before the
- * scripts arrive wait in the tags' own queues. A page view is sent once per client navigation. Nothing loads before the
- * first tracked page (never on an auth callback) or, in denied-until-consent mode, before consent.
+ * scripts arrive wait in the tags' own queues. A page view is sent once per client navigation, after the screen's first
+ * paint. Nothing loads before the first tracked page (never on an auth callback) or, in denied-until-consent mode, before
+ * consent.
  */
 export default function ThirdPartyAnalytics() {
   const pathname = usePathname();
@@ -63,7 +64,15 @@ export default function ThirdPartyAnalytics() {
 
   useEffect(() => analytics.onConsent(() => setConsent(value => value + 1)), []);
   useEffect(() => {
-    if (pathname && analytics.config && analytics.pageView(pathname)) loadTags();
+    if (!pathname || !analytics.config) return;
+    const count = () => { if (analytics.pageView(pathname)) loadTags(); };
+    // At once: the first page (an ad click), a hidden tab (it paints nothing), and the web version's popup (its frame is taken
+    // away as its flow ends, with the gift Meta still has to hear of).
+    if (!asked || document.hidden || window.parent !== window) return count();
+    // A later screen is painted first: the tags' own work held it back 20 to 60 ms on a slow phone. One already left by then
+    // is not counted (Meta reads the address bar).
+    const address = window.location.pathname;
+    window.requestAnimationFrame(() => window.setTimeout(() => { if (window.location.pathname === address) count(); }, 0));
   }, [pathname, consent]);
 
   return null;
