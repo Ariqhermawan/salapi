@@ -39,11 +39,20 @@ async function readMonth(key: string, head: string, signal: AbortSignal): Promis
   if (last) writeCached(owner, path, answer, { since });
   return last;
 }
-/** The month read ahead now and its newest movement: a tap meanwhile waits for that read instead of starting it over, and
- *  a newer movement drops it. */
 /** A little over the longest the server takes for a month (its route's maxDuration). */
-const AHEAD_MS = 65_000;
-let ahead: { id: string; read: Promise<KeptMonth | null>; stop: AbortController } | null = null;
+const MONTH_MS = 65_000;
+type Reading = { key: string; head: string; read: Promise<KeptMonth | null>; stop: AbortController };
+let reading: Reading | null = null;
+/** The month's one read, whoever asks first: read ahead, or by a tap that came before it. The other waits for the same
+ *  answer (an early tap read the month twice at once, a second slower: 30 Dec 2026), and a newer movement or
+ *  another month drops it. */
+function shareMonth(key: string, head: string): Promise<KeptMonth | null> {
+  if (reading?.key === key && reading.head === head) return reading.read;
+  reading?.stop.abort();
+  const stop = new AbortController(), signal = AbortSignal.any([stop.signal, AbortSignal.timeout(MONTH_MS)]);
+  const mine: Reading = reading = { key, head, stop, read: readMonth(key, head, signal).finally(() => { if (reading === mine) reading = null; }) };
+  return mine.read;
+}
 /** Read ahead for a list read ahead (lib/ui/private-read.ts warmActivity): the month Activity opens with, unless the rows
  *  already hold all of it or it is kept. */
 export async function warmActivityMonth(owner: string, items: readonly { id: string; createdAt: string }[], morePages: boolean): Promise<void> {
@@ -51,10 +60,9 @@ export async function warmActivityMonth(owner: string, items: readonly { id: str
   if (!newest || !morePages) return;
   const { from, to } = monthRange(newest.createdAt), key = `${owner}:${from}:${to}`, head = newest.id.split(":")[0];
   if (monthRange(oldest.createdAt).from !== from || keptMonth(key)?.head === head) return;
-  const stop = new AbortController(), late = setTimeout(() => stop.abort(), AHEAD_MS), mine = ahead = { id: `${key}|${head}`, read: readMonth(key, head, stop.signal), stop };
-  await mine.read;
-  clearTimeout(late);
-  if (ahead === mine) ahead = null;
+  // The screen asked for a month of its own meanwhile, from a list that may be newer than this one: that read goes on.
+  if (reading && (reading.key !== key || reading.head !== head)) return;
+  await shareMonth(key, head);
 }
 
 /**
@@ -66,17 +74,14 @@ export async function warmActivityMonth(owner: string, items: readonly { id: str
  */
 export function useActivityMonth(key: string, refreshKey: string | null): MonthRead | "failed" | null {
   const [read, setRead] = useState<{ key: string; last: KeptMonth | null; failedAt: string | null } | null>(null);
-  const running = useRef<AbortController | null>(null);
+  const asked = useRef(0);
   useEffect(() => {
-    // A newer read replaces this one. Leaving the screen does not stop it: its answer is kept for the next visit.
-    running.current?.abort();
+    // Only the last one asked for is shown. Leaving the screen does not stop it: its answer is kept for the next visit.
+    const mine = ++asked.current;
     // Read once the list is ready (its head known), then again for each new head.
     if (!key || !refreshKey) return;
-    const { signal } = running.current = new AbortController();
-    const same = ahead?.id === `${key}|${refreshKey}` ? ahead : null;
-    if (!same) ahead?.stop.abort();
-    void (same ? same.read : readMonth(key, refreshKey, signal)).then(last => {
-      if (signal.aborted) return;
+    void shareMonth(key, refreshKey).then(last => {
+      if (mine !== asked.current) return;
       setRead(now => last ? { key, last, failedAt: null } : { key, last: now?.key === key ? now.last : null, failedAt: refreshKey });
     });
   }, [key, refreshKey]);
