@@ -574,7 +574,8 @@ test("a cause on screen has its donation fetched before any pointer comes near, 
   await page.setViewportSize({ width: 1440, height: 900 });
   const asked: string[] = [], came: string[] = [];
   for (const [event, list] of [["request", asked], ["requestfinished", came]] as const)
-    page.on(event as "request", request => { if (new URL(request.url()).pathname === "/donate/v3-90001") list.push(request.url()); });
+    // The page only: the open form reads its balance again by a POST to the same address.
+    page.on(event as "request", request => { if (request.method() === "GET" && new URL(request.url()).pathname === "/donate/v3-90001") list.push(request.url()); });
   await page.goto("/causes");
   const link = page.locator('a[href="/cause/v3-90001"]:not([data-full-story])').filter({ hasText: "Harness cause" }).first();
   await expect.poll(() => frames(page), { timeout: 30_000 }).toEqual(["/donate/ready function waiting"]);
