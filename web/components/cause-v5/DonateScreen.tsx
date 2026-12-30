@@ -21,7 +21,7 @@ import AmountTapArea from "@/components/ui/AmountTapArea";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import UsernameOnboarding from "@/components/UsernameOnboarding";
-import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
+import { SendingDots, SendingMark, useSendingArt } from "@/components/wallet/SendingMark";
 import TypeInRow from "@/components/wallet/TypeInRow";
 import { Guarded, PoweredBy } from "@/components/wallet/WalletKit";
 import source from "@/components/cause/CauseSource.module.css";
@@ -148,6 +148,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   const [refused, setRefused] = useState<(UsdcShortfallFigures & { of: string }) | null>(null);
   const [busy, setBusy] = useState(!!startHash);
   const [sending, setSending] = useState<{ units: string; slow: boolean } | null>(null);
+  useSendingArt();
   const lock = useRef(false);
   // An answer that lands after the donor went Back must not rewrite the address of the page they are on now.
   const open = useRef(true);
@@ -416,7 +417,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
 
   if (after) return <>
     <div className={`${styles.screen} ${styles.successScreen}`} data-testid="cause-v5-donate-after" data-one-page="" data-donate="">
-      <DonateAfter after={after} title={title} photoUrl={cause.photoUrl} causePath={causePath} organizer={organizer} handle={handle} named={named} busy={busy}
+      <DonateAfter after={after} title={title} photoUrl={cause.photoUrl} causePath={causePath} organizer={organizer} handle={handle} named={named} asksComment={!!startHash || ownCause} busy={busy}
         onCheck={() => void check(after.state === "checking" ? after.hash : null)} onDone={toCause} onToast={toast.show}
         onAgain={() => { setAfter(null); setReady("ready"); replaceInPlace(donatePath); }}
         onActivity={() => { note.write(sentNote, null); router.push("/activity"); }} />
@@ -436,7 +437,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
 
   if (sending) return <div className={`${styles.screen} ${styles.sendingScreen}`} data-testid="cause-v5-donate-sending" data-donate="">
     <div className={styles.sendingTop}><PoweredBy /></div>
-    <section className={`${styles.sendingState} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
+    <section className={styles.sendingState} role="status" aria-live="polite" aria-atomic="true">
       <SendingMark />
       <h1>{sending.slow ? t("Still sending to Stellar") : t("Sending {amount} to {title}", { amount: usdShort(Number(usdcUnitsToCents(sending.units, "floor"))), title })}</h1>
       <p>{sending.slow ? t("This is taking longer than usual. Keep this page open and don’t donate again.") : t("Keep this page open.")}</p>

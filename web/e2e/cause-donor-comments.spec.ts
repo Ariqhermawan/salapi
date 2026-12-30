@@ -193,6 +193,26 @@ test("cause page: a link to a tab stays at the tabs while the comments come in, 
   await expect.poll(top).toBeGreaterThan(place - 60);
 });
 
+// A notice such as "New photos of what … bought" opens the cause at Proof; the gift and its comment are made from there.
+test("Thank you: View your comment leads to the donor's own words, also on a cause opened at its Proof tab", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "salapi_e2e_balance", value: "1000000000", url: baseURL! }, { name: "salapi_e2e_usdc", value: "500000000", url: baseURL! },
+    { name: "salapi_e2e_activity", value: "1", url: baseURL! }]);
+  const words = "Kids can study after dark now.";
+  await mockActions(page, { ...gift, causeDonorCommentState: { ok: true, status: "open", own: [] }, causeDonorCommentSave: { ok: true, id: comment.id },
+    causeDonorComments: { ok: true, comments: [], more: false } });
+  await page.goto("/cause/v3-90001?tab=proof");
+  await expect(page.getByRole("tab", { name: "Proof" }).locator("visible=true")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+  // The same page load all the way, as after a gift: only then does the cause know which gift was asked for.
+  await page.evaluate(path => (window as unknown as { next: { router: { push(path: string): void } } }).next.router.push(path), `/donate/v3-90001/success?tx=${hash}`);
+  await page.getByTestId("cause-donor-comment-add").locator("visible=true").click({ timeout: 30_000 });
+  await page.getByTestId("cause-donor-comment-input").fill(words);
+  await page.getByTestId("cause-donor-comment-post").click();
+  // Twice, as an impatient thumb does: the words are listed once.
+  await page.getByTestId("cause-donor-comment-view").evaluate((button: HTMLElement) => { button.click(); button.click(); });
+  await expect(page).toHaveURL(/\/cause\/v3-90001/);
+  await expect(page.getByRole("tab", { name: "Activity" }).locator("visible=true")).toHaveAttribute("aria-selected", "true");
+});
+
 test("cause page: a donor comments from Add a comment on their own uncommented row, and can remove their comment", async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: "salapi_e2e_activity", value: "1", url: baseURL! }]);
   const posted = { ...comment, id: "00000000-0000-4000-9000-000000000003", by: "@rina_p", text: "Kids can study after dark now.", transactionHash: "e".repeat(64) };
@@ -214,6 +234,7 @@ test("cause page: a donor comments from Add a comment on their own uncommented r
   await sheet.getByTestId("cause-donor-comment-post").click();
   await expect(sheet).toHaveCount(0);
   await expect(rows.nth(2).getByTestId("cause-donor-comment")).toContainText(posted.text);
+  await expect(rows.nth(2).getByTestId("cause-donor-comment"), "the reading stays at the words just posted").toBeFocused();
   await expect(page.getByTestId("cause-donor-comment-add")).toHaveCount(0);
   expect(calls.filter(call => call.name === "causeDonorCommentSave").map(call => call.args)).toEqual([["v3-90001", posted.text, "e".repeat(64)]]);
   expect(calls.filter(call => /Prepare|Confirm|Donate/.test(call.name))).toEqual([]);

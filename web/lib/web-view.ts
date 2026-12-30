@@ -29,6 +29,9 @@ export function webViewTarget(search: string): string {
 
 export type QuickDonateStep = "amount" | "success";
 
+/** "View your comment" on Thank you, in Quick donate's frame: the popup turns to its story at that gift. */
+export const DONATE_COMMENT_OPEN = "salapi:donate-comment";
+
 /** Which donate step a path inside Quick donate's frame is on; null once it has left the donation (Back, Done, Sign in).
  *  An old Review link redirects to Donate (K2, 19 Dec 2026), so it reads as Donate while it does. */
 export function quickDonateStep(path: string, donatePath: string): QuickDonateStep | null {
@@ -59,7 +62,7 @@ export function frameSending(frame: { contentDocument: { querySelector(selector:
  *  Review or Thank you. Until then the popup draws the form's shape where the frame goes (owner, 17 Dec 2026: "buka
  *  donasi itu ada jeda yg terlihat seperti website murahan"), so neither the frame's own blank start nor its route
  *  skeleton ever shows. */
-export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"], [data-send-screen], [data-topup-screen], [data-withdraw-screen], [data-receive-screen="true"], [data-faucet-screen], [data-ramp-order]';
+export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"], [data-send-screen], [data-topup-screen], [data-withdraw-screen], [data-receive-screen="true"], [data-faucet-screen], [data-ramp-order], [data-testid="cause-unread"]';
 
 /** How long a popup waits for its frame's form (FRAME_READY) before it shows the frame as it is: an error page, or a
  *  state the rule does not name, is never kept behind the form's shape. */
@@ -78,17 +81,19 @@ export function frameShowsForm(frame: { contentDocument: Pick<Document, "querySe
 }
 
 /** Esc pressed inside the frame (after typing an amount) closes the popup too: the frame's keydown never reaches the
- *  popup's dialog. A sheet open inside the frame (a dialog of its own) takes its Esc first. Call it on each frame load. */
+ *  popup's dialog. A sheet open inside the frame (a dialog of its own) takes its Esc first. Call it on each frame load; it returns how to stop. */
 export function forwardFrameEscape(
-  frame: { contentDocument: Pick<Document, "addEventListener" | "querySelector"> | null } | null | undefined,
+  frame: { contentDocument: Pick<Document, "addEventListener" | "removeEventListener" | "querySelector"> | null } | null | undefined,
   close: () => void,
-): void {
-  let doc: Pick<Document, "addEventListener" | "querySelector"> | null | undefined;
-  try { doc = frame?.contentDocument; } catch { return; }
-  doc?.addEventListener("keydown", event => {
+): () => void {
+  let doc: Pick<Document, "addEventListener" | "removeEventListener" | "querySelector"> | null | undefined;
+  try { doc = frame?.contentDocument; } catch { return () => {}; }
+  const onKey = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented || doc?.querySelector('dialog[open], [aria-modal="true"]')) return;
     close();
-  });
+  };
+  doc?.addEventListener("keydown", onKey);
+  return () => doc?.removeEventListener("keydown", onKey);
 }
 
 /** The cause a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. With `donate`

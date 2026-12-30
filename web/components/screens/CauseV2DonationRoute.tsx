@@ -56,7 +56,7 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, type
   };
   const result = await detailRead;
   if (!result) notFound();
-  if (!result.ok) return result.unread ? <CauseUnread /> : notFound();
+  if (!result.ok) return result.unread ? <CauseUnread readAt={initialReads?.readAt} /> : notFound();
   // [C1] An archive deployment takes no new gift for this viewer: the page says so instead of offering a form. Only a
   // preview owner or `default` ever sees it (the harness phase cookie drives it in E2E, [C21]); while the rollout is off
   // every Cause v2 cause stays current.

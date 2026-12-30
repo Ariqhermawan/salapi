@@ -48,7 +48,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 ## 7. Donasi dan tip
 - **Sebutan:** layar bayar, popup donasi, Thank you, tip. **Rute:** `/donate/[id]`, `/donate/[id]/success`, `/organizer/[username]/tip`.
 - **Berkas:** `components/screens/CauseV2DonationScreen.tsx`, `components/cause-v5/DonateScreen.tsx`, `components/cause/DonateTipSheet.tsx`, `components/screens/TipScreen.tsx`.
-- **Komputer:** popup `components/web/WebQuickDonate.tsx`; untuk tamu `components/web/GuestDonate.tsx`.
+- **Komputer:** popup `components/web/WebQuickDonate.tsx`, bingkainya sudah menunggu di `/donate/ready` sebelum diklik (`lib/ui/ready-frame.ts`); untuk tamu `components/web/GuestDonate.tsx`.
 - **Setelan:** mata uang menentukan nominal yang diketik (`lib/ui/useLocalAmount.ts`); yang terkirim tetap USDC persis.
 - **Cek:** jalur uang (Prepare, Confirm, Reconcile), saldo kurang, rupiah dan dong yang panjang. `e2e/cause-v3-donate.spec.ts`, `e2e/web-quick-donate-fit.spec.ts`.
 

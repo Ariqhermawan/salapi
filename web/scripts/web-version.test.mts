@@ -59,7 +59,7 @@ test("the web version is opt-in: every rule waits for the cookie and a computer,
 test("Quick donate sends nothing itself: it frames the app's own donate route and never changes the flow", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   // With what the form held before Add money, when it was opened there and is opened again.
-  assert.match(quick, /src=\{causeV2DonatePath\(cause\.id, "amount", kept && \{ \.\.\.kept, anonymous: kept\.anonymous === "1" \}\)\}/);
+  assert.match(quick, /takeFrame\(frameBox\.current, causeV2DonatePath\(given\.id, "amount", kept && \{ \.\.\.kept, anonymous: kept\.anonymous === "1" \}\)\)/);
   assert.match(quick, /const donatePath = causeV2DonatePath\(cause\.id\);/);
   assert.doesNotMatch(quick, /\bfetch\(|from "@\/lib\/server|from "@\/app\/.*actions/);
   // Whoever has to sign in does so on the page itself, at the address the frame went to: it names the donation to come back
@@ -1072,7 +1072,9 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
     assert.match(popup, /const shut = \(\) => \{ dialog\.current\?\.close\(\); onClosed\(\); \};/, file);
     assert.equal(popup.match(/dialog\.current\?\.close\(\)/g)?.length, 1, file);
     assert.match(popup, /onClick=\{shutIfIdle\} disabled=\{sending\}>/, file);
-    assert.match(popup, /onLoad=\{\(\) => forwardFrameEscape\(frame\.current, shutIfIdle\)\}/, file);
+    // Quick donate's frame outlives it (lib/ui/ready-frame.ts): Esc goes to the popup that has it now.
+    if (file.includes("QuickDonate")) { assert.equal(popup.match(/forwardFrameEscape\(node, \(\) => shutRef\.current\(\)\)/g)?.length, 2); assert.match(popup, /useEffect\(\(\) => \{ shutRef\.current = shutIfIdle; \}\);/); }
+    else assert.match(popup, /onLoad=\{\(\) => forwardFrameEscape\(frame\.current, shutIfIdle\)\}/, file);
   }
 });
 
@@ -1100,7 +1102,7 @@ test("a popup keeps the form's shape until its frame shows the form, then fades 
 
   // Every state of both flows is the form, closed and archived included; the route skeletons (donate-loading,
   // vault-loading) are not.
-  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"], [data-send-screen], [data-topup-screen], [data-withdraw-screen], [data-receive-screen="true"], [data-faucet-screen], [data-ramp-order]');
+  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"], [data-send-screen], [data-topup-screen], [data-withdraw-screen], [data-receive-screen="true"], [data-faucet-screen], [data-ramp-order], [data-testid="cause-unread"]');
   const cause = read("../components/screens/CauseV2DonationScreen.tsx");
   for (const state of ["closed", "archived"]) assert.match(cause, new RegExp(`data-testid="cause-v2-donate-${state}"`));
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/);
@@ -1113,7 +1115,7 @@ test("a popup keeps the form's shape until its frame shows the form, then fades 
     assert.ok(popup.includes(`data-ready={ready || undefined}>\n`) && popup.includes(`<WebFrameSkeleton kind="${kind}" label={webCopy(locale, "${label}")} ready={ready} />`), file);
     const look = read(`../components/web/${css}.module.css`);
     assert.match(look, /\.frameBox:not\(\[data-ready\]\) \.frame \{ visibility:hidden; opacity:0; \}/, css);
-    assert.match(look, /\.frameBox\[data-ready\] \.frame \{ transition:opacity 220ms ease-out; \}/, css);
+    assert.match(look, /\.frameBox\[data-ready\] \.frame \{ transition:opacity 140ms ease-out; \}/, css);
     assert.match(look, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.frameBox\[data-ready\] \.frame[^}]*\{ transition:none; \}/, css);
   }
   assert.match(read("../components/web/WebFrameSkeleton.module.css"), /@media \(prefers-reduced-motion: reduce\) \{ \.skeleton \{ transition:none; \} \}/);

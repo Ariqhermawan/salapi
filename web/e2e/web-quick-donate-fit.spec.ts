@@ -524,17 +524,100 @@ test("a comment opens the story at its gift, Comments at the comments, and See a
   await expect(page).toHaveURL(/\/cause\/v3-90001\?tab=activity$/);
 });
 
+/** The CI build has no Supabase, so every popup is a guest's: name a project and hold its session cookie. */
+async function signedIn(page: Page, baseURL: string) {
+  await page.context().addCookies([{ name: "sb-e2e-harness-auth-token", value: "held", url: baseURL }]);
+  await page.addInitScript(() => {
+    const Native = URL;
+    window.URL = class extends Native { constructor(url: string | URL, base?: string | URL) { super(url === "" && base === undefined ? "https://e2e-harness.supabase.co" : url, base); } };
+  });
+}
+type Own = Window & { salapiGo?: unknown; e2eSame?: boolean };
+/** The donation frames on the page: where each is, whether it can be sent on, and whether a popup has it. */
+const frames = (page: Page) => page.locator('iframe[data-web-popup="donate"]').evaluateAll(all => all.map(node => {
+  const own = (node as HTMLIFrameElement).contentWindow as Own;
+  return [own.location.pathname, typeof own.salapiGo, node.closest("dialog") ? "popup" : "waiting"].join(" ");
+}));
+
+// Ariq's recording, 30 Dec 2026: 1.9 s of grey after the click, of which the app starting anew in the popup's frame took most.
+test("a cause opens in the frame that waits for it, already running, and gives it back empty", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await harness(page, baseURL!, "light");
+  await signedIn(page, baseURL!);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/causes");
+  const parked = () => expect.poll(() => frames(page), { timeout: 30_000 }).toEqual(["/donate/ready function waiting"]);
+  await parked();
+  await page.locator('iframe[data-web-popup="donate"]').evaluate(node => { ((node as HTMLIFrameElement).contentWindow as Own).e2eSame = true; });
+  const popup = page.getByTestId("web-quick-donate"), form = popup.frameLocator('iframe[data-web-popup="donate"]');
+  const steps = await page.evaluate(() => history.length);
+  for (const time of ["first", "second"]) {
+    await page.locator('a[href="/cause/v3-90001"]:not([data-full-story])').filter({ hasText: "Harness cause" }).first().click();
+    const amount = form.getByTestId("cause-v2-donation-amount");
+    await expect(amount).toBeVisible({ timeout: 15_000 });
+    await expect(amount, `${time}: nothing typed before is kept`).toHaveValue("");
+    await expect(form.getByTestId("cause-v2-confirm-donation")).toBeVisible();
+    expect(await popup.locator("iframe").evaluate(node => ((node as HTMLIFrameElement).contentWindow as Own).e2eSame), `${time}: the same frame`).toBe(true);
+    await amount.fill("5");
+    await page.keyboard.press("Escape");
+    await expect(popup).toHaveCount(0);
+    await parked();
+  }
+  expect(await page.evaluate(() => history.length), "Back has no step that does nothing").toBe(steps);
+});
+
+// The same recording: the comment row came 4 s after Thank you, a posted comment was a plain toast, and nothing led to it.
+test("Thank you takes a comment at once, the donor's own words land under the gift, and View your comment turns to them", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const hash = gift(1), at = { campaignId: "90001", title: "Harness cause for flow navigation", asset: "USDC", amountUsd: "10.00" };
+  const units = { netStroops: "93000000", vaultFeeStroops: "1000000", salapiFeeStroops: "1000000", organizerFeeStroops: "5000000" };
+  const receipt = { ...at, ...units, action: "donate", grossStroops: "100000000", transactionHash: hash };
+  const link = `https://stellar.expert/explorer/testnet/tx/${hash}`, words = "For the children who still walk an hour to school. We are with you.";
+  const answers: Record<string, unknown> = { causeV2CancelDonation: { ok: true },
+    causeV2PrepareDonation: { ok: true, intentId: "intent-1", routeId: "v3-90001", contractId: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH", ...at, ...units,
+      amountStroops: "100000000", feeStroops: "100000", expiresAt: new Date(Date.now() + 600_000).toISOString() },
+    causeV2ConfirmDonation: { ok: true, ...receipt, transactionLink: link, hash, link }, causeV2CheckOperation: { ok: true, routeId: "v3-90001", hash, link, receipt },
+    causeDonorCommentSave: { ok: true, id: "00000000-0000-4000-8000-000000000001" } };
+  const { release } = await gifts(page, baseURL!, "dark", "en", "90001", false);
+  release();
+  await signedIn(page, baseURL!);
+  const asked: string[] = [];
+  await page.route("**/*", route => {
+    const request = route.request(), id = request.headers()["next-action"];
+    if (request.method() !== "POST" || !id) return route.fallback();
+    const name = actionNames().get(id) ?? "unknown";
+    asked.push(name);
+    return Object.hasOwn(answers, name) ? route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(answers[name])}\n` }) : route.fallback();
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openPopup(page);
+  const popup = page.getByTestId("web-quick-donate"), side = popup.locator("section[data-mode]"), form = popup.frameLocator('iframe[data-web-popup="donate"]');
+  await form.getByTestId("cause-v2-donation-amount").fill("10");
+  await readyDonate(form).click();
+  await form.getByTestId("cause-donor-comment-add").click();
+  expect(asked, "Confirm on this page already says it can take one").not.toContain("causeDonorCommentState");
+  await form.getByTestId("cause-donor-comment-input").fill(words);
+  await form.getByTestId("cause-donor-comment-post").click();
+  const said = form.getByTestId("cause-donor-comment-posted");
+  await expect(said).toContainText(words);
+  await expect(said).toBeFocused();
+  // Only the popup's own frame may turn it.
+  await page.evaluate(gave => window.postMessage({ type: "salapi:donate-comment", gift: gave, text: "Not from the frame" }, window.location.origin), hash);
+  await expect(side).toHaveAttribute("data-mode", "photos");
+  await said.getByRole("button", { name: "View your comment" }).click();
+  await expect(side).toHaveAttribute("data-mode", "story");
+  const row = popup.getByTestId("web-quick-story").locator(`li[data-gift="${hash}"]`);
+  await expect(row).toBeFocused();
+  await expect(row).toContainText(words);
+  await expect(popup.getByText("Not from the frame")).toHaveCount(0);
+});
+
 // 25 Dec 2026: X, Esc and a click outside wait while a gift is on its way, but the popup's links opened their page and took
 // the donation frame with them. Nothing is sent here: the frame only carries the mark its screen has while it sends.
 test("while a gift is being sent the title, Full page and View profile leave the popup and its frame alone", async ({ page, baseURL }) => {
   test.setTimeout(90_000);
   await harness(page, baseURL!, "light");
-  // The CI build has no Supabase, so every popup is a guest's: name a project and hold its session cookie.
-  await page.context().addCookies([{ name: "sb-e2e-harness-auth-token", value: "held", url: baseURL! }]);
-  await page.addInitScript(() => {
-    const Native = URL;
-    window.URL = class extends Native { constructor(url: string | URL, base?: string | URL) { super(url === "" && base === undefined ? "https://e2e-harness.supabase.co" : url, base); } };
-  });
+  await signedIn(page, baseURL!);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app");
   const popup = page.getByTestId("web-quick-donate"), frame = popup.locator('iframe[data-web-popup="donate"]');

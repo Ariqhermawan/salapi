@@ -5,6 +5,7 @@ import { Btn } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import type { CauseOrganizerCopy, CauseOrganizerPhrase } from "@/lib/i18n/cause-organizer";
 import { feeStoryCopy } from "@/lib/i18n/fee-stories";
+import { useArtAhead } from "@/lib/ui/art-ahead";
 import styles from "./PrototypeFeeStory.module.css";
 
 export type FeeStorySlide = { title: string; body: string; art: string };
@@ -24,6 +25,16 @@ const ORGANIZER_SLIDES = [
 ] as const;
 /** Where each i in Create's fee preview opens the organizer story: the fee header at the start, each row at its own slide. */
 export const organizerStoryStart = { story: 0, cause: 1, organizer: 2, platform: 4 } as const;
+const organizerArt = Object.values(organizerStoryStart).map(at => art(ORGANIZER_SLIDES[at].art));
+/** The drawings those starts open on, before one is tapped: once Create shows its fees. */
+export const useOrganizerArt = (shown: boolean) => useArtAhead(shown ? organizerArt : null);
+
+/** A drawing shows whole: one that is not here yet stays clear until it is, then fades in. */
+const whole = (image: HTMLImageElement | null) => {
+  if (!image || image.complete) return;
+  image.dataset.coming = "";
+  void image.decode().catch(() => {}).finally(() => { delete image.dataset.coming; });
+};
 const ORGANIZER_STORY: FeeStorySlide[] = ORGANIZER_SLIDES.map(slide => ({ title: slide.title, body: slide.body, art: art(slide.art) }));
 
 /** Cause v5's own terms: all of the 2% is Salapi's and no half is for disaster aid (Ariq, 24 Dec 2026), and the organizer's fee
@@ -97,7 +108,7 @@ export default function PrototypeFeeStory({ onDone, slides = ORGANIZER_STORY, st
   return <div className={styles.slider}>
     <div ref={track} className={styles.track} role="group" aria-roledescription="carousel" aria-label={ariaLabel} tabIndex={0} onScroll={onScroll} onKeyDown={event => { if (event.key === "ArrowRight") go(at + 1); if (event.key === "ArrowLeft") go(at - 1); }}>
       {slides.map((slide, index) => <figure key={slide.title} className={styles.slide} role="group" aria-roledescription="slide" aria-label={c("{n} of {total}", { n: index + 1, total: slides.length })} aria-hidden={index !== at}>
-        <img src={slide.art} alt="" width="400" height="300" draggable={false} />
+        <img ref={whole} decoding="sync" fetchPriority={index === start ? "high" : "low"} src={slide.art} alt="" width="400" height="300" draggable={false} />
         <figcaption><span className={styles.count}>{index + 1} / {slides.length}</span><strong>{slide.title}</strong><p>{slide.body}</p></figcaption>
       </figure>)}
     </div>

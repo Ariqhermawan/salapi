@@ -6,6 +6,7 @@ import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { feeStoryCopy, type FeeStoryPhrase } from "@/lib/i18n/fee-stories";
 import type { CauseV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import PrototypeFeeStory, { type FeeStorySlide } from "@/components/screens/PrototypeFeeStory";
+import { useArtAhead } from "@/lib/ui/art-ahead";
 
 /** The fee row whose story an info button opens. */
 export type DonorFeeInfoKey = "organizer" | "platform" | "cause";
@@ -53,6 +54,11 @@ function feeStory(key: DonorFeeInfoKey, f: (phrase: FeeStoryPhrase) => string, t
   return { title: t("Where your donation goes"), slides };
 }
 
+/** The drawing each row's story opens on (feeStory's order); a tip has Salapi's row only. */
+const FIRST_ART = ["work", "team", "split-v5"].map(name => `/prototype-fee-story/story-${name}.png`), TIP_FIRST_ART = [FIRST_ART[1]];
+/** Fetched before an i is tapped; the rest come while the first is read. */
+export const useFeeStoryArt = (tip?: TipFee) => useArtAhead(tip ? TIP_FIRST_ART : FIRST_ART);
+
 /**
  * The sheet behind a donation's or a tip's info buttons, on Donate, on a tip's Review and on their receipts (owner
  * decision, 9 Dec 2026: the receipt's i buttons explain the same things as Review's).
@@ -66,6 +72,7 @@ export default function DonorFeeInfo({ open, onClose, inStages, tip, v5 }: {
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
+  useFeeStoryArt(tip);
   // The sheet keeps the last story while it slides shut, so closing never flashes another story's title.
   const [shown, setShown] = useState<DonorFeeInfoKey>("organizer");
   if (open && open !== shown) setShown(open);

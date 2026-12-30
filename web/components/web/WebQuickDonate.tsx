@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine, RiExpandDiagonalLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -18,17 +18,19 @@ import { homeCopy } from "@/lib/i18n/revamp-home";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
-import { forwardFrameEscape, frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
+import { CAUSE_DONOR_COMMENT_MAX } from "@/lib/cause-donor-comments";
+import { DONATE_COMMENT_OPEN, forwardFrameEscape, frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { KEPT_FORM, keepForm, takeKept } from "@/lib/ui/come-back";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
+import { leaveFrame, READY_PATH, takeFrame } from "@/lib/ui/ready-frame";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import type { AmountCarried } from "@/lib/ui/useLocalAmount";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
-import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickGifts, type QuickJump } from "./WebQuickStory";
+import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickGifts, type QuickJump, type QuickSaid } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
 import GuestDonate from "./GuestDonate";
@@ -93,6 +95,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const cause = localizeHomeCause(fresh ?? given, locale);
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  const frameBox = useRef<HTMLDivElement>(null);
   const donatePath = causeV2DonatePath(cause.id);
   // The browser's Back from Add money leaves the page the popup was opened on: opened again, its form is as it was left.
   const [kept] = useState(() => takeKept(donatePath));
@@ -106,7 +109,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const photos = usePublicAccountPhotos([wallet]);
   const ratings = usePublicOrganizerRatings([wallet], wallet);
   // Read once, for the photos and for the story, so the story opens with its gifts in place.
-  const { recent, comments } = useQuickGifts(cause.id, giftAt);
+  const [said, setSaid] = useState<QuickSaid | null>(null);
+  const { recent, comments } = useQuickGifts(cause.id, giftAt, said);
   const rating = wallet ? ratings.get(wallet) : undefined;
   const progress = homeCauseProgress(cause);
   // The cause's photos play as a story (owner, 16 Dec 2026: the popup showed bars but nothing moved and no swipe; 15:10
@@ -121,7 +125,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const readButton = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
   const [jump, setJump] = useState<QuickJump>(null);
-  const turn = (next: "photos" | "story", at: QuickJump = null) => { toggled.current = true; setJump(at); setMode(next); };
+  const turn = useCallback((next: "photos" | "story", at: QuickJump = null) => { toggled.current = true; setJump(at); setMode(next); }, []);
   // The story opens at its top with focus on it, or at the comments asked for (QuickStoryArticle `jump`, which has run by
   // now unless the story is still read); back on the photos, focus returns to Read full story.
   useEffect(() => {
@@ -165,6 +169,22 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const shut = () => { dialog.current?.close(); onClosed(); };
   // X, Esc and a click outside: closed unless a gift is on its way.
   const shutIfIdle = () => { if (!locked()) shut(); };
+  const shutRef = useRef(shutIfIdle);
+  useEffect(() => { shutRef.current = shutIfIdle; });
+
+  // The frame comes from lib/ui/ready-frame.ts, not from this tree: it outlives the popup, so the next cause opens at once.
+  useLayoutEffect(() => {
+    if (guest || !frameBox.current) return;
+    const node = takeFrame(frameBox.current, causeV2DonatePath(given.id, "amount", kept && { ...kept, anonymous: kept.anonymous === "1" }));
+    node.className = `${styles.frame} sl-quick-frame`;
+    frame.current = node;
+    let stop = forwardFrameEscape(node, () => shutRef.current());
+    const loaded = () => { stop(); stop = forwardFrameEscape(node, () => shutRef.current()); };
+    node.addEventListener("load", loaded);
+    return () => { stop(); node.removeEventListener("load", loaded); frame.current = null; leaveFrame(node); };
+  }, [given.id, guest, kept]);
+  const frameTitle = webCopy(locale, "Donate to {name}", { name: cause.title });
+  useEffect(() => { if (frame.current) frame.current.title = frameTitle; }, [frameTitle]);
 
   // Where the donation frame is (same origin). Back on Amount and Done go to the cause page: the popup closes on Home.
   // Any other page the flow opens (Sign in for a guest, Add money, Enable USDC) opens in the window itself, Sign in
@@ -175,7 +195,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
       let at: Location | undefined;
       try { at = frame.current?.contentWindow?.location; } catch { return; }
       const path = at?.pathname ?? "";
-      if (!path || path === "blank") return;
+      if (!path || path === "blank" || path === READY_PATH) return;
       const now = quickDonateStep(path, donatePath);
       if (now) {
         setStep(now);
@@ -248,11 +268,19 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (guest) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
-      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; words?: { split?: unknown; whereItGoes?: unknown } | null; values?: Record<string, string> } | null;
+      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; words?: { split?: unknown; whereItGoes?: unknown } | null; values?: Record<string, string>; gift?: unknown; text?: unknown } | null;
       // Add money opens in this page and comes back to this donation in it, so the form's tip and anonymity are kept here.
       if (data?.type === KEPT_FORM) {
         if (data.values) keepForm(donatePath, data.values);
         else if (tipLeft.current) { giveTip(frame.current, tipLeft.current); tipLeft.current = null; }
+        return;
+      }
+      // Thank you's View your comment: the story opens at this gift, with the donor's words under it.
+      if (data?.type === DONATE_COMMENT_OPEN) {
+        const { gift, text } = data;
+        if (typeof gift !== "string" || !/^[a-f0-9]{64}$/.test(gift) || typeof text !== "string" || text.length > CAUSE_DONOR_COMMENT_MAX) return;
+        if (text) setSaid({ transactionHash: gift, text });
+        turn("story", { gift });
         return;
       }
       if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
@@ -262,7 +290,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [donatePath, guest]);
+  }, [donatePath, guest, turn]);
   const answerTip = (tip: AmountCarried | null) => {
     if (tip) giveTip(frame.current, tip);
     setTipAsk(null);
@@ -340,10 +368,8 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         })() : null}
         {guest ? <div className={`${styles.frameBox} ${styles.guestBox}`} data-ready="" data-testid="web-quick-guest">
           <GuestDonate cause={cause} onSignIn={signIn} photo={slides[story.at] ?? cause.coverSrc} />
-        </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
+        </div> : <div ref={frameBox} className={styles.frameBox} data-ready={ready || undefined}>
           <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
-          <iframe ref={frame} src={causeV2DonatePath(cause.id, "amount", kept && { ...kept, anonymous: kept.anonymous === "1" })} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
-            data-web-popup="donate" onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
         </div>}
       </section>
     </div>

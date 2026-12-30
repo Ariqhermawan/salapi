@@ -164,13 +164,13 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
   };
   const actions = (cause: HomeCause, testId: string) => <div className={styles.actions}>
     <Link href={homeCauseHref(cause.id)} className={styles.ghost} draggable={false} data-full-story><RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read story")}</Link>
-    {quick(cause) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => openQuickDonate(cause)} data-testid={testId}>
+    {quick(cause) ? <button type="button" className={styles.primary} aria-haspopup="dialog" data-quick-cause={cause.id} onClick={() => openQuickDonate(cause)} data-testid={testId}>
       {entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" />
     </button> : <Link href={homeCauseHref(cause.id)} className={styles.primary} draggable={false}>{entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
   </div>;
   /** A whole row or card that opens Quick donate (an earlier cause: its page). */
   const opener = (cause: HomeCause, className: string, testId: string, body: ReactNode) => quick(cause)
-    ? <button type="button" className={className} aria-haspopup="dialog" onClick={() => openQuickDonate(cause)} data-testid={testId}><span className="sr-only">{webCopy(locale, "Quick donate")}: </span>{body}</button>
+    ? <button type="button" className={className} aria-haspopup="dialog" data-quick-cause={cause.id} onClick={() => openQuickDonate(cause)} data-testid={testId}><span className="sr-only">{webCopy(locale, "Quick donate")}: </span>{body}</button>
     : <Link href={homeCauseHref(cause.id)} className={className}>{body}</Link>;
   const title = (cause: HomeCause) => <h2><Link href={homeCauseHref(cause.id)} prefetch={false}>{cause.title}</Link></h2>;
   const source = news ? showcaseOf(news)?.news[0] : undefined;
