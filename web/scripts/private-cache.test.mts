@@ -34,7 +34,7 @@ let ticks = Date.now();
 class DeviceDate extends Date { static now() { ticks += 1; return ticks; } }
 
 const PREFIX = "salapi:private-read:v2:";
-const HOUR = 60 * 60_000;
+const HOUR = 60 * 60_000, WEEK = 7 * 24 * HOUR;
 /** The kept entries: no other key (preferences, the cross-tab signal, which names no account) is one. */
 const kept = (store: Map<string, string>) => [...store.keys()].filter(key => key.startsWith(PREFIX));
 
@@ -115,7 +115,7 @@ test("the app closed and opened again shows the account's last answer from this 
   reopened.rememberOwner(ownerA);
   assert.deepEqual(JSON.parse(JSON.stringify(reopened.readCached(ownerA, "home-wallet")?.value)), { ownerId: ownerA, handle: "ariq" });
   assert.equal(reopened.readCached(ownerA, "account-photo"), null);
-  // A screen may ask for younger; an hour (owner decision 9 Dec 2026) is the most any screen shows.
+  // A screen may ask for younger; an hour (owner decision 9 Dec 2026) is the most any screen shows; Activity's own is below.
   const at = reopened.readCached(ownerA, "home-wallet")!.at;
   assert.equal(reopened.readCached(ownerA, "home-wallet", 60_000, at + 60_001), null);
   assert.notEqual(reopened.readCached(ownerA, "home-wallet", undefined, at + HOUR), null);
@@ -123,11 +123,38 @@ test("the app closed and opened again shows the account's last answer from this 
   assert.deepEqual(kept(phone.store), [], "what is too old to show is gone from the device");
 });
 
-test("the first account of a page load keeps only its own answers from the last hour", () => {
+// Owner decision 30 Dec 2026 ("Ya, simpan 7 hari"): Activity's list and its month total only; a balance keeps its hour.
+test("Activity's list and its month show for seven days, every other answer for an hour", () => {
+  const phone = device(), first = phone.tab(), cache = first.load(), at = Date.now() - 6 * 24 * HOUR;
+  const activity = ["/api/account/activity", "/api/account/activity/month:1:2"];
+  const others = ["home-wallet", "/api/account/spending", "/api/account/receive", "you-overview", "your-causes", "vault-pool:usdc-v4"];
+  cache.rememberOwner(ownerA);
+  for (const key of [...activity, ...others]) cache.writeCached(ownerA, key, { ok: true, ownerId: ownerA }, { now: at });
+  first.close();
+  const reopened = phone.tab().load();
+  reopened.rememberOwner(ownerA);
+  assert.deepEqual(kept(phone.store), activity.map(key => `${PREFIX}${ownerA}|${key}`), "only Activity outlasts the hour");
+  for (const key of activity) {
+    assert.equal(reopened.readCached(ownerA, key, HOUR), null, "a caller that wants a list from the last hour is told there is none");
+    assert.notEqual(reopened.readCached(ownerA, key, undefined, at + WEEK), null, `${key} still shows`);
+    assert.equal(reopened.readCached(ownerA, key, undefined, at + WEEK + 1), null);
+  }
+  assert.deepEqual(kept(phone.store), [], "gone from the device after the week");
+  // A money write, a sign-out and another account drop it as ever, however long it may show.
+  for (const drop of [() => reopened.invalidateMoneyReads(), () => reopened.clearPrivateCache(), () => reopened.rememberOwner(ownerB)]) {
+    reopened.rememberOwner(ownerA);
+    for (const key of activity) reopened.writeCached(ownerA, key, { ok: true, ownerId: ownerA });
+    drop();
+    assert.deepEqual(kept(phone.store), []);
+  }
+});
+
+test("the first account of a page load keeps only its own answers that may still show", () => {
   const phone = device(), first = phone.tab(), cache = first.load();
   cache.rememberOwner(ownerA);
   cache.writeCached(ownerA, "home-wallet", { ownerId: ownerA });
-  cache.writeCached(ownerA, "/api/account/activity", { ok: true, ownerId: ownerA }, { now: Date.now() - HOUR - 1_000 });
+  cache.writeCached(ownerA, "/api/account/activity", { ok: true, ownerId: ownerA }, { now: Date.now() - WEEK - 1_000 });
+  cache.writeCached(ownerA, "you-overview", { ok: true, ownerId: ownerA }, { now: Date.now() - HOUR - 1_000 });
   cache.writeCached(ownerA, "/api/account/spending", { ok: true, ownerId: ownerA }, { now: Date.now() + 2 * 60_000 });
   phone.store.set(`${PREFIX}${ownerB}|home-wallet`, JSON.stringify({ value: { ownerId: ownerB }, at: Date.now() }));
   phone.store.set(`${PREFIX}${ownerA}|/api/account/receive`, "{not json");
@@ -1089,14 +1116,22 @@ test("Activity is read ahead with the month it opens with, once, and a tap meanw
   assert.equal((home.cache.readCached(ownerA, `/api/account/activity/month:${from}:${to}`)?.value as { head: string }).head, "90", "kept with the newest movement, as the screen keeps it");
   await home.api.warmActivity();
   assert.deepEqual([home.calls.length, home.months.length], [1, 1], "nothing to ask while it is kept");
+  // A list from days ago shows, and is read ahead again; a read that fails leaves it.
+  const old = page("b".repeat(64)), days = afterWriteRead([async () => { throw Error("offline"); }, list(rows("30", "12"), "9")]);
+  await days.api.privateCacheOwner();
+  days.cache.writeCached(ownerA, "/api/account/activity", old, { now: Date.now() - 3 * 24 * HOUR });
+  await assert.rejects(days.api.warmActivity());
+  assert.deepEqual(days.kept(), old);
+  await days.api.warmActivity();
+  assert.deepEqual([(days.kept() as { items: { id: string }[] }).items[0].id, days.calls.length, days.months.length], ["90:payment", 2, 1]);
   // The rows hold the whole month, or there is none: the screen adds it up itself.
   for (const [items, more] of [[rows("30"), null], [[], null], [[...rows("30"), { ...rows("30")[0], createdAt: "2026-11-02T03:00:00Z" }], "9"]] as const) {
     const whole = afterWriteRead([list([...items], more)]);
     await whole.api.warmActivity();
     assert.equal(whole.months.length, 0);
   }
-  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /void warmActivity\(\)\.catch\(\(\) => \{\}\);\s*return whenScreenSettled\(/, "asked for before the screen settles");
+  const home2 = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(home2, /void warmActivity\(\)\.catch\(\(\) => \{\}\);\s*return whenScreenSettled\(/, "asked for before the screen settles");
 });
 
 test("after a gift the way back to Home has the new balance: read once the write is listed, or a ledger after the last write", async () => {
@@ -1326,6 +1361,36 @@ test("Activity's list on its way when the live balance first looks is still shar
   cache.invalidateMoneyReads();
   await before.reply("before the write");
   assert.equal(items(activity), undefined);
+});
+
+test("a list from days ago stays on screen and gives way to one the live balance overtook, as no list does", async () => {
+  const cache = tab().load(), activity = "/api/account/activity", reply = deferred<{ ok: boolean; items: string[] }>();
+  const items = () => (cache.readCached(ownerA, activity)?.value as { items: string[] } | undefined)?.items;
+  let asked = 0;
+  const ask = () => cache.revalidateCached(ownerA, activity, () => { asked += 1; return reply.promise; }, value => value.ok);
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, activity, { ok: true, items: ["days ago"] }, { now: Date.now() - 3 * 24 * HOUR });
+  void ask();
+  cache.refreshMoneyReads();
+  const tap = ask();
+  assert.equal(asked, 1, "the tap waits for the list already on its way");
+  assert.deepEqual(items(), ["days ago"]);
+  reply.resolve({ ok: true, items: ["today"] });
+  assert.deepEqual([(await tap).items, items()], [["today"], ["today"]]);
+});
+
+// It marks what it shows as seen: on a list from days ago, a payment since then would lose its dot when the read fails.
+test("Notifications never takes a list from days ago for an answer, though Activity shows it", async () => {
+  const browser = tab(), cache = browser.load(), activity = "/api/account/activity";
+  cache.rememberOwner(ownerA);
+  cache.writeCached(ownerA, activity, { ok: true, ownerId: ownerA, balance: "days ago" }, { now: Date.now() - 3 * 24 * HOUR });
+  const screen = ownedRead(cache, browser, activity);
+  screen.emit("INITIAL_SESSION", ownerA); await flush();
+  assert.equal(screen.render().status, "loading");
+  screen.fetches[0].fail(); await flush();
+  assert.equal(screen.render().status, "unavailable");
+  assert.notEqual(cache.readCached(ownerA, activity), null, "Activity still has it");
+  screen.cleanup();
 });
 
 test("Notifications shows a list the live balance overtook at once, then reads the payment it can be missing", async () => {

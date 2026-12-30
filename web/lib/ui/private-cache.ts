@@ -3,7 +3,7 @@
  *
  * A screen shows the last real answer it had for this account at once, then reads again in the background and replaces
  * it. Entries live in memory and, unless a key opts out, in this device's localStorage, so they outlast closing the app
- * (owner decision 9 Dec 2026: shown for at most an hour). Always keyed by the account id the server verified, so another
+ * (shown for at most an hour, Activity's for a week: `maxAgeOf`). Always keyed by the account id the server verified, so another
  * account never sees them. Nothing here is ever a made-up or sample value: an entry is only ever a response the server
  * returned for that account.
  *
@@ -21,7 +21,8 @@
  */
 
 const STORE_PREFIX = "salapi:private-read:v2:";
-/** The oldest answer a screen shows while it reads again, also after the app was closed and opened again. */
+/** The oldest answer a screen shows while it reads again, also after the app was closed and opened again (owner decision
+ *  9 Dec 2026). Activity's is `maxAgeOf`. */
 export const PRIVATE_CACHE_MAX_AGE_MS = 60 * 60_000;
 /** A kept answer timed further ahead than this (a clock that was wrong when it was kept) is no answer. */
 const CLOCK_SKEW_MS = 60_000;
@@ -82,7 +83,11 @@ function storage(): Storage | null {
   try { return typeof window === "undefined" ? null : window.localStorage ?? null; } catch { return null; }
 }
 
-const tooOld = (at: number, now: number) => now - at > PRIVATE_CACHE_MAX_AGE_MS || at > now + CLOCK_SKEW_MS;
+/** Activity's list and its month totals show for seven days (owner decision 30 Dec 2026): a confirmed movement stays true,
+ *  and the newer ones join it a moment later. A balance does not, so everything else keeps the hour. A list may so have been
+ *  kept by a week-old version of the app: scripts/wallet-activity-ui.test.mts opens one. */
+const maxAgeOf = (key: string) => key.startsWith(PRIVATE_KEYS.activity) ? 7 * 24 * 60 * 60_000 : PRIVATE_CACHE_MAX_AGE_MS;
+const tooOld = (key: string, at: number, now: number) => now - at > maxAgeOf(key) || at > now + CLOCK_SKEW_MS;
 
 /** Not an entry: how a page tells every other tab and app window it dropped the money reads or everything, and when
  *  the device last did each (a clear drops the money reads too). It names no account. */
@@ -217,7 +222,8 @@ export function rememberOwner(owner: string | null) {
       if (store) for (const key of storedKeys(store)) {
         let at = Number.NaN;
         try { at = (JSON.parse(store.getItem(key) ?? "null") as Partial<Entry> | null)?.at ?? Number.NaN; } catch { /* Unreadable: dropped. */ }
-        if (!key.startsWith(`${STORE_PREFIX}${next}|`) || typeof at !== "number" || !Number.isFinite(at) || tooOld(at, now)) store.removeItem(key);
+        if (!key.startsWith(`${STORE_PREFIX}${next}|`) || typeof at !== "number" || !Number.isFinite(at)
+          || tooOld(key.slice(key.indexOf("|") + 1), at, now)) store.removeItem(key);
       }
     } catch { /* Nothing kept. */ }
   }
@@ -232,7 +238,7 @@ export function ownHandle(): string | null {
 }
 
 /** The last answer kept for this account and key, or null (none, too old, or another account's). */
-export function readCached<T>(owner: string | null, key: string, maxAgeMs = PRIVATE_CACHE_MAX_AGE_MS, now = Date.now()): { value: T; at: number } | null {
+export function readCached<T>(owner: string | null, key: string, maxAgeMs = maxAgeOf(key), now = Date.now()): { value: T; at: number } | null {
   if (!owner || owner !== rememberedOwner) return null;
   const id = entryId(owner, key);
   let entry = memory.get(id);
@@ -250,7 +256,7 @@ export function readCached<T>(owner: string | null, key: string, maxAgeMs = PRIV
     } catch { /* An unreadable entry is no entry. */ }
   }
   if (!entry) return null;
-  if (tooOld(entry.at, now) || stale(key, entry.from)) {
+  if (tooOld(key, entry.at, now) || stale(key, entry.from)) {
     // Never shown again: gone from memory and from the device.
     memory.delete(id);
     try { storage()?.removeItem(STORE_PREFIX + id); } catch { /* Storage can be unavailable. */ }
@@ -271,7 +277,7 @@ export function pageReadStands(owner: string | null, key: string): boolean {
   if (!owner || owner !== rememberedOwner) return false;
   const since = (globalThis.performance?.timeOrigin ?? 0) - PAGE_READ_MARGIN_MS;
   const kept = readCached(owner, key) as Entry | null;
-  return !tooOld(since, Date.now()) && !stale(key, since) && generationOf(key) === "0:0" && !(kept && kept.from > since);
+  return !tooOld(key, since, Date.now()) && !stale(key, since) && generationOf(key) === "0:0" && !(kept && kept.from > since);
 }
 
 /** Keep a verified answer for this account. `persist: false` keeps it in memory only (never in localStorage). `since`
@@ -294,7 +300,7 @@ export function writeCached(owner: string | null, key: string, value: unknown,
  * for the same request). `read(fresh)` gets true once after an invalidation, to skip the server's short cache. The
  * answer is stored only when `keep` accepts it and nothing invalidated the key meanwhile.
  *
- * Activity's list, while there is none to show, is shared and kept although refreshMoneyReads overtook it: its rows stay
+ * Activity's list, while there is none from the last hour, is shared and kept although refreshMoneyReads overtook it: its rows stay
  * true, and once it is kept the screens showing it read again, fresh, with those rows on screen. The live balance's
  * first look threw the list on its way to Activity away, so a tap waited for all of it again (30 Dec 2026).
  */
@@ -302,7 +308,7 @@ export function revalidateCached<T>(owner: string, key: string, read: (fresh: bo
   keep: (value: T) => boolean, options: { persist?: boolean } = {}): Promise<T> {
   const id = entryId(owner, key);
   const generation = generationOf(key), dropped = dropsOf(key);
-  const overtaken = (at: string) => key === PRIVATE_KEYS.activity && dropsOf(key) === at && !readCached(owner, key);
+  const overtaken = (at: string) => key === PRIVATE_KEYS.activity && dropsOf(key) === at && !readCached(owner, key, PRIVATE_CACHE_MAX_AGE_MS);
   const running = inflight.get(id);
   if (running && (running.generation === generation || overtaken(running.dropped))) return running.promise as Promise<T>;
   const fresh = freshKeys.delete(key);
