@@ -22,6 +22,8 @@ test("Send confirm stays in accessible animated pending state until the mocked s
   const calls = { confirm: 0, unexpected: [] as string[] };
   let releaseConfirm!: () => void;
   const confirmGate = new Promise<void>(resolve => { releaseConfirm = resolve; });
+  const drawings = new Set<string>();
+  page.on("request", request => { drawings.add(new URL(request.url()).pathname); });
   await page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -73,10 +75,13 @@ test("Send confirm stays in accessible animated pending state until the mocked s
     await expect(reviewAmount).toBeEnabled();
     await reviewAmount.click();
     await expect(main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
+    // Ariq's recording, 30 Dec 2026: the scene opened half drawn. Its drawings are here before Send, and it stands whole at once.
+    await expect.poll(() => ["stellar.png", "sending.gif", "sending-dark.gif"].filter(name => !drawings.has(`/prototype-ui/${name}`)), { timeout: 15_000 }).toEqual([]);
     await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
 
     const waiting = main.locator('[role="status"][aria-live="polite"]');
     await expect.poll(() => calls.confirm).toBe(1);
+    expect(await waiting.evaluate(node => getComputedStyle(node).animationName)).toBe("none");
     await expect(waiting).toContainText("Sending $5 to @imam");
     await expect(waiting).toHaveAttribute("aria-live", "polite");
     await expect(waiting).toContainText("Keep this page open.");

@@ -84,17 +84,20 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
   const [withRecent, setWithRecent] = useState<boolean | null>(null);
   if (!reading && withRecent === null) setWithRecent(ready);
   // Comments, or one gift's own, was asked for: the story opens there, once it is read. `scrollIntoView` would also move
-  // the clipped photo side this scrolls in.
+  // the clipped photo side this scrolls in. Once per ask: a place that is not drawn yet (the first comment, a moment after it was
+  // posted) is waited for, and a later read never moves the reader.
   const root = useRef<HTMLDivElement>(null);
+  const served = useRef<QuickJump>(null);
   useEffect(() => {
     const side = root.current?.parentElement;
-    if (!jump || reading || !side) return;
+    if (!jump || served.current === jump || reading || !side) return;
     const at = (jump.gift && side.querySelector<HTMLElement>(`li[data-gift="${jump.gift}"]`)) || side.querySelector<HTMLElement>("[data-comments] > section");
     if (!at) return;
+    served.current = jump;
     side.scrollBy(0, at.getBoundingClientRect().top - side.getBoundingClientRect().top - 20);
     at.setAttribute("tabindex", "-1");
     at.focus({ preventScroll: true });
-  }, [jump, reading]);
+  }, [jump, reading, recent, comments]);
   const parts = [
     shot,
     <h2 key="title">{onOpenPage ? <Link href={homeCauseHref(cause.id)} onClick={onOpenPage}>{cause.title}</Link> : cause.title}</h2>,
@@ -150,8 +153,10 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
       : <CauseDonorComments key={cause.id} routeId={cause.id} preview={3} />}</div>}</div>;
 }
 
+/** A comment just posted from this very popup: its gift and its words. */
+export type QuickSaid = { transactionHash: string; text: string };
 type RecentFeed = { rows: HomePublicDonation[]; fresh: ReadonlySet<string>; /** The web popup's: a gift's `id` is the donation its comment names. */
-  comments?: CauseCommentsRead } | "failed" | null;
+  comments?: { rows: readonly QuickSaid[]; more: boolean } } | "failed" | null;
 /** Where the story opens: at this gift's comment, or at the comments. A new one each time it is asked for. */
 export type QuickJump = { gift?: string } | null;
 
@@ -174,14 +179,14 @@ export function useQuickRecent(causeId: string, at: string, count?: number): Rec
 
 /** The web popup's Recent donations (Ariq, 25 Dec 2026): the four newest gifts, each with the comment its donor wrote. The
  *  gifts wait a moment for the comments, then show with what is there, and stay so: no row grows once it is on screen. */
-export function useQuickGifts(causeId: string, at: string): { recent: RecentFeed; comments: CauseCommentsRead } {
+export function useQuickGifts(causeId: string, at: string, said: QuickSaid | null = null): { recent: RecentFeed; comments: CauseCommentsRead } {
   const feed = useQuickRecent(causeId, at, CAUSE_POPUP_ROWS);
-  const comments = useCauseComments(causeId);
+  const comments = useCauseComments(causeId, said?.transactionHash);
   const [waited, setWaited] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setWaited(true), COMMENTS_WAIT_MS); return () => window.clearTimeout(timer); }, []);
   const [shown, setShown] = useState<CauseCommentsRead | null>(null);
   if (!shown && (comments.read || waited)) setShown(comments);
-  const recent = useMemo(() => feed && feed !== "failed" ? shown && { ...feed, comments: shown } : feed, [feed, shown]);
+  const recent = useMemo(() => feed && feed !== "failed" ? shown && { ...feed, comments: said ? { ...shown, rows: [said, ...shown.rows] } : shown } : feed, [feed, shown, said]);
   return { recent, comments };
 }
 

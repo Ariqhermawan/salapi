@@ -1,7 +1,9 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { isLocalPreview } from "@/lib/local-preview";
+import { READY_PATH } from "@/lib/ready-path";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { PRIVATE_KEYS, readCached, refreshMoneyReads, revalidateCached } from "@/lib/ui/private-cache";
@@ -26,11 +28,12 @@ const LATEST_START_MS = 10_000;
  * stream is down, every balance on screen reads again through the private cache (refreshMoneyReads), which keeps what
  * it shows until the new answer lands. It starts once the screen's own reads have settled, so it never races them; its
  * first open reads once to cover the gap. Activity's list is kept only so long, so an app left open and come back to reads
- * it ahead here too. Guests, and local preview, follow nothing.
+ * it ahead here too. Guests, local preview, and Quick donate's frame while it waits for a cause, follow nothing.
  */
 export default function LiveBalance() {
+  const waits = usePathname() === READY_PATH;
   useEffect(() => {
-    if (isLocalPreview || !supabaseConfigured()) return;
+    if (waits || isLocalPreview || !supabaseConfigured()) return;
     let alive = true, started = false, runs = 0, watched: string | null = null;
     let stop = () => {};
     const follow = async () => {
@@ -67,6 +70,6 @@ export default function LiveBalance() {
       window.removeEventListener("focus", retry);
       document.removeEventListener("visibilitychange", retry);
     };
-  }, []);
+  }, [waits]);
   return null;
 }

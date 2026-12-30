@@ -39,7 +39,7 @@ import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { useLocalAmount } from "@/lib/ui/useLocalAmount";
 import TypeInRow from "@/components/wallet/TypeInRow";
 import AmountCard, { Equivalent, isAmountDraft } from "@/components/wallet/AmountCard";
-import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
+import { SendingDots, SendingMark, useSendingArt } from "@/components/wallet/SendingMark";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import { useExitValue } from "@/lib/ui/useExitDelay";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
@@ -186,6 +186,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const lookupVersion = useRef(0);
   const [pending, start] = useTransition();
   const [transferPhase, setTransferPhase] = useState<"send" | "check" | null>(null);
+  useSendingArt();
   const submitting = useRef(false);
   const [done, setDone] = useState<{ link?: string; address?: string; hash?: string; feeStroops?: string | null; confirmedAt?: number; statusOnly?: boolean; localReceiptSaved?: boolean; localReceiptId?: string; displayAmount?: string; posterAmount?: string; amount?: ReviewedAmount } | null>(null);
   const [err, setErr] = useState("");
@@ -836,7 +837,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       {transferPhase === "send" ? <>
         {/* Figma 48a: "Powered by Stellar" leads; no header, no back and no button. The screen leaves by itself. */}
         <div className={styles.sendingTop}><PoweredBy /></div>
-        <section className={`${styles.sendingState} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
+        <section className={styles.sendingState} role="status" aria-live="polite" aria-atomic="true">
           <SendingMark />
           <h1 className={kit.h5}>{m("Sending {amount} to @{username}", { amount: pendingAmount, username: recipient?.username ?? clean })}</h1>
           <p className={`${kit.paraSm} ${kit.sub}`}>{m("Keep this page open.")}</p>

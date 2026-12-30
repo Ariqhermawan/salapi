@@ -3,7 +3,7 @@
 import { RiChat3Line, RiHeart3Fill } from "@remixicon/react";
 import NumberFlow from "@number-flow/react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import AccountAvatar from "@/components/AccountAvatar";
 import PersonLink from "@/components/ui/PersonLink";
 import { sparkAt } from "@/components/ui/react-bits/spark";
@@ -11,8 +11,10 @@ import { causeDonorCommentRemove, causeDonorCommentSave, causeDonorCommentState,
 import {
   CAUSE_DONOR_COMMENT_ERRORS, CAUSE_DONOR_COMMENT_MAX, causeDonorCommentCheck, parseCauseDonorCommentsRead, type CauseDonorComment,
 } from "@/lib/cause-donor-comments";
+import { askGift } from "@/lib/cause-v2-just-donated";
 import { tipRelativeDate } from "@/lib/i18n/organizer-tip";
-import { CauseSheet, CauseToast, useCauseToast } from "./CauseParts";
+import { DONATE_COMMENT_OPEN } from "@/lib/web-view";
+import { CauseSheet } from "./CauseParts";
 import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import source from "./CauseSource.module.css";
 import styles from "./CauseDonorComments.module.css";
@@ -36,18 +38,23 @@ function Face({ who, size }: { who: CauseCommentWho; size: number }) {
 
 /**
  * Add a comment (Ariq, 17 Dec 2026, mockup option C): one button that opens a bottom sheet with who writes, the field,
- * its count, one privacy line and Post. On Done it is for the donation just confirmed (`check` asks the server first and
- * shows nothing for one that cannot take a comment); on the cause page for the viewer's own donation row. A save that
- * fails says so in the sheet and the donor tries again there; the donation itself is never touched. Posted: the sheet
- * closes, a toast says so with a spark, and Done shows the comment under the gift (`preview`).
+ * its count, one privacy line and Post. On Done (`card`) it is for the donation just confirmed: there at once when this page
+ * confirmed it (30 Dec 2026: it came up to 4 s late, waiting for an answer the page already knew); after a reload `check`
+ * asks the server first and shows nothing for one that cannot take a comment. On the cause page it is for the viewer's own
+ * donation row. A save that fails says so in the sheet and the donor tries again there; the donation itself is never
+ * touched. Posted: the donor's own words settle from the sheet to under the gift, with a spark, and `onView` leads to them
+ * on the cause's page (in the web version's popup, to its story).
  */
-export function CauseDonorCommentButton({ routeId, transactionHash, who, check = false, preview = false, card = false, onPosted, onRefused, className }: {
-  routeId: string; transactionHash: string; who: CauseCommentWho; check?: boolean; preview?: boolean; card?: boolean;
-  onPosted?: () => void; onRefused?: () => void; className?: string;
+export function CauseDonorCommentButton({ routeId, transactionHash, who, check = false, card = false, onPosted, onRefused, onView, className }: {
+  routeId: string; transactionHash: string; who: CauseCommentWho; check?: boolean; card?: boolean;
+  onPosted?: () => void; onRefused?: () => void; onView?: () => void; className?: string;
 }) {
   const t = useCauseCopy();
   const live = useRef(true);
   const spot = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const face = useRef<HTMLSpanElement>(null);
+  const said = useRef<HTMLDivElement>(null);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const [shown, setShown] = useState(!check);
   const [asking, setAsking] = useState(check);
@@ -56,8 +63,10 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [posted, setPosted] = useState("");
-  const toast = useCauseToast();
+  /** `from`: how far under its place the comment was typed, in px. */
+  const [posted, setPosted] = useState<{ id: string; text: string; from: number } | null>(null);
+  // The button that opened the sheet is gone: the reading goes on at the comment.
+  useEffect(() => { if (posted) said.current?.focus({ preventScroll: true }); }, [posted]);
   // Done asks first whether this donation can still take a comment (not the organizer's own gift, not one already
   // commented on, not one under 1 USDC). A read that fails shows the button anyway: saving decides.
   useEffect(() => {
@@ -81,9 +90,9 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
         if (saved && RESTATE.has(saved.code)) onRefused?.();
         return;
       }
-      setOpen(false); setText(""); setPosted(checked.text);
-      toast.show(t("Comment posted."));
-      sparkAt(spot.current);
+      const top = (node: HTMLElement | null) => node?.getBoundingClientRect().top ?? 0;
+      setPosted({ id: saved.id, text: checked.text, from: Math.round(top(field.current) - top(spot.current)) });
+      setOpen(false); setText("");
       onPosted?.();
     } finally { if (live.current) setBusy(false); }
   }
@@ -92,16 +101,34 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
   const named = !!who.handle && who.anonymous === false;
   const privacy = unknown ? t("Your comment is public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.")
     : named ? t("Public with your @username · Can't be edited") : t("Shown as Anonymous · Can't be edited");
-  const note = posted && preview ? <div className={styles.note} role="status" data-testid="cause-donor-comment-posted">
-    <Face who={who} size={32} /><div><small>{t("Your comment")}</small><p>{posted}</p></div></div>
-    : used && card ? <div className={styles.note} data-testid="cause-donor-comment-used"><Face who={who} size={32} /><p>{t("Comment posted.")}</p></div> : null;
+  const view = () => {
+    let popup = false;
+    try { popup = window.frameElement?.getAttribute("data-web-popup") === "donate"; } catch { /* Another site's frame. */ }
+    if (popup) { window.parent.postMessage({ type: DONATE_COMMENT_OPEN, gift: transactionHash, text: posted?.text ?? "" }, window.location.origin); return; }
+    // The page that opens has it from its first paint; its own read replaces this copy.
+    if (posted) kept.set(routeId, [{ id: posted.id, transactionHash, by: named ? `@${who.handle}` : null, photoUrl: named ? who.photoUrl ?? null : null,
+      text: posted.text, createdAt: new Date().toISOString() }, ...(kept.get(routeId) ?? []).filter(row => row.transactionHash !== transactionHash)]);
+    askGift(transactionHash);
+    onView?.();
+  };
+  const settle = posted ? { "--from": `${posted.from}px` } as CSSProperties : undefined;
+  const land = posted ? () => sparkAt(face.current ?? spot.current) : undefined;
+  const heard = posted && <span className={source.srOnly}>{t("Comment posted.")}</span>;
+  const note = card && (posted || used) ? <div ref={said} tabIndex={-1} role="status" className={styles.note} data-testid={posted ? "cause-donor-comment-posted" : "cause-donor-comment-used"}>
+    {heard}<span ref={face} className={posted ? styles.landed : undefined}><Face who={who} size={32} /></span>
+    <div className={`${styles.said} ${posted ? styles.settle : ""}`} style={settle} onAnimationEnd={land}>
+      <small><b>{unknown ? t("Your comment") : named ? `@${who.handle}` : t("Anonymous")}</b>
+        {onView && <button type="button" onClick={view} data-testid="cause-donor-comment-view">{t("View your comment")}</button>}</small>
+      <p>{posted?.text ?? t("Comment posted.")}</p>
+    </div></div>
+    : posted ? <div ref={said} tabIndex={-1} role="status" className={`${styles.bubble} ${styles.settle}`} style={settle} onAnimationEnd={land}>{heard}{posted.text}</div> : null;
   const start = () => { setOpen(true); setError(""); };
   // Done's card (K4 option B, Ariq 19 Dec 2026: the small button went unnoticed): the donor's photo, the line and a round button.
   const inCard = <><Face who={who} size={40} /><span className={styles.cardText}><b>{t("Add a comment")}</b><small>{t("Say something to the organizer")}</small></span>
     <i aria-hidden="true"><RiChat3Line size={20} /></i></>;
   // The card's place is kept while the server is asked and under the posted comment: nothing below it moves either time.
   const place = card && (asking || note) ? <button type="button" className={styles.card} data-place="" disabled aria-hidden="true">{inCard}</button> : null;
-  const add = !posted && shown ? card ? <button type="button" className={`${styles.card} sl-arrive`} onClick={start} data-testid="cause-donor-comment-add">{inCard}</button>
+  const add = !posted && shown ? card ? <button type="button" className={`${styles.card}${check ? " sl-arrive" : ""}`} onClick={start} data-testid="cause-donor-comment-add">{inCard}</button>
     : <button type="button" className={styles.add} onClick={start}
     data-testid="cause-donor-comment-add"><RiChat3Line size={18} aria-hidden="true" />{t("Add a comment")}</button> : null;
   return <div ref={spot} className={className}>
@@ -109,7 +136,7 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
     <CauseSheet open={open} onClose={() => { if (!busy) setOpen(false); }} title={t("Add a comment")} closeLabel={t("Close")}>
       <form className={styles.sheet} onSubmit={event => void post(event)} data-testid="cause-donor-comment-form">
         {!unknown && <p className={styles.writer}><Face who={who} size={32} /><b>{named ? `@${who.handle}` : t("Anonymous")}</b></p>}
-        <textarea className={styles.field} aria-label={t("Write a comment")} placeholder={t("Say something to the organizer and donors")}
+        <textarea ref={field} className={styles.field} aria-label={t("Write a comment")} placeholder={t("Say something to the organizer and donors")}
           value={text} maxLength={CAUSE_DONOR_COMMENT_MAX} rows={4} readOnly={busy} aria-busy={busy || undefined}
           onChange={event => { setText(event.target.value); setError(""); }} data-autofocus="" data-testid="cause-donor-comment-input" />
         {error && <p className={styles.error} role="alert">{error}</p>}
@@ -119,7 +146,6 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
           data-testid="cause-donor-comment-post">{busy ? t("Posting…") : t("Post")}</button>
       </form>
     </CauseSheet>
-    <CauseToast message={toast.message} open={toast.open} />
   </div>;
 }
 
@@ -162,6 +188,10 @@ export function CauseRowComment({ routeId, transactionHash, comment, mine, free,
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Just posted here: the list is read again once the words have landed (.settle, 520 ms), and the reading stays at them.
+  const row = useRef<HTMLDivElement>(null), mineNow = useRef(false);
+  useEffect(() => { if (comment && mineNow.current) { mineNow.current = false; row.current?.focus({ preventScroll: true }); } }, [comment]);
+  const onPosted = () => { mineNow.current = true; setTimeout(onChange, 600); };
   async function remove(id: string) {
     setBusy(true); setError("");
     const result = await causeDonorCommentRemove(id).catch(() => null);
@@ -169,7 +199,7 @@ export function CauseRowComment({ routeId, transactionHash, comment, mine, free,
     // Forgotten here too, so a failed read after this cannot bring the removed comment back.
     if (result?.ok) { kept.delete(routeId); onChange(); } else setError(t("Your comment could not be removed right now. Try again."));
   }
-  if (comment) return <div className={styles.row} data-testid="cause-donor-comment">
+  if (comment) return <div ref={row} tabIndex={-1} className={styles.row} data-testid="cause-donor-comment">
     <p className={styles.bubble}>{comment.text}</p>
     {mine && <div className={styles.actions}>{confirming ? <>
       <span>{t("Remove this comment?")}</span>
@@ -179,13 +209,14 @@ export function CauseRowComment({ routeId, transactionHash, comment, mine, free,
     {error && <p className={styles.error} role="alert">{error}</p>}
   </div>;
   return free ? <CauseDonorCommentButton className={styles.row} routeId={routeId} transactionHash={transactionHash} who={who}
-    onPosted={onChange} onRefused={onChange} /> : null;
+    onPosted={onPosted} onRefused={onChange} /> : null;
 }
 
 /** A cause's newest page of comments: those kept from the last visit until `read`, when this visit's answer is in (a read
  *  that failed keeps them). `more`: the cause has more than these. */
 export type CauseCommentsRead = { rows: readonly CauseDonorComment[]; more: boolean; read: boolean };
-export function useCauseComments(routeId: string): CauseCommentsRead {
+/** Read again when `again` changes (a comment just posted). */
+export function useCauseComments(routeId: string, again = ""): CauseCommentsRead {
   const [comments, setComments] = useState<CauseCommentsRead>(() => ({ rows: kept.get(routeId) ?? [], more: false, read: false }));
   useEffect(() => {
     let live = true;
@@ -196,7 +227,7 @@ export function useCauseComments(routeId: string): CauseCommentsRead {
       if (live) setComments(current => read.ok ? { rows: read.comments, more: read.more, read: true } : { ...current, read: true });
     });
     return () => { live = false; };
-  }, [routeId]);
+  }, [routeId, again]);
   return comments;
 }
 

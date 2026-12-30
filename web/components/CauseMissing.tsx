@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useTransition, type ReactNode } from "react";
 import { RiArrowLeftSLine } from "@remixicon/react";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { isNew } from "@/lib/ui/useNewReads";
 import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import styles from "@/components/cause/CauseSource.module.css";
 
@@ -40,11 +41,14 @@ export default function CauseMissing() {
   </MissingPage>;
 }
 
-/** The cause could not be read just now (Stellar or the database did not answer): never "it doesn't exist", and it can be asked again. */
-export function CauseUnread() {
+/** The cause could not be read just now (Stellar or the database did not answer): never "it doesn't exist", and it can be asked again.
+ *  `readAt`: a page fetched before it was tapped (Next keeps it five minutes) asks again by itself, once. */
+export function CauseUnread({ readAt }: { readAt?: number }) {
   const t = useCauseCopy();
   const router = useRouter();
   const [reading, startReading] = useTransition();
+  const asked = useRef(false);
+  useEffect(() => { if (readAt && !asked.current && !isNew(readAt)) { asked.current = true; startReading(() => router.refresh()); } }, [readAt, router]);
   return <MissingPage testId="cause-unread" heading={t("This cause can't be loaded right now")} line={t("Try again in a moment.")}>
     <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={reading} onClick={() => startReading(() => router.refresh())}>{t("Try again")}</button>
   </MissingPage>;
