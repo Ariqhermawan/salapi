@@ -49,11 +49,8 @@ let reading: Reading | null = null;
 function shareMonth(key: string, head: string): Promise<KeptMonth | null> {
   if (reading?.key === key && reading.head === head) return reading.read;
   reading?.stop.abort();
-  const stop = new AbortController(), late = setTimeout(() => stop.abort(), MONTH_MS);
-  const mine: Reading = reading = { key, head, stop, read: readMonth(key, head, stop.signal).finally(() => {
-    clearTimeout(late);
-    if (reading === mine) reading = null;
-  }) };
+  const stop = new AbortController(), signal = AbortSignal.any([stop.signal, AbortSignal.timeout(MONTH_MS)]);
+  const mine: Reading = reading = { key, head, stop, read: readMonth(key, head, signal).finally(() => { if (reading === mine) reading = null; }) };
   return mine.read;
 }
 /** Read ahead for a list read ahead (lib/ui/private-read.ts warmActivity): the month Activity opens with, unless the rows
@@ -63,6 +60,8 @@ export async function warmActivityMonth(owner: string, items: readonly { id: str
   if (!newest || !morePages) return;
   const { from, to } = monthRange(newest.createdAt), key = `${owner}:${from}:${to}`, head = newest.id.split(":")[0];
   if (monthRange(oldest.createdAt).from !== from || keptMonth(key)?.head === head) return;
+  // The screen asked for a month of its own meanwhile, from a list that may be newer than this one: that read goes on.
+  if (reading && (reading.key !== key || reading.head !== head)) return;
   await shareMonth(key, head);
 }
 

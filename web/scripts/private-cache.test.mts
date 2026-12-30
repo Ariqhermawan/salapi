@@ -944,7 +944,7 @@ function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null 
   const page = { visibilityState: "visible" };
   const api = appRequire({ globals: {
     window: browser.window, Date: DeviceDate, document: page, clearTimeout: () => { later = null; },
-    setTimeout: (callback: () => void, ms: number) => { if (ms === 5_000) { later = callback; return 1; } if (ms > 60_000) return 2; /* a deadline nothing here reaches */ waits.push(ms); callback(); },
+    setTimeout: (callback: () => void, ms: number) => { if (ms === 5_000) { later = callback; return 1; } waits.push(ms); callback(); },
     fetch: async (path: string) => { asked.push(path); return answers[path] ? { ok: true, json: async () => answers[path] } : { ok: false }; },
   }, stubs: {
     "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) },
@@ -1065,9 +1065,15 @@ test("a tap that asks for the month before it is read ahead is the only read of 
   assert.equal(screen.reads.length, 1, "one read for both");
   screen.reads[0].reply(month(5)); await ahead; await flush();
   assert.deepEqual(screen.draw("90", key), [5, true]);
+  // A list read ahead that answers after a newer one never stops the month the screen waits for.
+  screen.draw("91", key);
+  await screen.warm(ownerA, [{ id: "90:payment", createdAt }], true);
+  assert.deepEqual(screen.reads.map(read => read.signal.aborted), [false, false]);
+  screen.reads[1].reply(month(6)); await flush();
+  assert.deepEqual(screen.draw("91", key), [6, true]);
   // Read again on the next visit, and dropped for another month chosen meanwhile.
-  screen.draw("90", `${ownerA}:1:2`); screen.draw("90", key);
-  assert.deepEqual(screen.reads.map(read => read.signal.aborted), [false, true, false]);
+  screen.draw("91", `${ownerA}:1:2`); screen.draw("91", key);
+  assert.deepEqual(screen.reads.map(read => read.signal.aborted), [false, false, true, false]);
 });
 
 test("Activity is read ahead with the month it opens with, once, and a tap meanwhile waits for that same month", async () => {
