@@ -215,7 +215,7 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
       readActivityIdentities(page.address, page.items),
       // A refund a stopped cause's own wallet paid gets its cause first, so its title is read with the others.
       readCauseReturns(page.address, page.items).then(async returns => {
-        const titles = await resolveActivityContextTitles(markCauseReturns(page.items, returns), page.address);
+        const titles = await resolveActivityContextTitles(markCauseReturns(page.items, returns));
         return (rows: WalletActivityItem[]) => titles(markCauseReturns(rows, returns));
       }).catch(() => (rows: WalletActivityItem[]) => rows),
       phaseRead.then(phase => activityValuesAtTime(userId, page.address, page.items, usdcForUser(userId, phase))).catch(() => null),

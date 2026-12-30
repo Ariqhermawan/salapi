@@ -4,6 +4,7 @@ import * as sdk from "@stellar/stellar-sdk";
 import { activityContextHref, causeDonationSplit, filterWalletActivity, normalizeWalletActivity, type WalletActivityItem, type WalletActivityContext } from "../lib/wallet-activity.ts";
 import { purposeName } from "../lib/activity-receipt.ts";
 import { appRequire } from "./app-require.ts";
+import { nextCache } from "./next-cache.ts";
 
 const wallet = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
@@ -15,7 +16,7 @@ const mapping = { circleId: seed[0].id, campaignId: "7", campaignTitle: `QA Circ
   approverWallets: [20, 21, 22].map(n => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n))), creatorCutBps: 500, fundingDeadline: "1800000000", reviewDeadline: "1800000100" };
 type CoverRow = { campaignId: string; title: string; coverSrc: string };
 type CoverOptions = { rows?: CoverRow[]; fail?: boolean; verify?(raw: unknown, stored: CoverRow): boolean };
-function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; /** The links between D4 causes and the catalog can't be read. */ linksUnread?: boolean; wrongConfig?: boolean; cause?: boolean; covers?: CoverOptions; v5?: "preview" } = {}) {
+function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; /** The links between D4 causes and the catalog can't be read. */ linksUnread?: boolean; wrongConfig?: boolean; cause?: boolean; covers?: CoverOptions; v5?: "preview"; /** What every server shares (Next's data cache). */ kept?: Map<string, unknown> } = {}) {
   const calls: { method: string; id: unknown }[] = [];
   const coverReads: { contractId: string; ids: string[] }[] = [];
   let active = 0, maxActive = 0;
@@ -41,11 +42,12 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
   type Api = {
     activityContextFromRecord(item: WalletActivityItem, record: unknown, viewer: string, deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityContext | undefined;
     attachActivityContexts(items: WalletActivityItem[], records: unknown[], viewer: string): WalletActivityItem[];
-    readActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<WalletActivityItem[]>;
-    resolveActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]>;
+    readActivityContextTitles(items: WalletActivityItem[]): Promise<WalletActivityItem[]>;
+    resolveActivityContextTitles(items: WalletActivityItem[]): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]>;
     markArchivedVaultRows(items: WalletActivityItem[], currentVault: "legacy-v4" | "usdc-v4", deployments?: typeof configured & { disasterV4Usdc?: string }): WalletActivityItem[];
   };
   const exports = appRequire({ stubs: {
+    "next/cache": nextCache(options.kept),
     "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => options.linksUnread ? null : options.linked ? [mapping] : [] },
     "@/lib/circles/seed": { SEED_CIRCLES: seed },
     // The published rows and the catalog's own check are lib/server/activityDonationCovers.ts; here the row read is a
@@ -238,11 +240,11 @@ test("optional title reads are parallel, unique, unsigned and bind campaign IDs;
   const items = [7, 8, 9].map(n => { const fixture = receipt(configured.campaign, "donate", [sc(BigInt(n), "u64"), addr(), sc(100000000n, "i128")]); return h.attachActivityContexts([fixture.item], [fixture.record], wallet)[0]; });
   const room = receipt(configured.arisan, "finalize_draw", [sc(9, "u32"), addr()], "received");
   const all = [...items, items[0], h.attachActivityContexts([room.item], [room.record], wallet)[0]];
-  const enriched = await h.readActivityContextTitles(all, wallet);
+  const enriched = await h.readActivityContextTitles(all);
   assert.equal(h.calls.length, 4); assert.equal(h.maxActive, 4);
   assert.equal(enriched[0].context?.title, "Dialysis - 12 sessions"); assert.equal(enriched.at(-1)?.context?.title, "ARIQ IMAM NONI");
   for (const fail of [{ fail: true }, { wrongId: true }]) {
-    const missing = await harness(fail).readActivityContextTitles([items[0]], wallet);
+    const missing = await harness(fail).readActivityContextTitles([items[0]]);
     assert.equal(missing[0].amountStroops, items[0].amountStroops); assert.equal(missing[0].context?.referenceId, "7"); assert.equal(missing[0].context?.title, null);
   }
 });
@@ -253,7 +255,7 @@ test("every campaign on an Activity page gets its title, not only the newest eig
     const fixture = receipt(configured.campaign, "donate", [sc(BigInt(i + 1), "u64"), addr(), sc(100000000n, "i128")]);
     return h.attachActivityContexts([fixture.item], [fixture.record], wallet)[0];
   });
-  const titled = await h.readActivityContextTitles(items, wallet);
+  const titled = await h.readActivityContextTitles(items);
   assert.equal(h.calls.length, 12, "one read per campaign");
   assert.ok(h.maxActive <= 6, `at most six at once, saw ${h.maxActive}`);
   assert.deepEqual(titled.map(item => item.context?.title), Array(12).fill("Dialysis - 12 sessions"), "the ninth and later rows are named too");
@@ -263,7 +265,7 @@ test("recurring campaign title reads use the numeric Soroban ID and retain the r
   const h = harness();
   const fixture = receipt(configured.recurringCampaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
   const contextual = h.attachActivityContexts([fixture.item], [fixture.record], wallet)[0];
-  const result = (await h.readActivityContextTitles([contextual], wallet))[0];
+  const result = (await h.readActivityContextTitles([contextual]))[0];
   assert.equal(h.calls.length, 1);
   assert.equal(h.calls[0].method, "campaign");
   assert.equal(h.calls[0].id, 7n);
@@ -285,7 +287,7 @@ test("internal purpose links cannot inject URLs or query parameters", () => {
 
 test("a D4 cause whose link could not be read is named by its number, never by its internal on-chain label", async () => {
   const { item, record } = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
-  const read = async (options: Parameters<typeof harness>[0]) => { const h = harness(options); return (await h.readActivityContextTitles(h.attachActivityContexts([item], [record], wallet), wallet))[0]; };
+  const read = async (options: Parameters<typeof harness>[0]) => { const h = harness(options); return (await h.readActivityContextTitles(h.attachActivityContexts([item], [record], wallet)))[0]; };
   const row = await read({ linked: true, linksUnread: true });
   assert.equal(row.context?.title ?? null, null); assert.equal(purposeName(row, "en"), "Cause #7");
   assert.equal((await read({ linksUnread: true })).context?.title, "Dialysis - 12 sessions", "a cause's own title stays");
@@ -295,7 +297,7 @@ test("friendly fictional cause title and story link require the full reviewed ma
   for (const wrongConfig of [false, true]) {
     const h = harness({ linked: true, wrongConfig });
     const { item, record } = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
-    const result = (await h.readActivityContextTitles(h.attachActivityContexts([item], [record], wallet), wallet))[0];
+    const result = (await h.readActivityContextTitles(h.attachActivityContexts([item], [record], wallet)))[0];
     if (wrongConfig) {
       // Unlinked, it is "Cause #7": its on-chain title is an internal label, which no row shows.
       assert.equal(result.context?.circleId, undefined); assert.equal(result.context?.title ?? null, null);
@@ -320,7 +322,7 @@ test("Cause v1 and v2 donations are Donated, keep their own route and read the l
     assert.equal(filterWalletActivity([donated], "donated").length, 1);
     assert.equal(filterWalletActivity([donated], "sent").length, 0);
     assert.equal(causeDonationSplit(donated), null, "No split before the campaign's own fee terms are read");
-    const [titled] = await h.readActivityContextTitles([donated], wallet);
+    const [titled] = await h.readActivityContextTitles([donated]);
     assert.equal(titled.context?.title, "Clean water for Barangay 7");
     assert.equal(titled.context?.organizerFeeBps, 250); assert.equal(titled.context?.category, "Clean water");
     // 10 XLM at a 2.5% organizer fee: 0.1 Vault, 0.1 Salapi, 0.25 organizer and 9.55 for the cause, in stroops.
@@ -350,7 +352,7 @@ test("a USDC gift to the v3 Cause deployment is Donated with its cause title and
   assert.equal(donated.context?.type, "campaign-donation"); assert.equal(donated.context?.causeVersion, 3);
   assert.equal(activityContextHref(donated.context), "/cause/v3-1");
   assert.equal(filterWalletActivity([donated], "donated").length, 1); assert.equal(filterWalletActivity([donated], "sent").length, 0);
-  const [titled] = await h.readActivityContextTitles([donated], wallet);
+  const [titled] = await h.readActivityContextTitles([donated]);
   assert.equal(titled.context?.title, "Clean water for Barangay 7");
   // $2 at a 2.5% organizer fee, in USDC units: $0.02 Vault, $0.02 Salapi, $0.05 organizer and $1.91 for the cause.
   assert.deepEqual(causeDonationSplit(titled), { gross: 20000000n, cause: 19100000n, organizer: 500000n, vault: 200000n, platform: 200000n, organizerFeeBps: 250 });
@@ -369,7 +371,7 @@ test("a USDC gift to the v3 Cause deployment is Donated with its cause title and
 test("a mismatched Cause campaign read keeps the honest numbered title and no fee split", async () => {
   const h = harness({ cause: true, wrongId: true });
   const donation = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
-  const [titled] = await h.readActivityContextTitles(h.attachActivityContexts([donation.item], [donation.record], wallet), wallet);
+  const [titled] = await h.readActivityContextTitles(h.attachActivityContexts([donation.item], [donation.record], wallet));
   assert.equal(titled.context?.title, null); assert.equal(titled.context?.organizerFeeBps, undefined); assert.equal(causeDonationSplit(titled), null);
 });
 
@@ -379,22 +381,45 @@ test("campaign and room records are kept per instance: a repeat read asks the ch
   const fixture = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
   const room = receipt(configured.arisan, "finalize_draw", [sc(9, "u32"), addr()], "received");
   const items = [...h.attachActivityContexts([fixture.item], [fixture.record], wallet), ...h.attachActivityContexts([room.item], [room.record], wallet)];
-  const failed = await h.readActivityContextTitles(items, wallet);
+  const failed = await h.readActivityContextTitles(items);
   assert.equal(h.calls.length, 2); assert.ok(failed.every(item => item.context?.title === null));
   options.fail = false;
-  const first = await h.readActivityContextTitles(items, wallet);
+  const first = await h.readActivityContextTitles(items);
   assert.equal(h.calls.length, 4, "A failed read is never kept");
-  const again = await h.readActivityContextTitles(items, wallet);
+  const again = await h.readActivityContextTitles(items);
   assert.equal(h.calls.length, 4, "A kept record is not read again");
   assert.deepEqual(again.map(item => item.context?.title), first.map(item => item.context?.title));
   assert.deepEqual(again.map(item => item.context?.title), ["Dialysis - 12 sessions", "ARIQ IMAM NONI"]);
+});
+
+test("a page's labels are read once for every server and never hold an amount; a page with an unread one is asked again", async () => {
+  const kept = new Map<string, unknown>(), gift = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
+  const covers = { rows: [{ campaignId: "4", title: "Clean water for Barangay 7", coverSrc: "https://fixture.invalid/cover.webp" }] };
+  const page = (h: ReturnType<typeof harness>) => h.attachActivityContexts([gift.item], [gift.record], wallet);
+  for (const broken of [harness({ kept, cause: true, fail: true, covers }), harness({ kept, cause: true, covers: { ...covers, fail: true } })]) {
+    await broken.readActivityContextTitles(page(broken));
+    assert.equal(kept.size, 0, "a missing title or cover is not what every server says next");
+  }
+  const first = harness({ kept, cause: true, covers }), second = harness({ kept, cause: true, covers });
+  const [read] = await first.readActivityContextTitles(page(first)), [shared] = await second.readActivityContextTitles(page(second));
+  assert.equal(shared.context?.title, "Clean water for Barangay 7");
+  assert.deepEqual(shared, read);
+  assert.deepEqual([first.calls.length, second.calls.length, second.coverReads.length], [1, 0, 0], "the second server asks Stellar nothing");
+  assert.doesNotMatch(JSON.stringify([...kept]), new RegExp(`50000000|100000000|${wallet}`), "no amount and no viewer");
+});
+
+test("covers are asked for the newest rows first: the published rows of one deployment are read twenty at a time", async () => {
+  const h = harness({ cause: true, covers: {} });
+  const gifts = [30, 4, 12].map(id => { const gift = receipt(causeV2, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]); return h.attachActivityContexts([gift.item], [gift.record], wallet)[0]; });
+  await h.readActivityContextTitles(gifts);
+  assert.deepEqual(h.coverReads.map(read => read.ids), [["30", "4", "12"]]);
 });
 
 test("titles resolved from the page apply to its later labelled rows, leaving rows without a campaign or room as they are", async () => {
   const h = harness();
   const fixture = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
   const [donation] = h.attachActivityContexts([fixture.item], [fixture.record], wallet);
-  const apply = await h.resolveActivityContextTitles([donation], wallet);
+  const apply = await h.resolveActivityContextTitles([donation]);
   const withdrawal: WalletActivityItem = { ...donation, id: "2:payment", context: { type: "wallet-withdrawal", referenceId: null, title: null } };
   const [titled, labelled] = apply([donation, withdrawal]);
   assert.equal(titled.context?.title, "Dialysis - 12 sessions");
@@ -412,11 +437,11 @@ test("a Cause donation gets its cause's verified cover from one batched read per
       const fixture = receipt(deployment, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]);
       return h.attachActivityContexts([fixture.item], [fixture.record], wallet)[0];
     });
-    const titled = await h.readActivityContextTitles(gifts, wallet);
+    const titled = await h.readActivityContextTitles(gifts);
     assert.equal(titled[0].context?.coverSrc, cover);
     assert.equal(titled[1].context?.coverSrc, undefined, "No published row: the row stays plain");
     assert.deepEqual(h.coverReads, [{ contractId: deployment, ids: ["4", "5"] }]);
-    await h.readActivityContextTitles(gifts, wallet);
+    await h.readActivityContextTitles(gifts);
     assert.equal(h.coverReads.length, 1, "A kept read is not asked again");
   }
 });
@@ -425,15 +450,15 @@ test("a matching title alone never gives a cover: the row must be this campaign'
   const sameTitle = { campaignId: "9", title: "Clean water for Barangay 7", coverSrc: cover };
   const h = harness({ cause: true, covers: { rows: [sameTitle] } });
   const gift = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
-  const [titled] = await h.readActivityContextTitles(h.attachActivityContexts([gift.item], [gift.record], wallet), wallet);
+  const [titled] = await h.readActivityContextTitles(h.attachActivityContexts([gift.item], [gift.record], wallet));
   assert.equal(titled.context?.title, "Clean water for Barangay 7"); assert.equal(titled.context?.coverSrc, undefined);
 
   const rejected = harness({ cause: true, covers: { rows: [{ ...sameTitle, campaignId: "4" }], verify: () => false } });
-  const [unverified] = await rejected.readActivityContextTitles(rejected.attachActivityContexts([gift.item], [gift.record], wallet), wallet);
+  const [unverified] = await rejected.readActivityContextTitles(rejected.attachActivityContexts([gift.item], [gift.record], wallet));
   assert.equal(unverified.context?.coverSrc, undefined);
 
   const wrongCampaign = harness({ cause: true, wrongId: true, covers: { rows: [{ ...sameTitle, campaignId: "4" }] } });
-  const [mismatched] = await wrongCampaign.readActivityContextTitles(wrongCampaign.attachActivityContexts([gift.item], [gift.record], wallet), wallet);
+  const [mismatched] = await wrongCampaign.readActivityContextTitles(wrongCampaign.attachActivityContexts([gift.item], [gift.record], wallet));
   assert.equal(mismatched.context?.coverSrc, undefined);
 });
 
@@ -442,10 +467,10 @@ test("a failed cover read leaves the row plain, keeps its title and is asked aga
   const h = harness({ cause: true, covers });
   const gift = receipt(causeV2, "donate", [sc(4n, "u64"), addr(), sc(100000000n, "i128")]);
   const items = h.attachActivityContexts([gift.item], [gift.record], wallet);
-  const [failed] = await h.readActivityContextTitles(items, wallet);
+  const [failed] = await h.readActivityContextTitles(items);
   assert.equal(failed.context?.coverSrc, undefined); assert.equal(failed.context?.title, "Clean water for Barangay 7");
   covers.fail = false;
-  const [retried] = await h.readActivityContextTitles(items, wallet);
+  const [retried] = await h.readActivityContextTitles(items);
   assert.equal(retried.context?.coverSrc, cover); assert.equal(h.coverReads.length, 2);
 });
 
@@ -455,13 +480,13 @@ test("a Cause's gift, refund and payout read its cover; D4 gifts, vault and othe
   const plain = await h.readActivityContextTitles(attach([
     receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]),
     receipt(configured.arisan, "finalize_draw", [sc(9, "u32"), addr()], "received"),
-  ]), wallet);
+  ]));
   assert.ok(plain.every(row => row.context?.coverSrc === undefined));
   assert.deepEqual(h.coverReads, []);
   const moved = await h.readActivityContextTitles(attach([
     receipt(causeV2, "refund", [sc(4n, "u64"), addr()], "received"),
     receipt(causeV2, "release_testnet", [sc(4n, "u64")], "received", other),
-  ]), wallet);
+  ]));
   assert.deepEqual(moved.map(row => row.context?.type), ["campaign-refund", "campaign-payout"]);
   assert.ok(moved.every(row => row.context?.coverSrc === cover));
   assert.deepEqual(h.coverReads, [{ contractId: causeV2, ids: ["4"] }]);
@@ -483,7 +508,7 @@ test("a Cause v5 gift is one row with its tip inside it, and says nothing about 
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].amountStroops, rows[0].context?.type, rows[0].context?.causeVersion, rows[0].context?.tipUnits, activityContextHref(rows[0].context)],
     ["275000000", "campaign-donation", 5, "25000000", "/cause/v5-7"]);
-  const [titled] = await h.readActivityContextTitles(rows, wallet);
+  const [titled] = await h.readActivityContextTitles(rows);
   assert.deepEqual([titled.context?.title, titled.context?.organizerFeeBps, titled.context?.coverSrc, causeDonationSplit(titled)], ["Clean water for Barangay 7", undefined, "https://salapi.app/cover.jpg", null]);
 
   const plain = moved("donate", donate(250000000n, 0n), "sent", [[causeV5, "25.0000000"]]);
@@ -498,7 +523,7 @@ test("a Cause v5 gift is one row with its tip inside it, and says nothing about 
   const claim = moved("claim_income", [sc(7n, "u64")], "received", [[causeV5, "3.0000000"]]);
   assert.equal(h.attachActivityContexts(claim.items, [claim.record], wallet)[0].context?.type, "campaign-payout");
   const refund = moved("refund", [sc(7n, "u64"), addr()], "received", [[causeV5, "25.0000000"]]);
-  const [returned] = await h.readActivityContextTitles(h.attachActivityContexts(refund.items, [refund.record], wallet), wallet);
+  const [returned] = await h.readActivityContextTitles(h.attachActivityContexts(refund.items, [refund.record], wallet));
   assert.deepEqual([returned.context?.type, returned.context?.title], ["campaign-refund", "Clean water for Barangay 7"]);
   // Off, a v5 movement is what it was: a plain transfer, every row as Horizon has it.
   const off = harness().attachActivityContexts(tipped.items, [tipped.record], wallet);

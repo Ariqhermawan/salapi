@@ -65,9 +65,11 @@ export function isMoneyKey(key: string): boolean {
 /** `at`: when kept. `from`: when its read started (an entry without one counts from `at`). */
 type Entry = { value: unknown; at: number; from: number };
 const memory = new Map<string, Entry>();
-const inflight = new Map<string, { promise: Promise<unknown>; generation: string }>();
+const inflight = new Map<string, { promise: Promise<unknown>; generation: string; dropped: string }>();
 /** Bumped per key on invalidation, and for every key on a clear: a read started before it is never stored. */
 const generations = new Map<string, number>();
+/** Bumped per key only when what was kept is dropped (a write), not when it is just read again (refreshMoneyReads). */
+const drops = new Map<string, number>();
 let clears = 0;
 /** Keys whose next read must bypass the server's short cache (set by an invalidation). */
 const freshKeys = new Set<string>();
@@ -191,6 +193,7 @@ function prune(match: (key: string) => boolean) {
 }
 
 function generationOf(key: string) { return `${clears}:${generations.get(key) ?? 0}`; }
+const dropsOf = (key: string) => `${clears}:${drops.get(key) ?? 0}`;
 
 let named = false;
 
@@ -290,20 +293,29 @@ export function writeCached(owner: string | null, key: string, value: unknown,
  * Read once for this account and key, sharing a read already in flight (a Home prefetch and the tap that follows wait
  * for the same request). `read(fresh)` gets true once after an invalidation, to skip the server's short cache. The
  * answer is stored only when `keep` accepts it and nothing invalidated the key meanwhile.
+ *
+ * Activity's list, while there is none to show, is shared and kept although refreshMoneyReads overtook it: its rows stay
+ * true, and once it is kept the screens showing it read again, fresh, with those rows on screen. The live balance's
+ * first look threw the list on its way to Activity away, so a tap waited for all of it again (30 Dec 2026).
  */
 export function revalidateCached<T>(owner: string, key: string, read: (fresh: boolean) => Promise<T>,
   keep: (value: T) => boolean, options: { persist?: boolean } = {}): Promise<T> {
   const id = entryId(owner, key);
-  const generation = generationOf(key);
+  const generation = generationOf(key), dropped = dropsOf(key);
+  const overtaken = (at: string) => key === PRIVATE_KEYS.activity && dropsOf(key) === at && !readCached(owner, key);
   const running = inflight.get(id);
-  if (running && running.generation === generation) return running.promise as Promise<T>;
+  if (running && (running.generation === generation || overtaken(running.dropped))) return running.promise as Promise<T>;
   const fresh = freshKeys.delete(key);
   const since = Date.now();
   const promise = read(fresh).then(value => {
-    if (generationOf(key) === generation && keep(value)) writeCached(owner, key, value, { ...options, since });
+    const current = generationOf(key) === generation;
+    if ((current || overtaken(dropped)) && keep(value)) {
+      writeCached(owner, key, value, { ...options, since });
+      if (!current) tellScreens([key]);
+    }
     return value;
   });
-  const record = { promise, generation };
+  const record = { promise, generation, dropped };
   inflight.set(id, record);
   const done = () => { if (inflight.get(id) === record) inflight.delete(id); };
   promise.then(done, done);
@@ -321,17 +333,22 @@ function dropHere(match: (key: string) => boolean, dropped = new Set<string>()) 
   }
   for (const key of Object.values(PRIVATE_KEYS)) if (match(key)) dropped.add(key);
   for (const key of dropped) {
+    drops.set(key, (drops.get(key) ?? 0) + 1);
     generations.set(key, (generations.get(key) ?? 0) + 1);
     freshKeys.add(key);
   }
   return dropped;
 }
 
+/** The screens of this page that show one of these keys read it again. */
+function tellScreens(keys: Iterable<string>) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...keys] }));
+}
+
 /** Drop the matching entries for every account, and make their next read fresh. Mounted screens hear the event. */
 export function invalidateCached(match: (key: string) => boolean) {
   const dropped = dropHere(match, unstore(match));
-  if (dropped.size && typeof window !== "undefined")
-    window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...dropped] }));
+  if (dropped.size) tellScreens(dropped);
 }
 
 /** After any money write (send, donate, withdraw, top-up, tip, contribute): balances and movements read again, here
@@ -354,8 +371,8 @@ export function droppingMoneyReads<T extends object>(actions: T, quiet: RegExp):
 /**
  * Money moved without a write from this device (a payment in, seen by lib/ui/LiveBalance.tsx): every balance and
  * movement on screen reads again, past the server's few-second copy. Unlike a write, nothing is dropped: the kept
- * answers stay on screen until the new reads replace them, so a payment arriving never blanks a form. A read already in
- * flight is never kept (it may predate the payment). This page only: each tab and frame follows the wallet itself.
+ * answers stay on screen until the new reads replace them, so a payment arriving never blanks a form. A balance already
+ * on its way is never kept (it may predate the payment). This page only: each tab and frame follows the wallet itself.
  * `also`: keys that are no balance, but gained something too.
  */
 export function refreshMoneyReads(also: readonly string[] = []) {
@@ -368,7 +385,7 @@ export function refreshMoneyReads(also: readonly string[] = []) {
     generations.set(key, (generations.get(key) ?? 0) + 1);
     freshKeys.add(key);
   }
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...keys] }));
+  tellScreens(keys);
 }
 
 /** This page's memory, reads in flight and account. */

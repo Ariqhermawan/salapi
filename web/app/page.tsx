@@ -21,7 +21,7 @@ import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settl
 import { coldStartDone } from "@/lib/ui/cold-start";
 import { orReload } from "@/lib/ui/or-reload";
 import { clearPrivateCache, knownOwner, pageReadStands, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
-import { keptOwnCauses, privateCacheOwner, readOwnCauses, warmPrivateReads } from "@/lib/ui/private-read";
+import { keptOwnCauses, privateCacheOwner, readOwnCauses, warmActivity, warmPrivateReads } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
@@ -369,6 +369,8 @@ function LiveHome({ first, reads }: { first: HomeCauseCatalog | null; reads: Hom
   // and its code, and Withdraw is drawn by Add money's code. A computer opens them as popups (WebMoneyPopup).
   useEffect(() => {
     if (guest || photo.status !== "ready" || !photo.profile) return;
+    // Activity's list only waits on the network, and longest of all: asked for now.
+    void warmActivity().catch(() => {});
     return whenScreenSettled(() => {
       void warmPrivateReads().catch(() => {});
       if (webView || !connectionAllowsExtras()) return;

@@ -8,6 +8,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { isPasskeyRefusal } from "@/lib/passkey-wallet";
 import { CONTRACTS, readContract, invokeAs, sc } from "@/lib/server/stellar";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
+import { forgetWalletUsername } from "@/lib/server/walletUsername";
 import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { OWNER_PATTERN, USERNAME_PATTERN, normalizedUsername, type UsernameStatus, type UsernameSaveResult } from "@/lib/username-onboarding";
 
@@ -83,6 +84,7 @@ export async function saveOnboardingUsername(expectedOwner: unknown, input: unkn
       if (/Error\(Contract, #1\)/.test(result.error)) return { ok: false, code: "taken" };
       if (!/Error\(Contract, #2\)/.test(result.error)) return { ok: false, code: "failed" };
     }
+    forgetWalletUsername(signer.publicKey);
     // Success or a concurrent AlreadyRegistered: confirm the canonical name,
     // never accept the submitted string as completion evidence.
     const after = await readUsernameStatus(expectedOwner);

@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
+import { monthRange } from "../lib/web-activity.ts";
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 function deferred<T>() {
@@ -404,7 +405,7 @@ test("the Vault keeps the pool it read after its own Contribute, never one read 
 });
 
 /** useOwnedAccountRead with React, Supabase Auth and fetch replaced, sharing one tab's cache module. */
-function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
+function ownedRead(cache: Cache, browser: ReturnType<typeof tab>, path = "/api/account/spending") {
   const fetches: { path: string; headers: Record<string, string>; reply: (value: unknown) => void; fail: () => void }[] = [];
   let auth: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
   let state: unknown; let effect: (() => () => void) | undefined; const refs: { current: unknown }[] = []; let refAt = 0;
@@ -432,7 +433,7 @@ function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
     "@/lib/ui/private-cache": cache,
   } })<{ useOwnedAccountRead(path: string, validate: (value: unknown) => boolean): { status: string; value: unknown; checking: unknown } }>("@/lib/ui/useOwnedAccountRead");
   const valid = (value: unknown): value is { ok: true; ownerId: string } => !!value && typeof value === "object" && (value as { ok?: unknown }).ok === true;
-  const render = () => { refAt = 0; return readOwned("/api/account/spending", valid); };
+  const render = () => { refAt = 0; return readOwned(path, valid); };
   const first = render();
   const cleanup = effect!();
   return { fetches, render, first, cleanup, emit: (event: string, owner: string | null) => auth!(event, owner ? { user: { id: owner } } : null) };
@@ -723,7 +724,7 @@ function monthRead(cache: Cache, owner = ownerA) {
   let state: unknown, seen = "";
   const refs: { current: unknown }[] = [];
   let refAt = 0, effect = () => {}, inputs = "";
-  const { useActivityMonth: readMonth } = appRequire({ stubs: {
+  const { useActivityMonth: readMonth, warmActivityMonth: warm } = appRequire({ stubs: {
     react: {
       useState: () => [state ?? null, (next: unknown) => { state = typeof next === "function" ? (next as (v: unknown) => unknown)(state ?? null) : next; }],
       useRef: (current: unknown) => refs[refAt] ? refs[refAt++] : refs[refAt++] = { current },
@@ -732,14 +733,15 @@ function monthRead(cache: Cache, owner = ownerA) {
     "@/lib/ui/private-cache": cache,
     "@/lib/ui/wallet-activity-read": { readWalletActivityMonth: (_from: number, _to: number, signal: AbortSignal, fresh: unknown) =>
       new Promise((resolve, reject) => { reads.push({ fresh, signal, reply: resolve, fail: () => reject(Error("offline")) }); }) },
-  }, globals: { Date: DeviceDate } })<{ useActivityMonth(key: string, head: string | null): { totals: { inUnits: bigint }; complete: boolean } | "failed" | null }>("@/lib/ui/useActivityMonth");
+  }, globals: { Date: DeviceDate } })<{ useActivityMonth(key: string, head: string | null): { totals: { inUnits: bigint }; complete: boolean } | "failed" | null;
+    warmActivityMonth(owner: string, items: { id: string; createdAt: string }[], morePages: boolean): Promise<void> }>("@/lib/ui/useActivityMonth");
   const draw = (head: string | null = "a", key = `${owner}:1:2`) => {
     refAt = 0;
     const read = readMonth(key, head);
     if (inputs !== seen) { seen = inputs; effect(); }
     return read && read !== "failed" ? [Number(read.totals.inUnits), read.complete] : read;
   };
-  return { reads, draw };
+  return { reads, draw, warm };
 }
 const month = (inUnits: number, more: object = {}) => ({ ok: true, ownerId: ownerA, complete: true, inUnits: String(inUnits), xlm: 0, transfers: 1, causes: 0, xlmGifts: 0,
   out: { donated: "0", vault: "0", sent: "0", tip: "0", withdraw: "0", other: "0" }, ...more });
@@ -935,14 +937,14 @@ const ANSWERS = { "/api/account/home": { ownerId: ownerA, handle: "ariq", organi
 function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null = ownerA, answers: Record<string, unknown> = {}) {
   const browser = tab();
   const cache = browser.load() as Cache & Record<string, unknown>;
-  const calls: { cursor: unknown; fresh: unknown }[] = [];
+  const calls: { cursor: unknown; fresh: unknown }[] = [], months: { from: number; to: number; fresh: unknown }[] = [];
   const waits: number[] = [], asked: string[] = [];
   /** The read after a write that named no transaction, held until the test runs it. */
   let later: (() => void) | null = null;
   const page = { visibilityState: "visible" };
   const api = appRequire({ globals: {
     window: browser.window, Date: DeviceDate, document: page, clearTimeout: () => { later = null; },
-    setTimeout: (callback: () => void, ms: number) => { if (ms === 5_000) { later = callback; return 1; } waits.push(ms); callback(); },
+    setTimeout: (callback: () => void, ms: number) => { if (ms === 5_000) { later = callback; return 1; } if (ms > 60_000) return 2; /* a deadline nothing here reaches */ waits.push(ms); callback(); },
     fetch: async (path: string) => { asked.push(path); return answers[path] ? { ok: true, json: async () => answers[path] } : { ok: false }; },
   }, stubs: {
     "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) },
@@ -954,10 +956,10 @@ function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null 
       calls.push({ cursor, fresh });
       const next = reads.shift();
       return next ? next() : Promise.reject(Error("No more reads in this test"));
-    } },
-  } })<{ keepActivityAfterWrite(hash: unknown): Promise<void>; warmPrivateReads(): Promise<void>; privateCacheOwner(): Promise<string | null>;
+    }, readWalletActivityMonth: async (from: number, to: number, _signal: unknown, fresh: unknown) => { months.push({ from, to, fresh }); return month(5); } },
+  } })<{ keepActivityAfterWrite(hash: unknown): Promise<void>; warmPrivateReads(): Promise<void>; warmActivity(): Promise<void>; privateCacheOwner(): Promise<string | null>;
     keptForYou(owner: string | null): unknown }>("@/lib/ui/private-read");
-  return { cache, calls, waits, asked, page, api, keep: api.keepActivityAfterWrite, kept: () => cache.readCached(ownerA, "/api/account/activity")?.value,
+  return { cache, calls, months, waits, asked, page, api, keep: api.keepActivityAfterWrite, kept: () => cache.readCached(ownerA, "/api/account/activity")?.value,
     /** The balance the next Home would open with. */
     balance: () => (cache.readCached(ownerA, "home-wallet")?.value as { wallet: { usdcUnits: string } } | undefined)?.wallet.usdcUnits,
     waiting: () => later !== null, async run() { later?.(); later = null; for (let i = 0; i < 5; i++) await flush(); } };
@@ -1037,6 +1039,44 @@ test("once Home has settled, the first tap on every tab has its answer: Home's c
   const refused = afterWriteRead([async () => page()], ownerA, { ...ANSWERS, "/api/account/home": { ownerId: ownerA, wallet: { ok: false } } });
   await refused.api.warmPrivateReads();
   assert.equal(refused.cache.readCached(ownerA, "home-wallet"), null);
+});
+
+test("a tap while the month is read ahead waits for that read; a newer movement asks for its own", async () => {
+  const cache = tab().load();
+  cache.rememberOwner(ownerA);
+  const screen = monthRead(cache), createdAt = "2026-12-30T03:00:00Z", { from, to } = monthRange(createdAt), key = `${ownerA}:${from}:${to}`;
+  void screen.warm(ownerA, [{ id: "90:payment", createdAt }], true);
+  assert.equal(screen.draw("90", key), null);
+  assert.equal(screen.reads.length, 1, "one read for both");
+  screen.draw("91", key);
+  assert.equal(screen.reads.length, 2);
+  screen.reads[1].reply(month(7)); await flush();
+  screen.reads[0].reply(month(5)); await flush();
+  assert.deepEqual(screen.draw("91", key), [7, true], "the older read answers late and changes nothing");
+  assert.equal((cache.readCached(ownerA, `/api/account/activity/month:${from}:${to}`)?.value as { head: string }).head, "91");
+});
+
+test("Activity is read ahead with the month it opens with, once, and a tap meanwhile waits for that same month", async () => {
+  const rows = (...days: string[]) => days.map((day, index) => ({ id: `${90 - index}:payment`, createdAt: `2026-12-${day}T03:00:00Z`, hash: written }));
+  const list = (items: unknown[], nextCursor: string | null) => async () => ({ ok: true, ownerId: ownerA, address: "G", items, nextCursor });
+  // Every row in one month and more of it on earlier pages: only the server can total that month.
+  const home = afterWriteRead([list(rows("30", "12"), "9")]);
+  await Promise.all([home.api.warmActivity(), home.api.warmActivity()]);
+  assert.equal(home.calls.length, 1);
+  assert.equal(home.months.length, 1);
+  assert.equal(home.months[0].fresh, true);
+  const { from, to } = home.months[0];
+  assert.equal((home.cache.readCached(ownerA, `/api/account/activity/month:${from}:${to}`)?.value as { head: string }).head, "90", "kept with the newest movement, as the screen keeps it");
+  await home.api.warmActivity();
+  assert.deepEqual([home.calls.length, home.months.length], [1, 1], "nothing to ask while it is kept");
+  // The rows hold the whole month, or there is none: the screen adds it up itself.
+  for (const [items, more] of [[rows("30"), null], [[], null], [[...rows("30"), { ...rows("30")[0], createdAt: "2026-11-02T03:00:00Z" }], "9"]] as const) {
+    const whole = afterWriteRead([list([...items], more)]);
+    await whole.api.warmActivity();
+    assert.equal(whole.months.length, 0);
+  }
+  const page = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /void warmActivity\(\)\.catch\(\(\) => \{\}\);\s*return whenScreenSettled\(/, "asked for before the screen settles");
 });
 
 test("after a gift the way back to Home has the new balance: read once the write is listed, or a ledger after the last write", async () => {
@@ -1233,6 +1273,56 @@ test("money moved elsewhere reads every balance here again fresh, keeping what i
   assert.equal((cache.readCached(ownerA, "/api/account/spending")?.value as { balance: string }).balance, "390000000");
 });
 
+// 30 Dec 2026: Home read Activity ahead for 2 s, the live balance's first look overtook it, and the answer was thrown away.
+test("Activity's list on its way when the live balance first looks is still shared and kept; a balance, or a list from before a write, is not", async () => {
+  const cache = tab().load(), activity = "/api/account/activity";
+  cache.rememberOwner(ownerA);
+  const start = (key: string) => {
+    const reply = deferred<{ ok: boolean; items: string[] }>(), asked: boolean[] = [];
+    const ask = () => cache.revalidateCached(ownerA, key, fresh => { asked.push(fresh); return reply.promise; }, value => value.ok);
+    return { ask, asked, first: ask(), reply: async (...items: string[]) => { reply.resolve({ ok: true, items }); await flush(); } };
+  };
+  const items = (key: string) => (cache.readCached(ownerA, key)?.value as { items: string[] } | undefined)?.items;
+  const ahead = start(activity), balance = start("/api/account/spending");
+  cache.refreshMoneyReads();
+  const tap = ahead.ask();
+  assert.equal(ahead.asked.length, 1, "the tap waits for the list already on its way");
+  await ahead.reply("a"); await balance.reply("old");
+  assert.deepEqual([(await tap).items, items(activity)], [["a"], ["a"]]);
+  assert.equal(items("/api/account/spending"), undefined, "a balance can be from before the payment");
+  // The next look still goes past the server's copy, and once a list is kept an overtaken one never replaces it.
+  const next = start(activity);
+  assert.deepEqual(next.asked, [true]);
+  cache.refreshMoneyReads();
+  assert.deepEqual(start(activity).asked, [true]);
+  await next.reply("late");
+  assert.deepEqual(items(activity), ["a"]);
+  // A write drops the list: one that started before it is neither shared nor kept.
+  cache.invalidateMoneyReads();
+  const before = start(activity);
+  cache.invalidateMoneyReads();
+  void before.ask();
+  assert.equal(before.asked.length, 2);
+  cache.invalidateMoneyReads();
+  await before.reply("before the write");
+  assert.equal(items(activity), undefined);
+});
+
+test("Notifications shows a list the live balance overtook at once, then reads the payment it can be missing", async () => {
+  const browser = tab(), cache = browser.load();
+  const screen = ownedRead(cache, browser, "/api/account/activity");
+  screen.emit("INITIAL_SESSION", ownerA); await flush();
+  cache.refreshMoneyReads(); await flush();
+  assert.equal(screen.fetches.length, 1, "one list on its way, not two");
+  screen.fetches[0].reply({ ok: true, ownerId: ownerA, balance: "old" }); await flush();
+  assert.deepEqual([screen.render().status, (screen.render().value as { balance: string }).balance], ["ready", "old"]);
+  assert.deepEqual([screen.fetches.length, screen.fetches[1]?.headers["x-salapi-fresh"]], [2, "1"]);
+  screen.fetches[1].reply({ ok: true, ownerId: ownerA, balance: "with the payment" }); await flush();
+  assert.equal((screen.render().value as { balance: string }).balance, "with the payment");
+  assert.equal(screen.fetches.length, 2, "and no more");
+  screen.cleanup();
+});
+
 test("a mounted balance keeps its figure while a payment from elsewhere is read, then shows the new one", async () => {
   const browser = tab(), cache = browser.load();
   const screen = ownedRead(cache, browser);
@@ -1253,7 +1343,7 @@ const wallet = (letter: string) => `G${letter.repeat(55)}`;
 function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { owner: string | null }) {
   const fetches: { path: string; reply: (value: unknown) => void }[] = [];
   const watches: { address: string; onChange: () => Promise<void>; stopped: boolean }[] = [];
-  const timers: { run: () => void; ms: number; done: boolean }[] = [];
+  const timers: { run: () => void; ms: number; done: boolean }[] = [], warmed = { count: 0 };
   let settle = () => {}, auth: (() => void) | null = null, effect: (() => () => void) | undefined;
   const { default: LiveBalance } = appRequire({ globals: {
     window: browser.window,
@@ -1270,7 +1360,7 @@ function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { o
       auth = callback; return { data: { subscription: { unsubscribe() { auth = null; } } } };
     } } }) },
     "@/lib/ui/private-cache": cache,
-    "@/lib/ui/private-read": { privateCacheOwner: async () => { cache.rememberOwner(session.owner); return session.owner; } },
+    "@/lib/ui/private-read": { privateCacheOwner: async () => { cache.rememberOwner(session.owner); return session.owner; }, warmActivity: async () => { warmed.count += 1; } },
     "@/lib/ui/screen-settled": { whenScreenSettled: (run: () => void) => { settle = run; return () => { settle = () => {}; }; } },
     "@/lib/ui/watchWalletActivity": { watchWalletActivity(address: string, onChange: () => Promise<void>) {
       const watch = { address, onChange, stopped: false }; watches.push(watch); return () => { watch.stopped = true; };
@@ -1279,7 +1369,7 @@ function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { o
   assert.equal(LiveBalance(), null);
   const cleanup = effect!();
   const runTimers = async (ms: number) => { for (const timer of timers) if (!timer.done && timer.ms <= ms) { timer.done = true; timer.run(); } await flush(); };
-  return { fetches, watches, cleanup, runTimers, settle: async () => { settle(); await flush(); },
+  return { fetches, watches, warmed, cleanup, runTimers, settle: async () => { settle(); await flush(); },
     focus: async () => { browser.window.dispatchEvent({ type: "focus" }); await flush(); },
     authChanged: async () => { auth?.(); await runTimers(0); } };
 }
@@ -1298,6 +1388,7 @@ test("the live balance follows the signed-in wallet once the screen settles, and
   browser.window.addEventListener("salapi:private-read-invalidated", event => heard.push((event as { detail: string[] }).detail));
   await page.watches[0].onChange();
   assert.ok(heard[0].includes("/api/account/spending") && heard[0].includes("home-wallet"));
+  assert.equal(page.warmed.count, 1, "an app come back to after an hour reads Activity ahead again");
   // The same session reported again (a token refresh): the stream already open stays.
   await page.authChanged();
   assert.equal(page.watches.length, 1);

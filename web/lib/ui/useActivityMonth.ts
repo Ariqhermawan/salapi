@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
 import { readWalletActivityMonth } from "@/lib/ui/wallet-activity-read";
-import { monthTotalsFromJson, type WebActivityTotals } from "@/lib/web-activity";
+import { monthRange, monthTotalsFromJson, type WebActivityTotals } from "@/lib/web-activity";
 
 /** `giftTips`: the tips given with a gift, which the totals count under `out.tip`; null when the answer does not know. */
 type MonthRead = { totals: WebActivityTotals; complete: boolean; giftTips?: bigint | null };
@@ -27,6 +27,35 @@ function keptMonth(key: string): KeptMonth | null {
   const { owner, path } = monthOf(key);
   return monthAnswer(readCached(owner, path)?.value, owner);
 }
+/** The month read again and kept with `head`, the newest movement on the list; null when it failed or was stopped. */
+async function readMonth(key: string, head: string, signal: AbortSignal): Promise<KeptMonth | null> {
+  const { owner, from, to, path } = monthOf(key), since = Date.now();
+  // Past the server's few-second copy when that could be from before the newest movement, or before a money write (which
+  // dropped the one kept here).
+  const fresh = keptMonth(key)?.head !== head;
+  const value = await readWalletActivityMonth(from, to, signal, fresh).catch(() => null);
+  if (signal.aborted) return null;
+  const answer = { ...(value as object | null), head }, last = monthAnswer(answer, owner);
+  if (last) writeCached(owner, path, answer, { since });
+  return last;
+}
+/** The month read ahead now and its newest movement: a tap meanwhile waits for that read instead of starting it over, and
+ *  a newer movement drops it. */
+/** A little over the longest the server takes for a month (its route's maxDuration). */
+const AHEAD_MS = 65_000;
+let ahead: { id: string; read: Promise<KeptMonth | null>; stop: AbortController } | null = null;
+/** Read ahead for a list read ahead (lib/ui/private-read.ts warmActivity): the month Activity opens with, unless the rows
+ *  already hold all of it or it is kept. */
+export async function warmActivityMonth(owner: string, items: readonly { id: string; createdAt: string }[], morePages: boolean): Promise<void> {
+  const newest = items[0], oldest = items[items.length - 1];
+  if (!newest || !morePages) return;
+  const { from, to } = monthRange(newest.createdAt), key = `${owner}:${from}:${to}`, head = newest.id.split(":")[0];
+  if (monthRange(oldest.createdAt).from !== from || keptMonth(key)?.head === head) return;
+  const stop = new AbortController(), late = setTimeout(() => stop.abort(), AHEAD_MS), mine = ahead = { id: `${key}|${head}`, read: readMonth(key, head, stop.signal), stop };
+  await mine.read;
+  clearTimeout(late);
+  if (ahead === mine) ahead = null;
+}
 
 /**
  * One calendar month of the signed-in wallet, totalled by the server (app/api/account/activity/month), which reads past
@@ -43,16 +72,11 @@ export function useActivityMonth(key: string, refreshKey: string | null): MonthR
     running.current?.abort();
     // Read once the list is ready (its head known), then again for each new head.
     if (!key || !refreshKey) return;
-    const { owner, from, to, path } = monthOf(key);
     const { signal } = running.current = new AbortController();
-    const since = Date.now();
-    // Past the server's few-second copy when that could be from before the newest movement, or before a money write (which
-    // dropped the one kept here).
-    const fresh = keptMonth(key)?.head !== refreshKey;
-    void readWalletActivityMonth(from, to, signal, fresh).catch(() => null).then(value => {
+    const same = ahead?.id === `${key}|${refreshKey}` ? ahead : null;
+    if (!same) ahead?.stop.abort();
+    void (same ? same.read : readMonth(key, refreshKey, signal)).then(last => {
       if (signal.aborted) return;
-      const answer = { ...(value as object | null), head: refreshKey }, last = monthAnswer(answer, owner);
-      if (last) writeCached(owner, path, answer, { since });
       setRead(now => last ? { key, last, failedAt: null } : { key, last: now?.key === key ? now.last : null, failedAt: refreshKey });
     });
   }, [key, refreshKey]);

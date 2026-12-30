@@ -7,6 +7,7 @@ import { splitStroopsEqually } from "../lib/split-stroops.ts";
 import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
 import { connectionAllowsExtras, whenScreenSettled, type SettleEnv } from "../lib/ui/screen-settled.ts";
 import { appRequire } from "./app-require.ts";
+import { nextCache } from "./next-cache.ts";
 import { noControls } from "./cause-deployments-stub.mts";
 import { keepCauseCard, keptCauseCard } from "../lib/ui/cause-card-handoff.ts";
 
@@ -15,19 +16,6 @@ import { keepCauseCard, keptCauseCard } from "../lib/ui/cause-card-handoff.ts";
 // keeps a failure or a stale quote, and the SDK-free Vault split.
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-/**
- * A stand-in `unstable_cache` (Next's data cache is not available outside a server): by default a pass-through, so each
- * call reaches the reader; `keep` remembers what the wrapped read returned.
- */
-const nextCache = (keep?: Map<string, unknown>) => ({
-  unstable_cache: (read: (...args: unknown[]) => Promise<unknown>, keyParts: string[]) => async (...args: unknown[]) => {
-    const key = JSON.stringify([keyParts, args]);
-    if (keep?.has(key)) return keep.get(key);
-    const value = await read(...args);
-    keep?.set(key, value);
-    return value;
-  },
-});
 const route = (path: string, stubs: Record<string, unknown>) =>
   appRequire({ stubs: { "next/cache": nextCache(), ...stubs } })<{ GET(request: Request): Promise<Response> }>(path).GET;
 /**

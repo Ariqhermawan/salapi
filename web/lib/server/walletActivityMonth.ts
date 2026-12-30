@@ -47,7 +47,7 @@ export async function currentWalletActivityMonth(from: number, to: number, optio
 async function giftTips(address: string, items: WalletActivityItem[], from: number, to: number): Promise<string | null> {
   const gifts = giftsBeforeTips(items);
   if (!gifts.length) return "0";
-  const named = await resolveActivityContextTitles(gifts, address).catch(() => null);
+  const named = await resolveActivityContextTitles(gifts).catch(() => null);
   if (!named || named(gifts).some(gift => !gift.context?.organizer)) return null;
   const donated = (rows: WalletActivityItem[]) => activityTotals(rows, from, to).out.donated;
   return (donated(foldGiftTipRows(named(items), false)) - donated(items)).toString();

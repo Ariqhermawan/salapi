@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 267,
+    date: "2026-12-30",
+    items: {
+      en: ["Activity opens sooner: Salapi gets your list ready as soon as you open the app."],
+      tl: ["Mas mabilis nang bumukas ang Activity: inihahanda na ng Salapi ang listahan mo pagbukas mo pa lang ng app."],
+      id: ["Aktivitas kini terbuka lebih cepat: Salapi menyiapkan daftarmu begitu kamu membuka aplikasi."],
+      vi: ["Hoạt động mở nhanh hơn: Salapi chuẩn bị sẵn danh sách của bạn ngay khi bạn mở ứng dụng."],
+    },
+  },
+  {
     id: 266,
     date: "2026-12-30",
     items: {
