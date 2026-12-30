@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 272,
+    date: "2026-12-30",
+    items: {
+      en: ["A cause’s Proof tab now says in plain words where the money is, what has been shown for it, and what happens next."],
+      tl: ["Sinasabi na ngayon ng tab na Proof ng fundraiser, sa simpleng salita, kung nasaan ang pera, ano na ang naipakita para rito, at ano ang susunod."],
+      id: ["Tab Bukti di galang dana kini menjelaskan dengan bahasa sederhana uangnya sekarang di mana, apa yang sudah ditunjukkan, dan apa selanjutnya."],
+      vi: ["Thẻ Bằng chứng của mục đích giờ nói bằng lời đơn giản: tiền đang ở đâu, đã có gì để chứng minh và tiếp theo là gì."],
+    },
+  },
+  {
     id: 271,
     date: "2026-12-30",
     items: {
