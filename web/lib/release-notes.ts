@@ -14,10 +14,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 269,
     date: "2026-12-30",
     items: {
-      en: ["Privacy now says that your device keeps your latest activity for up to 7 days. Signing out removes it."],
-      tl: ["Nakasulat na sa Privacy na itinatago ng device mo ang pinakabago mong aktibidad nang hanggang 7 araw. Nabubura ito kapag nag-sign out ka."],
-      id: ["Halaman Privasi kini menjelaskan bahwa perangkatmu menyimpan aktivitas terbarumu paling lama 7 hari. Salinannya dihapus saat kamu keluar."],
-      vi: ["Trang Quyền riêng tư nay ghi rõ thiết bị của bạn giữ hoạt động mới nhất tối đa 7 ngày. Bản sao bị xóa khi bạn đăng xuất."],
+      en: ["Privacy now says that your device keeps a copy of your latest activity and shows it for up to 7 days. Signing out removes it."],
+      tl: ["Nakasulat na sa Privacy na nagtatago ang device mo ng kopya ng pinakabago mong aktibidad at ipinapakita ito nang hanggang 7 araw. Nabubura ito kapag nag-sign out ka."],
+      id: ["Halaman Privasi kini menjelaskan bahwa perangkatmu menyimpan salinan aktivitas terbarumu dan menampilkannya paling lama 7 hari. Salinan itu dihapus saat kamu keluar."],
+      vi: ["Trang Quyền riêng tư nay ghi rõ thiết bị của bạn giữ một bản sao các hoạt động mới nhất của bạn và hiển thị tối đa 7 ngày. Bản sao bị xóa khi bạn đăng xuất."],
     },
   },
   {
