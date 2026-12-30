@@ -326,27 +326,28 @@ test("the tags wait for the first screen, at most 8 s; an ad click does not, and
   const code = ts.transpileModule(readFileSync(new URL("../components/ThirdPartyAnalytics.tsx", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   /** A tab: `open(path)` renders the component there, the way a client navigation does. */
-  function tab(search = "", readyState = "loading") {
+  function tab(search = "", { framed = false } = {}) {
     const win = { ...fakeWindow("/", search), timers: [] as [() => void, number][], load: null as null | (() => void) };
     const added: string[] = [];
-    let cleanup: void | (() => void), frame: null | (() => void) = null;
+    const frames: (() => void)[] = [], tasks: (() => void)[] = [], document = { hidden: false };
     let settled = () => {};
     const exports = {} as { default: () => null };
     const analytics = createAnalytics({ ...ON, xPixelId: "o8z2k" }, () => win);
     runInNewContext(code, { exports, Boolean,
-      window: Object.assign(win, { setTimeout: (run: () => void, ms: number) => win.timers.push([run, ms]), clearTimeout: () => {},
-        requestAnimationFrame: (run: () => void) => { frame = run; return 1; }, cancelAnimationFrame: () => { frame = null; },
+      window: Object.assign(win, { parent: framed ? {} : win, clearTimeout: () => {},
+        setTimeout: (run: () => void, ms: number) => ms ? win.timers.push([run, ms]) : tasks.push(run),
+        requestAnimationFrame: (run: () => void) => frames.push(run),
         addEventListener: (_name: string, run: () => void) => { win.load = run; } }),
-      document: { readyState, querySelector: (query: string) => added.find(src => query.includes(src)) ?? null, createElement: () => ({}),
-        body: { appendChild: (script: { src: string }) => added.push(script.src) } },
-      require: (name: string) => ({ react: { useEffect: (run: () => void | (() => void), deps: unknown[]) => { if (deps.length) { cleanup?.(); cleanup = run(); } }, useState: (value: unknown) => [value, () => {}] },
+      document: Object.assign(document, { readyState: "loading", querySelector: (query: string) => added.find(src => query.includes(src)) ?? null, createElement: () => ({}),
+        body: { appendChild: (script: { src: string }) => added.push(script.src) } }),
+      require: (name: string) => ({ react: { useEffect: (run: () => void) => run(), useState: (value: unknown) => [value, () => {}] },
         "next/navigation": { usePathname: () => win.location.pathname },
         "@/lib/analytics": { analytics, campaignQuery, GA_SCRIPT_SRC: (id: string) => `ga:${id}`, META_SCRIPT_SRC: "meta", X_SCRIPT_SRC: "x" },
         "@/lib/ui/screen-settled": { whenScreenSettled: (run: () => void) => { settled = run; } } })[name] });
     const go = (path: string) => { win.location.pathname = path; exports.default(); };
-    /** The screen's first paint: the frame, then the task after it. */
-    const paint = () => { const run = frame; frame = null; run?.(); if (win.timers.at(-1)?.[1] === 0) win.timers.pop()![0](); };
-    return { win, added, go, paint, open: (path: string) => { go(path); paint(); }, settle: () => settled() };
+    /** The screen's first paint: its frame, then the task after it. */
+    const frame = () => frames.splice(0).forEach(run => run()), task = () => tasks.splice(0).forEach(run => run()), counted = () => pageViews(win).map(view => view.page_location);
+    return { win, document, added, go, frame, task, counted, open: (path: string) => { go(path); frame(); task(); }, settle: () => settled() };
   }
   const guest = tab();
   guest.open("/causes");
@@ -357,12 +358,6 @@ test("the tags wait for the first screen, at most 8 s; an ad click does not, and
   assert.deepEqual(guest.added, ["ga:G-TEST12345", "meta", "x"]);
   guest.win.timers[0][0](); guest.open("/app");
   assert.equal(guest.added.length, 3, "each once");
-  // A later screen is counted once it is painted, not while it is drawn; one gone before its paint is not counted.
-  const seen = pageViews(guest.win).length;
-  guest.go("/send"); guest.go("/causes");
-  assert.equal(pageViews(guest.win).length, seen);
-  guest.paint();
-  assert.deepEqual(pageViews(guest.win).slice(seen).map(view => view.page_location), ["https://salapi.app/causes"]);
   // A screen that never settles: the timer adds them.
   const busy = tab();
   busy.open("/causes"); busy.win.timers[0][0]();
@@ -375,8 +370,26 @@ test("the tags wait for the first screen, at most 8 s; an ad click does not, and
   assert.deepEqual(receipt.added, ["ga:G-TEST12345", "x", "meta"]);
   // An ad click: at the load event as before, whatever else the address holds, so its click id is read.
   const ad = tab("?ref=a&fbclid=AbC123");
-  ad.open("/causes");
+  ad.go("/causes");
+  assert.equal(ad.counted().length, 1, "counted before anything is painted");
   assert.deepEqual([ad.added.length, ad.win.timers.length], [0, 0]);
   ad.win.load!();
   assert.deepEqual(ad.added, ["ga:G-TEST12345", "meta", "x"]);
+  // A later screen is painted first: not counted as it is drawn, nor in the frame, but in the task after it.
+  const at = (path: string) => "https://salapi.app" + path, later = tab();
+  later.go("/causes"); later.go("/app");
+  assert.deepEqual(later.counted(), [at("/causes")]);
+  later.frame();
+  assert.deepEqual(later.counted(), [at("/causes")]);
+  later.task();
+  assert.deepEqual(later.counted(), [at("/causes"), at("/app")]);
+  // One left before its paint, or between the frame and the task, is not counted; one come back to by then is, once.
+  later.go("/send"); later.go("/you"); later.frame(); later.go("/learn"); later.go("/send"); later.go("/learn"); later.frame(); later.task();
+  assert.deepEqual(later.counted().slice(2), [at("/learn")]);
+  // Nothing is painted in a hidden tab, and the web version's popup goes away with its frame: both are counted at once.
+  later.document.hidden = true; later.go("/causes");
+  assert.deepEqual(later.counted().slice(3), [at("/causes")]);
+  const popup = tab("", { framed: true });
+  popup.go("/donate/v5-1"); popup.go("/cause/v5-1");
+  assert.deepEqual(popup.counted(), [at("/donate/v5-1"), at("/cause/v5-1")]);
 });

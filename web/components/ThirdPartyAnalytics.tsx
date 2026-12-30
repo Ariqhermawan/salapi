@@ -66,11 +66,13 @@ export default function ThirdPartyAnalytics() {
   useEffect(() => {
     if (!pathname || !analytics.config) return;
     const count = () => { if (analytics.pageView(pathname)) loadTags(); };
-    if (!asked) return count();
-    // A later screen is painted before it is counted: the tags' own work held it back 20 to 60 ms on a slow phone.
-    let timer: number | undefined;
-    const frame = window.requestAnimationFrame(() => { timer = window.setTimeout(count, 0); });
-    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); };
+    // At once: the first page (an ad click), a hidden tab (it paints nothing), and the web version's popup (its frame is taken
+    // away as its flow ends, with the gift Meta still has to hear of).
+    if (!asked || document.hidden || window.parent !== window) return count();
+    // A later screen is painted first: the tags' own work held it back 20 to 60 ms on a slow phone. One already left by then
+    // is not counted (Meta reads the address bar).
+    const address = window.location.pathname;
+    window.requestAnimationFrame(() => window.setTimeout(() => { if (window.location.pathname === address) count(); }, 0));
   }, [pathname, consent]);
 
   return null;
