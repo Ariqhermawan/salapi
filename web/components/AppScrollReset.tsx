@@ -67,7 +67,8 @@ export default function AppScrollReset() {
         mutations.observe(main, { attributes: true, attributeFilter: ["data-testnet-campaign-list-ready"], childList: true, subtree: true });
       }
     }
-    return stop;
+    // The next screen's plan ends the wait, or the app closing (both above). This effect running again does not: on a load it
+    // does so at once, as the tracker starts, and a reload's place further down was never reached.
   }, [pathname, query, entry]);
   return null;
 }

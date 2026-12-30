@@ -45,7 +45,7 @@ const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: 
  * The phone screen stays underneath for its own state; CSS shows this one on a computer only. Donate, a cause's photo
  * and its title open Quick donate (components/web/WebCauseLinks); Read story opens the cause page.
  */
-export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "", category }: {
+export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "", category, under = false }: {
   causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void; archiveLinks: boolean;
   /** A cause could not be read, so the list is short: its totals are left out, as a figure that was not read is. */
   partial?: boolean;
@@ -55,6 +55,8 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   giftAt?: string;
   /** The category a shared link names (/causes/<slug>): the view the page opens on. */
   category?: string;
+  /** Under Home (WebHomeDonate): the next section of that page, without the lists Home's big cause already shows. */
+  under?: boolean;
 }) {
   const { locale } = useT();
   const [query, setQuery] = useState("");
@@ -123,19 +125,19 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     return () => observer.disconnect();
   });
 
-  // A view chosen (the open one too) opens at the top of the page (owner, 25 Dec 2026). The app scrolls inside .sl-main,
+  // A view chosen (the open one too) opens at the top of Donate (owner, 25 Dec 2026). The app scrolls inside .sl-main,
   // not the window: at once with the new view, then on every frame for HOLD_TOP_MS, until the glide of a scroll made
   // before the click is over. A new wheel, key or pointer input lets go of it at once.
   const [chosen, setChosen] = useState(0);
   const [turned, setTurned] = useState(false);
   const choose = (next: string) => { if (next !== view) setTurned(true); setPicked(next); setChosen(times => times + 1); };
   useLayoutEffect(() => {
-    const main = chosen ? viewRef.current?.closest(".sl-main") : null;
-    if (!main) return;
+    const page = chosen ? viewRef.current?.closest<HTMLElement>("[data-web-causes]") : null, main = page?.closest(".sl-main");
+    if (!page || !main) return;
     const until = performance.now() + HOLD_TOP_MS, input = new AbortController();
     const hold = () => {
       if (input.signal.aborted) return;
-      main.scrollTo({ top: 0, behavior: "instant" });
+      main.scrollTo({ top: page.offsetTop, behavior: "instant" });
       if (performance.now() < until) requestAnimationFrame(hold);
     };
     hold();
@@ -181,16 +183,16 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     </section>;
 
   const allView = <>
-    {!searching && lead && <section className={styles.highlights} aria-labelledby="web-causes-highlights">
+    {!searching && !under && lead && <section className={styles.highlights} aria-labelledby="web-causes-highlights">
       <div className={styles.secHead}><h2 id="web-causes-highlights">{webCausesCopy(locale, "Highlights")}</h2><small>{webCausesCopy(locale, "From live numbers")}</small></div>
       <WebHighlight kind={lead.kind} causes={lead.causes} big markOf={markOf}
         head={<><Badge kind={lead.kind} /><span className={styles.sub}>{webCausesCopy(locale, SUBS[lead.kind])}</span></>} />
     </section>}
-    {rows.length || (!searching && (forYouRows.length || kindChapters.length)) ? <div className={styles.chapters}>
+    {rows.length || (!searching && (forYouRows.length || !under && kindChapters.length)) ? <div className={styles.chapters}>
       {!searching && forYouRows.length > 0 && chapter(FOR_YOU, causesCopy(locale, "For you"), <RiHeart3Line aria-hidden="true" />, forYouRows, null)}
       {/* The same chapter and cards as For you (owner, 17 Dec 2026): Closest to goal says what each cause still needs where
           For you gives its reason; New has no line, its cards already say when they started. */}
-      {!searching && kindChapters.map(({ kind, causes: list }) => {
+      {!searching && !under && kindChapters.map(({ kind, causes: list }) => {
         const Icon = HIGHLIGHT_ICON[kind];
         return chapter(kind, highlightName(locale, kind), <Icon aria-hidden="true" data-kind={kind} />,
           list.map(cause => ({ cause, toGo: kind === "closest" })), null);
@@ -255,6 +257,9 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     return () => window.clearTimeout(timer);
   }, [picksLoading]);
   const waiting = webCausesWaiting({ loading, causes: causes.length, error, forYou, waitedOut: forYouWaitedOut });
+  // Under Home it comes whole, never as a grey frame the reader catches up with. Once there it stays, a retry included.
+  const [stands, setStands] = useState(!under);
+  if (!stands && !waiting) setStands(true);
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
@@ -285,10 +290,11 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   const firstKind = railItems.findIndex(item => kinds.includes(item.key));
   const firstCategory = railItems.findIndex(item => item.key !== ALL && item.key !== FOR_YOU && !kinds.includes(item.key));
 
-  return <div className={styles.page} data-web-only data-web-wide data-web-causes>
+  if (!stands) return null;
+  return <div className={styles.page} data-web-only data-web-wide data-web-causes data-home-donate={under || undefined}>
     <header className={styles.head}>
       {/* The Donate tab's page takes the tab's word, as Home's section does (board farreledwin/salapi#18). */}
-      <h1>{donateTabWord(locale)}</h1>
+      {under ? <h2>{donateTabWord(locale)}</h2> : <h1>{donateTabWord(locale)}</h1>}
       <label className={styles.search}>
         <RiSearchLine size={18} aria-hidden="true" />
         <span className="sr-only">{causesCopy(locale, "Search causes")}</span>

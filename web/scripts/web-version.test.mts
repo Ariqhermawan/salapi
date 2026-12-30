@@ -116,7 +116,7 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
 // banner with a Spotlight on a category. Saved and a category page keep the phone screen.
 test("web Causes: numbers panel, a rail of views, Highlights over the chapters, a category link opens on its view, and the phone screen for Saved", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly\s*\? <><WebCauses category=\{categorySlugParam\} causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly\s*\? <><WebCauses category=\{categorySlugParam\} causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} under=\{under\} \/>\{under \? null : screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
   // A list that misses a cause gives no total and no count: panel, rail, chapters and a category's own figures.
   for (const kept of [/const total = partial \? null : raisedSum\(/, /const count = \(n: number\) => partial \? null : /, /\{!partial && <b>\{item\.n\}<\/b>\}/, /\{!partial && <dl className=\{styles\.catStats\}>/])
@@ -130,7 +130,7 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && lead && <section className=\{styles\.highlights\}/);
+  assert.match(page, /\{!searching && !under && lead && <section className=\{styles\.highlights\}/);
   // Trending as the one Highlights card; New and Closest to goal as chapters after For you, with For you's cards
   // (owner, 17 Dec 2026), and the same kinds in Browse with what each one holds.
   assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");

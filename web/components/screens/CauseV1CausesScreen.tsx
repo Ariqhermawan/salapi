@@ -439,9 +439,11 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
     photos.get(cause.creatorWallet), dollarsOnly, locale));
 }
 
-export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam, first = null }: { initialSavedOnly?: boolean; categorySlugParam?: string;
+export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam, first = null, under = false }: { initialSavedOnly?: boolean; categorySlugParam?: string;
   /** The list the page itself came with (app/causes/page.tsx); null and the screen starts from its own read. */
-  first?: UsdcCatalogSet[] | null }) {
+  first?: UsdcCatalogSet[] | null;
+  /** Under the web version's Home (WebHomeDonate): the computer's layout alone. */
+  under?: boolean }) {
   const web = useWebView();
   // The code of the page a tap opens, once the list has settled, so the first cause opened waits for its record only.
   useEffect(() => connectionAllowsExtras() ? whenScreenSettled(() => { loadCauseScreen("v3-"); loadCauseScreen("v5-"); }) : undefined, []);
@@ -570,5 +572,5 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   // The web version's Causes (components/web/WebCauses) on the main list and, with that view open, on a category's link;
   // Saved keeps the phone screen.
   return web && !initialSavedOnly
-    ? <><WebCauses category={categorySlugParam} causes={causes} partial={catalog?.partial} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} />{screen}</> : screen;
+    ? <><WebCauses category={categorySlugParam} causes={causes} partial={catalog?.partial} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} under={under} />{under ? null : screen}</> : screen;
 }

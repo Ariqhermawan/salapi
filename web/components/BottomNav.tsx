@@ -35,6 +35,8 @@ export default function BottomNav() {
   // The web version draws this bar as the menu in the page's top row (app/globals.css): slim once the page has scrolled.
   const web = useWebView();
   const [slim, setSlim] = useState(false);
+  // The web Home is scrolled into Donate, its last part (WebHomeDonate). Kept while another page is open: Home then opens at its own top.
+  const [inDonate, setInDonate] = useState(false);
   const warmed = useRef(new Set<string>());
   const webLayout = useWebLayoutShown();
   const hidden = tabBarHidden(path, params) && !(webLayout && webKeepsMenu(path));
@@ -77,11 +79,16 @@ export default function BottomNav() {
   useEffect(() => {
     const main = document.getElementById("app-content");
     if (hidden || !web || !main) return;
-    const onScroll = () => setSlim(main.scrollTop > 18);
+    const onScroll = () => {
+      setSlim(main.scrollTop > 18);
+      if (path !== "/app") return;
+      const donate = main.querySelector<HTMLElement>("[data-home-donate]");
+      setInDonate(!!donate && donate.getBoundingClientRect().top < main.clientHeight * .4);
+    };
     onScroll();
     main.addEventListener("scroll", onScroll, { passive: true });
     return () => main.removeEventListener("scroll", onScroll);
-  }, [hidden, web]);
+  }, [hidden, web, path]);
 
   // Once the screen's own data has settled, warm the other tab screens in full while the phone is idle (their server
   // parts carry no data; each reads its own on the client), so a tap switches at once instead of waiting on a server
@@ -125,7 +132,8 @@ export default function BottomNav() {
 
   // A pushed screen keeps its parent tab lit (source `App.tsx`, `active`): Learn and Notifications light Home,
   // the legal pages and the organizer's side light You, a receipt lights Activity.
-  const active = tapped?.on === here ? tapped.tab : activeTab(path);
+  const homeDonate = path === "/app" && inDonate;
+  const active = tapped?.on === here ? tapped.tab : homeDonate ? "/causes" : activeTab(path);
 
   return (
     <TabBar
@@ -138,6 +146,11 @@ export default function BottomNav() {
         // A tab's base URL must still clear query/hash state on its section.
         // Read browser location only in the click handler, not during SSR.
         const currentTabPath = path === "/" ? "/app" : path;
+        // Donate is lit under Home: its tap goes to its top there.
+        if (id === "/causes" && homeDonate) {
+          document.getElementById("app-content")?.scrollTo({ top: document.querySelector<HTMLElement>("[data-home-donate]")?.offsetTop });
+          return;
+        }
         if (id !== currentTabPath || window.location.search || window.location.hash) {
           // Tapped again while its screen is on the way: the first tap's wait still counts.
           if (tapped?.tab !== id || tapped.on !== here) setTapped({ tab: id, href: id, on: here });
@@ -145,8 +158,10 @@ export default function BottomNav() {
           if (navigateFreshIfReady(id)) return;
           // Create is a task over the screen it was opened from: Back and Cancel lead there.
           if (id === "/create") { router.push(id); return; }
-          // A tab already visited opens where it was left; a tap on the open one goes to its top (below).
-          openTab(id, () => router.push(id), web);
+          // A tab already visited opens where it was left; a tap on the open one goes to its top (below). Home left in its
+          // Donate part opens at its top: "Home" never lands in Donate.
+          if (id === "/app" && inDonate) router.push(id);
+          else openTab(id, () => router.push(id), web);
         } else document.getElementById("app-content")?.scrollTo({ top: 0 }); // smooth, or at once with reduced motion (.sl-main)
       }}
     />

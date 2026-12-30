@@ -555,8 +555,7 @@ test("persisted registry is sanitized, unexpected account fields never get re-pe
   assert.equal(context.storage.get("salapi-navigation-v1")?.includes("SECRET"), false); stopSecond();
 });
 
-function scrollComponent(path = "/") {
-  const context = fakeWindow(path);
+function scrollComponent(path = "/", context = fakeWindow(path)) {
   const tracker = context.tracker();
   const frames = new Map<number, () => void>(), timers = new Map<number, () => void>();
   let sequence = 0, cursor = 0;
@@ -619,6 +618,19 @@ test("actual AppScrollReset tops new routes but restores POP scroll once content
   assert.equal(component.document.main.scrollTop, 820);
   assert.equal(component.frames.size, 0, "successful restoration cancels the queued RAF");
   assert.equal(component.timers.size, 0);
+  component.unmount();
+});
+
+// 30 Dec 2026: on a load the tracker starts in this component's own first effect, which draws it again at once; that ended the
+// wait for a saved place further down than what the page first shows (a reload in Donate, under the web Home).
+test("actual AppScrollReset keeps waiting for a reload's place when it is drawn again", () => {
+  const context = fakeWindow("/app"), before = scrollComponent("/app", context); before.render(); before.render(); before.document.scroll(2000); before.unmount();
+  const component = scrollComponent("/app", context);
+  component.document.main.scrollHeight = 1500; component.document.main.scrollTop = 0;
+  component.render(); component.render();
+  assert.equal(component.document.main.scrollTop, 0);
+  component.grow(8000);
+  assert.equal(component.document.main.scrollTop, 2000);
   component.unmount();
 });
 
