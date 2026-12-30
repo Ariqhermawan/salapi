@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 271,
+    date: "2026-12-30",
+    items: {
+      en: ["On a computer, the Donate popup of a cause on your screen now opens almost at once."],
+      tl: ["Sa computer, halos agad nang bumubukas ang Donate popup ng fundraiser na nasa screen mo."],
+      id: ["Di komputer, popup Donasi untuk galang dana yang tampil di layarmu kini terbuka nyaris seketika."],
+      vi: ["Trên máy tính, cửa sổ Quyên góp của mục đích đang hiện trên màn hình nay mở gần như ngay lập tức."],
+    },
+  },
+  {
     id: 270,
     date: "2026-12-30",
     items: {

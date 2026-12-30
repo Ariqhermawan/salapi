@@ -566,6 +566,27 @@ test("a cause opens in the frame that waits for it, already running, and gives i
   expect(await page.evaluate(() => history.length), "Back has no step that does nothing").toBe(steps);
 });
 
+// Production, 30 Dec 2026: asked at the click, the server takes 0.7 s; fetched before it, the form is there in 0.1 s.
+test("a cause on screen has its donation fetched before any pointer comes near, and the click asks for nothing more", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await harness(page, baseURL!, "light");
+  await signedIn(page, baseURL!);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const asked: string[] = [], came: string[] = [];
+  for (const [event, list] of [["request", asked], ["requestfinished", came]] as const)
+    page.on(event as "request", request => { if (new URL(request.url()).pathname === "/donate/v3-90001") list.push(request.url()); });
+  await page.goto("/causes");
+  const link = page.locator('a[href="/cause/v3-90001"]:not([data-full-story])').filter({ hasText: "Harness cause" }).first();
+  await expect.poll(() => frames(page), { timeout: 30_000 }).toEqual(["/donate/ready function waiting"]);
+  await link.evaluate(node => node.scrollIntoView({ block: "center" }));
+  // The route's tree, then the page itself.
+  await expect.poll(() => asked.length > 1 && came.length === asked.length, { timeout: 15_000 }).toBe(true);
+  const before = asked.length;
+  await link.evaluate((node: HTMLElement) => node.click());
+  await expect(page.getByTestId("web-quick-donate").frameLocator('iframe[data-web-popup="donate"]').getByTestId("cause-v2-donation-amount")).toBeVisible();
+  expect(asked.length, "the popup opened from what was already here").toBe(before);
+});
+
 // The same recording: the comment row came 4 s after Thank you, a posted comment was a plain toast, and nothing led to it.
 test("Thank you takes a comment at once, the donor's own words land under the gift, and View your comment turns to them", async ({ page, baseURL }) => {
   test.setTimeout(90_000);
