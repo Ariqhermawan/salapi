@@ -19,7 +19,7 @@ import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import AmountCard, { Equivalent, isAmountDraft } from "@/components/wallet/AmountCard";
-import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
+import { SendingDots, SendingMark, useSendingArt } from "@/components/wallet/SendingMark";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
 import TypeInRow from "@/components/wallet/TypeInRow";
 import TipThanks from "@/components/organizer/TipThanks";
@@ -128,6 +128,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const [done, setDone] = useState<Done | null>(null);
   const [unresolved, setUnresolved] = useState<Unresolved | null>(null);
   const [phase, setPhase] = useState<"send" | "check" | null>(null);
+  useSendingArt();
   const [error, setError] = useState("");
   const [serverGap, setServerGap] = useState<{ amount: string; xlm?: ShortfallFigures; usdc?: UsdcShortfallFigures } | null>(null);
   const [knownFee, setKnownFee] = useState<bigint | null>(null);
@@ -405,7 +406,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
 
   if (phase === "send") return <div className={`${kit.screen} ${styles.screen}`}>
     <div className={styles.sendingTop}><PoweredBy /></div>
-    <section className={`${styles.sending} ${sendingStyles.sending}`} role="status" aria-live="polite" aria-atomic="true">
+    <section className={styles.sending} role="status" aria-live="polite" aria-atomic="true">
       <SendingMark />
       <h1 className={kit.h5}>{c("Sending {amount} to @{handle}", { amount: reviewedAmount || usd(amount), handle })}</h1>
       <p className={`${kit.paraSm} ${kit.sub}`}>{c("Keep this page open.")}</p>

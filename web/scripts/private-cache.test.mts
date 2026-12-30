@@ -1432,7 +1432,7 @@ test("a mounted balance keeps its figure while a payment from elsewhere is read,
 
 const wallet = (letter: string) => `G${letter.repeat(55)}`;
 /** lib/ui/LiveBalance.tsx in a page of `browser`: the session's account is `session.owner`; the screen settles on `settle()`. */
-function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { owner: string | null }) {
+function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { owner: string | null }, path = "/app") {
   const fetches: { path: string; reply: (value: unknown) => void }[] = [];
   const watches: { address: string; onChange: () => Promise<void>; stopped: boolean }[] = [];
   const timers: { run: () => void; ms: number; done: boolean }[] = [], warmed = { count: 0 };
@@ -1446,6 +1446,7 @@ function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { o
     fetch: (path: string) => new Promise(resolve => { fetches.push({ path, reply: value => resolve({ ok: true, json: async () => value }) }); }),
   }, stubs: {
     react: { useEffect(callback: () => () => void) { effect = callback; } },
+    "next/navigation": { usePathname: () => path },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/env": { supabaseConfigured: () => true },
     "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: () => void) {
@@ -1459,12 +1460,19 @@ function liveBalance(cache: Cache, browser: ReturnType<typeof tab>, session: { o
     } },
   } })<{ default(): null }>("@/components/LiveBalance");
   assert.equal(LiveBalance(), null);
-  const cleanup = effect!();
+  const cleanup = effect!() ?? (() => {});
   const runTimers = async (ms: number) => { for (const timer of timers) if (!timer.done && timer.ms <= ms) { timer.done = true; timer.run(); } await flush(); };
   return { fetches, watches, warmed, cleanup, runTimers, settle: async () => { settle(); await flush(); },
     focus: async () => { browser.window.dispatchEvent({ type: "focus" }); await flush(); },
     authChanged: async () => { auth?.(); await runTimers(0); } };
 }
+
+test("Quick donate's frame follows no wallet while it waits for a cause: the page around it already does", async () => {
+  const browser = tab();
+  const page = liveBalance(browser.load(), browser, { owner: ownerA }, "/donate/ready");
+  await page.settle(); await page.runTimers(60_000);
+  assert.equal(page.fetches.length + page.watches.length, 0);
+});
 
 test("the live balance follows the signed-in wallet once the screen settles, and a movement reads every balance again", async () => {
   const browser = tab(), cache = browser.load();

@@ -312,6 +312,7 @@
   .giftBody > .giftTitle { font-size: 18px; line-height: 22px; }
   .giftFoot { margin-top: 8px; padding-top: 8px; }
   /* The comment card and the tip line (20 Dec 2026) give back a little of their padding, as the rows above do. */
+  .successComment { --said-lines: 1; }
   .successComment > button { padding-block: 6px; }
   .successComment > button > i { width: 40px; height: 40px; }
   .success > .tipStatus { padding-block: 6px; }

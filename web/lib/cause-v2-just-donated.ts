@@ -83,6 +83,15 @@ export function takeCauseV2Donation(storage: SessionStore, campaignId: string, o
   } catch { return null; }
 }
 
+/** The gift whose comment "View your comment" on Thank you leads to, for the cause page's Donor activity to stand at. This page
+ *  load only, and for ten seconds, so no later visit jumps; never in the address (an anonymous gift's hash is not shown). */
+let asked = "";
+export function askGift(hash: string) {
+  asked = hash;
+  if (hash) setTimeout(() => { if (asked === hash) asked = ""; }, 10_000);
+}
+export const askedGift = () => asked;
+
 /** The page's Activity with the just-confirmed donation on top, unless the server's rows already have it. */
 export function withJustDonated(activity: CauseV2Activity, row: CauseV2ActivityDonation | null): CauseV2Activity {
   if (!row || activity.donations.some(donation => donation.transactionHash === row.transactionHash)) return activity;

@@ -17,8 +17,7 @@ import InstallBanner from "@/components/InstallBanner";
 import MarketingAside from "@/components/MarketingAside";
 import PrototypePreviewAside from "@/components/PrototypePreviewAside";
 import { StatusBarIcons, StatusBarTime } from "@/components/PrototypeStatusBar";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import VisitCounters from "@/components/VisitCounters";
 import { isLocalPreview } from "@/lib/local-preview";
 import { Suspense } from "react";
 import AppScrollReset from "@/components/AppScrollReset";
@@ -231,8 +230,7 @@ export default async function RootLayout({
             Same-origin (/_vercel/insights/*), so the nonce CSP + strict-dynamic
             in proxy.ts cover them with no policy change. Data appears once
             Analytics/Speed Insights are enabled in the Vercel project. */}
-        {observabilityEnabled && <Analytics />}
-        {observabilityEnabled && <SpeedInsights />}
+        {observabilityEnabled && <VisitCounters />}
         {/* GA4 + Meta Pixel, only when their ids are set (lib/analytics): loaded in idle time after the page's load. */}
         {ANALYTICS && <ThirdPartyAnalytics />}
       </body>

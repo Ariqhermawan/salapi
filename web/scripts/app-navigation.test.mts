@@ -28,7 +28,7 @@ class FakeDocument extends EventTarget {
     this.dispatchEvent(event);
   }
 }
-function fakeWindow(path = "/", options: { deniedStorage?: boolean; externalPredecessor?: boolean; storage?: Map<string, string> } = {}) {
+function fakeWindow(path = "/", options: { deniedStorage?: boolean; externalPredecessor?: boolean; storage?: Map<string, string>; popup?: boolean } = {}) {
   const target = new EventTarget();
   const document = new FakeDocument();
   const storage = options.storage ?? new Map<string, string>();
@@ -37,6 +37,7 @@ function fakeWindow(path = "/", options: { deniedStorage?: boolean; externalPred
   let index = entries.length - 1;
   const win = {
     document, crypto: { randomUUID }, setTimeout: (run: () => void) => run(),
+    frameElement: options.popup ? { hasAttribute: (name: string) => name === "data-web-popup" } : null,
     get location() { return new URL(entries[index].url); },
     sessionStorage: {
       getItem(key: string) { if (options.deniedStorage) throw Error("Storage denied"); return storage.get(key) ?? null; },
@@ -902,4 +903,14 @@ test("a tab chosen on a sheet's entry stays chosen when Back closes the next she
   // Reloaded with a sheet open: the sheet is gone, its entry is not.
   const { context: held, tracker: before, stop } = onDonate(); sheet(before); stop(); held.tracker().start();
   phoneBack(held); assert.equal(where(held), "/cause/v3-4");
+});
+
+// The popup's frame lives as long as the page (lib/ui/ready-frame.ts) and is told to go after it: its list was saved over the page's.
+test("a web popup's frame leaves the page's way back in place at a reload", () => {
+  const storage = new Map<string, string>(), page = fakeWindow("/causes", { storage }), tracker = page.tracker(); tracker.start(); commit(page, tracker);
+  const frame = fakeWindow("/donate/ready", { storage, popup: true }), inFrame = frame.tracker(); inFrame.start(); commit(frame, inFrame);
+  navigate(page, tracker, "/people/rina_p"); navigate(page, tracker, "/activity");
+  const kept = () => (JSON.parse([...storage.values()][0]) as { entries: { pathname: string }[] }).entries.map(entry => entry.pathname);
+  for (const win of [page.win, frame.win]) win.dispatchEvent(new Event("pagehide"));
+  assert.deepEqual(kept(), ["/causes", "/people/rina_p", "/activity"]);
 });

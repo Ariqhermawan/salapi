@@ -198,7 +198,7 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .guestBox { display:flex; flex-direction:column; overflow-y:auto; overscroll-behavior:contain; }
 /* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
 .frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
-.frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }
+.frameBox[data-ready] .frame { transition:opacity 140ms ease-out; }
 /* A laptop shorter than the popup's 760 px (below 792 px; owner's QA, 16 Dec 2026, 1536 x 709): the steps, the organizer
    and the gaps above the frame give the frame back up to 24 px, following the window's height, so the donation's own
    steps fit it without scrolling (PrototypeDonationScreen.module.css data-donate). The popup keeps its shape. */

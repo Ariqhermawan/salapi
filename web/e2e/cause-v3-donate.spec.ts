@@ -191,9 +191,12 @@ test("USDC cause: Add money names what is missing, and Back brings the amount, t
 // #584 (owner, 19-20 Dec 2026): on the one-screen Donate, each fee's i opens that row's own doodle story. Salapi's says where each half of the 2% goes.
 test("USDC cause: each fee's i on Donate opens its own story, and nothing is prepared", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
-  const calls = await mockActions(page, answers);
+  const calls = await mockActions(page, answers), drawings = new Set<string>();
+  page.on("request", request => { const name = /story-[\w-]+\.png/.exec(request.url())?.[0]; if (name) drawings.add(name); });
   await openDonate(page, "/donate/v3-90001?amount=10");
   await expect(page.getByTestId("cause-v2-donate-fees")).toContainText("@harness_org");
+  // Ariq's recording, 30 Dec 2026: an i opened on an empty box for over a second. What each opens on is here before the tap.
+  await expect.poll(() => [...drawings].sort()).toEqual(["story-split-v5.png", "story-team.png", "story-work.png"]);
   for (const [button, story, art] of [["What is the organizer fee?", "Why an organizer fee?", "story-work.png"],
     ["What is the platform fee?", "Why a platform fee?", "story-team.png"], ["What does the cause receive?", "Where your donation goes", "story-split-v5.png"]] as const) {
     await page.getByRole("button", { name: button }).click();
@@ -367,7 +370,7 @@ for (const locale of ["en", "tl"]) test(`USDC cause: Thank you with its tip line
   await wallet(page, baseURL, "500000000");
   await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
   const organizer = "GACDLQK73IU467WJDG62L56OPU7G7MW5O6YFJDMKOX44GTSVEKI5BMCY";
-  await mockActions(page, { ...answers, organizerTipsAvailable: true, causeDonorCommentState: { ok: true, status: "open", own: [] },
+  const calls = await mockActions(page, { ...answers, organizerTipsAvailable: true, causeDonorCommentState: { ok: true, status: "open", own: [] },
     prepareOrganizerTip: { ok: true, intentId: "tip-1", asset: "USDC", amountUnits: "10000000", recipient: organizer, showUsername: true, sender: "GDONOR" },
     confirmOrganizerTip: { ok: true, hash: "e".repeat(64), tipId: "tip-row-1", routed: true } });
   await openDonate(page, "/donate/v3-90001");
@@ -379,6 +382,7 @@ for (const locale of ["en", "tl"]) test(`USDC cause: Thank you with its tip line
   await expect(page.getByTestId("cause-v2-tip-status")).toHaveAttribute("data-state", "sent");
   const card = page.getByTestId("cause-donor-comment-add");
   await expect(card).toBeVisible();
+  expect(calls.map(call => call.name), "this page confirmed the gift: the card waits for no answer").not.toContain("causeDonorCommentState");
   if (locale === "en") {
     await expect(card).toContainText("Add a comment");
     await expect(card).toContainText("Say something to the organizer");

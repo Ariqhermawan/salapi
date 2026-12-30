@@ -96,6 +96,7 @@ test("page paths drop query strings and hashes, and redact personal segments", (
     ["/admin", null],
     ["/auth/google/callback#id_token=x", null],
     ["/auth/callback?code=abc", null],
+    ["/donate/ready", null],
   ];
   for (const [input, expected] of cases) assert.equal(sanitizePath(input), expected, input);
 });

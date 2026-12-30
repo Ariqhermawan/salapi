@@ -444,6 +444,7 @@ test("Saved causes: every photo and title open the popup, and the arrows only tu
     "components/web/WebQuickDonate": `{__esModule:true,default:({cause,onClose})=>{const h=require('react').createElement;require('react').useEffect(()=>{const close=event=>{if(event.key==='Escape')onClose()};addEventListener('keydown',close);return()=>removeEventListener('keydown',close)});
       return h('dialog',{open:true,'data-testid':'web-quick-donate'},h('b',{'data-testid':'web-quick-title'},cause.title))}}`,
     "lib/web-cause-v5": "{readWebCauseV5:async()=>null}",
+    "lib/supabase/client": "{hasAuthCookie:()=>false}",
     "lib/home-campaigns": `{openHomeCauses:list=>list.causes,readPublicHomeCauses:async()=>({causes:${JSON.stringify(saved.map(({ id, title }) => ({ id, title })))}})}`,
   })}
     const h=require('react').createElement,copy=()=>{};

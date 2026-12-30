@@ -5,13 +5,19 @@ import { useEffect, useSyncExternalStore } from "react";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { catalogFreshQuery } from "@/lib/catalog-fresh";
 import { causeV5RouteId } from "@/lib/cause-deployment";
+import { causeV2DonatePath } from "@/lib/cause-v2-route";
 import { openHomeCauses, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
-import { whenScreenSettled } from "@/lib/ui/screen-settled";
+import { hasAuthCookie } from "@/lib/supabase/client";
+import { aheadInFrame, startReadyFrame } from "@/lib/ui/ready-frame";
+import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { readWebCauseV5 } from "@/lib/web-cause-v5";
 import { quickDonateCauseId } from "@/lib/web-view";
 
 /** A computer, as the web version's CSS asks (app/globals.css). */
 const COMPUTER = "(min-width:1024px) and (pointer:fine)";
+/** How long the pointer stands still on a cause before its donation is fetched. A list that scrolls under it, or a pointer on its
+ *  way over a card, asks for nothing: each fetch is a whole page the server reads. */
+const REST_MS = 80;
 
 /** How long the open causes are kept: as long as a catalog's warm copies (lib/catalog-fresh.ts). */
 const KEPT_MS = 120_000;
@@ -97,21 +103,36 @@ export default function WebCauseLinks() {
     };
     // The causes are read ahead, so a click opens Quick donate at once (owner, 17 Dec 2026: the popup came about 1 s after
     // the click, the read only starting then): once the screen has settled, or as soon as the pointer rests on a cause.
-    // A plain read of public JSON, never a prefetch of a page, so no tap ever waits on it (#385).
+    // A plain read of public JSON, never a prefetch of a page, so no tap ever waits on it (#385). One that rests there is about to
+    // click: the waiting frame (lib/ui/ready-frame.ts, signed in only) fetches that cause's donation, in a router of its own.
+    let rest = 0, near: (() => void) | null = null;
     const onHover = (event: PointerEvent) => {
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-      const id = link && quickDonateCauseId(link.href, window.location.href, link.hasAttribute("data-quick-donate"));
-      if (id) void readOpenCause(id);
+      window.clearTimeout(rest);
+      near = null;
+      const on = event.target instanceof Element ? event.target.closest<HTMLElement>("a[href], [data-quick-cause]") : null;
+      // Home's own Donate is a button that names its cause.
+      const id = on instanceof HTMLAnchorElement ? quickDonateCauseId(on.href, window.location.href, on.hasAttribute("data-quick-donate")) : on?.dataset.quickCause;
+      if (!id || on?.closest("[data-full-story]")) return;
+      const read = readOpenCause(id);
+      near = () => { near = null; void read.then(cause => { if (cause) aheadInFrame(causeV2DonatePath(id)); }); };
     };
+    const onMove = () => { if (near) { window.clearTimeout(rest); rest = window.setTimeout(near, REST_MS); } };
     const stopWarm = computer.matches ? whenScreenSettled(() => { void readOpenCauses(); }) : () => {};
     document.addEventListener("click", onClick, true);
     document.addEventListener("pointerover", onHover, { passive: true });
+    document.addEventListener("pointermove", onMove, { passive: true });
     return () => {
       stopWarm();
+      window.clearTimeout(rest);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("pointerover", onHover);
+      document.removeEventListener("pointermove", onMove);
     };
   }, [router]);
+
+  // The popup's frame waits ready from here on (lib/ui/ready-frame.ts), also after a popup that took its own away.
+  const closed = !open;
+  useEffect(() => closed && hasAuthCookie() && window.matchMedia(COMPUTER).matches && connectionAllowsExtras() ? whenScreenSettled(startReadyFrame) : undefined, [closed]);
 
   return open ? <WebQuickDonate key={open.cause.id} {...open} onClose={() => setQuick(null)} /> : null;
 }

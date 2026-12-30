@@ -61,7 +61,7 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
     "@/components/web/WebSendPreview": { __esModule: true, default: "WebSendPreview", WebSendSteps: "WebSendSteps", previewAmount: (text: string) => text },
     "@/components/web/WebMoneyPanel": { __esModule: true, default: "WebMoneyPanel", WebMoneyCover: "WebMoneyCover", WebUsdcCover: "WebUsdcCover", useWebSides: () => ({ web: false, root: { className: "screen" } }) },
     "@/components/wallet/AmountCard": { __esModule: true, default: "AmountCard", Equivalent: "Equivalent", isAmountDraft: (text: string) => /^\d{0,6}(\.\d{0,2})?$/.test(text) },
-    "@/components/wallet/SendingMark": { SendingMark: "SendingMark", SendingDots: "SendingDots", sendingStyles: {} },
+    "@/components/wallet/SendingMark": { SendingMark: "SendingMark", SendingDots: "SendingDots", useSendingArt: () => {} },
     "@/components/wallet/WalletReceipt": { __esModule: true, default: "WalletReceipt", ReceiptRoute: "ReceiptRoute" },
     "@/components/wallet/TransferShareSheet": { __esModule: true, default: "TransferShareSheet" },
     // Public profile photos (lib/ui/usePublicAccountPhotos): no photo is read in the isolated harnesses.
