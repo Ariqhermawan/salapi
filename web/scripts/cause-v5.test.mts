@@ -63,9 +63,14 @@ test("every field is read from its own place, and the donor view keeps each figu
   assert.deepEqual(causeV5PublicView(campaign, { ...UNREAD, page: PAGE }), {
     routeId: "v5-7", title: campaign.title, category: "Education", summary: campaign.summary, photoUrl: "https://salapi.app/p.jpg", page: PAGE, network: "testnet",
     state: "Frozen", unlisted: true, kycWaived: true, creator: CREATOR, createdAt: 1_700_000_001_000, deadlineAt: 1_700_000_004_000,
-    goalUnits: "117", donatedUnits: "9000", donorCount: 4, withdrawnUnits: "2000", poolUnits: "6660", organizerFeeBps: 300, proofCount: 3,
+    goalUnits: "117", donatedUnits: "9000", donorCount: 4, withdrawnUnits: "2000", refundedUnits: "300", poolUnits: "6660", organizerFeeBps: 300, proofCount: 3,
     lastProofAt: 1_700_000_002_000, withdrawals: null, proofs: null, gifts: null,
   });
+  // Salapi's 2% came off a refund only while nobody had stopped the cause. One stopped after its refunds opened may have some of each: not said.
+  const refundFee = (change: Record<string, unknown>) => causeV5PublicView({ ...campaign, ...change }, { ...UNREAD, contractId: "C1" });
+  assert.deepEqual([refundFee({}).refundFee, refundFee({ frozenAt: null }).refundFee, refundFee({ frozenAt: null, refunded: 0n }).refundFee, refundFee({ frozenAt: campaign.deadline + 61n * 86_400n }).refundFee],
+    [undefined, true, undefined, undefined]);
+  assert.equal(refundFee({}).contractId, "C1");
 });
 
 test("text is limited by bytes as in the contract, and text that is not UTF-8 never hides a cause", () => {

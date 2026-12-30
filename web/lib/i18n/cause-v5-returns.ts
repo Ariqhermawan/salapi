@@ -9,6 +9,11 @@ export const CAUSE_V5_RETURNS_COPY = {
     "Itinigil ng Salapi ang fundraiser na ito. Hindi na ito tumatanggap ng donations, hindi makaka-withdraw ang organizer, at puwedeng bawiin ng mga donor ang parte nila sa perang hindi umabot sa organizer.",
     "Salapi menghentikan galang dana ini. Donasi ditutup, penggalang dana tidak bisa menarik dana, dan donatur bisa mengambil kembali bagiannya dari uang yang belum sampai ke penggalang dana.",
     "Salapi đã dừng mục đích này. Mục đích không nhận quyên góp, người tổ chức không thể rút tiền, và người quyên góp có thể lấy lại phần của mình trong số tiền chưa đến tay người tổ chức."],
+  "Donors can take back their part of the money that never reached the organizer.": [
+    "Puwedeng bawiin ng mga donor ang parte nila sa perang hindi umabot sa organizer.",
+    "Donatur bisa mengambil kembali bagiannya dari uang yang belum sampai ke penggalang dana.",
+    "Người quyên góp có thể lấy lại phần của mình trong số tiền chưa đến tay người tổ chức."],
+  "Part of it goes back to donors": ["Ibabalik sa mga donor ang bahagi nito", "Sebagian kembali ke donatur", "Một phần được trả lại cho người quyên góp"],
   "{amount} goes back to donors": ["Ibabalik sa mga donor ang {amount}", "{amount} kembali ke donatur", "{amount} được trả lại cho người quyên góp"],
 
   // The donor's card

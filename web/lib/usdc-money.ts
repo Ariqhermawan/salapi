@@ -88,7 +88,7 @@ export function usdTextToUsdcUnits(input: unknown): bigint | null {
 
 /** Contracts round every fee down, so a whole-cent amount can come out a few units short (4.4599999 for 4.46). Up to 99
  *  units, under a thousandth of a cent, a list reads it as that cent (Ariq, 23 Dec 2026). */
-const ROUNDING_DUST = 99n;
+export const ROUNDING_DUST = 99n;
 const listCents = (amount: bigint) => (amount + ROUNDING_DUST) / USDC_UNITS_PER_CENT;
 const listText = (cents: bigint, amount: bigint) => amount > 0n && cents === 0n ? `< ${dollars(1n)}` : dollars(cents);
 

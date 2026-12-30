@@ -112,6 +112,11 @@ export async function checkedCauseV2Campaign(id: bigint, deployment: CauseDeploy
   let campaign: CauseV2Campaign;
   try { campaign = withFeeClaims(parseCauseV2Campaign(raw), claims); } catch { return null; }
   if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac || campaign.unlisted && !allowUnlisted) return null;
+  // One more read only while an approved payout can wait for it. Left out when it can't be read: not known is not "not done".
+  if (campaign.state === "Approved") {
+    const passed = await readContract(contractId, "kyc_passed", [sc.addr(campaign.config.beneficiary)]).then(at => typeof at === "bigint", () => undefined);
+    if (passed !== undefined) campaign = { ...campaign, identityPassed: passed };
+  }
   return { ok: true as const, contractId, campaign };
 }
 

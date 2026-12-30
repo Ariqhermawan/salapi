@@ -41,7 +41,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 6. Halaman satu galang dana
 - **Sebutan:** detail cause, halaman cause. **Rute:** `/cause/[id]`, alamatnya seperti `/cause/v3-<id>`; laporan di `/cause/[id]/report`.
-- **Berkas:** `components/screens/CauseV2DetailScreen.tsx` (v2 sampai v4), `components/screens/CauseV1DetailScreen.tsx` (v1), `components/cause-v5/DonorScreen.tsx` (v5; "Where the money went" di `components/cause-v5/MoneyWent.tsx`), `components/CausePeek.tsx` (jendela intip di HP dari Beranda, Donasi, Tersimpan, dan halaman penggalang; v3 sampai v5).
+- **Berkas:** `components/screens/CauseV2DetailScreen.tsx` (v2 sampai v4), `components/screens/CauseV1DetailScreen.tsx` (v1), `components/cause-v5/DonorScreen.tsx` (v5), tab Proof di `components/cause/CauseProof.tsx` (isinya dari `components/cause/CauseProofOfDelivery.tsx` untuk v2 sampai v4 dan `components/cause-v5/MoneyWent.tsx` untuk v5), `components/CausePeek.tsx` (jendela intip di HP dari Beranda, Donasi, Tersimpan, dan halaman penggalang; v3 sampai v5).
 - **Komputer:** "Baca cerita" membuka cerita di atas halaman, `components/web/WebStory.tsx`; foto atau judul kartu membuka popup donasi, `components/web/WebCauseLinks.tsx`.
 - **Cek:** Back kembali ke posisi semula, komentar donatur, sisa hari menurut zona waktu pembaca. `e2e/cause-donor-comments.spec.ts`.
 

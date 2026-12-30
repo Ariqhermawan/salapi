@@ -76,6 +76,14 @@ export function causeRaisedUnits(cause: { total: string }): string {
 }
 
 /**
+ * K14: organizer fees of released stages that are not claimed yet. The split-claims contract drops them from
+ * `escrow` at release but keeps them until claim_fee, so every screen adds them back to what is held.
+ */
+export function causeHeldFeeStroops({ stages, feeClaims }: { stages: readonly { released: boolean; organizerFee: string }[]; feeClaims?: readonly (string | null)[] }): bigint {
+  return stages.reduce((sum, stage, index) => stage.released && feeClaims?.[index] === null ? sum + BigInt(stage.organizerFee) : sum, 0n);
+}
+
+/**
  * Whether donors gave the whole goal while the contract still takes gifts, so a full bar says so in words. A Cause v5 stays
  * open past its goal; v3 and v4 close only once the goal is reached after the fees, a little later than donors reach it.
  * State, deadline and pause are the caller's. Never for v1 and v2: the app sends them no new gift.
