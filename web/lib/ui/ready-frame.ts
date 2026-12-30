@@ -9,7 +9,7 @@ import { frameSending } from "../web-view.ts";
  * every other case the popup loads a frame of its own, as before, so it never shows another cause's form.
  */
 export { READY_PATH };
-export type ReadyWindow = Window & { salapiGo?: (path: string) => void; salapiAhead?: (path: string) => void };
+export type ReadyWindow = Window & { salapiGo?: (path: string) => void; salapiAhead?: (path: string) => boolean };
 type Movable = Element & { moveBefore(node: Node, before: Node | null): void };
 
 let waiting: HTMLIFrameElement | null = null;
@@ -41,9 +41,9 @@ export function startReadyFrame() {
   park(box => box.append(frame));
 }
 
-/** The pointer rests on a cause: the waiting frame fetches its donation. */
-export function aheadInFrame(path: string) {
-  try { if (waiting) inside(waiting)?.salapiAhead?.(path); } catch { /* It has gone elsewhere. */ }
+/** The waiting frame fetches a donation: the pointer rests on its cause, or the cause is on screen. True when it had not yet. */
+export function aheadInFrame(path: string): boolean {
+  try { return !!waiting && !!inside(waiting)?.salapiAhead?.(path); } catch { return false; /* It has gone elsewhere. */ }
 }
 
 /** The popup's frame, in its place and on its way to `path`. */
