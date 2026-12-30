@@ -62,12 +62,12 @@ test("each link opens its popup and the address stays; Close, Esc, Back and a cl
   }
 });
 
-test("the amount and Continue are there at once, in the person's own money, and nothing in a popup scrolls", async ({ page, baseURL }) => {
-  test.setTimeout(60_000);
-  await webMoney(page, baseURL!, { salapi_currency: "id", salapi_locale: "vi" });
-  await openActivity(page);
-  const { dialog, inside } = moneyPopup(page);
-  for (const [width, height] of [[1024, 768], [1280, 720], [1366, 600], [1440, 900], [1920, 1080]]) {
+// One test for each window: all thirty popups in one took over a minute on a busy CI machine (30 Dec 2026).
+for (const [width, height] of [[1024, 768], [1280, 720], [1366, 600], [1440, 900], [1920, 1080]]) {
+  test(`the amount and Continue are there at once, in the person's own money, and nothing in a popup scrolls: ${width} x ${height}`, async ({ page, baseURL }) => {
+    await webMoney(page, baseURL!, { salapi_currency: "id", salapi_locale: "vi" });
+    await openActivity(page);
+    const { dialog, inside } = moneyPopup(page);
     await page.setViewportSize({ width, height });
     for (const href of ["/send", "/topup", "/withdraw", "/topup?cur=php", "/topup?cur=usdc", "/withdraw?cur=usdc"]) {
       await (await pageLink(page, href)).click();
@@ -121,8 +121,8 @@ test("the amount and Continue are there at once, in the person's own money, and 
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
     }
-  }
-});
+  });
+}
 
 test("Send: closing is refused while the money is on its way; after the receipt the page behind reads again, and Close works", async ({ page, baseURL }) => {
   const server = await webMoney(page, baseURL!);
