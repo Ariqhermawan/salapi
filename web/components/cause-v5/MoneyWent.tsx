@@ -35,28 +35,39 @@ export function causeV5Standing(view: CauseV5PublicView, now: number, t: ReturnT
 
 /** Every withdrawal and every set of photos, newest first. The money in another currency is not shown: the receipt in the
  *  photos has it, and Salapi does not read it. */
-export default function MoneyWent({ view, now, className }: { view: CauseV5PublicView; now: number; className?: string }) {
-  const t = useCauseCopy(), locale = useCauseLocale(), v = causeV5GiveCopy(locale);
+export default function MoneyWent({ view, now, className, alone = false }: { view: CauseV5PublicView; now: number; className?: string;
+  /** Nothing over it says where the cause stands (the web Activity's panel): it does. */
+  alone?: boolean }) {
+  const t = useCauseCopy(), locale = useCauseLocale(), v = causeV5GiveCopy(locale), r = causeV5RefundCopy(locale), b = causeV5ReturnsCopy(locale);
   const { state, withdrawals, proofs } = view, items = causeV5History({ withdrawals: withdrawals ?? [], proofs: proofs ?? [] });
   const donated = BigInt(view.donatedUnits), withdrawn = BigInt(view.withdrawnUnits), over = state === "Frozen" || state === "Refunding" || state === "Closed";
   // An answer kept at the edge from before this field has none: what went back is then not known, and not drawn as nothing.
   const returned = view.refundedUnits === undefined ? null : BigInt(view.refundedUnits);
+  // Counted as withdrawn, and stopped on its way: it goes back to donors, with an organizer's fee they had not earned yet.
+  const caught = state === "Frozen" && withdrawals?.some(out => out.stopped || out.feeReturned);
   const rows: MoneyRow[] | null = returned === null ? null : [
     { key: "held", label: v(state === "Closed" ? "Never taken back by donors" : "In the cause now"), units: donated - withdrawn - returned,
-      small: withdrawn === 0n && !over ? v("Nothing has been withdrawn yet.") : undefined },
-    { key: "paid", label: v("Withdrawn so far"), units: withdrawn, small: t("Fees included") },
+      small: state === "Closed" ? v("Goes to Salapi") : withdrawn === 0n && !over ? v("Nothing has been withdrawn yet.") : undefined },
+    { key: "paid", label: v("Withdrawn so far"), units: withdrawn, small: caught ? b("Part of it goes back to donors") : t("Fees included") },
     { key: "returned", label: t("Returned to donors"), units: returned, small: view.refundFee && t("Includes Salapi's 2%") }];
   const ended = donated === 0n && (over || state === "Ended" || view.deadlineAt <= now);
   const last = withdrawals?.[0], toShow = !!last && (view.lastProofAt === null || last.at > view.lastProofAt);
-  const allShown = !!last && !toShow && view.poolUnits === "0", stopped = over || view.held ? causeV5Standing(view, now, t, locale)?.line : null;
+  const left = view.poolUnits !== "0", allShown = !!last && !toShow && !left;
+  // The cause's page says why it is over or held right above, so what is left to do is said here and nothing twice.
+  const stopped = !over && !view.held ? null : alone ? causeV5Standing(view, now, t, locale)?.line
+    : caught ? b("Donors can take back their part of the money that never reached the organizer.")
+      : left && state !== "Closed" && over ? r("Donors can take back their part of what was never withdrawn.")
+        : state === "Frozen" ? v("Nothing more can be withdrawn.") : !over ? t("No money is paid out until Salapi finishes its check.")
+          : state === "Refunding" && toShow ? null : v("Nothing more. This cause is closed.");
   return <CauseProof className={className} raised={donated} rows={rows} none={t(ended ? "This cause ended before anyone gave." : "No money has come in yet.")}
     history={<>
       {withdrawals === null && <p className={`${styles.paraXs} ${styles.sub}`} role="status">{v("The withdrawals could not be read. Refresh the page in a moment.")}</p>}
       {proofs === null && <p className={`${styles.paraXs} ${styles.sub}`} role="status">{v("The photos could not be read. Refresh the page in a moment.")}</p>}
-      {(items.length > 0 || withdrawals && proofs) && <CauseHistory items={items} none={t("No photos or payments yet.")} network={view.network} />}</>}
+      {(items.length > 0 || withdrawals && proofs) && <CauseHistory items={items} none={t(over || ended ? "No photos were posted." : "No photos or payments yet.")} network={view.network} />}</>}
     next={ended ? null : stopped ?? (toShow ? v("Next come photos of what the last withdrawal bought. There is no set date.")
       : allShown ? v("Everything given so far was withdrawn, and photos were posted after that.")
         : v("The organizer takes money out when they need it, then posts photos of what it bought. There is no set date."))}
-    otherwise={!ended && !stopped && !allShown && v("Until they post photos, any fee or tips for them stay locked.")}
+    otherwise={!ended && !stopped && !allShown && v(view.lastProofAt === null ? "Until they post photos, any fee or tips for them stay locked."
+      : "Any fee or tips since their last photos stay locked until they post new ones.")}
     link={view.contractId && `https://stellar.expert/explorer/${view.network === "mainnet" ? "public" : "testnet"}/contract/${view.contractId}`} />;
 }

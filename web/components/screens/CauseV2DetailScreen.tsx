@@ -256,7 +256,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   useEffect(() => { keepCauseCard(savedId, { title: campaign.title, cover: media.cover ?? null, organizer: organizerName,
     thumbs: Math.max(0, media.photos.length - 1) + (media.video ? 1 : 0) }); }, [savedId, campaign.title, media, organizerName]);
   // The organizer turned donations off, or Salapi holds the cause (lib/server/causeControls.ts): nothing is given either way.
-  const held = display?.held === true, paused = donationOpen && (campaign.paused || held), canDonate = donationOpen && !paused;
+  const held = display?.held === true || recordCampaign.held === true, paused = donationOpen && (campaign.paused || held), canDonate = donationOpen && !paused;
   useEffect(() => { if (canDonate && connectionAllowsExtras()) loadDonateScreen(savedId); }, [canDonate, savedId]);
   const thumbs = media.cover ? media.photos.slice(1) : media.photos;
   const mediaTotal = media.photos.length + (media.video ? 1 : 0);
@@ -685,7 +685,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {standing && <div className={styles.standing} role="status">
           <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>
           <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} />
-            {proofDue && <>{" "}<StandingLine line={{ key: "If no proof is posted by {date}, refunds open.", date: proofDue }} /></>}</p>
+            {proofDue && <>{" "}<StandingLine line={{ key: "If no photo is posted by {date}, refunds open.", date: proofDue }} /></>}</p>
         </div>}
         {held && !refunds && (donationOpen || BigInt(escrow) > 0n) && <div className={styles.standing} role="status" data-testid="cause-held">
           <span className={`${styles.badge} ${styles.chip}`} data-tone="warning">{t("Paused")}</span>
@@ -738,7 +738,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       {campaign.state === "Refundable" && <section className={`${styles.card} ${styles.mt3}`}>
         <h2 className={styles.cardTitle}>{t("Refunds are open")}</h2>
-        <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("Eligible donors can claim their unreleased gross allocations, including fees. Payouts already made remain final.")}</p>
+        <p className={`${styles.paraSm} ${styles.sub}`} style={{ marginBottom: 12 }}>{t("If you gave here, see what you can take back. Money already paid out can't come back.")}</p>
         <Link className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} href={`/manage/${routeId}/refund`}>{t("Review your refund")}</Link>
       </section>}
 

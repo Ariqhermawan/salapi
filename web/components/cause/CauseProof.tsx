@@ -9,10 +9,19 @@ import { formatUsdcFees, formatUsdcList, ROUNDING_DUST } from "@/lib/usdc-money"
 import { useCauseCopy } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
 
+/** An XLM cause's parts as printed (two decimals), the largest made to take what rounding left: they add up to the total as
+ *  printed. Text without a figure stays as it is. */
+export function addUp(texts: string[], total: string): string[] {
+  const figure = /[\d,]+\.\d\d/, cents = (text: string) => BigInt(figure.exec(text)?.[0].replace(/\D/g, "") ?? 0);
+  const parts = texts.map(cents), most = parts.reduce((best, part, at) => part > parts[best] ? at : best, 0);
+  const left = parts.reduce((sum, part, at) => at === most ? sum : sum - part, cents(total));
+  return texts.map((text, at) => at === most && left > 0n ? text.replace(figure, formatUsdcList(left * 100_000n).slice(1)) : text);
+}
+
 export type MoneyRow = { key: "held" | "paid" | "returned"; label: string; small?: string; units: bigint };
 
-/** Rows of nothing are left out, and so is a contract's rounding dust, which stays with the first one. One row is the whole of
- *  it; more are drawn with their total, printed so the cents add up to it. */
+/** Rows of nothing are left out, and so is a contract's rounding dust. One row is the whole of it; more are drawn with their
+ *  total, printed so the cents add up to it. What was paid keeps its own figure, the one its payment has in the history. */
 export default function CauseProof({ className = "", raised, rows, none, amount, note, history, next, otherwise, parts, link, children }: {
   className?: string;
   /** Everything given, in the cause's seven-decimal units. */
@@ -28,9 +37,10 @@ export default function CauseProof({ className = "", raised, rows, none, amount,
   link?: string; children?: ReactNode;
 }) {
   const t = useCauseCopy(), heading = useId();
-  const shown = (rows ?? []).filter(row => row.units > ROUNDING_DUST), others = shown.slice(1).map(row => row.units), kept = raised - others.reduce((sum, units) => sum + units, 0n);
-  const figures = amount ? shown.map(row => amount(row.units.toString())) : [formatUsdcList(kept), ...formatUsdcFees(kept, others)];
-  const several = shown.length > 1;
+  const shown = (rows ?? []).filter(row => row.units > ROUNDING_DUST), several = shown.length > 1, whole = amount ? amount(raised.toString()) : formatUsdcList(raised);
+  const main = Math.max(0, shown.findIndex(row => row.key === "paid")), others = shown.filter((_, at) => at !== main).map(row => row.units);
+  const kept = raised - others.reduce((sum, units) => sum + units, 0n), rest = formatUsdcFees(kept, others);
+  const figures = amount ? addUp(shown.map(row => amount(row.units.toString())), whole) : [...rest.slice(0, main), formatUsdcList(kept), ...rest.slice(main)];
   return <section className={`${styles.card} ${className}`} aria-labelledby={heading} data-testid="cause-proof">
     <div className={styles.proofPart}>
       <h2 id={heading} className={styles.cardTitle}>{t("Where the money is now")}</h2>
@@ -42,7 +52,7 @@ export default function CauseProof({ className = "", raised, rows, none, amount,
             {several && <i data-key={row.key} aria-hidden="true" />}
             <span><b>{row.label}</b>{row.small && <small>{row.small}</small>}</span>
             <strong>{figures[index]}</strong></li>)}
-          {shown.length !== 1 && <li data-total><span>{t("Raised in all")}</span><strong>{amount ? amount(raised.toString()) : formatUsdcList(raised)}</strong></li>}
+          {shown.length !== 1 && <li data-total><span>{t("Raised in all")}</span><strong>{whole}</strong></li>}
         </ul>
         {note}</>}
     </div>

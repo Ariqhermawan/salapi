@@ -8,6 +8,10 @@ export const CAUSE_V5_REFUND_COPY = {
     "Sarado na ang donations at withdrawals. Puwedeng bawiin ng mga donor ang parte nila sa hindi na-withdraw.",
     "Donasi dan penarikan sudah ditutup. Donatur bisa mengambil kembali bagiannya dari dana yang belum ditarik.",
     "Đã đóng quyên góp và rút tiền. Người quyên góp có thể lấy lại phần của mình trong số tiền chưa được rút."],
+  "Donors can take back their part of what was never withdrawn.": [
+    "Puwedeng bawiin ng mga donor ang parte nila sa hindi na-withdraw.",
+    "Donatur bisa mengambil kembali bagiannya dari dana yang belum ditarik.",
+    "Người quyên góp có thể lấy lại phần của mình trong số tiền chưa được rút."],
   "Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.": [
     "Itinigil ng Salapi ang fundraiser na ito. Hindi na ito tumatanggap ng donations, hindi makaka-withdraw ang organizer, at puwedeng bawiin ng mga donor ang parte nila sa hindi na-withdraw.",
     "Salapi menghentikan galang dana ini. Donasi ditutup, penggalang dana tidak bisa menarik dana, dan donatur bisa mengambil kembali bagiannya dari dana yang belum ditarik.",

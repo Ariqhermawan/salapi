@@ -66,10 +66,10 @@ test("every field is read from its own place, and the donor view keeps each figu
     goalUnits: "117", donatedUnits: "9000", donorCount: 4, withdrawnUnits: "2000", refundedUnits: "300", poolUnits: "6660", organizerFeeBps: 300, proofCount: 3,
     lastProofAt: 1_700_000_002_000, withdrawals: null, proofs: null, gifts: null,
   });
-  // Salapi's 2% came off a refund only while nobody had stopped the cause: one stopped after its refunds opened had some of each.
+  // Salapi's 2% came off a refund only while nobody had stopped the cause. One stopped after its refunds opened may have some of each: not said.
   const refundFee = (change: Record<string, unknown>) => causeV5PublicView({ ...campaign, ...change }, { ...UNREAD, contractId: "C1" });
   assert.deepEqual([refundFee({}).refundFee, refundFee({ frozenAt: null }).refundFee, refundFee({ frozenAt: null, refunded: 0n }).refundFee, refundFee({ frozenAt: campaign.deadline + 61n * 86_400n }).refundFee],
-    [undefined, true, undefined, true]);
+    [undefined, true, undefined, undefined]);
   assert.equal(refundFee({}).contractId, "C1");
 });
 

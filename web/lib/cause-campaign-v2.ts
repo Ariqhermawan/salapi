@@ -9,6 +9,10 @@ export type CauseV2Campaign = Omit<CauseV1Campaign, "stages" | "state"> & {
   /** K14 contract (version 3, route prefix v4): when each stage's organizer fee was claimed (unix seconds), null while
    *  unclaimed. Absent for earlier contracts, whose release pays the fee in the same transaction. */
   feeClaims?: (string | null)[];
+  /** Whether the payout wallet passed its identity check, read only while an approved payout can still wait for it. */
+  identityPassed?: boolean;
+  /** Held by an admin since the page was fetched (lib/ui/useCauseAhead.ts). */
+  held?: true;
 };
 
 const U64_MAX = (1n << 64n) - 1n;
@@ -33,20 +37,6 @@ export function parseCauseV2Campaign(value: unknown): CauseV2Campaign {
     return { ...campaign.stages[index], approvedAt: typeof approvedAt === "bigint" ? approvedAt.toString() : null };
   });
   return { ...campaign, ...(testnetWaived ? { state: "TestnetWaived" as const } : {}), stages, refundStarted: raw.refund_started };
-}
-
-/**
- * What donors read about the organizer fee on the K14 contract: null when nothing is due yet (no stage with a fee is
- * released) or the fee is not held apart; otherwise the latest claim time once every due fee is claimed, or null claimedAt
- * while one is still unclaimed.
- */
-export function causeFeeClaimStatus(campaign: Pick<CauseV2Campaign, "stages" | "feeClaims">): { claimedAt: string | null } | null {
-  const claims = campaign.feeClaims;
-  if (!claims) return null;
-  const due = campaign.stages.flatMap((stage, index) => stage.released && BigInt(stage.organizerFee) > 0n ? [claims[index] ?? null] : []);
-  if (!due.length) return null;
-  if (due.includes(null)) return { claimedAt: null };
-  return { claimedAt: due.reduce((latest, at) => BigInt(at!) > BigInt(latest!) ? at : latest) };
 }
 
 export { causeHeldFeeStroops } from "./cause-deployment.ts";

@@ -247,7 +247,7 @@ const UNAVAILABLE = JSON.stringify({ ok: false, error: "Cause v2 is not availabl
 const UNREAD = JSON.stringify({ ok: false, error: "Cause v2 is not available.", unread: true });
 
 /** causeCampaignV2.ts with the real registry, real memoizer and a stubbed Stellar read. */
-function causeV2Module(registry: Registry, chain: { token?: string; version?: number; attestor?: Uint8Array; campaignToken?: string; campaignError?: string }) {
+function causeV2Module(registry: Registry, chain: { token?: string; version?: number; attestor?: Uint8Array; campaignToken?: string; campaignError?: string; state?: string; passed?: bigint | null }) {
   const rpc: Array<{ contractId: string; method: string }> = [];
   const api = appRequire({ globals: { process: { env: registry.env } }, stubs: {
     // The campaigns below are already in their parsed shape.
@@ -259,7 +259,7 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
     "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) },
     "@/lib/server/stellar": strict("stellar", {
-      CONTRACTS: { usernameRegistry: "registry" }, causeCampaignV1Id: () => IDS.v1, sc: { u64: (value: bigint) => value },
+      CONTRACTS: { usernameRegistry: "registry" }, causeCampaignV1Id: () => IDS.v1, sc: { u64: (value: bigint) => value, addr: (value: string) => value },
       async readContract(contractId: string, method: string, args: unknown[] = []) {
         rpc.push({ contractId, method });
         if (method === "version") return chain.version ?? 2;
@@ -267,7 +267,8 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
         if (method === "payout_attestation_key") return chain.attestor ?? new Uint8Array(32).fill(7);
         if (method === "clock") return 1_800_000_000n;
         if (method === "campaign" && chain.campaignError) throw new Error(chain.campaignError);
-        if (method === "campaign") return { id: String(args[0]), unlisted: false, config: { token: chain.campaignToken ?? IDS.xlmSac } };
+        if (method === "campaign") return { id: String(args[0]), unlisted: false, config: { token: chain.campaignToken ?? IDS.xlmSac, beneficiary: "GPAYOUT" }, ...(chain.state ? { state: chain.state } : {}) };
+        if (method === "kyc_passed" && args[0] === "GPAYOUT" && chain.passed !== undefined) return chain.passed;
         throw new Error(`Unexpected read ${method}`);
       },
     }),
@@ -311,6 +312,11 @@ test("the keyed deployment check verifies version, token and attestor per contra
   const detail = await ok.api.publicCauseV2Detail("5");
   assert.equal(detail.ok && detail.contractId, IDS.v2, "the cause-campaign-v2 namespace reads Cause v2");
   await assert.rejects(ok.api.readCauseV2Campaign(null, "5"), /Cause v2 is not configured\./, "no deployment, no read");
+  // The payout wallet's identity check: one more read, only for an approved payout, and unknown when Stellar gave no answer.
+  for (const [state, passed, known, reads] of [["Approved", 1_800_000_000n, true, 1], ["Approved", null, false, 1], ["Approved", undefined, undefined, 1], ["InReview", null, undefined, 0]] as const) {
+    const chain = causeV2Module(registry, { state, passed }), read = await chain.api.publicCauseV2Detail("5");
+    assert.deepEqual([read.ok && read.campaign.identityPassed, chain.rpc.filter(call => call.method === "kyc_passed").length], [known, reads], `${state} ${passed}`);
+  }
 
   // Pinned: the USDC deployment is checked against the USDC SAC, keyed by its own contract id.
   const usdc = loadRegistry({ pin: { v3: IDS.v3 } });

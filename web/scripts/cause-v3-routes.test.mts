@@ -943,9 +943,10 @@ test("a USDC cause's public Activity read: v3 only, the page's own data, one sha
   const campaign = { id: "14", donorCount: 23, stages: [], config: { creator: "G".padEnd(56, "A") } };
   const activity = { donations: [], donationsAvailable: true, updates: [], updatesAvailable: true };
   const calls: unknown[] = [];
-  let detailOk = true;
+  let detailOk = true, held: boolean | null = false;
   const route = load<{ GET: (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response> }>(
     "@/app/api/public/cause-campaign-v3/[id]/activity/route", {
+      "@/lib/server/causeControls": { causeHeld: async (contractId: string, id: string) => { assert.deepEqual([contractId, id], ["CV3", "14"]); if (held === null) throw new Error("unread"); return held; } },
       "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async (id: unknown, options: unknown) => {
         calls.push(["detail", id, options]); return detailOk ? { ok: true, contractId: "CV3", campaign } : { ok: false, error: "Cause unavailable." }; } },
       "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v3" ? { key: "v3" } : null },
@@ -963,6 +964,8 @@ test("a USDC cause's public Activity read: v3 only, the page's own data, one sha
   assert.equal(answer.headers.get("Cache-Control"), "no-store");
   assert.equal(answer.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
   assert.deepEqual(calls, [["detail", "14", { allowUnlisted: true, deployment: { key: "v3" } }], ["activity", "CV3", campaign]]);
+  // A cause an admin holds says so, as its page does; when nobody can say, nothing is said.
+  for (held of [true, null]) assert.equal((await (await get("/api/public/cause-campaign-v3/14/activity")).json() as { held?: boolean }).held, held ?? undefined);
   detailOk = false;
   const down = await get("/api/public/cause-campaign-v3/14/activity");
   assert.equal(down.status, 503);

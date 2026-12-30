@@ -15,7 +15,7 @@ const row = (title: string) => ({ id: "1", title, category: "Medical", summary: 
   location: "Manila, PH", coverSrc: "https://media.example/cause.jpg", media: [], createdAt: String(now - DAY), fundingDeadline: String(now + DAY),
   goal: "1000", total: "100", netTotal: "100", goalUsdCents: null, donorCount: 1, recentDonorCount: 0, state: "Funding", paused: false, recurring: false });
 const catalog = (causes: unknown[], listed = true) => Response.json({ ok: true, role: "current", listed, page: { contractId, now: listed ? String(now) : "0", nextOffset: null, causes } });
-const activity = (key: string) => Response.json({ ok: true, contractId, campaign: { id: "1", donorCount: 3, key },
+const activity = (key: string, change: Record<string, unknown> = {}) => Response.json({ ok: true, contractId, ...change, campaign: { id: "1", donorCount: 3, key },
   activity: { donations: [], donationsAvailable: true, updates: [], updatesAvailable: true } });
 
 type Answers = Record<string, () => Response>;
@@ -85,6 +85,7 @@ test("a gift to v5-1 opens Cause v5's own card, donations and proof, and reads n
   h.open("proof");
   assert.equal((h.find("MoneyWent")!.props.view as CauseV5PublicView).routeId, "v5-1");
   assert.ok(Math.abs(Number(h.find("MoneyWent")!.props.now) - Date.now()) < 60_000, "in milliseconds");
+  assert.equal(h.find("MoneyWent")!.props.alone, true, "nothing over it says where the cause stands");
   assert.equal(h.find("CauseProofOfDelivery"), undefined);
   assert.deepEqual(h.causesAsked(), ["cause-campaign-v5/1"], "one read of its own page answers all of them");
 });
@@ -96,9 +97,18 @@ test("v3-1 and v4-1 read their own Activity, and never Cause v5's page", async (
     assert.deepEqual([h.card()?.id, h.card()?.title], [`${key}-1`, `The ${key} cause`]);
     h.open("proof");
     const proof = h.find("CauseProofOfDelivery")!.props;
-    assert.deepEqual([(proof.campaign as { key: string }).key, proof.routeId, proof.contractId, proof.now], [key, `${key}-1`, contractId, String(now)]);
+    assert.deepEqual([(proof.campaign as { key: string }).key, proof.routeId, proof.contractId, proof.now, proof.held, proof.alone], [key, `${key}-1`, contractId, String(now), false, true]);
     assert.equal(h.find("MoneyWent"), undefined);
     assert.deepEqual(h.causesAsked(), [`cause-campaign-${key}/1/activity`]);
+    // Held by an admin, and the lists down: the panel says it is held, and its days are counted from this device's clock, never from 0.
+    const down = () => new Response("{}", { status: 503 });
+    const held = panel(`${key}-1`, { ...answers(), [`cause-campaign-${key}/1/activity`]: () => activity(key, { held: true }),
+      ...Object.fromEntries(["v1", "v2", "v3", "v4", "v5"].map(version => [`cause-campaign-${version}/catalog`, down])) });
+    await held.settle();
+    held.open("proof");
+    const shown = held.find("CauseProofOfDelivery")!.props;
+    assert.equal(shown.held, true);
+    assert.ok(Math.abs(Number(shown.now) - Date.now() / 1000) < 60);
   }
 });
 

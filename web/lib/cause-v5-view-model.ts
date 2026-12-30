@@ -15,8 +15,8 @@ import { ledgerMs } from "./ledger-time.ts";
 export function causeV5PublicView(campaign: CauseV5Campaign,
   { page, withdrawals, proofs, gifts, held, contractId }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
     gifts: CauseV5PublicGift[] | null; held?: boolean; contractId?: string }): CauseV5PublicView {
-  // A stop after refunds had opened on their own changes nothing for those taken before it.
-  const refundFee = campaign.refunded > 0n && (campaign.frozenAt === null || campaign.frozenAt > withdrawClosesAt({ ...campaign, frozenAt: null }));
+  // A stop ends the 2%. Refunds taken before it, when it came after they had opened on their own, are not told apart, so none is said.
+  const refundFee = campaign.refunded > 0n && campaign.frozenAt === null;
   return {
     routeId: `v5-${campaign.id}`, title: campaign.title, category: campaign.category, summary: campaign.summary, photoUrl: page?.photos[0] ?? null, page,
     network: "testnet", state: campaign.state, ...(held ? { held } : {}), unlisted: campaign.unlisted, kycWaived: campaign.kycWaived,
