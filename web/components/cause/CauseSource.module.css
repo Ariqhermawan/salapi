@@ -181,6 +181,7 @@ a.organizer:active { scale: 0.98; }
 .caDay { margin: 12px 0 14px; padding: 6px 12px; border-radius: 8px; background: var(--sl-well); color: var(--sl-sub); font: 600 12px/16px var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
 .caRail { position: relative; display: grid; gap: 20px; }
 .caItem { position: relative; display: flex; gap: 12px; }
+.caItem:focus { outline: none; }
 .caRail > .caItem:not(:last-child)::before { position: absolute; left: 19px; top: 44px; bottom: -16px; width: 2px; border-radius: 2px; background: var(--sl-fill); content: ""; }
 .caFace { position: relative; display: grid; flex: none; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: var(--sl-fill); box-shadow: 0 0 0 4px var(--sl-surface); color: var(--sl-ink); font: 500 13px/16px var(--font-sans); }
 .caOrg { background: var(--sl-tint); color: var(--sl-primary-ink); }

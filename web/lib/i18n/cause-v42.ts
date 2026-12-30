@@ -430,6 +430,7 @@ export const CAUSE_V42_COPY = {
   "Given anonymously · others see Anonymous": ["Ibinigay nang anonymous · Anonymous ang makikita ng iba", "Diberikan secara anonim · orang lain melihat Anonim", "Đã tặng ẩn danh · người khác thấy Ẩn danh"],
   "Shown as Anonymous · Can't be edited": ["Ipapakita bilang Anonymous · Hindi na mae-edit", "Tampil sebagai Anonim · Tidak bisa diubah", "Hiển thị là Ẩn danh · Không thể sửa"],
   "Your comment": ["Ang komento mo", "Komentarmu", "Bình luận của bạn"],
+  "View your comment": ["Tingnan ang komento mo", "Lihat komentarmu", "Xem bình luận của bạn"],
   "Post": ["I-post", "Kirim", "Đăng"],
   "Posting…": ["Ipino-post…", "Mengirim…", "Đang đăng…"],
   // K1 and K2 (Ariq, 19 Dec 2026, mockup round 9): one Donate screen with every fee at entry, and an extra tip for the

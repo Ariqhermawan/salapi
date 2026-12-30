@@ -46,7 +46,7 @@ import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparati
 import { CAUSE_PARTNER_LINE_MAX, CAUSE_PARTNER_NAME_MAX, CAUSE_PARTNER_WEBSITE_MAX, parseCausePartner, type CausePartner } from "@/lib/cause-partner";
 import { trackOnce } from "@/lib/analytics";
 import { textBytes } from "@/lib/text-bytes";
-import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
+import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart, useOrganizerArt } from "./PrototypeFeeStory";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
 import { useScrolled } from "./AccountKit";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
@@ -1111,6 +1111,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   const feeBps = Math.round(fee * 100);
   const projection = validGoal ? live && version === 2 && !v5 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps) : null;
+  useOrganizerArt(!!projection);
   const feeLabel = `${fee.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const finishLocalPreview = async () => {
     if (saving) return;

@@ -2,7 +2,7 @@
    (TransparencyScreen and CauseV2DonationScreen at the popup's width, measured 17 Dec 2026): cards 16 px from the sides,
    the action 52 px tall, 18 px from the foot. It fades out as the frame fades in (WebHome.module.css and
    WebContribute.module.css .frame). No z-index: the popup's Close stays above it. */
-.skeleton { position:absolute; inset:0; display:flex; flex-direction:column; gap:14px; padding:7px 16px 0; overflow:hidden; background:var(--sl-canvas); transition:opacity 220ms ease-out, visibility 0s linear 220ms; }
+.skeleton { position:absolute; inset:0; display:flex; flex-direction:column; gap:14px; padding:7px 16px 0; overflow:hidden; background:var(--sl-canvas); transition:opacity 140ms ease-out, visibility 0s linear 140ms; }
 .skeleton[data-kind="donate"] { gap:11px; padding-top:10px; }
 .skeleton[data-ready] { opacity:0; visibility:hidden; pointer-events:none; }
 .skeleton :global(.sl-skel) { display:block; border-radius:8px; }

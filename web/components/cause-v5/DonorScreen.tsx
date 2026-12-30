@@ -42,6 +42,7 @@ import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { readCauseV5 } from "@/lib/ui/useCauseAhead";
 import { useNewest } from "@/lib/ui/useNewReads";
+import { askedGift } from "@/lib/cause-v2-just-donated";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import { failureSentence } from "@/lib/spend-check";
@@ -71,7 +72,7 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
   const [file, setFile] = useState<number | null>(null);
   // Board Y4: once money has left the cause, where it went comes first, before the story on a phone.
   const moved = view.withdrawnUnits !== "0";
-  const [tab, setTab] = useState<(typeof TABS)[number]>(search?.get("tab") !== "activity" && moved || search?.get("tab") === "proof" ? "Proof" : "Activity");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(!askedGift() && (search?.get("tab") !== "activity" && moved || search?.get("tab") === "proof") ? "Proof" : "Activity");
   const tabsRef = useRef<HTMLDivElement>(null);
   const drawn = useLowOnPage(tabsRef, { beside: web });
   const [refreshing, startRefresh] = useTransition();

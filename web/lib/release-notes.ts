@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 270,
+    date: "2026-12-30",
+    items: {
+      en: ["On a computer, a cause’s Donate popup is ready sooner after your click.", "Fee stories, the sending screen and Add a comment appear whole and without a wait.", "After you post a comment, your words stay under your gift. View your comment takes you to where everyone sees it."],
+      tl: ["Sa computer, mas mabilis nang handa ang Donate popup ng fundraiser pagka-click mo.", "Buo na at walang hintay na lumalabas ang mga kuwento ng fee, ang screen ng pagpapadala at ang Magdagdag ng komento.", "Pagka-post mo ng komento, nananatili ang sinabi mo sa ilalim ng donation mo. Dadalhin ka ng Tingnan ang komento mo sa kung saan ito nakikita ng lahat."],
+      id: ["Di komputer, popup Donasi sebuah galang dana kini lebih cepat siap setelah kamu klik.", "Cerita biaya, layar pengiriman, dan Tambah komentar kini langsung tampil utuh tanpa menunggu.", "Setelah kamu mengirim komentar, kata-katamu tetap ada di bawah donasimu. Lihat komentarmu membawamu ke tempat semua orang melihatnya."],
+      vi: ["Trên máy tính, cửa sổ Quyên góp của mục đích sẵn sàng nhanh hơn sau khi bạn bấm.", "Câu chuyện về phí, màn hình đang gửi và Thêm bình luận hiện đầy đủ ngay, không phải chờ.", "Sau khi bạn đăng bình luận, lời của bạn ở lại ngay dưới khoản quyên góp. Xem bình luận của bạn đưa bạn đến nơi mọi người thấy nó."],
+    },
+  },
+  {
     id: 269,
     date: "2026-12-30",
     items: {

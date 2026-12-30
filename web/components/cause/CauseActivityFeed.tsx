@@ -1,7 +1,7 @@
 "use client";
 
 import { RiArrowRightSLine, RiCheckboxCircleFill, RiMegaphoneLine, RiRefreshLine, RiUser3Line } from "@remixicon/react";
-import { memo, startTransition, useEffect, useMemo, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AccountAvatar from "@/components/AccountAvatar";
 import PersonLink from "@/components/ui/PersonLink";
@@ -12,7 +12,7 @@ import { formatUsdcList } from "@/lib/usdc-money";
 import { CAUSE_DATE_LOCALES, formatCauseDate } from "@/lib/cause-date";
 import type { Locale } from "@/lib/i18n/config";
 import { CAUSE_V2_ACTIVITY_DONATIONS, causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
-import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
+import { askedGift, askGift, takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { CauseSheet, useClientReady } from "./CauseParts";
 import { CauseRowComment, useCauseRowComments } from "./CauseDonorComments";
@@ -188,7 +188,18 @@ const DonationRow = memo(function DonationRow({ row, routeId, comment, mine, fre
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const amount = dollars(row, money, t);
-  return <article className={styles.caItem} data-testid="cause-activity-donation">
+  // View your comment on Thank you: the page stands at that gift, once the router has put the page itself in place.
+  const node = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (askedGift() !== row.transactionHash) return;
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
+      askGift("");
+      node.current?.scrollIntoView({ block: "center", behavior: "instant" });
+      node.current?.focus({ preventScroll: true });
+    }); });
+    return () => cancelAnimationFrame(frame);
+  }, [row.transactionHash]);
+  return <article ref={node} tabIndex={-1} className={styles.caItem} data-testid="cause-activity-donation">
     <span className={styles.caFace} aria-hidden="true">{row.donor && publicAccountPhotoUrl(row.donorPhotoUrl, row.donor.slice(1))
       ? <AccountAvatar name={row.donor.slice(1)} photoUrl={row.donorPhotoUrl!} size={40} alt="" />
       : row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>

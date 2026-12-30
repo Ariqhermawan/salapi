@@ -42,6 +42,7 @@ import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import CausePartnerCard from "@/components/cause/CausePartner";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
+import { askedGift } from "@/lib/cause-v2-just-donated";
 import type { CauseBudgetLine } from "@/lib/cause-budget";
 import type { CausePartner } from "@/lib/cause-partner";
 import { causeGoalMetStillOpen, causeRaisedUnits, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
@@ -167,7 +168,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const closedCopy = fundingOpen && donationsClosed ? legacyXlmClosedCopy(locale) : null;
   const asked = initialTab === "Story" ? null : initialTab;
   const openReviews = feedbackEntry && reviewsTab;
-  const [tab, setTab] = useState<Tab>(openReviews ? "Reviews" : asked === "Reviews" && !reviewsTab ? "Activity" : asked ?? "Activity");
+  const [tab, setTab] = useState<Tab>(askedGift() ? "Activity" : openReviews ? "Reviews" : asked === "Reviews" && !reviewsTab ? "Activity" : asked ?? "Activity");
   const tabsRef = useRef<HTMLDivElement>(null);
   const toTabs = openReviews || !!asked;
   const drawn = useLowOnPage(tabsRef, { all: toTabs, beside: web });

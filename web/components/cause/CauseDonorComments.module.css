@@ -22,13 +22,24 @@
 .meta { display: flex; justify-content: space-between; gap: 12px; margin: -4px 0 0; color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
 .count { flex: none; font-variant-numeric: tabular-nums; }
 .error { margin: 0; color: var(--sl-warning); font: 400 12px/16px var(--font-sans); }
-/* The posted comment, in the card's own place and as tall as it: one line here, all of it on the cause page. */
-.note { display: flex; grid-area: 1 / 1; min-width: 0; box-sizing: border-box; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 16px; background: var(--sl-fill); text-align: left; animation: noteIn 240ms ease-out; }
-.note small { color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
-.note p { margin: 2px 0 0; color: var(--sl-ink); font: 400 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note > div { min-width: 0; }
-@keyframes noteIn { from { opacity: 0; transform: translateY(6px); } }
+/* The posted comment, in the card's own place and no taller: up to two lines here, all of it behind View your comment, which
+   the whole bubble opens. Its words rise there from where they were typed (--from) as the sheet leaves; then the face lands. */
+.note { position: relative; display: flex; grid-area: 1 / 1; min-width: 0; align-self: center; align-items: flex-start; gap: 8px; text-align: left; }
+.note:focus, .settle:focus { outline: none; }
+.said { flex: 1; min-width: 0; box-sizing: border-box; padding: 5px 12px; border-radius: 4px 16px 16px; background: var(--sl-fill); transform-origin: 0 0; }
+.said small { display: flex; gap: 8px; color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
+.said b { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.said button { flex: none; padding: 0; border: 0; background: none; color: var(--sl-primary-ink); font: 500 12px/16px var(--font-sans); }
+.said button::after { position: absolute; inset: 0; border-radius: 16px; content: ""; }
+.said button:focus-visible { outline: none; }
+.said button:focus-visible::after { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
+.said p { display: -webkit-box; overflow: hidden; margin: 0; color: var(--sl-ink); font: 400 14px/18px var(--font-sans); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: var(--said-lines, 2); }
+.settle { animation: settle 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@keyframes settle { from { opacity: 0; transform: translateY(var(--from, 24px)) scale(0.96); } }
+.landed { animation: land 360ms cubic-bezier(0.34, 1.56, 0.64, 1) 240ms backwards; }
+@keyframes land { from { opacity: 0; transform: scale(0.4); } }
 .row { margin-top: 8px; }
+.row:focus { outline: none; }
 .bubble { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--sl-fill); color: var(--sl-ink); font: 400 14px/20px var(--font-sans); overflow-wrap: anywhere; }
 .actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .actions button { padding: 4px 0; border: 0; background: none; color: var(--sl-sub); font: 500 12px/16px var(--font-sans); }
@@ -41,4 +52,4 @@
 .who { margin: 0 0 8px; color: var(--sl-ink); font: 500 14px/20px var(--font-sans); }
 .who span { color: var(--sl-sub); font-size: 12px; font-weight: 400; }
 .link { justify-self: start; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--sl-primary); font: 500 14px/20px var(--font-sans); text-decoration: none; cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .note { animation: none; } .add, .card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .settle, .landed { animation: none; } .add, .card { transition: none; } }

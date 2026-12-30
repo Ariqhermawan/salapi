@@ -38,6 +38,8 @@ type Props = {
   organizer: { name: string; handle: string | null; photoUrl: string | null };
   /** The donor's @username, and whether this gift shows it (null: not known on this page, so the card names nobody). */
   handle: string | null; named: boolean | null;
+  /** The page cannot know whether this gift may still take a comment (a reload, the organizer's own gift): it asks. */
+  asksComment: boolean;
   busy: boolean; onCheck: () => void; onAgain: () => void; onDone: () => void; onActivity: () => void; onToast: (message: string) => void;
 };
 
@@ -73,7 +75,7 @@ export default function DonateAfter(props: Props) {
   </>;
 }
 
-function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle, named, onToast, sharing, onShared }: Props & {
+function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle, named, asksComment, onDone, onToast, sharing, onShared }: Props & {
   receipt: CauseV5GiftReceipt; sharing: boolean; onShared: () => void;
 }) {
   const t = useCauseCopy();
@@ -120,7 +122,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
         </div>
       </figcaption>
     </figure>
-    <CauseDonorCommentButton routeId={receipt.routeId} transactionHash={receipt.hash} check preview card className={styles.successComment}
+    <CauseDonorCommentButton routeId={receipt.routeId} transactionHash={receipt.hash} check={asksComment} card onView={onDone} className={styles.successComment}
       who={{ handle, photoUrl: ownPhoto, anonymous: named === null ? undefined : anonymous }} />
     <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${receipt.hash}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
     {tip && <div className={styles.tipStatus} data-testid="cause-v5-tip-status">

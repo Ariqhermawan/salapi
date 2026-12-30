@@ -26,6 +26,8 @@
 //     opens, query and personal segments included. Owner decision (Ariq, 2026-12-09), taken knowing this.
 //   - NEXT_PUBLIC_ANALYTICS_CONSENT_MODE=denied-until-consent loads nothing until grantAnalyticsConsent() is called.
 
+import { READY_PATH } from "./ready-path.ts";
+
 export type ConsentMode = "granted" | "denied-until-consent";
 export type AnalyticsConfig = {
   gaId: string; pixelId: string; consentMode: ConsentMode;
@@ -130,13 +132,14 @@ function looksPersonal(segment: string): boolean {
 }
 
 /**
- * The path a page view reports, or null for a page that is never tracked (admin, auth callbacks). The query string and
+ * The path a page view reports, or null for a page that is never tracked (admin, auth callbacks, the empty page Quick
+ * donate's frame waits on, which nobody opened: lib/ui/ready-frame.ts). The query string and
  * hash are always dropped.
  */
 export function sanitizePath(input: string): string | null {
   const pathname = input.split(/[?#]/)[0] || "/";
   const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] === "admin" || segments[0] === "auth" || segments[0] === "api") return null;
+  if (segments[0] === "admin" || segments[0] === "auth" || segments[0] === "api" || pathname === READY_PATH) return null;
   // /arisan/<room> is a private room; /arisan/new and the other literal screens are not.
   if (segments[0] === "arisan" && segments[1] && !ARISAN_STATIC.has(segments[1])) return "/arisan/:id";
   const rule = ROUTES.find(parts => parts.every((part, index) => part === "k" || part === "r*" || segments[index] === part)

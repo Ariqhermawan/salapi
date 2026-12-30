@@ -13,4 +13,4 @@
 .frame { display:block; width:100%; height:100%; border:0; background:var(--sl-canvas); }
 /* Under the form's shape (WebFrameSkeleton) until the form is there, then it fades in as the shape fades out. */
 .frameBox:not([data-ready]) .frame { visibility:hidden; opacity:0; }
-.frameBox[data-ready] .frame { transition:opacity 220ms ease-out; }
+.frameBox[data-ready] .frame { transition:opacity 140ms ease-out; }

@@ -47,7 +47,7 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
   initialReads?.pending?.catch(() => {});
   const view = await causeRead;
   if (!view) notFound();
-  if (view === "unread") return <CauseUnread />;
+  if (view === "unread") return <CauseUnread readAt={serverNow()} />;
   // The donor's name is in the first paint when it is back in time (as on the live Donate, Ariq 22 Dec 2026).
   const donorHandle = await inTime(initialReads?.handle);
   return <CauseV5DonationScreen cause={donateCauseOf(view, serverNow())} actions={ACTIONS} initialAmount={amount} initialTyped={typed} transactionHash={tx}

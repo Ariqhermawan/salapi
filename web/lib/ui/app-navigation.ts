@@ -98,7 +98,9 @@ export function createAppNavigationTracker(win: Window) {
       for (const listener of [...listeners]) if (listeners.has(listener)) listener();
     });
   };
-  const persist = () => { try { win.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(registry)); } catch { /* Memory-only when storage is denied. */ } };
+  // A web popup's frame shares the tab's storage: its own list stays in memory, or the page's would be lost under it at a reload.
+  const framed = !!win.frameElement?.hasAttribute("data-web-popup");
+  const persist = () => { if (framed) return; try { win.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(registry)); } catch { /* Memory-only when storage is denied. */ } };
   const marker = (entry: Entry) => ({ version: 1, session: registry.session, entry: entry.id, ...(entry.sheets ? { sheets: entry.sheets } : {}) });
   function trusted(state: unknown = win.history.state): Entry | null {
     if (!state || typeof state !== "object") return null;
