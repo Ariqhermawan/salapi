@@ -23,8 +23,9 @@ export type LegalDoc = "terms" | "privacy";
  *  check in place of Sumsub: what it receives and what Salapi keeps. Both also say what Add money and Withdraw in a local currency are
  *  (lib/ramp.ts): a Testnet simulation, and what its test partner is sent. Privacy changed on 25 December 2026: a check
  *  stays at Didit when the account is deleted, to prevent fraud (owner decision). Terms changed on 26 December 2026: Salapi's fee is one 2% there too, and the older causes
- *  are named by the day Cause v5 opened to everyone (owner decision). */
-export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-26", privacy: "2026-12-25" };
+ *  are named by the day Cause v5 opened to everyone (owner decision). Privacy changed on 30 December 2026: the device keeps the latest
+ *  activity for seven days (lib/ui/private-cache.ts maxAgeOf; owner decision). */
+export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-26", privacy: "2026-12-30" };
 
 const UPDATED_LABEL: Record<Locale, string> = {
   en: "Last updated {date}",
@@ -167,7 +168,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "If you organize a cause and withdraw its money to an exchange, Salapi keeps the exchange, address and memo you give, so the money can go there. Salapi does not show them to donors, but the payment itself, with its address and memo, is public on Stellar.",
         "If Salapi sends your wallet its one-time 100 Testnet USDC, a server-only record links your user ID and wallet address to that transaction, so it is sent only once. The transaction itself is public on the Stellar network.",
         "If you use a local currency in Add money or Withdraw, Salapi keeps the order with your user ID and wallet address: the currency and method you picked, the amounts, its status and its times. No bank account or card number is asked for or stored.",
-        "The app uses cookies for sign-in, browser storage for preferences and some drafts, and a service worker for cached app files. Clearing them can remove preferences and drafts and sign you out.",
+        "The app uses cookies for sign-in, browser storage for preferences and some drafts, and a service worker for cached app files. Clearing them can remove preferences and drafts and sign you out. So that Activity opens at once, this device also keeps a copy of your latest activity, shown for up to 7 days; signing out removes it.",
         "When you are signed in and have given to a cause, Donate shows a For you tab first. Each time you open Donate, Salapi's server sends your own confirmed donations and the organizers you follow to your device, which works out the order. The order is not stored or shown to anyone else. Tap Trending to go back to the general order; your choice stays on this device.",
       ] },
       { heading: "What becomes public", paragraphs: [
@@ -204,7 +205,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Kung may cause ka at wini-withdraw mo ang pera nito sa isang exchange, sine-save ng Salapi ang exchange, address at memo na ibinigay mo, para makarating doon ang pera. Hindi ito ipinapakita ng Salapi sa mga donor, pero public sa Stellar ang mismong bayad, kasama ang address at memo.",
         "Kapag pinadala ng Salapi sa wallet mo ang one-time na 100 Testnet USDC, may record sa server lang na nagli-link ng user ID at wallet address mo sa transaction na iyon, para isang beses lang ito maipadala. Public sa Stellar network ang mismong transaction.",
         "Kapag gumamit ka ng lokal na currency sa Mag-top up o Mag-withdraw, itinatago ng Salapi ang order kasama ang user ID at wallet address mo: ang currency at paraang pinili mo, ang mga halaga, ang status at ang mga oras nito. Walang bank account o card number na hinihingi o itinatago.",
-        "Gumagamit ang app ng cookies para sa sign-in, browser storage para sa preferences at ilang draft, at service worker para sa naka-cache na app files. Kapag binura mo ang mga ito, puwedeng mawala ang preferences at drafts mo at ma-sign out ka.",
+        "Gumagamit ang app ng cookies para sa sign-in, browser storage para sa preferences at ilang draft, at service worker para sa naka-cache na app files. Kapag binura mo ang mga ito, puwedeng mawala ang preferences at drafts mo at ma-sign out ka. Para bumukas agad ang Aktibidad, nagtatago rin ang device na ito ng kopya ng pinakabago mong aktibidad na ipinapakita nang hanggang 7 araw; nabubura ito kapag nag-sign out ka.",
         "Kapag naka-sign in ka at nakapag-donate na sa isang cause, may Para sa'yo tab na mauuna sa Donate. Tuwing bubuksan mo ang Donate, ipinapadala ng server ng Salapi sa device mo ang sarili mong mga kumpirmadong donasyon at ang mga organizer na fina-follow mo, at ang device mo ang nag-aayos ng pagkakasunod. Hindi ito iniimbak o ipinapakita kaninuman. I-tap ang Patok para bumalik sa pangkalahatang pagkakasunod; mananatili ang pinili mo sa device na ito.",
       ] },
       { heading: "Ano ang nagiging public", paragraphs: [
@@ -241,7 +242,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Kalau kamu menggalang dana dan menariknya ke exchange, Salapi menyimpan exchange, alamat, dan memo yang kamu isi, supaya uangnya bisa dikirim ke sana. Salapi tidak menampilkannya ke donatur, tetapi pembayarannya sendiri, beserta alamat dan memonya, terbuka di Stellar.",
         "Jika Salapi mengirim 100 USDC Testnet satu kali ke wallet kamu, catatan yang hanya ada di server menghubungkan ID pengguna dan alamat wallet kamu ke transaksi itu, supaya USDC itu hanya dikirim sekali. Transaksinya sendiri publik di jaringan Stellar.",
         "Kalau kamu memakai mata uang lokal di Isi saldo atau Tarik dana, Salapi menyimpan pesanannya bersama ID pengguna dan alamat wallet-mu: mata uang dan cara yang kamu pilih, jumlahnya, status, dan waktunya. Nomor rekening atau kartu tidak diminta dan tidak disimpan.",
-        "Aplikasi memakai cookie untuk masuk, penyimpanan browser untuk preferensi dan sebagian draf, serta service worker untuk file aplikasi yang di-cache. Menghapusnya dapat menghilangkan preferensi dan draf serta membuatmu keluar.",
+        "Aplikasi memakai cookie untuk masuk, penyimpanan browser untuk preferensi dan sebagian draf, serta service worker untuk file aplikasi yang di-cache. Menghapusnya dapat menghilangkan preferensi dan draf serta membuatmu keluar. Supaya Aktivitas langsung terbuka, perangkat ini juga menyimpan salinan aktivitas terbarumu yang ditampilkan paling lama 7 hari; salinan itu dihapus saat kamu keluar.",
         "Jika kamu sudah masuk dan pernah berdonasi ke galang dana, Donasi menampilkan tab Untukmu paling depan. Setiap kali kamu membuka Donasi, server Salapi mengirim donasimu sendiri yang sudah terkonfirmasi dan penggalang dana yang kamu ikuti ke perangkatmu, lalu perangkatmu yang menyusun urutannya. Urutan itu tidak disimpan atau ditampilkan ke siapa pun. Ketuk Lagi ramai untuk kembali ke urutan umum; pilihanmu tersimpan di perangkat ini.",
       ] },
       { heading: "Apa yang menjadi publik", paragraphs: [
@@ -278,7 +279,7 @@ const PRIVACY: Record<Locale, LegalPage> = {
         "Nếu bạn gây quỹ và rút tiền về sàn giao dịch, Salapi lưu tên sàn, địa chỉ và memo bạn đã nhập để gửi tiền đến đó. Salapi không hiển thị chúng cho người quyên góp, nhưng chính khoản thanh toán, cùng địa chỉ và memo, được công khai trên Stellar.",
         "Nếu Salapi gửi 100 USDC Testnet một lần vào ví của bạn, một bản ghi chỉ lưu trên máy chủ liên kết ID người dùng và địa chỉ ví của bạn với giao dịch đó, để nó chỉ được gửi một lần. Bản thân giao dịch được công khai trên mạng Stellar.",
         "Nếu bạn dùng loại tiền địa phương trong Nạp tiền hoặc Rút tiền, Salapi lưu đơn cùng ID người dùng và địa chỉ ví của bạn: loại tiền và cách bạn chọn, số tiền, trạng thái và thời gian của đơn. Salapi không hỏi hay lưu số tài khoản ngân hàng hoặc số thẻ.",
-        "Ứng dụng dùng cookie để đăng nhập, bộ nhớ trình duyệt cho tùy chọn và một số bản nháp, và service worker cho các tệp ứng dụng được lưu đệm. Nếu xóa, bạn có thể mất tùy chọn, bản nháp và bị đăng xuất.",
+        "Ứng dụng dùng cookie để đăng nhập, bộ nhớ trình duyệt cho tùy chọn và một số bản nháp, và service worker cho các tệp ứng dụng được lưu đệm. Nếu xóa, bạn có thể mất tùy chọn, bản nháp và bị đăng xuất. Để Hoạt động mở ngay, thiết bị này cũng giữ một bản sao các hoạt động mới nhất của bạn, hiển thị tối đa 7 ngày; bản sao bị xóa khi bạn đăng xuất.",
         "Khi bạn đã đăng nhập và từng ủng hộ một mục gây quỹ, mục Quyên góp hiển thị thẻ Dành cho bạn đầu tiên. Mỗi lần bạn mở Quyên góp, máy chủ Salapi gửi các khoản ủng hộ đã xác nhận của chính bạn và những người tổ chức bạn theo dõi đến thiết bị của bạn, và thiết bị tự sắp xếp thứ tự. Thứ tự này không được lưu hay hiển thị cho ai khác. Chạm Đang thịnh hành để quay lại thứ tự chung; lựa chọn của bạn được giữ trên thiết bị này.",
       ] },
       { heading: "Những gì được công khai", paragraphs: [

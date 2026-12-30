@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
+import { legalPage } from "../lib/i18n/legal.ts";
 import { monthRange } from "../lib/web-activity.ts";
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
@@ -147,6 +148,12 @@ test("Activity's list and its month show for seven days, every other answer for 
     drop();
     assert.deepEqual(kept(phone.store), []);
   }
+});
+
+// Owner, 30 Dec 2026 ("Ya, tambahkan"): WEEK above is what the device really keeps, so another number has to change the page too.
+test("Privacy says in every language that the device keeps the latest activity for those seven days", () => {
+  for (const [locale, days] of [["en", "7 days"], ["tl", "7 araw"], ["id", "7 hari"], ["vi", "7 ngày"]] as const)
+    assert.equal(legalPage(locale, "privacy").sections[0].paragraphs.filter(text => text.includes(days)).length, 1, locale);
 });
 
 test("the first account of a page load keeps only its own answers that may still show", () => {

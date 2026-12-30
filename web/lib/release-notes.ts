@@ -11,11 +11,21 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 269,
+    date: "2026-12-30",
+    items: {
+      en: ["Privacy now says that your device keeps a copy of your latest activity and shows it for up to 7 days. Signing out removes it."],
+      tl: ["Nakasulat na sa Privacy na nagtatago ang device mo ng kopya ng pinakabago mong aktibidad at ipinapakita ito nang hanggang 7 araw. Nabubura ito kapag nag-sign out ka."],
+      id: ["Halaman Privasi kini menjelaskan bahwa perangkatmu menyimpan salinan aktivitas terbarumu dan menampilkannya paling lama 7 hari. Salinan itu dihapus saat kamu keluar."],
+      vi: ["Trang Quyền riêng tư nay ghi rõ thiết bị của bạn giữ một bản sao các hoạt động mới nhất của bạn và hiển thị tối đa 7 ngày. Bản sao bị xóa khi bạn đăng xuất."],
+    },
+  },
+  {
     id: 268,
     date: "2026-12-30",
     items: {
       en: ["Activity shows your list at once, even if you last opened Salapi days ago. Newer payments join it a moment later."],
-      tl: ["Lumalabas agad ang listahan mo sa Activity, kahit ilang araw ka nang hindi nagbubukas ng Salapi. Ilang saglit lang, kasama na ang mga mas bagong bayad."],
+      tl: ["Lumalabas agad ang listahan mo sa Aktibidad, kahit ilang araw ka nang hindi nagbubukas ng Salapi. Ilang saglit lang, kasama na ang mga mas bagong bayad."],
       id: ["Aktivitas langsung menampilkan daftarmu, walau kamu terakhir membuka Salapi beberapa hari lalu. Pembayaran yang lebih baru menyusul sebentar kemudian."],
       vi: ["Hoạt động hiện danh sách của bạn ngay, dù lần cuối bạn mở Salapi là vài ngày trước. Các khoản thanh toán mới hơn sẽ xuất hiện sau giây lát."],
     },
@@ -25,7 +35,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     date: "2026-12-30",
     items: {
       en: ["Activity opens sooner: Salapi gets your list ready as soon as you open the app."],
-      tl: ["Mas mabilis nang bumukas ang Activity: inihahanda na ng Salapi ang listahan mo pagbukas mo pa lang ng app."],
+      tl: ["Mas mabilis nang bumukas ang Aktibidad: inihahanda na ng Salapi ang listahan mo pagbukas mo pa lang ng app."],
       id: ["Aktivitas kini terbuka lebih cepat: Salapi menyiapkan daftarmu begitu kamu membuka aplikasi."],
       vi: ["Hoạt động mở nhanh hơn: Salapi chuẩn bị sẵn danh sách của bạn ngay khi bạn mở ứng dụng."],
     },

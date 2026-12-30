@@ -85,7 +85,8 @@ function storage(): Storage | null {
 
 /** Activity's list and its month totals show for seven days (owner decision 30 Dec 2026): a confirmed movement stays true,
  *  and the newer ones join it a moment later. A balance does not, so everything else keeps the hour. A list may so have been
- *  kept by a week-old version of the app: scripts/wallet-activity-ui.test.mts opens one. */
+ *  kept by a week-old version of the app: scripts/wallet-activity-ui.test.mts opens one. Privacy names the days
+ *  (lib/i18n/legal.ts). */
 const maxAgeOf = (key: string) => key.startsWith(PRIVATE_KEYS.activity) ? 7 * 24 * 60 * 60_000 : PRIVATE_CACHE_MAX_AGE_MS;
 const tooOld = (key: string, at: number, now: number) => now - at > maxAgeOf(key) || at > now + CLOCK_SKEW_MS;
 

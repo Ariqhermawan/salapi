@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { LOCALE_COOKIE } from "../lib/i18n/config";
+import { legalUpdatedLine } from "../lib/i18n/legal";
 
 const translations = [
   { locale: "en", title: "How Salapi works", link: "Browse causes", ratings: "three different donors rate it" },
@@ -95,7 +96,7 @@ test("unknown Learn topics return 404, and Terms state today's cause rules with 
   const main = page.locator("#app-content");
   await expect(main.getByRole("heading", { level: 1, name: "Terms", exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: "Back", exact: true })).toBeVisible();
-  await expect(main.getByText(/^Last updated 26 December 2026$/)).toBeVisible();
+  await expect(main.getByText(legalUpdatedLine("en", "terms"), { exact: true })).toBeVisible();
   await expect(main.getByText(/New causes run on Salapi's current cause contract/)).toBeVisible();
   // The one-time 100 Testnet USDC grant (PR-14): a server-added Circle trustline, and Circle can freeze USDC.
   await expect(main.getByText(/Salapi can add the Circle Testnet USDC trustline to your wallet and send it 100 Testnet USDC once/)).toBeVisible();
@@ -116,7 +117,9 @@ test("unknown Learn topics return 404, and Terms state today's cause rules with 
   await expect(main.getByText(/Salapi runs on the Stellar Testnet\. This policy describes the current Testnet app/)).toBeVisible();
   await expect(main.getByText(/You can delete your account in Profile, under Delete account, or at salapi\.app\/delete-account, unless you have launched a cause/)).toBeVisible();
   await expect(main.getByText(/email hallo@salapi\.app from the address you sign in with/)).toBeVisible();
-  await expect(main.getByText(/^Last updated 25 December 2026$/)).toBeVisible();
+  await expect(main.getByText(legalUpdatedLine("en", "privacy"), { exact: true })).toBeVisible();
+  // Owner, 30 Dec 2026: the device keeps the latest activity for a week.
+  await expect(main.getByText(/this device also keeps a copy of your latest activity, shown for up to 7 days; signing out removes it/)).toBeVisible();
   await expect(main.getByText(/What you gave Didit for a check, and its result, stay at Didit/)).toBeVisible();
   // Donor comments (17 Dec 2026): public with how the donor gave, never edited, kept after removal until the account goes.
   await expect(main.getByText(/you can post one comment for each confirmed donation of at least 1 USDC, right after giving or later on that cause's page/)).toBeVisible();
