@@ -377,7 +377,7 @@ test("web Causes: For you is the first rail view and chapter for a signed-in don
 // photos in the web version so the news, organizer and aid groups are on the first screen.
 // Galeri v2.6 (owner, 16 Dec 2026): Read full story turns the popup's left side to the full story, its photos held
 // still; Full page closes the popup before opening the page.
-test("Quick donate's photos play as a story, Read full story turns to the full story, Full page closes before opening the page", () => {
+test("Quick donate's photos play as a story, Read full story turns to the full story, Full page gives its place to the page", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   const story = read("../components/web/WebStory.tsx");
   assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading, start: photo \}\);/);
@@ -385,8 +385,9 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
   assert.match(quick, /className=\{styles\.storyFull\} onClick=\{openPage\}/);
   // Ariq, 25 Dec 2026: Full page is a white button with its icon in both modes, and the title is a link in both. Every link
-  // to the cause's page, See all comments too, closes the popup first (e2e/web-popup-leave.spec.ts).
-  assert.match(quick, /<Link href=\{homeCauseHref\(cause\.id\)\} className=\{styles\.quickFull\} onClick=\{openPage\}/);
+  // to the cause's page, See all comments too, closes the popup (e2e/web-popup-leave.spec.ts): first, or in the one change
+  // that draws a page fetched ahead (e2e/web-smooth-screens.spec.ts).
+  assert.match(quick, /<Link href=\{homeCauseHref\(cause\.id\)\} className=\{styles\.quickFull\} prefetch=\{ahead\} onClick=\{openPage\}/);
   assert.match(quick, /<h2><Link href=\{homeCauseHref\(cause\.id\)\} onClick=\{openPage\}/);
   assert.equal(quick.match(/<RiExpandDiagonalLine /g)?.length, 2);
   assert.match(quick, /onOpenPage=\{openPage\}/);
@@ -395,11 +396,12 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(parts, /<CauseCommentsPreview routeId=\{cause\.id\} rows=\{comments\.rows\.slice\(0, 3\)\} onOpen=\{onOpenPage\} \/>/);
   assert.match(read("../components/cause/CauseDonorComments.tsx"), /href=\{`\/cause\/\$\{routeId\}\?tab=activity`\} onClick=\{onOpen\}/);
   assert.match(read("../components/web/WebHome.module.css"), /\.quickFull, \.quickStory \.storyFull \{ [^}]*background:#fff; color:#0e121b;/);
-  // Owner's QA, 17 Dec 2026: View profile closes the popup before the profile opens, as Full page does; any other page
+  // Owner's QA, 17 Dec 2026: View profile closes the popup before the profile opens; any other page
   // change (Back, Forward, the frame's flow) closes Quick donate and Contribute too, unless a gift is on its way
   // (e2e/web-popup-leave.spec.ts).
   assert.match(quick, /className=\{styles\.org\} onClick=\{openPage\} data-testid="web-quick-organizer"/);
-  assert.match(quick, /router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
+  assert.match(quick, /const href = event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\);/);
+  assert.match(quick, /href === homeCauseHref\(cause\.id\) && href !== pathname\) \{ setHanding\(true\);[^\n]*\}\n    else shut\(\);\n    router\.push\(href\);/);
   for (const file of ["WebQuickDonate", "WebContribute"]) {
     assert.match(read(`../components/web/${file}.tsx`), /useClosesOnPageChange\(\(\) => \{ leaving\.current = true; shut\(\); \}, locked\);/, file);
   }
@@ -434,7 +436,6 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
   assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
-  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
 });
 
 // Owner, 16 Dec 2026 (15:10 WIB): a fade read as nothing moving. Each photo slides in like an Instagram story, on its

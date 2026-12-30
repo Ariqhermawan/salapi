@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { RiImageLine, RiUser3Line } from "@remixicon/react";
 import type { CSSProperties } from "react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/components/I18nProvider";
 import MediaImg from "@/components/ui/MediaImg";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -14,6 +14,7 @@ import { validateMarketPrices } from "@/lib/market-prices";
 import { accountPhotoSrc } from "@/lib/public-account-photo";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
 import { placeLiveTicker, watchLiveTicker } from "@/lib/ui/live-ticker";
+import { noWait } from "@/lib/ui/no-wait";
 import styles from "./HomeDonationTicker.module.css";
 
 /** Prototype `initials`: the first letters of a handle's words, at most two ("@jamal_r" → "JR"). */
@@ -30,9 +31,17 @@ function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: str
     // A same-origin public photo (lib/public-account-photo.ts), sized by the strip's own CSS.
     // eslint-disable-next-line @next/next/no-img-element
     ? <img src={accountPhotoSrc(photoUrl, 32)} alt="" className={styles.face} width={32} height={32} decoding="async" referrerPolicy="no-referrer"
-      onError={() => setFailed(photoUrl)} data-testid="home-donation-ticker-photo" />
+      onLoad={noWait} onError={() => setFailed(photoUrl)} data-testid="home-donation-ticker-photo" />
     : <span className={styles.face} aria-hidden="true">{handle ? initials(handle) : <RiUser3Line size={16} />}</span>;
 }
+
+/** One pass as last measured, for the page's life. A Home come back to is drawn with it at once; from none, the strip was laid
+ *  out a second time before Home could be seen. Its loop's copy, out of the window then, keeps its room with that width and is
+ *  drawn once Home has come in: the strip's 14 donations were the most of what Home had to draw (30 Dec 2026). */
+let lap: { seconds: number | null; width: number } | null = null;
+const LANDED_MS = 450;
+/** Px the strip slides, with room to spare, before its copy is drawn. */
+const COPY_AHEAD = 96;
 
 /**
  * Home's LIVE strip, the prototype's `LiveTicker` (Home layout C, `photos`): "Live" pinned at the left, then the
@@ -68,19 +77,27 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
       photoUrl: donation.display.kind === "public_handle" ? donation.display.photoUrl ?? null : null,
       amount: /^v[345]-/.test(cause.id) ? causeTickerAmount(donation.amountStroops, prices, "USDC") : causeTickerAmount(donation.amountStroops, prices) }));
   const track = useRef<HTMLDivElement>(null);
-  const [seconds, setSeconds] = useState<number | null>(null);
+  const [seconds, setSeconds] = useState(lap?.seconds ?? null);
+  const [copied, setCopied] = useState(lap === null);
   // Before the first paint, and again for other donations or another language; the observer catches the rest.
   const shown = items.map(({ cause, donation, amount }) => `${cause.id}:${donation.id}:${amount.text}`).join(",");
   useLayoutEffect(() => {
     const element = track.current;
     if (!element) return;
-    return watchLiveTicker(element, setSeconds);
+    return watchLiveTicker(element, measured => { lap = { seconds: measured, width: element.scrollWidth / 2 }; setSeconds(measured); });
   }, [shown, locale]);
   // Leaving Home and coming back, or new donations arriving, never starts the strip over: it goes on from where it
   // would be had it kept sliding (lib/ui/live-ticker.ts), before the first paint.
   useLayoutEffect(() => {
-    if (track.current && seconds !== null) placeLiveTicker(track.current, seconds);
+    if (!track.current || seconds === null) return;
+    const left = placeLiveTicker(track.current, seconds);
+    if (left !== null && left < (track.current.parentElement?.clientWidth ?? 0) + COPY_AHEAD) setCopied(true); // its end is in sight
   }, [seconds, shown]);
+  useEffect(() => {
+    if (copied) return;
+    const timer = setTimeout(() => startTransition(() => setCopied(true)), LANDED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const tag = <span className={styles.tag} aria-hidden="true">
     <span className={styles.dot} />
     <span className={styles.word}>{copy("Live")}</span>
@@ -94,7 +111,7 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
     {tag}
     <div className={styles.window}>
       <div ref={track} className={styles.track} style={style} data-live-track="">
-        {[...items, ...items].map(({ cause, donation, handle, photoUrl, amount }, index) => {
+        {(copied ? [...items, ...items] : items).map(({ cause, donation, handle, photoUrl, amount }, index) => {
           const repeat = index >= items.length;
           return <Link prefetch={false} key={`${cause.id}:${donation.id}:${index}`} className={styles.item} href={homeCauseHref(cause.id)}
             aria-hidden={repeat || undefined} tabIndex={repeat ? -1 : undefined} data-testid={repeat ? undefined : "home-donation-ticker-item"}
@@ -108,6 +125,7 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
             <span>{cause.title}</span>
           </Link>;
         })}
+        {!copied && <span className={styles.item} aria-hidden="true" style={{ width: lap?.width }} />}
       </div>
     </div>
   </div>;

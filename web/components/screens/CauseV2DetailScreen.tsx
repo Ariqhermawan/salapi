@@ -51,11 +51,13 @@ import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
+import { useLowOnPage } from "@/components/cause/useLowOnPage";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
+import { noWait } from "@/lib/ui/no-wait";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import PersonLink from "@/components/ui/PersonLink";
 import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
@@ -169,6 +171,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [tab, setTab] = useState<Tab>(openReviews ? "Reviews" : asked === "Reviews" && !reviewsTab ? "Activity" : asked ?? "Activity");
   const tabsRef = useRef<HTMLDivElement>(null);
   const toTabs = openReviews || !!asked;
+  const drawn = useLowOnPage(tabsRef, { all: toTabs, beside: web });
   // On a computer the tabs already sit in the right column, so the page only moves if they are out of view.
   // A link to a tab stays at the tabs while the comments and photos above them come in, until the reader touches the page
   // (10 s at most). After Back or a reload the reader's own place wins.
@@ -710,8 +713,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection only="User" donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
-        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden}
+      {tab === "Activity" && drawn !== "none" && <ActivitySection only="User" donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} whole={drawn === "all"}
         outsideUrl={campaign.state === "Funding" ? undefined : `https://stellar.expert/explorer/testnet/contract/${contractId}`} />}
 
       {tab === "Proof" && <section className={styles.card}>
@@ -801,7 +804,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
       <p className="sl-powered-by" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, margin: 0, padding: "16px 0 9px", color: "var(--sl-sub)", fontSize: 14 }}>
         {t("Powered by")} {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
-        <img src="/stellar.png" width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
+        <img src="/stellar.png" onLoad={noWait} width={70} height={18} alt="Stellar" style={{ objectFit: "contain" }} /></p>
     </main>
 
     {frame && !barInCard && createPortal(ctaBar, frame)}

@@ -51,11 +51,16 @@ html[data-local-preview="true"] .sl-appbar-trailing{margin-left:auto}
    its own layer (anchored, above both), and a click goes to the live page. Off a computer the change is instant and the
    route's own entry above plays; a browser without view transitions keeps that entry too. */
 ::view-transition{pointer-events:none}
-::view-transition-old(.sl-page-out){animation:sl-page-out 160ms cubic-bezier(.4,0,1,1) both}
-::view-transition-new(.sl-page-fade){animation:sl-page-rise 260ms cubic-bezier(.32,.72,0,1) both}
-::view-transition-new(.sl-page-forward){animation:sl-page-forward 260ms cubic-bezier(.32,.72,0,1) both}
-::view-transition-new(.sl-page-back){animation:sl-page-back 260ms cubic-bezier(.32,.72,0,1) both}
+::view-transition-old(.sl-page-out){animation:sl-page-out 120ms cubic-bezier(.4,0,1,1) both}
+::view-transition-new(.sl-page-fade){animation:sl-page-rise 160ms cubic-bezier(.32,.72,0,1) both}
+::view-transition-new(.sl-page-forward){animation:sl-page-forward 160ms cubic-bezier(.32,.72,0,1) both}
+::view-transition-new(.sl-page-back){animation:sl-page-back 160ms cubic-bezier(.32,.72,0,1) both}
 ::view-transition-group(sl-dock){animation:none;z-index:2}
+/* A page without the menu (a cause's): it goes with the page it was on, not the browser's own 250 ms. */
+::view-transition-old(sl-dock):only-child{animation:sl-page-out 120ms cubic-bezier(.4,0,1,1) both}
+/* The Donate popup, gone with the page it was over (WebQuickDonate openPage). */
+::view-transition-group(sl-quick){animation:none;z-index:3}
+::view-transition-old(sl-quick){animation:sl-page-out 120ms cubic-bezier(.4,0,1,1) both}
 @keyframes sl-page-out{to{opacity:0}}
 @keyframes sl-page-rise{from{opacity:0;transform:translateY(6px) scale(.996)}}
 @keyframes sl-page-forward{from{opacity:0;transform:translateX(14px)}}
@@ -602,8 +607,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:2px; min-width:0; height:52px; border-radius:26px; color:var(--sl-sub);
   font-size:14px; font-weight:500; line-height:18px;
-  /* The tapped tab lights at once and eases in (source index.css `.tab`); BottomNav lights it before the path moves. */
-  transition:background-color 150ms ease, color 150ms ease;
+  /* The tapped tab lights at once (BottomNav lights it before the path moves) and its icon springs up, below. Its colours do not
+     ease in as in the source: a colour in motion is painted again on every frame, 20 of them while a phone draws Donate, and the
+     screen came in that much later (30 Dec 2026). The web version's menu keeps its own. */
   /* A link that feels like the button it was: no double-tap zoom, and no link preview on a long press. */
   touch-action:manipulation; -webkit-touch-callout:none; user-select:none; text-align:center;
 }

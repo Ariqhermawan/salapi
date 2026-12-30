@@ -1,7 +1,7 @@
 "use client";
 
 import { RiArrowRightSLine, RiCheckboxCircleFill, RiMegaphoneLine, RiRefreshLine, RiUser3Line } from "@remixicon/react";
-import { startTransition, useEffect, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import AccountAvatar from "@/components/AccountAvatar";
 import PersonLink from "@/components/ui/PersonLink";
@@ -9,7 +9,8 @@ import MediaImg from "@/components/ui/MediaImg";
 import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatUsdcList } from "@/lib/usdc-money";
-import { formatCauseDate } from "@/lib/cause-date";
+import { CAUSE_DATE_LOCALES, formatCauseDate } from "@/lib/cause-date";
+import type { Locale } from "@/lib/i18n/config";
 import { CAUSE_V2_ACTIVITY_DONATIONS, causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
 import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
@@ -20,6 +21,14 @@ import styles from "./CauseSource.module.css";
 
 const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const time = (iso: string, locale: Locale) => new Date(iso).toLocaleTimeString(CAUSE_DATE_LOCALES[locale], { hour: "2-digit", minute: "2-digit" });
+type Money = { asset: "XLM" | "USDC"; dollarsOnly: boolean };
+/** The amount a donation row and its Details sheet lead with; null keeps the XLM display (an XLM viewer, an XLM cause). */
+const dollars = (row: CauseV2ActivityDonation, { asset, dollarsOnly }: Money, t: ReturnType<typeof useCauseCopy>) => asset === "USDC" ? formatUsdcList(row.grossStroops)
+  : dollarsOnly ? row.amountUsd ? `≈ ${usd(row.amountUsd)}` : t("Value unavailable") : null;
+
+/** The least a donation takes with the gap to the next (CauseSource.module.css .caItem, .caRail), in px. */
+const ROW_PX = 98;
 
 /**
  * One side of a cause's activity (prototype `ActivityTimeline`), in one card: the confirmed donations grouped by day
@@ -28,7 +37,7 @@ const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { min
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only: source, outsideUrl }: {
+export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only: source, outsideUrl, whole = true }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
   /** The cause's route id (`v3-12`): donor comments show under their donation, and the viewer's own rows can take one. */
@@ -49,6 +58,9 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   /** The cause's contract on Stellar, once funding is over: donors with no row here (a gift made outside the app, or
    *  by an account since deleted) are pointed there instead of to a list that never comes. */
   outsideUrl?: string;
+  /** False while the page comes in (useLowOnPage): only as many donations as a window can hold, so none is missing
+   *  wherever the list begins. */
+  whole?: boolean;
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
@@ -82,12 +94,9 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   const older = donations.length < CAUSE_V2_ACTIVITY_DONATIONS ? [] : [
     ...[...comments.byHash.values()].filter(comment => own.includes(comment.id) && !listed.has(comment.transactionHash)).map(comment => comment.transactionHash),
     ...free.filter(hash => !listed.has(hash)).slice(0, 1)];
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
-    { hour: "2-digit", minute: "2-digit" });
-  // The amount a donation row and its Details sheet lead with; null keeps the XLM display (an XLM viewer, an XLM cause).
-  const dollars = (row: CauseV2ActivityDonation) => asset === "USDC" ? formatUsdcList(row.grossStroops)
-    : dollarsOnly ? row.amountUsd ? `≈ ${usd(row.amountUsd)}` : t("Value unavailable") : null;
-  const days = ready ? causeV2ActivityDays(donations, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
+  const days = useMemo(() => ready ? causeV2ActivityDays(withJustDonated(activity, justDonated).donations.slice(0, whole ? undefined : Math.ceil(window.innerHeight / ROW_PX)),
+    iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [], [ready, whole, activity, justDonated, locale]);
+  const amount = detail && dollars(detail, { asset, dollarsOnly }, t);
 
   return <>
     <div className={styles.feed} data-testid="cause-activity-feed">
@@ -120,28 +129,11 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
       {source === "User" && days.map(({ day, rows }) => <section key={day}>
         <h4 className={styles.caDay}>{day}</h4>
         <div className={styles.caRail}>
-          {rows.map(row => <article key={row.id} className={styles.caItem} data-testid="cause-activity-donation">
-            <span className={styles.caFace} aria-hidden="true">{row.donor && publicAccountPhotoUrl(row.donorPhotoUrl, row.donor.slice(1))
-              ? <AccountAvatar name={row.donor.slice(1)} photoUrl={row.donorPhotoUrl!} size={40} alt="" />
-              : row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
-            <div className={styles.caMain}>
-              <p className={styles.labelSm}>{row.donor ?? t("Anonymous")}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}{time(row.confirmedAt)}</span></p>
-              <p className={`${styles.paraSm} ${styles.tabular}`}>{t("Donated")} <b className={styles.caAmount}>{dollars(row) ?? `${formatXlmDisplay(row.grossStroops)} XLM`}</b>
-                {dollars(row) === null && row.amountUsd && <span className={styles.sub}>{` ≈ ${usd(row.amountUsd)}`}</span>}</p>
-              <p className={styles.caMeta}>
-                <span className={styles.caOk}><RiCheckboxCircleFill size={16} aria-hidden="true" />{t("Confirmed Testnet")}</span>
-                <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => setDetail(row)}>
-                  {t("Details")}<RiArrowRightSLine size={16} aria-hidden="true" /></button>
-              </p>
-              {routeId && <CauseRowComment routeId={routeId} transactionHash={row.transactionHash} comment={comments.byHash.get(row.transactionHash)}
-                mine={comments.standing.own.includes(comments.byHash.get(row.transactionHash)?.id ?? "")} free={comments.standing.free.includes(row.transactionHash)}
-                who={{ handle: row.donor?.slice(1) ?? null, photoUrl: row.donorPhotoUrl, anonymous: !row.donor }} onChange={() => void comments.reload()} />}
-            </div>
-            <PersonLink handle={row.donor} photo={52} top={-2} />
-          </article>)}
+          {rows.map(row => <DonationRow key={row.id} row={row} routeId={routeId} asset={asset} dollarsOnly={dollarsOnly} comment={comments.byHash.get(row.transactionHash)}
+            mine={own.includes(comments.byHash.get(row.transactionHash)?.id ?? "")} free={free.includes(row.transactionHash)} onDetails={setDetail} onChange={comments.reload} />)}
         </div>
       </section>)}
-      {source === "User" && routeId && older.length > 0 && <section data-testid="cause-activity-older-comment">
+      {source === "User" && routeId && whole && older.length > 0 && <section data-testid="cause-activity-older-comment">
         <h4 className={styles.caDay}>{t("Your comment")}</h4>
         {/* Whether those gifts were anonymous is not read here, so no `anonymous`: the sheet says the general rule. */}
         {older.map(hash => <CauseRowComment key={hash} routeId={routeId} transactionHash={hash} comment={comments.byHash.get(hash)} mine
@@ -172,10 +164,10 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={t("Donation")} closeLabel={t("Close")}>
       {detail && <dl className={styles.caRows}>
         <div><dt>{t("From")}</dt><dd>{detail.donor ?? t("Anonymous")}<PersonLink handle={detail.donor} /></dd></div>
-        {dollars(detail) !== null ? <div><dt>{t("Amount")}</dt><dd>{dollars(detail)}</dd></div> : <>
+        {amount !== null ? <div><dt>{t("Amount")}</dt><dd>{amount}</dd></div> : <>
           {detail.amountUsd && <div><dt>{t("Amount")}</dt><dd>{usd(detail.amountUsd)}</dd></div>}
           <div><dt>{t("In XLM")}</dt><dd>{formatXlmDisplay(detail.grossStroops)} XLM</dd></div></>}
-        <div><dt>{t("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
+        <div><dt>{t("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt, locale)}</dd></div>
         <div><dt>{t("Status")}</dt><dd>{t("Confirmed")}</dd></div>
         <div><dt>{t("Network")}</dt><dd>Stellar Testnet</dd></div>
         {/* An Anonymous donation has no receipt link here (Privacy): only a donor shown by @username links to Stellar. */}
@@ -185,3 +177,32 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
     </CauseSheet>
   </>;
 }
+
+/** One donation in the list. Memoized: the comments, then the viewer's own gifts, are read once the page is in, and each
+ *  answer drew all fifty rows again. */
+const DonationRow = memo(function DonationRow({ row, routeId, comment, mine, free, onDetails, onChange, ...money }: Money &
+  Pick<Parameters<typeof CauseRowComment>[0], "comment" | "mine" | "free"> & {
+  row: CauseV2ActivityDonation; routeId?: string; onDetails: (row: CauseV2ActivityDonation) => void; onChange: () => Promise<void>;
+}) {
+  const t = useCauseCopy();
+  const locale = useCauseLocale();
+  const amount = dollars(row, money, t);
+  return <article className={styles.caItem} data-testid="cause-activity-donation">
+    <span className={styles.caFace} aria-hidden="true">{row.donor && publicAccountPhotoUrl(row.donorPhotoUrl, row.donor.slice(1))
+      ? <AccountAvatar name={row.donor.slice(1)} photoUrl={row.donorPhotoUrl!} size={40} alt="" />
+      : row.donor ? row.donor.slice(1, 3).toUpperCase() : <RiUser3Line size={18} />}</span>
+    <div className={styles.caMain}>
+      <p className={styles.labelSm}>{row.donor ?? t("Anonymous")}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}{time(row.confirmedAt, locale)}</span></p>
+      <p className={`${styles.paraSm} ${styles.tabular}`}>{t("Donated")} <b className={styles.caAmount}>{amount ?? `${formatXlmDisplay(row.grossStroops)} XLM`}</b>
+        {amount === null && row.amountUsd && <span className={styles.sub}>{` ≈ ${usd(row.amountUsd)}`}</span>}</p>
+      <p className={styles.caMeta}>
+        <span className={styles.caOk}><RiCheckboxCircleFill size={16} aria-hidden="true" />{t("Confirmed Testnet")}</span>
+        <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => onDetails(row)}>
+          {t("Details")}<RiArrowRightSLine size={16} aria-hidden="true" /></button>
+      </p>
+      {routeId && <CauseRowComment routeId={routeId} transactionHash={row.transactionHash} comment={comment} mine={mine} free={free}
+        who={{ handle: row.donor?.slice(1) ?? null, photoUrl: row.donorPhotoUrl, anonymous: !row.donor }} onChange={() => void onChange()} />}
+    </div>
+    <PersonLink handle={row.donor} photo={52} top={-2} />
+  </article>;
+});

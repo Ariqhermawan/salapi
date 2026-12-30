@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine, RiExpandDiagonalLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
+import { loadCauseScreen } from "@/components/cause/CauseScreens";
 import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { noteLiveGift } from "@/lib/catalog-fresh";
 import { homeCauseHref, homeCauseProgress, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
@@ -19,8 +20,10 @@ import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { forwardFrameEscape, frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
+import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { KEPT_FORM, keepForm, takeKept } from "@/lib/ui/come-back";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
+import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import type { AmountCarried } from "@/lib/ui/useLocalAmount";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
@@ -40,6 +43,10 @@ import styles from "./WebHome.module.css";
 const STEPS: [QuickDonateStep, "Donate" | "Done"][] = [["amount", "Donate"], ["success", "Done"]];
 /** How often the popup reads where its donation frame is (same origin): Donate, Thank you, or out of the flow. */
 const FOLLOW_MS = 250;
+/** The popup stands this long before the cause's own page is fetched behind it, so a look from cause to cause asks for none. */
+const STAY_MS = 600;
+/** The longest the popup waits for the page that takes its place before it goes without it. */
+const HAND_MS = 200;
 /**
  * Quick donate on the web version's Home (owner, 16 Dec 2026: a cause opens in a popup, never the cause's page). The
  * cause and its organizer on the left; on the right the app's own donation flow, Donate → Thank you, in a
@@ -67,17 +74,23 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const [gaveV5, setGaveV5] = useState(false);
   const giftAt = gaveV5 ? `${liveAt}+` : liveAt;
   const [fresh, setFresh] = useState<HomeCause | null>(null);
+  const router = useRouter();
+  const counted = useRef(given.total);
   useEffect(() => {
     if (!giftAt) return;
     noteLiveGift(giftAt);
     const request = new AbortController();
     const read = causeV5RouteId(given.id) ? readWebCauseV5(given.id, giftAt)
       : readPublicHomeCauses(request.signal).then(result => result.causes.find(item => item.id === given.id));
-    read.then(next => { if (next && !request.signal.aborted) setFresh(next); }).catch(() => {});
+    read.then(next => {
+      if (!next || request.signal.aborted) return;
+      setFresh(next);
+      // The page fetched ahead (`ahead`, below) is from before this gift, its Activity too: Next drops it and fetches it again.
+      if (next.total !== counted.current) { counted.current = next.total; router.refresh(); }
+    }).catch(() => {});
     return () => request.abort();
-  }, [giftAt, given.id]);
+  }, [giftAt, given.id, router]);
   const cause = localizeHomeCause(fresh ?? given, locale);
-  const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const donatePath = causeV2DonatePath(cause.id);
@@ -190,6 +203,24 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     shut();
     router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", amount))}`);
   };
+  // The cause's page is one click away: once the popup has stood a moment it is fetched whole, its code too, as the phone's popup
+  // does (components/CausePeek.tsx), so Full page and the title open it at once (Ariq, 29 Dec 2026: Donate showed for a moment,
+  // then a grey frame, 0.8 s in all). Nothing with Data Saver or on a 2G/3G-class connection. Clicked before that, the page's
+  // loading frame draws this cause's title, photo and organizer. What was fetched is up to five minutes old: lib/ui/useNewReads.ts.
+  const [stayed, setStayed] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setStayed(true), STAY_MS); return () => window.clearTimeout(timer); }, []);
+  const ahead = useConnectionAllowsExtras() && stayed;
+  useEffect(() => { if (ahead) loadCauseScreen(cause.id); }, [ahead, cause.id]);
+  const handle = cause.organizer?.handle ?? null;
+  const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
+  // The cause's page, fetched ahead, takes the popup's place in one change (`gone`, in the very render that draws the page):
+  // closed first, the popup left Donate in view for a moment on the way. Should the page be a while yet, it goes without it.
+  const pathname = usePathname();
+  const [from] = useState(pathname);
+  const [handing, setHanding] = useState(false);
+  const late = useRef(0);
+  useEffect(() => () => window.clearTimeout(late.current), []);
+  const gone = handing && pathname !== from;
   // A page link in the popup (its title, Full page, See all comments, View profile) closes the popup first, then opens
   // the page (owner, 16 Dec 2026: the popup stayed on top for a moment while the cause page
   // loaded; 17 Dec: it stayed over the organizer's profile). While a gift is on its way they open nothing, like X and Esc:
@@ -197,10 +228,15 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const openPage = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (locked()) return;
+    if (locked() || leaving.current) return; // a second click while the page is on its way would open it twice
+    keepCauseCard(cause.id, { title: cause.title, cover: cause.coverSrc, organizer: name ?? "", thumbs: (cause.morePhotos?.length ?? 0) + (cause.video ? 1 : 0),
+      shown: story.at === 0 && cause.coverSrc && dialog.current?.querySelector("img")?.currentSrc || undefined });
     leaving.current = true;
-    shut();
-    router.push(event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id));
+    const href = event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id);
+    // After a gift the page is read again, and so is this one: the popup closes as ever.
+    if (ahead && !gave.current && href === homeCauseHref(cause.id) && href !== pathname) { setHanding(true); late.current = window.setTimeout(shut, HAND_MS); }
+    else shut();
+    router.push(href);
   };
   // Any other way the page changes (Back, a link a later change adds) closes it too.
   useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
@@ -232,11 +268,10 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     setTipAsk(null);
   };
 
-  const handle = cause.organizer?.handle ?? null;
-  const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
   const at = STEPS.findIndex(([id]) => id === step);
+  if (gone) return null;
 
-  return <><dialog ref={dialog} className={styles.quick} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
+  return <><dialog ref={dialog} className={styles.quick} style={{ viewTransitionName: "sl-quick" }} inert={handing} aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })}
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
     {...ownClicks} onClick={event => { if (event.target === dialog.current && !locked()) shut(); }} data-testid="web-quick-donate">
     <div className={styles.quickBox}>
@@ -260,7 +295,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
           <span className={styles.quickActions}>
             <button ref={readButton} type="button" className={styles.ghost} onClick={() => turn("story")} data-testid="web-quick-read-story">
               <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read full story")}</button>
-            <Link href={homeCauseHref(cause.id)} className={styles.quickFull} onClick={openPage} data-testid="web-quick-full-page">
+            <Link href={homeCauseHref(cause.id)} className={styles.quickFull} prefetch={ahead} onClick={openPage} data-testid="web-quick-full-page">
               <RiExpandDiagonalLine size={18} aria-hidden="true" />{webCausesCopy(locale, "Full page")}</Link>
           </span>
         </div>

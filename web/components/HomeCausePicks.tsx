@@ -36,7 +36,7 @@ import SwipeStrip from "@/components/ui/SwipeStrip";
 import CauseCollage from "@/components/ui/CauseCollage";
 import MediaImg from "@/components/ui/MediaImg";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
-import MoneyFlow from "@/components/ui/MoneyFlow";
+import CardMoney from "@/components/ui/CardMoney";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { validateMarketPrices } from "@/lib/market-prices";
@@ -48,6 +48,7 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { donateTabWord, homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
+import { noWait } from "@/lib/ui/no-wait";
 import styles from "./HomeCausePicks.module.css";
 
 /** Each pick's word and icon, here and on Donate's tabs. */
@@ -155,7 +156,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
             organizer={organizer ? named(organizer) : null}
             photoUrl={organizer ? photos.get(organizer.wallet) ?? null : null} place={organizer?.place}
             tag={<><Icon size={14} aria-hidden="true" />{copy(label)}</>} note={daysLeftText(locale, causeDaysLeft(cause.fundingDeadline, now))}
-            raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} goalMet={causeGoalMetStillOpen(cause)} />
+            raised={raised === null ? null : <CardMoney value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} goalMet={causeGoalMetStillOpen(cause)} />
         </button></li>;
       })}
     </SwipeStrip> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}
@@ -267,7 +268,7 @@ export function CategoryArt({ name, size = 32, full = false }: { name: string; s
   const thumb = !full && size <= 32;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} srcSet={thumb ? `${src.replace(/\.png$/, "-96.png")} 96w, ${src} 192w` : undefined}
-    sizes={thumb ? `${size}px` : undefined} alt="" width={size} height={size} />;
+    sizes={thumb ? `${size}px` : undefined} onLoad={noWait} alt="" width={size} height={size} />;
 }
 
 export function CategoryPicker({ categories, value, onChange, copy, look = "pill" }: {

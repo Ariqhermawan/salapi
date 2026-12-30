@@ -8,6 +8,7 @@ import { causePartnerHost, type CausePartner } from "@/lib/cause-partner";
 import { useCauseCopy } from "./useCauseCopy";
 import cause from "./CauseSource.module.css";
 import aid from "@/components/vault/AidGroupScreen.module.css";
+import { noWait } from "@/lib/ui/no-wait";
 import styles from "./CausePartner.module.css";
 
 type AidGroupPartner = CausePartner & { cause: string };
@@ -60,7 +61,7 @@ function PartnerAidGroupScreen({ partner, onBack }: { partner: AidGroupPartner; 
 function PartnerLogo({ partner, size, className }: { partner: CausePartner; size: number; className?: string }) {
   // The logo Salapi re-encoded when the organizer picked it; without one, the name's first letter.
   // eslint-disable-next-line @next/next/no-img-element -- a 256 px logo from the cause media bucket, drawn as is
-  if (partner.logo) return <img className={className} src={partner.logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+  if (partner.logo) return <img className={className} src={partner.logo} onLoad={noWait} alt="" width={size} height={size} style={{ width: size, height: size }} />;
   return <b className={className} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">{partner.name.slice(0, 1).toUpperCase()}</b>;
 }
 

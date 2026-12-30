@@ -87,3 +87,37 @@ for (const [age, seconds, raised] of [["a minute ago", 60, "40%"], ["just now", 
     expect(reads > 0).toBe(seconds > 0);
   });
 }
+
+// 30 Dec 2026: the donations are most of a cause's page and begin under its first window, and the tap waited for all of them.
+for (const [height, first] of [[568, 0], [1700, 3]] as const) {
+  test(`Full page comes in ${first ? "with the donations its window shows" : "before the donations under its window"}, and has them all when it is come back to (${height} px)`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height });
+    await page.context().addCookies([{ name: "salapi_e2e_activity", value: "1", url: baseURL! }]);
+    await popupWithPages(page, baseURL!, false);
+    /** What the page has at the moment it stands there, before anything more is drawn. */
+    const arrives = async (go: () => Promise<unknown>) => {
+      await page.evaluate(() => {
+        const seen = window as unknown as { arrival?: { rows: number; tabs: number } }; seen.arrival = undefined;
+        const watch = new MutationObserver(() => {
+          const detail = document.querySelector('[data-testid="cause-v2-detail"]'), tabs = detail?.querySelector('[role="tablist"]');
+          if (!tabs) return;
+          watch.disconnect();
+          seen.arrival = { rows: detail!.querySelectorAll('[data-testid="cause-activity-donation"]').length, tabs: tabs.getBoundingClientRect().top - detail!.getBoundingClientRect().top };
+        });
+        watch.observe(document.body, { subtree: true, childList: true });
+      });
+      await go();
+      await page.waitForFunction(() => (window as unknown as { arrival?: object }).arrival);
+      return page.evaluate(() => (window as unknown as { arrival: { rows: number; tabs: number } }).arrival);
+    };
+    const detail = page.getByTestId("cause-v2-detail"), rows = detail.getByTestId("cause-activity-donation");
+    const arrival = await arrives(() => page.getByTestId("cause-peek").getByRole("link", { name: "Full page", exact: true }).click());
+    expect(arrival.rows).toBe(first);
+    expect(arrival.tabs < height, "what the window shows is there from the start").toBe(first > 0);
+    await expect(rows).toHaveCount(3);
+    expect(await detail.evaluate(page => page.querySelector('[role="tablist"]')!.getBoundingClientRect().top - page.getBoundingClientRect().top), "nothing over them moved").toBeCloseTo(arrival.tabs, 0);
+    await detail.locator('a[href="/organizer/harness_org"]').first().click();
+    await expect(detail).toHaveCount(0);
+    expect((await arrives(() => page.goBack())).rows, "the reader's place needs the height").toBe(3);
+  });
+}

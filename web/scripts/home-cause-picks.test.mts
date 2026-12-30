@@ -35,9 +35,10 @@ function render(causes: HomeCause[], { locale = "en", search = "", loading = fal
     } },
     "@/components/I18nProvider": { useT: () => ({ locale }) },
     "@/components/welcome/WelcomeProvider": { useWelcome: () => ({ open: welcome }) },
-    // The figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
-    "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value, MONEY_SLOT: "{money}",
-      MoneyLine: ({ line, value }: { line: string; value: string }) => line.replace("{money}", value) },
+    // The figure rolls through CardMoney and MoneyFlow (@number-flow/react); here it is its plain text.
+    "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value, MONEY_SLOT: "{money}" },
+    "@/components/ui/CardMoney": { default: ({ value }: { value: string }) => value,
+      CardMoneyLine: ({ line, value }: { line: string; value: string }) => line.replace("{money}", value) },
     // The organizer's photo, or their initials (components/AccountAvatar.tsx); the photos read once the picks are drawn.
     "@/components/AccountAvatar": { default: ({ name: who, photoUrl, size }: { name: string; photoUrl: string | null; size: number }) =>
       React.createElement("span", { "data-account-avatar": "", "data-name": who, "data-photo": photoUrl ?? "", "data-size": size }) },

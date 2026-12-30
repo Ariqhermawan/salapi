@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 266,
+    date: "2026-12-30",
+    items: {
+      en: ["On a computer, going back to Home or Donate shows the page at once, with no empty moment first.", "On a computer, Full page opens straight from a cause’s popup, with no grey screen in between.", "On a phone, a cause’s full page, Home and Donate open sooner after your tap."],
+      tl: ["Sa computer, lumalabas agad ang page kapag bumalik ka sa Home o Donate, wala nang sandaling blangko.", "Sa computer, diretso nang bumubukas ang Buong page mula sa popup ng fundraiser, wala nang gray na screen sa pagitan.", "Sa phone, mas mabilis nang bumukas ang buong page ng fundraiser, ang Home at ang Donate pagka-tap mo."],
+      id: ["Di komputer, kembali ke Beranda atau Donasi kini langsung menampilkan halamannya, tanpa sempat kosong.", "Di komputer, Halaman lengkap kini terbuka langsung dari popup galang dana, tanpa layar abu-abu di antaranya.", "Di HP, halaman lengkap galang dana, Beranda, dan Donasi kini terbuka lebih cepat setelah kamu ketuk."],
+      vi: ["Trên máy tính, quay lại Trang chủ hoặc Quyên góp giờ hiện trang ngay, không còn khoảnh khắc trống.", "Trên máy tính, Trang đầy đủ giờ mở thẳng từ cửa sổ của mục đích, không còn màn hình xám ở giữa.", "Trên điện thoại, trang đầy đủ của mục đích, Trang chủ và Quyên góp mở nhanh hơn sau khi bạn chạm."],
+    },
+  },
+  {
     id: 265,
     date: "2026-12-28",
     items: {

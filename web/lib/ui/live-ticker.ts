@@ -59,15 +59,16 @@ export function liveTickerPosition(items: readonly { key: string; left: number }
 
 /** Places a measured strip: moves its slide to where the kept clock says it is now, and keeps the new clock. `seconds`
  *  is the measured loop time; the first pass's donations carry `data-live-key`, in order. With motion reduced there is
- *  no slide, so nothing moves. */
-export function placeLiveTicker(track: HTMLElement, seconds: number, now = performance.now()): void {
+ *  no slide, so nothing moves. Returns how many px of the first pass are still to come from the window's left edge. */
+export function placeLiveTicker(track: HTMLElement, seconds: number, now = performance.now()): number | null {
   const slide = typeof track.getAnimations === "function" ? track.getAnimations()[0] : undefined;
   const pass = track.scrollWidth / 2;
-  if (!slide || !(pass > 0) || !(seconds > 0)) return;
+  if (!slide || !(pass > 0) || !(seconds > 0)) return null;
   const items = [...track.querySelectorAll<HTMLElement>("[data-live-key]")];
   const origin = items[0]?.offsetLeft ?? 0;
   const placed = liveTickerPosition(items.map(item => ({ key: item.dataset.liveKey ?? "", left: item.offsetLeft - origin })),
     pass, pass / seconds, clock, now);
   clock = placed.clock;
   slide.currentTime = placed.position / (pass / seconds) * 1000;
+  return pass - placed.position;
 }

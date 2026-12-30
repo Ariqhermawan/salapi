@@ -6,7 +6,7 @@
 // speaks of refunds only once they are open (RefundCard.tsx).
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowRightSLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiMoreFill, RiPlayFill, RiSettings3Line, RiShareLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
@@ -15,6 +15,7 @@ import CauseBudget from "@/components/cause/CauseBudget";
 import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
+import { useLowOnPage } from "@/components/cause/useLowOnPage";
 import CausePartnerCard from "@/components/cause/CausePartner";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
@@ -74,6 +75,7 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
   const moved = view.withdrawnUnits !== "0";
   const [tab, setTab] = useState<(typeof TABS)[number]>(search?.get("tab") !== "activity" && moved || search?.get("tab") === "proof" ? "Proof" : "Activity");
   const tabsRef = useRef<HTMLDivElement>(null);
+  const drawn = useLowOnPage(tabsRef, { beside: web });
   const [refreshing, startRefresh] = useTransition();
   const [options, setOptions] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -210,7 +212,7 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
     {!web && <CauseDonorComments routeId={routeId} preview={3} className={`${styles.card} ${styles.mt3} ${styles.comments}`}
       onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
-  const gifts = causeV5Activity(view);
+  const gifts = useMemo(() => causeV5Activity(view), [view]);
 
   return <>
     <main className={styles.screen} data-testid="cause-v5-detail" data-web-wide={web || undefined} data-web-cause={web || undefined}>
@@ -268,8 +270,8 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
         <WebColumn className={styles.webFeed}>
           <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
             {TABS.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}</div>
-          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" causeId={routeId} routeId={routeId}
-            refreshing={refreshing} onRefresh={() => startRefresh(() => router.refresh())} />}
+          {tab === "Proof" ? <MoneyWent view={view} /> : drawn !== "none" && <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" causeId={routeId} routeId={routeId}
+            refreshing={refreshing} onRefresh={() => startRefresh(() => router.refresh())} whole={drawn === "all"} />}
         </WebColumn>
         {!web && moved && storyBlock}
       </WebColumn>

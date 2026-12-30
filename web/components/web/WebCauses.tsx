@@ -127,7 +127,8 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   // not the window: at once with the new view, then on every frame for HOLD_TOP_MS, until the glide of a scroll made
   // before the click is over. A new wheel, key or pointer input lets go of it at once.
   const [chosen, setChosen] = useState(0);
-  const choose = (next: string) => { setPicked(next); setChosen(times => times + 1); };
+  const [turned, setTurned] = useState(false);
+  const choose = (next: string) => { if (next !== view) setTurned(true); setPicked(next); setChosen(times => times + 1); };
   useLayoutEffect(() => {
     const main = chosen ? viewRef.current?.closest(".sl-main") : null;
     if (!main) return;
@@ -261,7 +262,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
       <span className="sr-only">{causesCopy(locale, "Loading Testnet causes…")}</span>
       <i className={`${styles.skelHead} sl-skel`} aria-hidden="true" /><i className={`${styles.skelCard} sl-skel`} aria-hidden="true" />
     </div>
-    : <div key={view} className={styles.view}>{view === ALL ? allView : categoryView(view)}</div>;
+    : <div key={view} className={styles.view} data-turned={turned || undefined}>{view === ALL ? allView : categoryView(view)}</div>;
 
   const total = partial ? null : raisedSum(causes);
   // A landing figure still on its way keeps its cell shimmering, so the panel's cells never slide when it comes (they did
