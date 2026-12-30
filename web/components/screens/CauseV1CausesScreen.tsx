@@ -445,8 +445,9 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   /** Under the web version's Home (WebHomeDonate): the computer's layout alone. */
   under?: boolean }) {
   const web = useWebView();
-  // The code of the page a tap opens, once the list has settled, so the first cause opened waits for its record only.
-  useEffect(() => connectionAllowsExtras() ? whenScreenSettled(() => { loadCauseScreen("v3-"); loadCauseScreen("v5-"); }) : undefined, []);
+  // The code of the page a tap opens, once the list has settled, so the first cause opened waits for its record only. Not
+  // under Home: a cause opens its popup there, which asks for that code itself (115 KB for every visit to Home otherwise).
+  useEffect(() => !under && connectionAllowsExtras() ? whenScreenSettled(() => { loadCauseScreen("v3-"); loadCauseScreen("v5-"); }) : undefined, [under]);
   // The newer of this tab's kept copy and the page's own list; the read below replaces either.
   const [kept] = useState(() => {
     const copy = keptBrowseCopy(initialSavedOnly);
@@ -555,6 +556,14 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [attempt, refresh, kept]);
+  // Under Home a failed read draws nothing, so no Retry either: the reader's next scroll asks again.
+  useEffect(() => {
+    const main = under && error ? document.getElementById("app-content") : null;
+    if (!main) return;
+    const again = () => { setError(null); setAttempt(value => value + 1); };
+    main.addEventListener("scrollend", again, { once: true });
+    return () => main.removeEventListener("scrollend", again);
+  }, [under, error]);
   // Owner (13 Dec 2026): figures are live, as on the landing. A confirmed gift anywhere reads the list again past the warm
   // copies; the cards keep what they show until it answers (a failed read keeps them), and raised totals roll.
   const giftAt = useLiveGiftAt("causes-live");

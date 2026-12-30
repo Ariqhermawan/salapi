@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { DISASTER_SHOWCASES } from "../lib/disaster-showcase";
 import { awake, untilSettled } from "./helpers";
 
 // Owner, 30 Dec 2026: on a computer Home runs on into Donate in the same scroll ("seolah-olah seperti nyambung"). It comes
@@ -10,10 +11,11 @@ test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 90
 test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The web version harness runs only on development and CI servers");
   await page.context().addCookies([["salapi_view", "web"], ["salapi_welcome", "1"], ["salapi_e2e_phase", "default"], ["salapi_locale", "en"]].map(([name, value]) => ({ name, value, url: baseURL! })));
-  // The harness lists one cause; here it stands beside seven others like it, in two categories.
+  // The harness lists one cause; here it stands beside seven others like it, in two categories, read just now (of an old list
+  // Home and Donate share the one fresh read, lib/catalog-fresh.ts).
   await page.route(/\/api\/public\/cause-campaign-v3\/catalog/, async route => {
     const response = await route.fetch(), json = await response.json(), own = json.page?.causes?.[0];
-    if (own) json.page.causes = [own, ...Array.from({ length: 7 }, (_, index) => ({ ...own, id: String(90101 + index), title: `Another cause ${index + 1}`, category: index ? "Education" : "Family" }))];
+    if (own) Object.assign(json.page, { now: String(Math.floor(Date.now() / 1000)), causes: [own, ...Array.from({ length: 7 }, (_, index) => ({ ...own, id: String(90101 + index), title: `Another cause ${index + 1}`, category: index ? "Education" : "Family" }))] });
     await route.fulfill({ response, json });
   });
 });
@@ -128,6 +130,98 @@ test("the menu, the rail and Back keep to Home and Donate's own tops, and Donate
   await tab(page, "Donate").click();
   await expect(page).toHaveURL(/\/causes$/);
   await expect(page.getByRole("heading", { name: "Donate", exact: true, level: 1 })).toBeVisible();
+});
+
+test("a tap on the menu ends the wait for a reload's place, so Donate coming later leaves the reader where they are", async ({ page }) => {
+  await intoDonate(page, 700);
+  let answer = () => {};
+  const list = new Promise<void>(resolve => { answer = resolve; });
+  await page.route(/cause-campaign-v3\/catalog/, async route => { await list; await route.fallback(); });
+  await page.reload({ waitUntil: "commit" });
+  await awake(tab(page, "Home"));
+  await expect(donate(page)).toHaveCount(0);
+  await tab(page, "Home").click();
+  answer();
+  await expect(donate(page)).toBeAttached({ timeout: 30_000 });
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  expect((await place(page)).at).toBe(0);
+});
+
+// The same fire photo stood on both sides of the seam, in one window: a second page starting over.
+test("the disaster on Home's last card is not Donate's first chapter: its category comes last, in the rail too", async ({ page }) => {
+  const haze = DISASTER_SHOWCASES.find(item => item.routeId === "v4-2")!;
+  await page.route(/cause-campaign-v4\/catalog/, async route => {
+    const response = await route.fetch({ url: route.request().url().replace("-v4/", "-v3/") }), json = await response.json(), [own] = json.page.causes;
+    json.page.causes = [{ ...own, id: "2", title: haze.chainTitle, category: "Disaster relief", createdAt: String(Number(own.createdAt) + 60) }];
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/app");
+  const news = page.getByTestId("web-home-news").getByRole("heading");
+  await expect(news).toBeVisible({ timeout: 30_000 });
+  await expect(donate(page)).toBeAttached({ timeout: 30_000 });
+  const chapters = donate(page).locator("section[aria-labelledby^=web-causes-]");
+  await expect(chapters.first().locator("h3").first()).toBeAttached();
+  await expect(chapters.first().locator("h3", { hasText: (await news.textContent())! })).toHaveCount(0);
+  await expect(chapters.last().getByRole("heading", { level: 2 })).toHaveText("Disaster relief");
+  await expect(donate(page).getByRole("navigation", { name: "Browse" }).getByRole("button").last()).toHaveText(/^Disaster relief/);
+});
+
+test("Donate's list cannot be read: Home ends as it always did, and the next scroll asks again", async ({ page }) => {
+  let closed = false;
+  await page.route(/cause-campaign-v\d\/catalog/, route => closed ? route.abort() : route.fallback());
+  const settled = untilSettled(page);
+  await page.goto("/app");
+  await expect(page.getByTestId("web-week-row").first()).toBeVisible({ timeout: 30_000 });
+  closed = true; // Home has its list; what is read from here on is Donate's
+  await settled(page, 3_000);
+  await expect(donate(page)).toHaveCount(0);
+  closed = false;
+  await scrollTo(page, 200);
+  await expect(donate(page)).toBeAttached();
+});
+
+test("no list can be read: Home says so once, and its Retry brings Donate too", async ({ page }) => {
+  let closed = true;
+  await page.route(/cause-campaign-v\d\/catalog/, route => closed ? route.abort() : route.fallback());
+  const settled = untilSettled(page), retry = page.getByRole("button", { name: "Retry" });
+  await page.goto("/app");
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await scrollTo(page, 100_000);
+  await settled(page, 3_000);
+  await expect(donate(page)).toHaveCount(0);
+  await expect(retry).toHaveCount(1);
+  closed = false;
+  await retry.click();
+  await expect(donate(page)).toBeAttached({ timeout: 15_000 });
+});
+
+test("Tab goes from the LIVE strip on through Home to Donate, never back up", async ({ page }) => {
+  await page.route(/cause-campaign-v3\/recent-donations/, route => route.fulfill({ json: { ok: true, page: { deployment: "v3", now: String(Math.floor(Date.now() / 1000)), causes: [{ id: "90001", recentDonors: [
+    { id: "1".repeat(64), amountStroops: "50000000", createdAt: String(Math.floor(Date.now() / 1000) - 3_000), display: { kind: "public_handle", handle: "maya" } }] }] } } }));
+  await page.goto("/app");
+  await expect(donate(page)).toBeAttached({ timeout: 30_000 });
+  const start = page.getByRole("region", { name: "Need help for something near you?" }).getByRole("link");
+  const at = () => page.evaluate(() => { const on = document.activeElement!; return on.closest("[data-live-ticker]") ? "strip" : on.closest("[data-home-donate]") ? "Donate" : "Home"; });
+  await expect(page.locator("[data-live-ticker] a").first()).toBeAttached();
+  await start.focus();
+  await page.keyboard.press("Tab");
+  expect(await at()).toBe("Donate");
+  await page.locator("[data-live-ticker] a:not([tabindex='-1'])").last().focus();
+  await page.keyboard.press("Tab");
+  expect(await at()).toBe("Home");
+});
+
+test("a window made narrow and wide again keeps what was searched for, and the narrow one's menu stands on Home", async ({ page }) => {
+  await intoDonate(page, 0);
+  const search = donate(page).getByRole("searchbox");
+  await search.fill("Another cause 3");
+  await expect(donate(page).locator("article")).toHaveCount(1);
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(donate(page)).toBeHidden();
+  await expect(lit(page)).toHaveText("Home");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(search).toHaveValue("Another cause 3");
+  await expect(donate(page).locator("article")).toHaveCount(1);
 });
 
 test("a window too narrow for the web version, and so the phone's Home, has no Donate under it", async ({ page }) => {

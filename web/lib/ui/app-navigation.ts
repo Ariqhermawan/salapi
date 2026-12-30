@@ -358,8 +358,9 @@ export function createAppNavigationTracker(win: Window) {
      *  `path`: asked while the screen of that path is first drawn. One a tap opens is drawn before the address is its own,
      *  and it is a return only where the tab bar brings it back to a place further down. */
     isReturn(path?: string) { return path && path !== win.location.pathname ? tab === path && (places.get(path) ?? 0) > 0 : returned; },
-    /** Where the reader left this screen, when Back, Forward, a reload or the tab bar brought them back to it; 0 on a new one. */
-    returnPlace() { return returned ? active?.scroll ?? 0 : 0; },
+    /** Where the reader left the screen of `path`, when Back, Forward, a reload or the tab bar brought them back to it; 0 on a
+     *  new one, and while that screen is on its way out (this then holds the next one's place). */
+    returnPlace(path: string) { return returned && active?.pathname === path ? active.scroll : 0; },
     entrySnapshot() { return active ? `${active.id}:${revision}` : ""; },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     viewSnapshot(key: string) { return VIEW_KEYS.has(key) ? trusted()?.views[key] ?? "" : ""; },
@@ -384,7 +385,7 @@ export function openTab(path: string, push: () => void, keep?: boolean) { const 
 export function replaceAppView(url: string) { if (clientTracker()) clientTracker()!.replaceView(url); else window.history.replaceState(null, "", url); }
 export function commitAppNavigation(pathname: string, query: string) { return clientTracker()?.commit(pathname, query) ?? null; }
 export function isReturnNavigation(path?: string) { return clientTracker()?.isReturn(path) ?? false; }
-export function returnPlace() { return clientTracker()?.returnPlace() ?? 0; }
+export function returnPlace(path: string) { return clientTracker()?.returnPlace(path) ?? 0; }
 export function getNavigationEntrySnapshot() { return clientTracker()?.entrySnapshot() ?? ""; }
 export function getNavigationViewStateSnapshot(key: string) { return clientTracker()?.viewSnapshot(key) ?? ""; }
 export function subscribeNavigationViewState(listener: () => void) { return clientTracker()?.subscribe(listener) ?? (() => {}); }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { RiAddLine, RiApps2Line, RiArrowRightSLine, RiHeart3Line, RiSearchLine } from "@remixicon/react";
@@ -11,6 +11,7 @@ import { useHeldCauses } from "@/components/web/WebCauseLinks";
 import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, warmCausePhoto, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
 import { ALL, browseCategories, browseCauseRows, categorySlug, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
   webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
+import { DISASTER_SHOWCASES } from "@/lib/disaster-showcase";
 import type { ForYouPick } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { donateTabWord } from "@/lib/i18n/revamp-home";
@@ -28,6 +29,8 @@ const FOR_YOU_TONE = "#335cff";
 const REVEAL_STEP_MS = 70;
 /** A view's cards whose first photo loads as soon as it is chosen; the ones after them as they near the window. */
 const EAGER_CARDS = 12;
+/** The disaster of today: Home's last cause, on a card of its own (WebHome `news`). */
+const inTheNews = (cause: PrototypeCause) => DISASTER_SHOWCASES.some(item => !item.past && item.routeId === cause.id);
 /** The pointer (or keyboard focus) stays this long on a Browse row before its photos start: passing over it loads nothing. */
 const REST_MS = 80;
 /** A view chosen is held at its top this long: a wheel notch's or Page Down's own scroll glides on for up to 0.24 s (measured), whatever is set meanwhile. */
@@ -65,13 +68,17 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   useHeldCauses(useMemo(() => causes.flatMap(cause => cause.peek?.cause ?? []), [causes]));
   const searching = query.trim() !== "";
   const shown = searching ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
-  const rows = browseCauseRows(shown, browseCategories(shown));
+  // Under Home what holds the disaster of today comes last: Home ends on that cause, and its photo again right after it
+  // read as a page starting over.
+  const newsLast = <T,>(list: T[], holds: (item: T) => boolean) => under ? [...list].sort((a, b) => Number(holds(a)) - Number(holds(b))) : list;
+  const inOrder = (list: ReturnType<typeof browseCauseRows>) => newsLast(list, row => row.causes.some(inTheNews));
+  const rows = inOrder(browseCauseRows(shown, browseCategories(shown)));
   const forYouRows = (forYou ?? []).flatMap(pick => {
     const cause = causes.find(item => item.id === pick.id);
     return cause ? [{ cause, reason: pick.reason }] : [];
   });
   // The rail lists them in the page's own order (browseCauseRows: a category with only finished causes last).
-  const categories = browseCauseRows(causes, browseCategories(causes)).map(row => row.category);
+  const categories = inOrder(browseCauseRows(causes, browseCategories(causes))).map(row => row.category);
   const picked = pick ?? categories.find(name => categorySlug(name) === category) ?? ALL;
   const { slots, trending, almost } = webCauseHighlights(causes);
   const kinds: string[] = slots.map(slot => slot.kind);
@@ -89,10 +96,28 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   // A short list gives no count, as it gives no total.
   const count = (n: number) => partial ? null : webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
 
+  // While the catalog loads (about a second and a half on Production, 17 Dec 2026), the page keeps its shape: the numbers
+  // panel, the rail and the Highlights card shimmer where they will stand, so nothing jumps when they come (they pushed
+  // the columns 135 px down). A signed-in donor's For you picks are waited for too, at most FOR_YOU_WAIT_MS once the
+  // causes are in (lib/donate-catalog.ts webCausesWaiting).
+  const [forYouWaitedOut, setForYouWaitedOut] = useState(false);
+  const picksLoading = forYou === null && causes.length > 0 && !forYouWaitedOut;
+  useEffect(() => {
+    if (!picksLoading) return;
+    const timer = window.setTimeout(() => setForYouWaitedOut(true), FOR_YOU_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [picksLoading]);
+  const waiting = webCausesWaiting({ loading, causes: causes.length, error, forYou, waitedOut: forYouWaitedOut });
+  // Under Home it comes whole, never as a grey frame the reader catches up with, and not at all without causes (Home has
+  // said so). A transition: its cards are made between frames, not in one go while the reader scrolls. Once there it stays.
+  const whole = !waiting && causes.length > 0;
+  const [stands, setStands] = useState(!under || whole);
+  useEffect(() => { if (whole) startTransition(() => setStands(true)); }, [whole]);
+
   // The rail's knob slides to the view picked (Galeri v2.6), measured from the button it sits under.
   const railRef = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState<CSSProperties | undefined>(undefined);
-  const railKey = `${view} ${forYouRows.length} ${kinds.join("|")} ${categories.join("|")}`;
+  const railKey = `${stands} ${view} ${forYouRows.length} ${kinds.join("|")} ${categories.join("|")}`;
   useLayoutEffect(() => {
     const rail = railRef.current;
     if (!rail) return;
@@ -189,7 +214,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
         head={<><Badge kind={lead.kind} /><span className={styles.sub}>{webCausesCopy(locale, SUBS[lead.kind])}</span></>} />
     </section>}
     {rows.length || (!searching && (forYouRows.length || !under && kindChapters.length)) ? <div className={styles.chapters}>
-      {!searching && forYouRows.length > 0 && chapter(FOR_YOU, causesCopy(locale, "For you"), <RiHeart3Line aria-hidden="true" />, forYouRows, null)}
+      {!searching && forYouRows.length > 0 && chapter(FOR_YOU, causesCopy(locale, "For you"), <RiHeart3Line aria-hidden="true" />, newsLast(forYouRows, ({ cause }) => inTheNews(cause)), null)}
       {/* The same chapter and cards as For you (owner, 17 Dec 2026): Closest to goal says what each cause still needs where
           For you gives its reason; New has no line, its cards already say when they started. */}
       {!searching && !under && kindChapters.map(({ kind, causes: list }) => {
@@ -245,21 +270,6 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     </>;
   };
 
-  // While the catalog loads (about a second and a half on Production, 17 Dec 2026), the page keeps its shape: the numbers
-  // panel, the rail and the Highlights card shimmer where they will stand, so nothing jumps when they come (they pushed
-  // the columns 135 px down). A signed-in donor's For you picks are waited for too, at most FOR_YOU_WAIT_MS once the
-  // causes are in (lib/donate-catalog.ts webCausesWaiting).
-  const [forYouWaitedOut, setForYouWaitedOut] = useState(false);
-  const picksLoading = forYou === null && causes.length > 0 && !forYouWaitedOut;
-  useEffect(() => {
-    if (!picksLoading) return;
-    const timer = window.setTimeout(() => setForYouWaitedOut(true), FOR_YOU_WAIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [picksLoading]);
-  const waiting = webCausesWaiting({ loading, causes: causes.length, error, forYou, waitedOut: forYouWaitedOut });
-  // Under Home it comes whole, never as a grey frame the reader catches up with. Once there it stays, a retry included.
-  const [stands, setStands] = useState(!under);
-  if (!stands && !waiting) setStands(true);
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>

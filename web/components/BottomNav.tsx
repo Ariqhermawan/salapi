@@ -82,8 +82,8 @@ export default function BottomNav() {
     const onScroll = () => {
       setSlim(main.scrollTop > 18);
       if (path !== "/app") return;
-      const donate = main.querySelector<HTMLElement>("[data-home-donate]");
-      setInDonate(!!donate && donate.getBoundingClientRect().top < main.clientHeight * .4);
+      const donate = main.querySelector("[data-home-donate]")?.getBoundingClientRect();
+      setInDonate(!!donate?.height && donate.top < main.clientHeight * .4); // no height: hidden, the window is narrow
     };
     onScroll();
     main.addEventListener("scroll", onScroll, { passive: true });

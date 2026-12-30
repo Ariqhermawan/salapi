@@ -622,6 +622,19 @@ test("actual AppScrollReset tops new routes but restores POP scroll once content
   component.unmount();
 });
 
+test("a screen's kept place is its own: none while Back is already on its way to another page", () => {
+  const context = fakeWindow("/causes"), tracker = context.tracker(), stop = tracker.start(); commit(context, tracker);
+  context.document.scroll(5000);
+  navigate(context, tracker, "/app"); context.document.scroll(300);
+  assert.equal(tracker.returnPlace("/app"), 0, "opened, not returned to");
+  context.win.history.go(-1);
+  assert.equal(tracker.returnPlace("/app"), 0, "Home is still drawn, but the place is Donate's");
+  assert.equal(tracker.returnPlace("/causes"), 5000);
+  context.win.history.go(1);
+  assert.equal(tracker.returnPlace("/app"), 300);
+  stop();
+});
+
 // 30 Dec 2026: on a load the tracker starts in this component's own first effect, which draws it again at once; that ended the
 // wait for a saved place further down than what the page first shows (a reload in Donate, under the web Home).
 test("actual AppScrollReset keeps waiting for a reload's place when it is drawn again", () => {
@@ -667,7 +680,8 @@ test("actual AppScrollReset stops waiting restoration on wheel/touch/key/pointer
     const component = scrollComponent(); component.render(); component.render(); component.document.scroll(850);
     component.win.history.pushState(NEXT_STATE, "", "/circles"); component.render();
     component.win.history.go(-1); component.document.main.scrollHeight = 800; component.render();
-    if (input === "unmount") component.unmount(); else component.document.main.dispatchEvent(new Event(input));
+    // On the window: the menu stands outside the page (30 Dec 2026: a tap on Home there, then Donate came and threw the reader down).
+    if (input === "unmount") component.unmount(); else component.win.dispatchEvent(new Event(input));
     const calls = component.document.main.positions.length;
     component.grow(2000);
     assert.equal(component.document.main.positions.length, calls, input);
