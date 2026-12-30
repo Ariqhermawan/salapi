@@ -295,7 +295,7 @@ export function writeCached(owner: string | null, key: string, value: unknown,
  * answer is stored only when `keep` accepts it and nothing invalidated the key meanwhile.
  *
  * Activity's list, while there is none to show, is shared and kept although refreshMoneyReads overtook it: its rows stay
- * true, the screen follows the wallet from its newest one, and the next read is fresh all the same. The live balance's
+ * true, and once it is kept the screens showing it read again, fresh, with those rows on screen. The live balance's
  * first look threw the list on its way to Activity away, so a tap waited for all of it again (30 Dec 2026).
  */
 export function revalidateCached<T>(owner: string, key: string, read: (fresh: boolean) => Promise<T>,
@@ -308,7 +308,11 @@ export function revalidateCached<T>(owner: string, key: string, read: (fresh: bo
   const fresh = freshKeys.delete(key);
   const since = Date.now();
   const promise = read(fresh).then(value => {
-    if ((generationOf(key) === generation || overtaken(dropped)) && keep(value)) writeCached(owner, key, value, { ...options, since });
+    const current = generationOf(key) === generation;
+    if ((current || overtaken(dropped)) && keep(value)) {
+      writeCached(owner, key, value, { ...options, since });
+      if (!current) tellScreens([key]);
+    }
     return value;
   });
   const record = { promise, generation, dropped };
@@ -336,11 +340,15 @@ function dropHere(match: (key: string) => boolean, dropped = new Set<string>()) 
   return dropped;
 }
 
+/** The screens of this page that show one of these keys read it again. */
+function tellScreens(keys: Iterable<string>) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...keys] }));
+}
+
 /** Drop the matching entries for every account, and make their next read fresh. Mounted screens hear the event. */
 export function invalidateCached(match: (key: string) => boolean) {
   const dropped = dropHere(match, unstore(match));
-  if (dropped.size && typeof window !== "undefined")
-    window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...dropped] }));
+  if (dropped.size) tellScreens(dropped);
 }
 
 /** After any money write (send, donate, withdraw, top-up, tip, contribute): balances and movements read again, here
@@ -377,7 +385,7 @@ export function refreshMoneyReads(also: readonly string[] = []) {
     generations.set(key, (generations.get(key) ?? 0) + 1);
     freshKeys.add(key);
   }
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PRIVATE_CACHE_INVALIDATED, { detail: [...keys] }));
+  tellScreens(keys);
 }
 
 /** This page's memory, reads in flight and account. */

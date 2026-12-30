@@ -15,7 +15,7 @@ const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
 type Options = { preview?: boolean; configured?: boolean; admin?: boolean; user?: unknown; authError?: unknown; authThrows?: unknown;
   wallet?: unknown; walletError?: unknown; handles?: unknown[]; signer?: unknown; signerThrows?: boolean | Error; result?: unknown; invokeThrows?: boolean };
 function setup(o: Options = {}) {
-  const calls = { auth: 0, reads: 0, signers: 0, invokes: [] as unknown[][], queries: [] as unknown[][], cached: [] as unknown[][] };
+  const calls = { auth: 0, reads: 0, signers: 0, invokes: [] as unknown[][], queries: [] as unknown[][], cached: [] as unknown[][], dropped: [] as unknown[][] };
   const handles = o.handles ?? [notFound()];
   const api = appRequire({ stubs: {
     "@supabase/supabase-js": { isAuthSessionMissingError },
@@ -32,6 +32,7 @@ function setup(o: Options = {}) {
       calls.signers++; if (o.signerThrows) throw o.signerThrows === true ? Error("Private custody details") : o.signerThrows;
       return o.signer ?? { publicKey: address, secret: "fixture-secret-not-a-key", demo: false };
     } },
+    "next/cache": { revalidateTag: (...args: unknown[]) => { calls.dropped.push(args); } },
     "@/lib/server/walletUsernameCache": { async cacheVerifiedWalletUsername(...args: unknown[]) { calls.cached.push(args); } },
     "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry" }, sc: { addr: (x: string) => x, str: (x: string) => x },
       async readContract() { const value = handles[Math.min(calls.reads++, handles.length - 1)]; if (value instanceof Error) throw value; if (value === "hang") return new Promise(() => {}); return value; },
@@ -110,6 +111,7 @@ test("claim invokes existing registry once and confirms its canonical result", a
   assert.deepEqual(copy(await h.api.saveOnboardingUsername(ownerId, "Fixture_User")), { ok: true, ownerId, handle: "fixture_user", hash: "a".repeat(64) });
   assert.equal(h.calls.invokes.length, 1); assert.deepEqual(copy(h.calls.invokes[0].slice(1)), ["registry", "register", [address, "fixture_user"]]);
   assert.deepEqual(h.calls.cached, [[address, "fixture_user"]]);
+  assert.deepEqual(h.calls.dropped, [["public-usernames", { expire: 1 }]], "no server keeps saying this wallet has no name");
 });
 test("a claim's transaction is handed out only when it registered the name the registry gives", async () => {
   // The other accounts of this file's outcomes carry no hash: a name the account already had, or one a parallel claim won.

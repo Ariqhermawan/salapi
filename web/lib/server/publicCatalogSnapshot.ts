@@ -20,6 +20,8 @@ import { revalidateTag, unstable_cache } from "next/cache";
 export const CATALOG_SNAPSHOT_SECONDS = 60;
 export const CATALOG_EDGE_CACHE = "max-age=60, stale-while-revalidate=86400";
 const TAG = "public-cause-catalog";
+/** Snapshots of who has which @username: dropped by a claim or a rename, not by a cause's settings. */
+export const NAMES_TAG = "public-usernames";
 const SHORT_MS = 15_000;
 /** The short lists held now, by snapshot and arguments. */
 const short = new Map<string, { until: number; answer: unknown }>();
@@ -38,8 +40,15 @@ export function dropCatalogSnapshots(action: unknown): void {
 /** The same, for a change that is not on Stellar: an admin held, hid or opened a cause (lib/server/causeControls.ts). */
 export function dropCatalogSnapshotsNow(): void {
   short.clear();
+  dropTag(TAG);
+}
+
+/** An @username was claimed or renamed: "this wallet has no name" is no longer true anywhere it was kept. Never throws. */
+export function dropNameSnapshots(): void { dropTag(NAMES_TAG); }
+
+function dropTag(tag: string): void {
   // Not 0: that would also draw the page of whoever made the change once more, from a node that may be a ledger behind.
-  try { revalidateTag(TAG, { expire: 1 }); }
+  try { revalidateTag(tag, { expire: 1 }); }
   catch (error) { console.error("[public-catalog]", error instanceof Error ? error.message : "unknown error"); }
 }
 
@@ -55,7 +64,7 @@ type Arg = string | number | boolean;
  * snapshot, except that a short list held now answers it too: a stale copy sends every visitor there during an outage.
  */
 export function publicCatalogSnapshot<A extends Arg[], R extends { ok: boolean; partial?: boolean }>(keyParts: string[],
-  read: (...args: A) => Promise<R>): ((...args: A) => Promise<R>) & { fresh: (...args: A) => Promise<R> } {
+  read: (...args: A) => Promise<R>, tag = TAG): ((...args: A) => Promise<R>) & { fresh: (...args: A) => Promise<R> } {
   const fresh = async (...args: A) => {
     const key = JSON.stringify([keyParts, args]), held = short.get(key);
     if (held && Date.now() < held.until) return held.answer as R;
@@ -67,7 +76,7 @@ export function publicCatalogSnapshot<A extends Arg[], R extends { ok: boolean; 
     const answer = await fresh(...args);
     if (!answer.ok || answer.partial) throw new UnsavedAnswer(answer);
     return answer;
-  }, ["public-catalog-snapshot", ...keyParts], { revalidate: CATALOG_SNAPSHOT_SECONDS, tags: [TAG] });
+  }, ["public-catalog-snapshot", ...keyParts], { revalidate: CATALOG_SNAPSHOT_SECONDS, tags: [tag] });
   return Object.assign(async (...args: A) => {
     try { return await cached(...args); }
     catch (error) {

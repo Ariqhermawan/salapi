@@ -4,7 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { accountPhotoSource } from "@/lib/account-photo";
 import { publicAccountPhotoPath } from "@/lib/public-account-photo";
 import { accountPhotoVersion } from "@/lib/server/accountPhotoVersion";
-import { publicCatalogSnapshot } from "./publicCatalogSnapshot";
+import { NAMES_TAG, publicCatalogSnapshot } from "./publicCatalogSnapshot";
 import { CONTRACTS, RPC_URL } from "./stellar";
 import type { WalletActivityIdentity, WalletActivityItem } from "../wallet-activity";
 
@@ -107,12 +107,13 @@ function publicDonationHandles(addresses: string[], deadline: number): Promise<M
 
 /** The names on one Activity page, by its wallets (sorted, joined by commas): the two registry batches one after the other
  *  were 0.8 s each of every opening (30 Dec 2026). Kept in the shared public snapshot, so after a minute the last names
- *  answer at once while they are read again; an @username given up stays reserved for its owner, so a name that is a read
- *  behind never names someone else. A registry that could not be read is never kept. */
+ *  answer at once while they are read again, and a claim or a rename drops them (forgetWalletUsername). An @username given
+ *  up stays reserved for its owner, so a name that is a read behind never names someone else. A registry that could not be
+ *  read is never kept. */
 const pageHandles = publicCatalogSnapshot(["activity-names", CONTRACTS.usernameRegistry], async (wallets: string) => {
   try { return { ok: true, names: [...await registryHandles(wallets.split(","), Date.now() + DEADLINE_MS, true)] }; }
   catch { return { ok: false, names: [] as [string, string][] }; }
-});
+}, NAMES_TAG);
 
 /** The same two-way registry batch, but a registry that cannot be read throws (the public photo lookup's gate). */
 export function readRegistryHandles(addresses: string[], deadline: number): Promise<Map<string, string>> {

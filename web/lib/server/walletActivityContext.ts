@@ -5,7 +5,7 @@ import { causeDeployment } from "./causeDeployments";
 import { causeV5Phase } from "./causeV5Rollout";
 import { vaultDeployment } from "./vaultDeployments";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
-import { publicCatalogSnapshot } from "./publicCatalogSnapshot";
+import { CATALOG_SNAPSHOT_SECONDS, publicCatalogSnapshot } from "./publicCatalogSnapshot";
 import { readDonationCoverPublications, verifiedDonationCover, type DonationCoverPublication } from "./activityDonationCovers";
 import { isInternalD4Title } from "../campaign-discovery";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
@@ -186,11 +186,11 @@ export function attachActivityContexts(items: WalletActivityItem[], records: unk
   return configured.causeV5 ? foldGiftTips(rows, byId) : rows;
 }
 
-// A campaign's or room's public on-chain record, kept per instance for a few minutes. Only the parts that never change
-// after launch are read from it (title or room name, the cause's locked organizer fee and category, and the legacy
-// Circles linkage that validatedCircleTestnetCampaign checks). It holds nothing about the viewer (the simulation's
+// A campaign's or room's public on-chain record, kept per instance for a minute, so pages that share a cause read it
+// once. No longer than the shared snapshot below: an organizer can edit a title or a cover, and a copy older than the
+// drop that follows (dropCatalogSnapshots) would be kept for every server again. It holds nothing about the viewer (the simulation's
 // source account does not change the answer), and a failed read is never kept: the next request asks again.
-const CONTEXT_SNAPSHOT_TTL_MS = 10 * 60_000;
+const CONTEXT_SNAPSHOT_TTL_MS = CATALOG_SNAPSHOT_SECONDS * 1000;
 const CONTEXT_SNAPSHOT_MAX = 256;
 // Title reads in flight at once for one Activity page. Every campaign or room on the page is read (a page holds at most
 // WALLET_ACTIVITY_PAGE_SIZE rows); until 14 Dec 2026 only the newest eight were, so an older gift read "Cause #53".
@@ -223,7 +223,7 @@ type ContextLabel = { title?: string; circleId?: string; organizerFeeBps?: numbe
 /** Any account can be the source of a read-only simulation: nothing about the viewer is in it. */
 const READ_SOURCE = StrKey.encodeEd25519PublicKey(Buffer.alloc(32));
 
-/** The labels of one page's campaigns and rooms (`refs`: ContextRef[] as JSON), in the shared public snapshot: one Stellar
+/** The labels of one page's campaigns and rooms (`refs`: ContextRef[] as JSON, newest row first), in the shared public snapshot: one Stellar
  *  read each, six at a time, was about a second of every opening of Activity (30 Dec 2026). After a minute the last labels
  *  answer at once while they are read again. Labels that could not all be read go to this page and are never kept. */
 const contextLabels = publicCatalogSnapshot(["activity-labels", "1"], readContextLabels);
@@ -237,7 +237,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[]):
   const refs = new Map<string, ContextRef>();
   for (const { context } of items) if (context && context.type !== "wallet-withdrawal" && context.referenceId && /^(campaign|arisan)-/.test(context.type))
     refs.set(`${context.contractId}:${context.referenceId}`, [context.contractId, context.referenceId, context.type.startsWith("campaign-"), context.causeVersion ?? null]);
-  const labels = new Map(refs.size ? (await contextLabels(JSON.stringify([...refs.keys()].sort().map(key => refs.get(key))))).labels : []);
+  const labels = new Map(refs.size ? (await contextLabels(JSON.stringify([...refs.values()]))).labels : []);
   return rows => rows.map(item => {
     if (!item.context || item.context.type === "wallet-withdrawal") return item;
     const label = labels.get(`${item.context.contractId}:${item.context.referenceId}`);

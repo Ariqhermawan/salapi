@@ -41,6 +41,8 @@ async function readMonth(key: string, head: string, signal: AbortSignal): Promis
 }
 /** The month read ahead now and its newest movement: a tap meanwhile waits for that read instead of starting it over, and
  *  a newer movement drops it. */
+/** A little over the longest the server takes for a month (its route's maxDuration). */
+const AHEAD_MS = 65_000;
 let ahead: { id: string; read: Promise<KeptMonth | null>; stop: AbortController } | null = null;
 /** Read ahead for a list read ahead (lib/ui/private-read.ts warmActivity): the month Activity opens with, unless the rows
  *  already hold all of it or it is kept. */
@@ -49,8 +51,9 @@ export async function warmActivityMonth(owner: string, items: readonly { id: str
   if (!newest || !morePages) return;
   const { from, to } = monthRange(newest.createdAt), key = `${owner}:${from}:${to}`, head = newest.id.split(":")[0];
   if (monthRange(oldest.createdAt).from !== from || keptMonth(key)?.head === head) return;
-  const stop = new AbortController(), mine = ahead = { id: `${key}|${head}`, read: readMonth(key, head, stop.signal), stop };
+  const stop = new AbortController(), late = setTimeout(() => stop.abort(), AHEAD_MS), mine = ahead = { id: `${key}|${head}`, read: readMonth(key, head, stop.signal), stop };
   await mine.read;
+  clearTimeout(late);
   if (ahead === mine) ahead = null;
 }
 

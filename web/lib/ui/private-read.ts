@@ -6,7 +6,6 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { clearPrivateCache, freshHeaders, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, refreshMoneyReads, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
-import { warmActivityMonth } from "@/lib/ui/useActivityMonth";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 
 /** How long after a write that names no transaction the balances it dropped are read again behind the screen: a ledger, so
@@ -126,7 +125,10 @@ export function warmActivity(): Promise<void> {
     const owner = await privateCacheOwner();
     if (!owner || readCached(owner, PRIVATE_KEYS.activity)) return;
     const page = await revalidateCached(owner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh), ownedBy(owner));
-    if (page.ok && page.ownerId === owner) await warmActivityMonth(owner, page.items, page.nextCursor !== null);
+    if (!page.ok || page.ownerId !== owner) return;
+    // Only now: every page loads this file (components/LiveBalance.tsx), and the totals bring the example causes' texts along.
+    const { warmActivityMonth } = await import("@/lib/ui/useActivityMonth");
+    await warmActivityMonth(owner, page.items, page.nextCursor !== null);
   })().finally(() => { activityWarm = null; });
 }
 

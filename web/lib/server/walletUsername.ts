@@ -1,5 +1,6 @@
 import "server-only";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { dropNameSnapshots } from "@/lib/server/publicCatalogSnapshot";
 import { cachedRead, forgetReads, READ_TTL } from "@/lib/server/shortReadCache";
 
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -35,7 +36,7 @@ export async function walletHandle(address: string, fresh = false): Promise<stri
 }
 
 /** After this wallet registers or renames its @username here. */
-export function forgetWalletUsername(address: string) { forgetReads(key(address)); }
+export function forgetWalletUsername(address: string) { forgetReads(key(address)); dropNameSnapshots(); }
 
 /** The registry's `resolve` for a @username that money is sent to: a name whose wallet no Salapi account holds any more
  *  (a deleted account) fails as not registered (`liveUsernameWallet`). */

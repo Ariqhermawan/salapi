@@ -408,6 +408,13 @@ test("a page's labels are read once for every server and never hold an amount; a
   assert.doesNotMatch(JSON.stringify([...kept]), new RegExp(`50000000|100000000|${wallet}`), "no amount and no viewer");
 });
 
+test("covers are asked for the newest rows first: the published rows of one deployment are read twenty at a time", async () => {
+  const h = harness({ cause: true, covers: {} });
+  const gifts = [30, 4, 12].map(id => { const gift = receipt(causeV2, "donate", [sc(BigInt(id), "u64"), addr(), sc(100000000n, "i128")]); return h.attachActivityContexts([gift.item], [gift.record], wallet)[0]; });
+  await h.readActivityContextTitles(gifts);
+  assert.deepEqual(h.coverReads.map(read => read.ids), [["30", "4", "12"]]);
+});
+
 test("titles resolved from the page apply to its later labelled rows, leaving rows without a campaign or room as they are", async () => {
   const h = harness();
   const fixture = receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);

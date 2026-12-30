@@ -405,7 +405,7 @@ test("the Vault keeps the pool it read after its own Contribute, never one read 
 });
 
 /** useOwnedAccountRead with React, Supabase Auth and fetch replaced, sharing one tab's cache module. */
-function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
+function ownedRead(cache: Cache, browser: ReturnType<typeof tab>, path = "/api/account/spending") {
   const fetches: { path: string; headers: Record<string, string>; reply: (value: unknown) => void; fail: () => void }[] = [];
   let auth: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
   let state: unknown; let effect: (() => () => void) | undefined; const refs: { current: unknown }[] = []; let refAt = 0;
@@ -433,7 +433,7 @@ function ownedRead(cache: Cache, browser: ReturnType<typeof tab>) {
     "@/lib/ui/private-cache": cache,
   } })<{ useOwnedAccountRead(path: string, validate: (value: unknown) => boolean): { status: string; value: unknown; checking: unknown } }>("@/lib/ui/useOwnedAccountRead");
   const valid = (value: unknown): value is { ok: true; ownerId: string } => !!value && typeof value === "object" && (value as { ok?: unknown }).ok === true;
-  const render = () => { refAt = 0; return readOwned("/api/account/spending", valid); };
+  const render = () => { refAt = 0; return readOwned(path, valid); };
   const first = render();
   const cleanup = effect!();
   return { fetches, render, first, cleanup, emit: (event: string, owner: string | null) => auth!(event, owner ? { user: { id: owner } } : null) };
@@ -944,7 +944,7 @@ function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null 
   const page = { visibilityState: "visible" };
   const api = appRequire({ globals: {
     window: browser.window, Date: DeviceDate, document: page, clearTimeout: () => { later = null; },
-    setTimeout: (callback: () => void, ms: number) => { if (ms === 5_000) { later = callback; return 1; } waits.push(ms); callback(); },
+    setTimeout: (callback: () => void, ms: number) => { if (ms === 5_000) { later = callback; return 1; } if (ms > 60_000) return 2; /* a deadline nothing here reaches */ waits.push(ms); callback(); },
     fetch: async (path: string) => { asked.push(path); return answers[path] ? { ok: true, json: async () => answers[path] } : { ok: false }; },
   }, stubs: {
     "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) },
@@ -1306,6 +1306,21 @@ test("Activity's list on its way when the live balance first looks is still shar
   cache.invalidateMoneyReads();
   await before.reply("before the write");
   assert.equal(items(activity), undefined);
+});
+
+test("Notifications shows a list the live balance overtook at once, then reads the payment it can be missing", async () => {
+  const browser = tab(), cache = browser.load();
+  const screen = ownedRead(cache, browser, "/api/account/activity");
+  screen.emit("INITIAL_SESSION", ownerA); await flush();
+  cache.refreshMoneyReads(); await flush();
+  assert.equal(screen.fetches.length, 1, "one list on its way, not two");
+  screen.fetches[0].reply({ ok: true, ownerId: ownerA, balance: "old" }); await flush();
+  assert.deepEqual([screen.render().status, (screen.render().value as { balance: string }).balance], ["ready", "old"]);
+  assert.deepEqual([screen.fetches.length, screen.fetches[1]?.headers["x-salapi-fresh"]], [2, "1"]);
+  screen.fetches[1].reply({ ok: true, ownerId: ownerA, balance: "with the payment" }); await flush();
+  assert.equal((screen.render().value as { balance: string }).balance, "with the payment");
+  assert.equal(screen.fetches.length, 2, "and no more");
+  screen.cleanup();
 });
 
 test("a mounted balance keeps its figure while a payment from elsewhere is read, then shows the new one", async () => {
