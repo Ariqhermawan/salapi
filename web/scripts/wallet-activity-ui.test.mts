@@ -200,6 +200,38 @@ test("initial authenticated lookup has an accessible loading state, not fake emp
   assert.equal(h.historyRequests.length, 0);
   h.unmount();
 });
+// A phone keeps the list for seven days (owner decision, 30 Dec 2026), so an updated app opens on rows an older one kept.
+// These are such rows, word for word as the app of 30 Dec 2026 kept them (addresses made up): never edit them to make this
+// pass. When a change to a row can no longer read them, raise STORE_PREFIX in lib/ui/private-cache.ts and write new ones here.
+const KEPT_30_DEC_2026 = `{"ok":true,"ownerId":"owner-a","address":"${address}","nextCursor":"100","identities":[{"address":"${counterparty}","handle":"maria","photoUrl":null}],"items":[
+{"id":"108:sac-0","hash":"${"8".repeat(64)}","createdAt":"2026-12-29T03:00:08Z","direction":"sent","amountStroops":"250000000","asset":{"code":"USDC","issuer":"${USDC_ACTIVITY_ASSET.issuer}","contractId":"${USDC_ACTIVITY_ASSET.contractId}","decimals":7,"network":"testnet"},"fee":{"status":"available","amountStroops":"100","payer":"${counterparty}","paidByWallet":false,"transactionHash":"${"8".repeat(64)}","feeBump":true},"counterparty":"CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL","kind":"soroban-transfer","context":{"type":"campaign-donation","contractId":"CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL","referenceId":"1","title":"Books for a village school","causeVersion":5,"tipUnits":"10000000","category":"education","organizer":"${counterparty}"}},
+{"id":"107:sac-0","hash":"${"7".repeat(64)}","createdAt":"2026-12-29T03:00:07Z","direction":"sent","amountStroops":"20000000","asset":{"code":"USDC","issuer":"${USDC_ACTIVITY_ASSET.issuer}","contractId":"${USDC_ACTIVITY_ASSET.contractId}","decimals":7,"network":"testnet"},"fee":{"status":"unavailable"},"counterparty":"${counterparty}","kind":"soroban-transfer","tip":{"anonymous":false,"salapiUnits":"400000"}},
+{"id":"106","hash":"${"6".repeat(64)}","createdAt":"2026-12-28T03:00:06Z","direction":"received","amountStroops":"50000000","asset":{"code":"XLM","issuer":null,"contractId":null,"decimals":7,"network":"testnet"},"fee":{"status":"unavailable"},"counterparty":"${counterparty}","kind":"payment","usdAtTime":null},
+{"id":"105","hash":"${"5".repeat(64)}","createdAt":"2026-12-28T03:00:05Z","direction":"received","amountStroops":"1000000000","asset":{"code":"USDC","issuer":"${USDC_ACTIVITY_ASSET.issuer}","contractId":"${USDC_ACTIVITY_ASSET.contractId}","decimals":7,"network":"testnet"},"fee":{"status":"unavailable"},"counterparty":"${counterparty}","kind":"payment","grant":true},
+{"id":"104","hash":"${"4".repeat(64)}","createdAt":"2026-12-28T03:00:04Z","direction":"received","amountStroops":"30000000","asset":{"code":"USDC","issuer":"${USDC_ACTIVITY_ASSET.issuer}","contractId":"${USDC_ACTIVITY_ASSET.contractId}","decimals":7,"network":"testnet"},"fee":{"status":"unavailable"},"counterparty":"${counterparty}","kind":"payment","topup":true},
+{"id":"103","hash":"${"3".repeat(64)}","createdAt":"2026-12-28T03:00:03Z","direction":"sent","amountStroops":"40000000","asset":{"code":"USDC","issuer":"${USDC_ACTIVITY_ASSET.issuer}","contractId":"${USDC_ACTIVITY_ASSET.contractId}","decimals":7,"network":"testnet"},"fee":{"status":"unavailable"},"counterparty":"${counterparty}","kind":"payment","cashout":true},
+{"id":"102","hash":"${"2".repeat(64)}","createdAt":"2026-12-28T03:00:02Z","direction":"sent","amountStroops":"60000000","asset":{"code":"USDC","issuer":"${USDC_ACTIVITY_ASSET.issuer}","contractId":"${USDC_ACTIVITY_ASSET.contractId}","decimals":7,"network":"testnet"},"fee":{"status":"unavailable"},"counterparty":"${counterparty}","kind":"payment","context":{"type":"wallet-withdrawal","referenceId":null,"title":null}}
+]}`;
+test("rows an older version of the app kept open in this one, on a phone and on a computer, and the read behind replaces them", async () => {
+  for (const web of [false, true]) {
+    const old = JSON.parse(KEPT_30_DEC_2026) as WalletActivityResult & { ok: true };
+    const h = mount({ kept: old, web });
+    assert.equal(state(h.tree), "ready", "drawn on the first render");
+    const drawn = () => nodes(h.tree).filter(node => typeof node.props["data-activity-receipt-trigger"] === "string").map(node => node.props["data-activity-receipt-trigger"]);
+    assert.ok(drawn().includes("108:sac-0") && drawn().includes("102"));
+    assert.match(text(h.tree), /Books for a village school/);
+    h.authRequests[0].resolve({ data: { user: { id: "owner-a" } } });
+    await h.flush();
+    assert.equal(h.historyRequests.length, 1, "read again behind them");
+    const [gift, ...rest] = old.items;
+    h.historyRequests[0].deferred.resolve(pageResult([item("120:sac-0"), { ...gift, context: { ...gift.context!, title: "Books for two schools" } as WalletActivityItem["context"] }, ...rest], "100"));
+    await h.flush();
+    assert.ok(drawn().includes("120:sac-0") && drawn().includes("108:sac-0"));
+    assert.match(text(h.tree), /Books for two schools/);
+    assert.doesNotMatch(text(h.tree), /Books for a village school/, "the new answer's copy of a row, never the kept one");
+    h.unmount();
+  }
+});
 // Orchestrator, 17 Dec 2026: a signed-in hard load on a computer drew the guest's one column, then narrowed it (CLS 0.18).
 // A session cookie draws the table's frame while the first rows load; a guest's and a phone's page keep their own.
 test("the web version draws the table's frame while a page load with a session cookie reads its first rows", () => {

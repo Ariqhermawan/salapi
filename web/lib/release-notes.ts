@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 268,
+    date: "2026-12-30",
+    items: {
+      en: ["Activity shows your list at once, even if you last opened Salapi days ago. Newer payments join it a moment later."],
+      tl: ["Lumalabas agad ang listahan mo sa Activity, kahit ilang araw ka nang hindi nagbubukas ng Salapi. Ilang saglit lang, kasama na ang mga mas bagong bayad."],
+      id: ["Aktivitas langsung menampilkan daftarmu, walau kamu terakhir membuka Salapi beberapa hari lalu. Pembayaran yang lebih baru menyusul sebentar kemudian."],
+      vi: ["Hoạt động hiện danh sách của bạn ngay, dù lần cuối bạn mở Salapi là vài ngày trước. Các khoản thanh toán mới hơn sẽ xuất hiện sau giây lát."],
+    },
+  },
+  {
     id: 267,
     date: "2026-12-30",
     items: {

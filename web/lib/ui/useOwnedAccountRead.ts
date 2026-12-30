@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
-import { freshHeaders, knownOwner, PRIVATE_CACHE_INVALIDATED, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
+import { freshHeaders, knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_CACHE_MAX_AGE_MS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 
 /** `checking`: while a money write's drop is read again (status "loading"), the answer that was on screen before it, for
  *  this owner and path. Never confirmed: a screen may draw it as being checked (dimmed, its actions off) so its figure
@@ -20,10 +20,11 @@ const SERVER_COPY_MS = 10_000;
 export function useOwnedAccountRead<T extends { ok: true; ownerId: string }>(path: string | null, validate: (value: unknown) => value is T,
   initial: Promise<unknown> | null = null) {
   const enabled = !isLocalPreview && supabaseConfigured();
-  // The kept answer for this owner and path, validated again, or the loading state.
+  // The kept answer for this owner and path, validated again, or the loading state. From the last hour, Activity's list too:
+  // Notifications marks what it shows as seen, so on a list from days ago a payment since would never be marked as new.
   const placeholder = useCallback((expectedOwner: string | null): Result<T> => {
     if (!expectedOwner) return { path, status: "guest", value: null };
-    const kept = path ? readCached<unknown>(expectedOwner, path) : null;
+    const kept = path ? readCached<unknown>(expectedOwner, path, PRIVATE_CACHE_MAX_AGE_MS) : null;
     return kept && validate(kept.value) && kept.value.ownerId === expectedOwner
       ? { path, status: "ready", value: kept.value } : { path, status: "loading", value: null };
   }, [path, validate]);
