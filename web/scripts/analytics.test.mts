@@ -329,19 +329,24 @@ test("the tags wait for the first screen, at most 8 s; an ad click does not, and
   function tab(search = "", readyState = "loading") {
     const win = { ...fakeWindow("/", search), timers: [] as [() => void, number][], load: null as null | (() => void) };
     const added: string[] = [];
+    let cleanup: void | (() => void), frame: null | (() => void) = null;
     let settled = () => {};
     const exports = {} as { default: () => null };
     const analytics = createAnalytics({ ...ON, xPixelId: "o8z2k" }, () => win);
     runInNewContext(code, { exports, Boolean,
       window: Object.assign(win, { setTimeout: (run: () => void, ms: number) => win.timers.push([run, ms]), clearTimeout: () => {},
+        requestAnimationFrame: (run: () => void) => { frame = run; return 1; }, cancelAnimationFrame: () => { frame = null; },
         addEventListener: (_name: string, run: () => void) => { win.load = run; } }),
       document: { readyState, querySelector: (query: string) => added.find(src => query.includes(src)) ?? null, createElement: () => ({}),
         body: { appendChild: (script: { src: string }) => added.push(script.src) } },
-      require: (name: string) => ({ react: { useEffect: (run: () => void) => run(), useState: (value: unknown) => [value, () => {}] },
+      require: (name: string) => ({ react: { useEffect: (run: () => void | (() => void), deps: unknown[]) => { if (deps.length) { cleanup?.(); cleanup = run(); } }, useState: (value: unknown) => [value, () => {}] },
         "next/navigation": { usePathname: () => win.location.pathname },
         "@/lib/analytics": { analytics, campaignQuery, GA_SCRIPT_SRC: (id: string) => `ga:${id}`, META_SCRIPT_SRC: "meta", X_SCRIPT_SRC: "x" },
         "@/lib/ui/screen-settled": { whenScreenSettled: (run: () => void) => { settled = run; } } })[name] });
-    return { win, added, open: (path: string) => { win.location.pathname = path; exports.default(); }, settle: () => settled() };
+    const go = (path: string) => { win.location.pathname = path; exports.default(); };
+    /** The screen's first paint: the frame, then the task after it. */
+    const paint = () => { const run = frame; frame = null; run?.(); if (win.timers.at(-1)?.[1] === 0) win.timers.pop()![0](); };
+    return { win, added, go, paint, open: (path: string) => { go(path); paint(); }, settle: () => settled() };
   }
   const guest = tab();
   guest.open("/causes");
@@ -352,6 +357,12 @@ test("the tags wait for the first screen, at most 8 s; an ad click does not, and
   assert.deepEqual(guest.added, ["ga:G-TEST12345", "meta", "x"]);
   guest.win.timers[0][0](); guest.open("/app");
   assert.equal(guest.added.length, 3, "each once");
+  // A later screen is counted once it is painted, not while it is drawn; one gone before its paint is not counted.
+  const seen = pageViews(guest.win).length;
+  guest.go("/send"); guest.go("/causes");
+  assert.equal(pageViews(guest.win).length, seen);
+  guest.paint();
+  assert.deepEqual(pageViews(guest.win).slice(seen).map(view => view.page_location), ["https://salapi.app/causes"]);
   // A screen that never settles: the timer adds them.
   const busy = tab();
   busy.open("/causes"); busy.win.timers[0][0]();

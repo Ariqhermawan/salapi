@@ -54,8 +54,9 @@ function loadTags() {
 
 /**
  * GA4, the Meta Pixel and the X Pixel (lib/analytics). Mounted only when one of their ids is set. Calls made before the
- * scripts arrive wait in the tags' own queues. A page view is sent once per client navigation. Nothing loads before the
- * first tracked page (never on an auth callback) or, in denied-until-consent mode, before consent.
+ * scripts arrive wait in the tags' own queues. A page view is sent once per client navigation, after the screen's first
+ * paint. Nothing loads before the first tracked page (never on an auth callback) or, in denied-until-consent mode, before
+ * consent.
  */
 export default function ThirdPartyAnalytics() {
   const pathname = usePathname();
@@ -63,7 +64,13 @@ export default function ThirdPartyAnalytics() {
 
   useEffect(() => analytics.onConsent(() => setConsent(value => value + 1)), []);
   useEffect(() => {
-    if (pathname && analytics.config && analytics.pageView(pathname)) loadTags();
+    if (!pathname || !analytics.config) return;
+    const count = () => { if (analytics.pageView(pathname)) loadTags(); };
+    if (!asked) return count();
+    // A later screen is painted before it is counted: the tags' own work held it back 20 to 60 ms on a slow phone.
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => { timer = window.setTimeout(count, 0); });
+    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); };
   }, [pathname, consent]);
 
   return null;
