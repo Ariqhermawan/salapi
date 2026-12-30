@@ -6,6 +6,7 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { clearPrivateCache, freshHeaders, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, refreshMoneyReads, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
+import { warmActivityMonth } from "@/lib/ui/useActivityMonth";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 
 /** How long after a write that names no transaction the balances it dropped are read again behind the screen: a ledger, so
@@ -117,6 +118,18 @@ async function warmHome(owner: string, again: boolean): Promise<void> {
   if (card.ownerId === owner && card.organizer && (again || !readCached(owner, PRIVATE_KEYS.ownCauses))) await readOwnCauses(owner);
 }
 
+let activityWarm: Promise<void> | null = null;
+/** Activity's list, then the month it opens with, kept for the tap on it: the slowest of what a tap from Home opens, so Home
+ *  asks for it as soon as it knows the account, not once it has settled. One read at a time; nothing when a list is kept. */
+export function warmActivity(): Promise<void> {
+  return activityWarm ??= (async () => {
+    const owner = await privateCacheOwner();
+    if (!owner || readCached(owner, PRIVATE_KEYS.activity)) return;
+    const page = await revalidateCached(owner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh), ownedBy(owner));
+    if (page.ok && page.ownerId === owner) await warmActivityMonth(owner, page.items, page.nextCursor !== null);
+  })().finally(() => { activityWarm = null; });
+}
+
 /**
  * Once Home has settled, and after a money write: read what the next tap opens (Home's own card, Activity, the spendable
  * balance, Receive, Profile's card and For you) in the background, as plain GETs (never the Server Action queue), so each opens with the
@@ -128,8 +141,7 @@ export async function warmPrivateReads({ again = false, activity = true } = {}):
   if (!owner) return;
   const keep = ownedBy(owner), wanted = (key: string) => again || !readCached(owner, key);
   const pending: Promise<unknown>[] = [];
-  if (activity && wanted(PRIVATE_KEYS.activity))
-    pending.push(revalidateCached(owner, PRIVATE_KEYS.activity, fresh => readWalletActivity(null, AbortSignal.timeout(20_000), fresh), keep));
+  if (activity) pending.push(warmActivity());
   if (wanted(PRIVATE_KEYS.spending))
     pending.push(revalidateCached(owner, PRIVATE_KEYS.spending, fresh => readOwnedJson(PRIVATE_KEYS.spending, fresh), keep));
   if (wanted(PRIVATE_KEYS.receive))

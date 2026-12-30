@@ -5,7 +5,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { PRIVATE_KEYS, readCached, refreshMoneyReads, revalidateCached } from "@/lib/ui/private-cache";
-import { privateCacheOwner } from "@/lib/ui/private-read";
+import { privateCacheOwner, warmActivity } from "@/lib/ui/private-read";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
 
@@ -25,7 +25,8 @@ const LATEST_START_MS = 10_000;
  * (lib/ui/watchWalletActivity.ts), is only a signal: on any movement, on a return to the tab, and every 15 s while the
  * stream is down, every balance on screen reads again through the private cache (refreshMoneyReads), which keeps what
  * it shows until the new answer lands. It starts once the screen's own reads have settled, so it never races them; its
- * first open reads once to cover the gap. Guests, and local preview, follow nothing.
+ * first open reads once to cover the gap. Activity's list is kept only so long, so an app left open and come back to reads
+ * it ahead here too. Guests, and local preview, follow nothing.
  */
 export default function LiveBalance() {
   useEffect(() => {
@@ -46,7 +47,7 @@ export default function LiveBalance() {
       if (!alive || run !== runs || address === watched) return;
       stop();
       watched = address;
-      stop = address ? watchWalletActivity(address, async () => refreshMoneyReads()) : () => {};
+      stop = address ? watchWalletActivity(address, async () => { refreshMoneyReads(); void warmActivity().catch(() => {}); }) : () => {};
     };
     const start = () => { if (!alive || started) return; started = true; void follow(); };
     // No wallet followed yet (its read failed, or the wallet came later): a return to the window looks again.

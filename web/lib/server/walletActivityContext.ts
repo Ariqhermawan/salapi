@@ -5,6 +5,7 @@ import { causeDeployment } from "./causeDeployments";
 import { causeV5Phase } from "./causeV5Rollout";
 import { vaultDeployment } from "./vaultDeployments";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
+import { publicCatalogSnapshot } from "./publicCatalogSnapshot";
 import { readDonationCoverPublications, verifiedDonationCover, type DonationCoverPublication } from "./activityDonationCovers";
 import { isInternalD4Title } from "../campaign-discovery";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
@@ -211,52 +212,77 @@ function cachedContextSnapshot(key: string, read: () => Promise<unknown>): Promi
  * with one 2-second deadline. No extra getAccount call, signing or submission.
  * An unavailable title still displays the receipt-derived campaign/room ID.
  * Repeat reads of one campaign or room are answered from cachedContextSnapshot. */
-export async function readActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<WalletActivityItem[]> {
-  return (await resolveActivityContextTitles(items, viewer))(items);
+export async function readActivityContextTitles(items: WalletActivityItem[]): Promise<WalletActivityItem[]> {
+  return (await resolveActivityContextTitles(items))(items);
 }
+
+/** The contract, the campaign's or room's number there, whether it is a campaign, and its Cause version. */
+type ContextRef = [contractId: string, referenceId: string, campaign: boolean, causeVersion: 1 | 2 | 3 | 4 | 5 | null];
+/** What a row says of its campaign or room, never an amount: a kept copy can be older than a minute. */
+type ContextLabel = { title?: string; circleId?: string; organizerFeeBps?: number; category?: string; coverSrc?: string; organizer?: string };
+/** Any account can be the source of a read-only simulation: nothing about the viewer is in it. */
+const READ_SOURCE = StrKey.encodeEd25519PublicKey(Buffer.alloc(32));
+
+/** The labels of one page's campaigns and rooms (`refs`: ContextRef[] as JSON), in the shared public snapshot: one Stellar
+ *  read each, six at a time, was about a second of every opening of Activity (30 Dec 2026). After a minute the last labels
+ *  answer at once while they are read again. Labels that could not all be read go to this page and are never kept. */
+const contextLabels = publicCatalogSnapshot(["activity-labels", "1"], readContextLabels);
 
 /**
  * readActivityContextTitles in two steps: read the titles of these items' contexts, then apply them to any later
  * version of the same rows. Activity reads the titles beside its withdrawal and tip lookups; those only label rows that
  * have no campaign or room context, so the titles read here apply unchanged to their output.
  */
-export async function resolveActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]> {
-  const candidates = new Map<string, Extract<WalletActivityContext, { type: Exclude<WalletActivityContext["type"], "wallet-withdrawal"> }>>();
-  for (const { context } of items) if (context && context.type !== "wallet-withdrawal" && context.referenceId && /^(campaign|arisan)-/.test(context.type)) candidates.set(`${context.contractId}:${context.referenceId}`, context);
+export async function resolveActivityContextTitles(items: WalletActivityItem[]): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]> {
+  const refs = new Map<string, ContextRef>();
+  for (const { context } of items) if (context && context.type !== "wallet-withdrawal" && context.referenceId && /^(campaign|arisan)-/.test(context.type))
+    refs.set(`${context.contractId}:${context.referenceId}`, [context.contractId, context.referenceId, context.type.startsWith("campaign-"), context.causeVersion ?? null]);
+  const labels = new Map(refs.size ? (await contextLabels(JSON.stringify([...refs.keys()].sort().map(key => refs.get(key))))).labels : []);
+  return rows => rows.map(item => {
+    if (!item.context || item.context.type === "wallet-withdrawal") return item;
+    const label = labels.get(`${item.context.contractId}:${item.context.referenceId}`);
+    return { ...item, context: { ...item.context, ...label, title: label?.title ?? item.context.title } };
+  });
+}
+
+async function readContextLabels(refs: string): Promise<{ ok: boolean; labels: [string, ContextLabel][] }> {
+  const candidates = new Map((JSON.parse(refs) as ContextRef[]).map(([contractId, referenceId, campaign, causeVersion]) => [`${contractId}:${referenceId}`, { contractId, referenceId, campaign, causeVersion }]));
+  /** Whether everything these labels are made of could be read. */
+  let whole = true;
   const names = new Map<string, string>(), organizers = new Map<string, string>(), snapshots = new Map<string, unknown>(), deadline = Date.now() + 2_000;
   const terms = new Map<string, { organizerFeeBps?: number; category?: string }>();
   // Discovery metadata is not linkage proof. It is checked against the full
   // immutable contract config below, never inferred from a QA-looking title.
   const configured = deployments();
-  const mappingsRead = [...candidates.values()].some(context => context.type.startsWith("campaign-") && context.contractId === configured.campaign)
+  const mappingsRead = [...candidates.values()].some(context => context.campaign && context.contractId === configured.campaign)
     ? readCircleDiscoveryMappings().catch(() => null) : null;
   let next = 0;
   const pending = [...candidates.entries()];
   // A Cause donation's, refund's or payout's cover: the published rows of these campaigns, read beside the campaigns themselves (one
   // batched read per deployment, kept like the campaign snapshots) and verified against them below.
   const coverScope = new Map<string, string[]>();
-  for (const [, context] of pending) if (context.causeVersion && context.referenceId)
+  for (const [, context] of pending) if (context.causeVersion)
     coverScope.set(context.contractId, [...coverScope.get(context.contractId) ?? [], context.referenceId]);
   const coversRead: Promise<Map<string, DonationCoverPublication>> = Promise.all([...coverScope].map(([contractId, ids]) =>
     (cachedContextSnapshot(`covers:${contractId}:${[...new Set(ids)].sort().join(",")}`, () => readDonationCoverPublications(contractId, ids)) as Promise<DonationCoverPublication[]>)
-      .then(rows => rows.map(row => [`${contractId}:${row.campaignId}`, row] as const), () => [])))
+      .then(rows => rows.map(row => [`${contractId}:${row.campaignId}`, row] as const), () => { whole = false; return []; })))
     .then(lists => new Map(lists.flat()));
   await Promise.all(Array.from({ length: Math.min(CONTEXT_READS_AT_ONCE, pending.length) }, async () => {
     while (next < pending.length && Date.now() < deadline) {
       const [key, context] = pending[next++];
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const campaign = context.type.startsWith("campaign-");
+        const campaign = context.campaign;
         const recurring = campaign && context.contractId === configured.recurringCampaign;
         const campaignId = recurring
-          ? context.referenceId!.match(/^r([1-9]\d{0,19})$/)?.[1] ?? null
+          ? context.referenceId.match(/^r([1-9]\d{0,19})$/)?.[1] ?? null
           : context.referenceId;
         if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2, configured.causeV3, configured.causeV4, configured.causeV5].includes(context.contractId))) continue;
         const argument = campaign ? nativeToScVal(BigInt(campaignId!), { type: "u64" })
           : nativeToScVal(Number(context.referenceId), { type: "u32" });
         const remaining = Math.max(1, deadline - Date.now());
         const snapshot = cachedContextSnapshot(`${campaign ? "campaign" : "room"}:${key}`, async () => {
-          const transaction = new TransactionBuilder(new Account(viewer, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+          const transaction = new TransactionBuilder(new Account(READ_SOURCE, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
             .addOperation(new Contract(context.contractId).call(campaign ? "campaign" : "get_room", argument)).setTimeout(30).build();
           const response = await new rpc.Server(RPC_URL, { timeout: remaining }).simulateTransaction(transaction);
           if (!rpc.Api.isSimulationSuccess(response) || !response.result) throw Error("Context unavailable");
@@ -265,7 +291,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
         const raw = await Promise.race([snapshot, new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(Error("Context deadline")), remaining);
         })]);
-        if (Date.now() >= deadline) continue;
+        if (Date.now() >= deadline) { whole = false; continue; }
         snapshots.set(key, raw);
         const matches = object(raw) && (campaign ? String(raw.id) === campaignId : typeof raw.host === "string" && StrKey.isValidEd25519PublicKey(raw.host));
         const name = matches ? title(raw[campaign ? "title" : "name"]) : null;
@@ -283,15 +309,16 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
           if (context.causeVersion === 5) { if (category) terms.set(key, { category }); }
           else if (Number.isInteger(bps) && bps >= 0 && bps <= 500 && bps % 50 === 0) terms.set(key, { organizerFeeBps: bps, ...(category ? { category } : {}) });
         }
-      } catch { /* Honest campaign/room ID fallback, never a guessed cause. */ }
+      } catch { whole = false; /* Honest campaign/room ID fallback, never a guessed cause. */ }
       finally { if (timer) clearTimeout(timer); }
     }
   }));
+  if (next < pending.length) whole = false;
   const covers = new Map<string, string>();
   if (coverScope.size) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const publications = await Promise.race([coversRead, new Promise<Map<string, DonationCoverPublication>>(resolve => {
-      timer = setTimeout(() => resolve(new Map()), Math.max(0, deadline - Date.now()));
+      timer = setTimeout(() => { whole = false; resolve(new Map()); }, Math.max(0, deadline - Date.now()));
     })]).finally(() => clearTimeout(timer));
     for (const [key, context] of pending) {
       if (!context.causeVersion || !snapshots.has(key)) continue;
@@ -300,17 +327,16 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
     }
   }
   const linked = new Map<string, { name: string; circleId: string }>();
-  for (const mapping of await mappingsRead ?? []) {
+  const mappings = await mappingsRead;
+  if (mappingsRead && !mappings) whole = false;
+  for (const mapping of mappings ?? []) {
     const key = `${donationCampaignId()}:${mapping.campaignId}`;
     if (!validatedCircleTestnetCampaign(snapshots.get(key), mapping, CONTRACTS.tokenXlmSac)) continue;
     const circle = SEED_CIRCLES.find(circle => circle.id === mapping.circleId);
     if (circle) linked.set(key, { name: circle.title, circleId: circle.id });
   }
-  return rows => rows.map(item => {
-    if (!item.context || item.context.type === "wallet-withdrawal") return item;
-    const key = `${item.context.contractId}:${item.context.referenceId}`, circle = linked.get(key);
-    const cover = covers.get(key), organizer = organizers.get(key);
-    return { ...item, context: { ...item.context, title: circle?.name ?? names.get(key) ?? item.context.title, ...(circle ? { circleId: circle.circleId } : {}), ...terms.get(key),
-      ...(cover ? { coverSrc: cover } : {}), ...(organizer ? { organizer } : {}) } };
-  });
+  return { ok: whole, labels: pending.map(([key]) => {
+    const circle = linked.get(key), title = circle?.name ?? names.get(key), cover = covers.get(key), organizer = organizers.get(key);
+    return [key, { ...(title ? { title } : {}), ...(circle ? { circleId: circle.circleId } : {}), ...terms.get(key), ...(cover ? { coverSrc: cover } : {}), ...(organizer ? { organizer } : {}) }];
+  }) };
 }

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
+import { nextCache } from "./next-cache.ts";
 import * as photo from "../lib/account-photo.ts";
 import * as shared from "../lib/public-account-photo.ts";
 import * as version from "../lib/server/accountPhotoVersion.ts";
@@ -24,8 +24,6 @@ const user = (id = uid(1), consent: unknown = false, metadata = {}) => ({ id, is
   identities: [{ provider: "google", identity_data: { avatar_url: googleUrl } }] });
 const item = (counterparty = other): WalletActivityItem => ({ id: "1:payment", hash: "a".repeat(64), createdAt: "2026-10-07T00:00:00Z",
   amountStroops: "10000000", direction: "received", asset: XLM_ACTIVITY_ASSET, counterparty, kind: "payment", fee: { status: "unavailable" } });
-const source = readFileSync(new URL("../lib/server/walletActivityIdentity.ts", import.meta.url), "utf8");
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const registry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
 function registryKey(variant: "Owner" | "Name", value: sdk.xdr.ScVal, contract = registry, persistent = true) {
   return sdk.xdr.LedgerKey.contractData(new sdk.xdr.LedgerKeyContractData({
@@ -44,7 +42,7 @@ function registryEntry(key: sdk.xdr.LedgerKey, value: sdk.xdr.ScVal, bodyKey = k
 function harness(options: { rows?: { public_key: string; user_id: string }[]; users?: Record<string, ReturnType<typeof user>>;
   handles?: Record<string, string>; resolves?: Record<string, string>; dbError?: boolean; dbGate?: Promise<void>; adminThrows?: boolean; authError?: boolean; authThrows?: boolean; signUrl?: string; signError?: boolean; deadline?: boolean; registryGate?: Promise<void>;
   ledgerEntries?: (keys: sdk.xdr.LedgerKey[], call: number) => sdk.rpc.Api.GetLedgerEntriesResponse;
-  ledgerGate?: Promise<void>; ledgerAdvanceMs?: number; ledgerError?: boolean } = {}) {
+  ledgerGate?: Promise<void>; ledgerAdvanceMs?: number; ledgerError?: boolean; /** What every server shares (Next's data cache). */ kept?: Map<string, unknown> } = {}) {
   const calls = { columns: [] as string[], targets: [] as string[][], limit: 0, auth: [] as string[], sign: [] as string[],
     registry: [] as { method: string; argument: unknown }[], batches: [] as sdk.xdr.LedgerKey[][], active: 0, maxActive: 0 };
   let now = Date.now();
@@ -102,27 +100,15 @@ function harness(options: { rows?: { public_key: string; user_id: string }[]; us
       return { result: { retval: sdk.nativeToScVal(method === "username_of" ? handles[argument] ?? "" : resolves[argument] ?? "") } };
     }
   }
-  const exports = {} as { readActivityIdentities(viewer: string, items: WalletActivityItem[], donationPhotoOwners?: ReadonlyMap<string, string>): Promise<WalletActivityIdentity[]>;
+  const exports = appRequire({ globals: { Date: class extends Date { static now() { return now; } } }, stubs: {
+    "@stellar/stellar-sdk": { ...sdk, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (value: { result?: unknown }) => !!value.result } } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => { if (options.adminThrows) throw Error("Photo database unavailable"); return admin; } },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://project.supabase.co" },
+    "@/lib/server/stellar": { RPC_URL: "https://soroban-testnet.stellar.org", CONTRACTS: { usernameRegistry: registry } },
+    "next/cache": nextCache(options.kept),
+  } })<{ readActivityIdentities(viewer: string, items: WalletActivityItem[], donationPhotoOwners?: ReadonlyMap<string, string>): Promise<WalletActivityIdentity[]>;
     readArisanWalletIdentities(addresses: readonly string[], allowPhotos: boolean): Promise<WalletActivityIdentity[]>;
-    readTransferWalletIdentity(address: string): Promise<WalletActivityIdentity | null> };
-  runInNewContext(compiled, { exports, URL, AbortSignal, setTimeout, clearTimeout, Date: class extends Date { static now() { return now; } },
-    require(dependency: string) {
-      if (dependency === "server-only") return {};
-      if (dependency === "@stellar/stellar-sdk") return { ...sdk,
-        // js-xdr checks vector arrays with instanceof. Normalize the VM realm's
-        // literals at this SDK boundary; production and fixtures retain real XDR.
-        xdr: { ...sdk.xdr, ScVal: new Proxy(sdk.xdr.ScVal, { get(target, name) {
-          return name === "scvVec" ? (values: sdk.xdr.ScVal[]) => target.scvVec(Array.from(values)) : Reflect.get(target, name);
-        } }) }, rpc: { Server: ReadOnlyRpc, Api: { isSimulationSuccess: (value: { result?: unknown }) => !!value.result } } };
-      if (dependency === "@/lib/supabase/admin") return { createSupabaseAdmin: () => { if (options.adminThrows) throw Error("Photo database unavailable"); return admin; } };
-      if (dependency === "@/lib/supabase/env") return { SUPABASE_URL: "https://project.supabase.co" };
-      if (dependency === "@/lib/account-photo") return photo;
-      if (dependency === "@/lib/public-account-photo") return shared;
-      if (dependency === "@/lib/server/accountPhotoVersion") return version;
-      if (dependency === "./stellar") return { RPC_URL: "https://soroban-testnet.stellar.org", CONTRACTS: { usernameRegistry: "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3" } };
-      throw Error(`Forbidden identity dependency ${dependency}`);
-    },
-  });
+    readTransferWalletIdentity(address: string): Promise<WalletActivityIdentity | null> }>("@/lib/server/walletActivityIdentity");
   return { ...exports, calls };
 }
 
@@ -153,6 +139,24 @@ test("receipt identity is reverse+forward registry verified, never inferred from
   assert.deepEqual(h.calls.sign, []);
 });
 
+test("the names on an Activity page are read once for every server, whoever asks, and an unread registry is never kept", async () => {
+  const kept = new Map<string, unknown>();
+  const down = harness({ kept, ledgerError: true });
+  assert.equal((await down.readActivityIdentities(address, [item()])).find(identity => identity.address === other)?.handle, null);
+  assert.equal(kept.size, 0, "wallets without a name because the registry was down are asked again");
+  const first = harness({ kept }), second = harness({ kept });
+  await first.readActivityIdentities(address, [item()]);
+  assert.equal(first.calls.batches.length, 2);
+  // The other side of the same payment, on another server: the same two wallets, in another order.
+  const result = await second.readActivityIdentities(other, [item(address)]);
+  assert.equal(result.find(identity => identity.address === other)?.handle, "verified_handle");
+  assert.equal(second.calls.batches.length, 0, "no registry read");
+  assert.doesNotMatch(JSON.stringify([...kept]), /photo|user|email/i, "names only: no photo, account or viewer");
+  // A donor list keeps reading the registry itself.
+  await second.readActivityIdentities(address, [item()], new Map());
+  assert.equal(second.calls.batches.length, 2);
+});
+
 test("saved photo opt-outs and a leftover hidden flag are not read: the photo always shows, and no Storage URL is signed", async () => {
   const path = `${uid(1)}/${uid(10)}.jpg`;
   for (const consent of [undefined, false, "true", 1]) {
@@ -162,7 +166,7 @@ test("saved photo opt-outs and a leftover hidden flag are not read: the photo al
   }
   const hidden = harness({ users: { [uid(1)]: user(uid(1), true, { salapi_avatar_path: path, salapi_avatar_hidden: true }) } });
   assert.equal((await hidden.readActivityIdentities(address, [item()]))[1].photoUrl, customPhoto(other, path));
-  assert.doesNotMatch(source, /createSignedUrl|ACCOUNT_AVATAR_BUCKET|salapi_avatar_hidden/);
+  assert.doesNotMatch(readFileSync(new URL("../lib/server/walletActivityIdentity.ts", import.meta.url), "utf8"), /createSignedUrl|ACCOUNT_AVATAR_BUCKET|salapi_avatar_hidden/);
 });
 
 test("photos cover both confirmed transfer participants and exact recipient review", async () => {
