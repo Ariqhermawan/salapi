@@ -1056,6 +1056,20 @@ test("a tap while the month is read ahead waits for that read; a newer movement 
   assert.equal((cache.readCached(ownerA, `/api/account/activity/month:${from}:${to}`)?.value as { head: string }).head, "91");
 });
 
+test("a tap that asks for the month before it is read ahead is the only read of it", async () => {
+  const cache = tab().load();
+  cache.rememberOwner(ownerA);
+  const screen = monthRead(cache), createdAt = "2026-12-30T03:00:00Z", { from, to } = monthRange(createdAt), key = `${ownerA}:${from}:${to}`;
+  screen.draw("90", key);
+  const ahead = screen.warm(ownerA, [{ id: "90:payment", createdAt }], true);
+  assert.equal(screen.reads.length, 1, "one read for both");
+  screen.reads[0].reply(month(5)); await ahead; await flush();
+  assert.deepEqual(screen.draw("90", key), [5, true]);
+  // Read again on the next visit, and dropped for another month chosen meanwhile.
+  screen.draw("90", `${ownerA}:1:2`); screen.draw("90", key);
+  assert.deepEqual(screen.reads.map(read => read.signal.aborted), [false, true, false]);
+});
+
 test("Activity is read ahead with the month it opens with, once, and a tap meanwhile waits for that same month", async () => {
   const rows = (...days: string[]) => days.map((day, index) => ({ id: `${90 - index}:payment`, createdAt: `2026-12-${day}T03:00:00Z`, hash: written }));
   const list = (items: unknown[], nextCursor: string | null) => async () => ({ ok: true, ownerId: ownerA, address: "G", items, nextCursor });
