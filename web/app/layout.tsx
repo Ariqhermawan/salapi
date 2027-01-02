@@ -189,7 +189,6 @@ export default async function RootLayout({
           <WebViewProvider web={webView}>
           <WelcomeProvider due={welcome} signedIn={signedIn}>
           <Suspense fallback={null}><EntryToast /></Suspense>
-          <Suspense fallback={null}><AppScrollReset /></Suspense>
           <div className="sl-shell sl-shell-preview flex min-h-dvh w-full flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20">
             <div className="sl-preview-device-slot">
               <div className="sl-preview-device">
@@ -221,6 +220,8 @@ export default async function RootLayout({
             </div>
             {isLocalPreview ? <PrototypePreviewAside /> : <MarketingAside />}
           </div>
+          {/* After the screens: Next scrolls a new one into view as it is put in, and the reader's own place has the last word. */}
+          <Suspense fallback={null}><AppScrollReset /></Suspense>
           </WelcomeProvider>
           </WebViewProvider>
           </MarketPricesProvider>
