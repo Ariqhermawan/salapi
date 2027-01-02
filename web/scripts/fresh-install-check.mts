@@ -39,6 +39,12 @@ await first.page.getByLabel("Instagram").fill(instagram);
 await first.page.getByRole("button", { name: "Save" }).click();
 await first.page.getByText("Saved.").waitFor();
 
+// A new install has no causes: its list says so, which is not the same as a list that could not load.
+await first.page.goto("/causes");
+const failed = first.page.getByText("Causes could not load");
+await first.page.getByText("No causes yet").or(failed).first().waitFor();
+assert.equal(await failed.count(), 0, "the Causes list could not load");
+
 const second = await newDevice();
 assert.equal(second.address, first.address);
 await second.page.waitForFunction(value => [...document.querySelectorAll("input")].some(input => input.value === value), instagram);
