@@ -7,8 +7,8 @@
 --   rls_auto_enable           turns row level security on for a new table. No migration here makes it, so a database
 --                             without it is left as it is.
 --
--- Applied in Production by hand on 1 Jan 2027, 18:14 WIB, without a row in supabase_migrations.schema_migrations. This file
--- gives a new database the same, and running it again changes nothing. No data is read or changed.
+-- Applied in Production by hand on 1 Jan 2027, 18:14 WIB; its row in supabase_migrations.schema_migrations was added on
+-- 2 Jan 2027. This file gives a new database the same, and running it again changes nothing. No data is read or changed.
 --
 -- Rollback (down):
 --   grant execute on function public.cause_v5_keep_left_gift() to public;

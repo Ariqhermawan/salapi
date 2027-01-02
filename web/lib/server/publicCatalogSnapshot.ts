@@ -53,8 +53,9 @@ export function dropTag(tag: string): void {
   catch (error) { console.error("[public-catalog]", error instanceof Error ? error.message : "unknown error"); }
 }
 
-class UnsavedAnswer<R> extends Error {
-  constructor(readonly answer: R) { super("A failed or short public catalog read is not kept."); }
+/** Thrown inside a snapshot's read: `answer` is for whoever asked, and nothing is kept. */
+export class UnsavedAnswer<R> extends Error {
+  constructor(readonly answer: R) { super("This answer is not kept."); }
 }
 
 type Arg = string | number | boolean;

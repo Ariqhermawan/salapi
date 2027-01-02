@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { accountPhotoSource } from "@/lib/account-photo";
 import { accountPhotoVersion, type ShownAccountPhoto } from "@/lib/server/accountPhotoVersion";
-import { dropTag } from "@/lib/server/publicCatalogSnapshot";
+import { dropTag, UnsavedAnswer } from "@/lib/server/publicCatalogSnapshot";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
@@ -18,10 +18,15 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
  *
  * After ten minutes the kept `v` still answers once while it is read again. Every change the app makes drops it: a photo
  * saved or removed (accountPhoto.ts), a sign-in, when Auth takes over Google's photo of that day (post-login.ts), and a
- * deleted account (account-delete-actions.ts). A photo set by hand (scripts/set-organizer-avatar.mts) shows up after
- * those ten minutes. Inside another snapshot's read Next does not look in the cache: that read asks Auth itself.
+ * deleted account (account-delete-actions.ts). So does an image whose own look at the account says something else
+ * (publicAccountPhoto.ts). A photo set by hand (scripts/set-organizer-avatar.mts) shows up within about ten minutes.
+ * Inside another snapshot's read Next does not look in the cache: that read asks Auth itself.
  */
 const SHARED_SECONDS = 600;
+/** A drop covers what is written up to 1 s after it (dropTag). A read that took longer may have begun before the change and
+ *  be written after that second, so it is answered and not kept. */
+const KEPT_WITHIN_MS = 900;
+const READ_MS = 4_000;
 
 /** The cache key and its tag: a digest, since Next writes the key of a failed refresh to the log. */
 const keyOf = (owner: string) => `account-photo:${createHash("sha256").update(owner).digest("base64url").slice(0, 22)}`;
@@ -30,7 +35,8 @@ const keyOf = (owner: string) => `account-photo:${createHash("sha256").update(ow
 export async function readAuthAccount(id: string): Promise<unknown> {
   const { data, error } = await createSupabaseAdmin().auth.admin.getUserById(id);
   if (error) {
-    if ((error as { status?: number }).status === 404) return null;
+    // Not every 404: one from a proxy in front of Auth says nothing about the account.
+    if (error.code === "user_not_found") return null;
     throw new Error("The account is unavailable.");
   }
   return data.user ?? null;
@@ -47,13 +53,30 @@ export function shownAccountPhoto(owner: string, account: unknown): ShownAccount
   return photo.kind === "initials" ? null : photo;
 }
 
-/** The `v` of the photo `owner` shows others, null for none. Throws when Auth cannot be read: that is never kept. */
-export function sharedAccountPhotoVersion(owner: string, read: (id: string) => Promise<unknown> = readAuthAccount): Promise<string | null> {
+/** `read`'s answer within READ_MS: a refresh nobody waits for has to end too. */
+async function inTime<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([read, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The account took too long.")), READ_MS); })]); }
+  finally { clearTimeout(timer); }
+}
+
+/** The `v` of the photo `owner` shows others, null for none. Throws when Auth cannot be read: that is never kept.
+ *  `asked`: when `read`'s answer was asked for, if the caller already has it. */
+export async function sharedAccountPhotoVersion(owner: string, read: (id: string) => Promise<unknown> = readAuthAccount,
+  asked?: number): Promise<string | null> {
   const key = keyOf(owner);
-  return unstable_cache(async () => {
-    const photo = shownAccountPhoto(owner, await read(owner));
-    return photo && accountPhotoVersion(photo);
-  }, [key], { revalidate: SHARED_SECONDS, tags: [key] })();
+  try {
+    return await unstable_cache(async () => {
+      const began = asked ?? Date.now();
+      const photo = shownAccountPhoto(owner, await inTime(read(owner)));
+      const version = photo && accountPhotoVersion(photo);
+      if (Date.now() - began > KEPT_WITHIN_MS) throw new UnsavedAnswer(version);
+      return version;
+    }, [key], { revalidate: SHARED_SECONDS, tags: [key] })();
+  } catch (error) {
+    if (error instanceof UnsavedAnswer) return error.answer as string | null;
+    throw error;
+  }
 }
 
 /** The account's photo may have changed, or the account is gone: every server asks Auth again. Never throws. */

@@ -6,7 +6,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { PUBLIC_ACCOUNT_PHOTO_BATCH, publicAccountPhotoPath, publicAccountPhotoVersion } from "@/lib/public-account-photo";
 import { publicAccountPhotoCopy } from "@/lib/server/accountPhotoImage";
 import { accountPhotoVersion, type ShownAccountPhoto } from "@/lib/server/accountPhotoVersion";
-import { readAuthAccount, sharedAccountPhotoVersion, shownAccountPhoto } from "@/lib/server/sharedAccountPhoto";
+import { dropSharedAccountPhoto, readAuthAccount, sharedAccountPhotoVersion, shownAccountPhoto } from "@/lib/server/sharedAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
 import { readRegistryHandles } from "@/lib/server/walletActivityIdentity";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -24,10 +24,11 @@ import { supabaseAdminConfigured } from "@/lib/supabase/env";
  * which answers only for wallets the username registry names.
  *
  * Lookups are kept 10 s per instance (handle → wallet 60 s); behind that every server shares one answer per account, its
- * `v` (lib/server/sharedAccountPhoto.ts). An image is made only from the account as Auth has it now, and so is a `v` that
- * is not the cached one checked (at most every 2 s per account, past the shared answer too), so a photo changed moments
- * ago on another instance still shows. Encoded images are kept per wallet and `v` (a cold burst for one photo costs one
- * Auth read, one download and one encode).
+ * `v` (lib/server/sharedAccountPhoto.ts). An image is served only after a look at the account as Auth has it now (at most
+ * every 2 s per account), also from a copy made before: a photo changed moments ago on another instance shows, and a
+ * removed one is not made or served here again. That look also fills the shared answer, or drops it when it says something else.
+ * Encoded images are kept per wallet and `v` for as long as the edge keeps them (a cold burst for one photo costs one Auth
+ * read, one download and one encode).
  */
 
 const CACHE_MS = 10_000;
@@ -164,9 +165,16 @@ export async function readPublicAccountPhotoSources(wallets: readonly string[], 
     for (let wallet = queue.shift(); wallet; wallet = queue.shift()) {
       const owner = owners.get(wallet)!;
       try {
-        const shown = live ? shownAccountPhoto(owner, await beforeDeadline(source.user(owner), deadline)) : null;
-        const version = live ? shown && accountPhotoVersion(shown) : await beforeDeadline(sharedAccountPhotoVersion(owner, source.user), deadline);
-        settle(wallet, version === null ? null : { version, source: shown });
+        if (!live) {
+          const version = await beforeDeadline(sharedAccountPhotoVersion(owner, source.user), deadline);
+          settle(wallet, version === null ? null : { version, source: null });
+          continue;
+        }
+        const asked = Date.now(), account = await beforeDeadline(source.user(owner), deadline), shown = shownAccountPhoto(owner, account);
+        const version = shown && accountPhotoVersion(shown);
+        settle(wallet, shown && version ? { version, source: shown } : null);
+        // Compared with what the servers share, never with the `v` of a request: a made-up one drops nothing.
+        if (await beforeDeadline(sharedAccountPhotoVersion(owner, async () => account, asked), deadline) !== version) dropSharedAccountPhoto(owner);
       } catch { /* Unknown for now: no photo this time, and asked again next time. */ }
     }
   }));
@@ -243,23 +251,18 @@ async function walletForKey(key: string, reads: PublicAccountPhotoReads, maxAgeM
   return wallet;
 }
 
-/** The wallet's account's current photo; null for no wallet, no account or no photo. Throws when it cannot be told. */
-async function currentPhoto(wallet: string | null, reads: PublicAccountPhotoReads, live: boolean): Promise<Found> {
+/** The wallet's account's photo as Auth has it now; null for no wallet, no account or no photo. Throws when it cannot be told. */
+async function currentPhoto(wallet: string | null, reads: PublicAccountPhotoReads): Promise<Found> {
   if (!wallet) return null;
-  const { complete, found } = await readPublicAccountPhotoSources([wallet], reads, live);
+  const { complete, found } = await readPublicAccountPhotoSources([wallet], reads, true);
   if (!complete || !found.has(wallet)) throw new Error("The account photo is unknown for now.");
   return found.get(wallet) ?? null;
 }
 
-function keptCopy(key: string): Promise<Buffer | null> | null {
-  const cached = images.get(key);
-  return cached && Date.now() - cached.at < IMAGE_CACHE_MS ? cached.bytes : null;
-}
-
 /** One encoded copy per wallet and `v`, shared by concurrent requests; a failed copy is not kept. */
 function encoded(key: string, make: () => Promise<Buffer | null>): Promise<Buffer | null> {
-  const cached = keptCopy(key);
-  if (cached) return cached;
+  const cached = images.get(key);
+  if (cached && Date.now() - cached.at < IMAGE_CACHE_MS) return cached.bytes;
   const entry = { at: Date.now(), bytes: make().catch(() => null) };
   entry.bytes.then(bytes => { if (!bytes && images.get(key) === entry) images.delete(key); });
   images.delete(key);
@@ -294,18 +297,11 @@ async function imageFor(key: string, version: string, reads: PublicAccountPhotoR
   try {
     const source = reads ?? liveReads();
     let wallet = await walletForKey(key, source, HANDLE_CACHE_MS);
-    // A copy made here before needs only the account's current `v`, which every server shares.
-    const kept = keptCopy(`${wallet}:${version}`);
-    if (kept && (await currentPhoto(wallet, source, false))?.version === version) {
-      const bytes = await kept;
-      if (bytes) return { status: "ok", bytes, fallback: false };
-    }
-    // Everything else from the account as Auth has it now: where the photo is, and whether it changed moments ago
-    // (another instance handed out the new `v`).
-    let current = await currentPhoto(wallet, source, true);
+    let current = await currentPhoto(wallet, source);
     if (current?.version !== version) {
+      // The @username may have moved to another wallet moments ago.
       wallet = await walletForKey(key, source, RECHECK_MS);
-      current = await currentPhoto(wallet, source, true);
+      current = await currentPhoto(wallet, source);
     }
     const photo = current?.source;
     if (!photo || current?.version !== version) return { status: "none" };
@@ -315,7 +311,7 @@ async function imageFor(key: string, version: string, reads: PublicAccountPhotoR
     if (photo.kind !== "custom") return { status: "unavailable" };
     // The stored file may be gone because the photo was just replaced or removed: never answer that with the Google
     // photo from a cached source. Only an account that still has this exact photo (a Storage outage) falls back.
-    const fresh = await currentPhoto(wallet, source, true);
+    const fresh = await currentPhoto(wallet, source);
     if (fresh?.version !== version) return { status: "none" };
     if (!photo.google) return { status: "unavailable" };
     const google = await copyOf(signal => source.google(photo.google!, signal));

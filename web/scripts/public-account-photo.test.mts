@@ -208,22 +208,25 @@ test("an account Auth could not answer for is never kept as having no photo", as
   assert.equal((await up.api.readPublicAccountPhotos([walletN(1)], up.reads)).photos.size, 1, "the next server asks again");
 });
 
-test("a changed photo is named by every server once its shared answer is dropped, and its new v is served before that", async () => {
+test("a changed photo is named by every server once its shared answer is dropped, and its new v is served even if it is not", async () => {
   const kept = new Map<string, unknown>();
   const account = user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) }), other = user(2);
   const next = `${uid(1)}/${uid(102)}.jpg`, named = (v: string) => shared.publicAccountPhotoPath(walletN(1), v);
   const fixture = { kept, users: { [uid(1)]: account, [uid(2)]: other }, stored: { [customPath(1)]: await jpeg(), [next]: await jpeg(300, 300, "#16a34a") } };
   const a = harness(fixture), b = harness(fixture);
   for (const server of [a, b]) assert.equal((await server.api.readPublicAccountPhotos([walletN(1), walletN(2)], server.reads)).photos.get(walletN(1)), named(vCustom(customPath(1))));
+  const keyOne = [...kept].find(([, value]) => value === vCustom(customPath(1)))![0];
   account.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY] = next;
-  // The shared answer still says the old photo: the check of a new v asks Auth, at once, and never that answer.
+  a.drop(uid(1));
+  assert.equal(kept.size, 1, "only this account's answer");
+  // Another server read it a moment too early, or the drop was lost: the shared answer still says the old photo. The check of
+  // a new v asks Auth, at once, and never that answer, which it puts right for everyone.
+  kept.set(keyOne, vCustom(customPath(1)));
   assert.equal((await b.api.readPublicAccountPhotoImage(walletN(1), vCustom(next), b.reads)).status, "ok");
   assert.deepEqual(b.calls.users, [uid(1)]);
   assert.deepEqual(plain(await b.api.readPublicAccountPhotoImage(walletN(1), vCustom(customPath(1)), b.reads)), { status: "none" }, "the old one is gone");
 
-  const before = kept.size;
-  a.drop(uid(1));
-  assert.equal(kept.size, before - 1, "only this account's answer");
+  assert.equal(kept.has(keyOne), false);
   for (const server of [a, b]) {
     server.clock.now += 11_000;
     assert.equal((await server.api.readPublicAccountPhotos([walletN(1), walletN(2)], server.reads)).photos.get(walletN(1)), named(vCustom(next)));
@@ -231,16 +234,33 @@ test("a changed photo is named by every server once its shared answer is dropped
   assert.deepEqual(b.calls.users, [uid(1)], "one of them asked Auth for both");
 });
 
-test("a copy already made is served on the shared answer alone; a picture is never made from it", async () => {
-  const kept = new Map<string, unknown>();
-  const fixture = { kept, users: { [uid(1)]: user(1) }, google: await jpeg(96, 96) };
-  const list = harness(fixture), h = harness(fixture);
-  await list.api.readPublicAccountPhotos([walletN(1)], list.reads);
-  assert.equal((await h.api.readPublicAccountPhotoImage(walletN(1), vGoogle, h.reads)).status, "ok");
-  assert.equal(h.calls.users.length, 1, "where the photo is, asked of Auth");
+test("a photo taken away is not served from the copy made before, and the shared answer that still named it is put right", async () => {
+  const kept = new Map<string, unknown>(), v = vCustom(customPath(1));
+  const account = user(1, { [photo.ACCOUNT_AVATAR_METADATA_KEY]: customPath(1) }, false);
+  const h = harness({ kept, users: { [uid(1)]: account }, stored: { [customPath(1)]: await jpeg() } });
+  assert.equal((await h.api.readPublicAccountPhotos([walletN(1)], h.reads)).photos.size, 1);
+  for (let hour = 0; hour < 2; hour++) { assert.equal((await h.api.readPublicAccountPhotoImage(walletN(1), v, h.reads)).status, "ok"); h.clock.now += 11_000; }
+  assert.equal(h.calls.stored.length, 1, "one download, one encode");
+  // An address someone made up says nothing about the shared answer.
+  assert.deepEqual(plain(await h.api.readPublicAccountPhotoImage(walletN(1), "A".repeat(16), h.reads)), { status: "none" });
+  assert.deepEqual([...kept.values()], [v]);
+
+  // Taken away where nothing drops the answer (scripts/set-organizer-avatar.mts).
+  delete account.user_metadata[photo.ACCOUNT_AVATAR_METADATA_KEY];
   h.clock.now += 11_000;
+  assert.deepEqual(plain(await h.api.readPublicAccountPhotoImage(walletN(1), v, h.reads)), { status: "none" });
+  assert.equal(kept.size, 0, "every server asks again");
+  h.clock.now += 11_000;
+  assert.equal((await h.api.readPublicAccountPhotos([walletN(1)], h.reads)).photos.size, 0);
+});
+
+test("an image's own look at the account is shared with the lists: they ask Auth nothing after it", async () => {
+  const kept = new Map<string, unknown>(), fixture = { kept, users: { [uid(1)]: user(1) }, google: await jpeg(96, 96) };
+  const h = harness(fixture), list = harness(fixture);
   assert.equal((await h.api.readPublicAccountPhotoImage(walletN(1), vGoogle, h.reads)).status, "ok");
-  assert.equal(h.calls.users.length, 1); assert.equal(h.calls.google.length, 1);
+  assert.equal(h.calls.users.length, 1);
+  assert.equal((await list.api.readPublicAccountPhotos([walletN(1)], list.reads)).photos.size, 1);
+  assert.deepEqual(list.calls.users, []);
 });
 
 test("by @username: only the named donors' wallets are read, and the URL names the @username, not the wallet", async () => {

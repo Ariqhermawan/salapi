@@ -178,7 +178,7 @@ export async function runSetOrganizerAvatar(options: AvatarOptions, deps: Avatar
     log(failed(removed) ? `  could not delete the previous photo ${ACCOUNT_AVATAR_BUCKET}/${previous}; it is unused and can be removed later.`
       : `  deleted the previous photo ${ACCOUNT_AVATAR_BUCKET}/${previous}`);
   }
-  log(`Done. @${options.username}'s profile photo shows wherever they appear (organizer profile, causes, receipts).`);
+  log(`Done. @${options.username}'s profile photo shows wherever they appear (organizer profile, causes, receipts). For up to about ten minutes lists may still show the old one, or initials.`);
   return { ok: true as const, executed: true, path };
 }
 
