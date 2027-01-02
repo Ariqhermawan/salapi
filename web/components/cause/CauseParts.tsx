@@ -14,6 +14,7 @@ import { formatCauseDate } from "@/lib/cause-date";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { useBackCloses } from "@/lib/ui/useBackCloses";
 import MediaImg from "@/components/ui/MediaImg";
+import { useViewerTimeZone } from "@/components/ViewerTimeZone";
 import styles from "./CauseSource.module.css";
 
 const subscribeNothing = () => () => {};
@@ -34,25 +35,22 @@ export function useAppFrame() {
   return ready ? document.querySelector<HTMLElement>(".sl-app-frame") ?? document.body : null;
 }
 
-/** A ledger time in the viewer's own time zone and language ("1 Dec 2026"). */
-export function formatLocalDate(seconds: string | number, locale: Locale, withYear = true) {
-  return formatCauseDate(seconds, locale, { withYear });
-}
-
 /**
- * A date written after hydration in the viewer's time zone. The server does not know the viewer's zone, so it
- * writes nothing here and the browser fills it in once mounted: no hydration mismatch, no UTC date for a cause
- * created early in the morning in Manila or Jakarta.
+ * A ledger time in the viewer's own time zone and language ("1 Dec 2026"), there from the server's HTML on: it stood empty in
+ * its sentence until the app woke (30 Dec 2026, the Proof tab). Where the request names no zone its place is kept and the day
+ * is not shown: a cause created early in the morning in Manila or Jakarta would read a day early.
  */
-export function LocalDate({ seconds, locale, withYear = true }: { seconds: string | number; locale: Locale; withYear?: boolean }) {
-  const ready = useClientReady();
-  return <time dateTime={ready ? new Date(Number(seconds) * 1000).toISOString() : undefined}>{ready ? formatLocalDate(seconds, locale, withYear) : ""}</time>;
+export function LocalDate({ seconds, locale, withYear = true, withTime = false }: { seconds: string | number; locale: Locale; withYear?: boolean; withTime?: boolean }) {
+  const timeZone = useViewerTimeZone();
+  const date = formatCauseDate(seconds, locale, { withYear, withTime, timeZone });
+  // The server's and the browser's spellings of one day may differ ("Sep", "Sept"): the page is not drawn again for that.
+  return date && <time suppressHydrationWarning dateTime={new Date(Number(seconds) * 1000).toISOString()} style={timeZone ? undefined : { visibility: "hidden" }}>{date}</time>;
 }
 
 /** Where a sentence's date goes, for `DatedText`. */
 export const DATE_HERE = "\u0000";
 
-/** A sentence with a ledger date in it (`DATE_HERE` marks where), which is written in the viewer's zone after hydration. */
+/** A sentence with a ledger date in it (`DATE_HERE` marks where), written in the viewer's zone. */
 export function DatedText({ text, ...date }: { text: string } & Parameters<typeof LocalDate>[0]) {
   const [before, after] = text.split(DATE_HERE);
   return after === undefined ? text : <>{before}<LocalDate {...date} />{after}</>;

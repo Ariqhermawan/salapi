@@ -14,7 +14,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { CAUSE_V2_ACTIVITY_DONATIONS, causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
 import { askedGift, askGift, takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
-import { CauseSheet, useClientReady } from "./CauseParts";
+import { CauseSheet, LocalDate, useClientReady } from "./CauseParts";
 import { CauseRowComment, useCauseRowComments } from "./CauseDonorComments";
 import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
@@ -149,7 +149,7 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
           <span className={`${styles.caFace} ${styles.caOrg}`} aria-hidden="true"><RiMegaphoneLine size={18} /></span>
           <div className={styles.caMain}>
             <p className={styles.labelSm}>{organizer}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}
-              {ready ? formatCauseDate(seconds(update.createdAt), locale) : ""}</span></p>
+              <LocalDate seconds={seconds(update.createdAt)} locale={locale} /></span></p>
             <p className={styles.paraSm}>{update.title}</p>
             <p className={`${styles.caBubble} ${styles.paraSm}`}>{update.body}</p>
             {update.media.length > 0 && <div className={styles.pfPhotos}>

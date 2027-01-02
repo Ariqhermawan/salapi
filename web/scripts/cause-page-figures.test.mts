@@ -4,6 +4,7 @@ import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { CAUSE_HELD } from "../lib/cause-controls.ts";
+import { formatCauseDate } from "../lib/cause-date.ts";
 import { causeStageHistory } from "../lib/cause-history.ts";
 import { giveView, GIVE_NOW } from "../lib/cause-v5-give-preview.ts";
 import { causeStoryStart } from "../lib/cause-v2-view.ts";
@@ -34,15 +35,17 @@ const CAMPAIGN = {
 /** 5% to the organizer of the same gifts: 20.45 of 409.00. */
 const WITH_FEE = { ...CAMPAIGN, netTotal: "3803700000", config: { ...CAMPAIGN.config, organizerFeeBps: 500 }, stages: [{ ...stage, organizerFee: "204500000" }] };
 
-function draw(name: string, locale: string, props: Record<string, unknown>, stubs: Record<string, unknown> = {}): string {
-  const page = appRequire({ stubs: {
+function draw(name: string, locale: string, props: Record<string, unknown>, stubs: Record<string, unknown> = {}, zone?: string): string {
+  const load = appRequire({ stubs: {
     "@/components/I18nProvider": { useT: () => ({ locale, t: (key: string) => key }) },
     "next/navigation": { useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }), usePathname: () => "/cause/v3-9", useSearchParams: () => new URLSearchParams() },
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false },
     "@/lib/ui/useSavedCauses": { useSavedCauses: () => ({ status: "guest", ids: [], pending: null, toggle: async () => "guest", retry() {} }) },
     ...stubs,
-  } })<{ default: ComponentType<Record<string, unknown>> }>(`@/components/${name.includes("/") ? name : `screens/${name}`}`);
-  return renderToStaticMarkup(createElement(page.default, props));
+  } });
+  const page = load<{ default: ComponentType<Record<string, unknown>> }>(`@/components/${name.includes("/") ? name : `screens/${name}`}`);
+  const { ViewerTimeZone } = load<typeof import("../components/ViewerTimeZone.tsx")>("@/components/ViewerTimeZone");
+  return renderToStaticMarkup(createElement(ViewerTimeZone, { zone }, createElement(page.default, props)));
 }
 const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const v3 = (locale: string, props: Record<string, unknown>) => plain(draw("CauseV2DetailScreen", locale,
@@ -230,6 +233,23 @@ for (const locale of LOCALES) test(`Proof: what happens next, and what if it doe
   // A paid stage whose organizer has not taken their fee yet says so (K14).
   assert.ok(list(proofOf(locale, months("AwaitingProof", { currentStage: 1, feeClaims: [null, null, null] }, PAID), { routeId: "v4-9" }))
     .includes(`$188.26 ${t("Includes the organizer's {amount} fee, not taken yet", { amount: "$9.41" })} ${t("Paid")}`));
+});
+
+// Production, 30 Dec 2026: "The organizer posts a photo by [nothing]" until the app woke, then the date came in.
+for (const locale of LOCALES) test(`Proof: every date stands in the server's own HTML, in the viewer's zone, or keeps its place while that is unknown (${locale})`, () => {
+  const drawn = (zone?: string) => [draw("CauseV2DetailScreen", locale, { routeId: "v3-9", contractId: `C${"A".repeat(55)}`, campaign: months("AwaitingProof"), now: "1799000000", asset: "USDC", initialTab: "Proof" }, {}, zone),
+    draw("cause-v5/MoneyWent", locale, { view: giveView("open"), now: GIVE_NOW }, {}, zone)]
+    .map(html => [...proofCard(html).matchAll(/<time([^>]*) dateTime="([^"]+)"([^>]*)>([^<]*)<\/time>/g)].map(([, before, at, after, text]) => ({ seconds: Date.parse(at) / 1000, text, hidden: /visibility:hidden/.test(before + after) })));
+  // The next photo and the three stages; each withdrawal and each set of photos.
+  const spelled = [{ withYear: true }, { withYear: false, withTime: true }];
+  for (const zone of ["Asia/Jakarta", "America/New_York"]) drawn(zone).forEach((dates, which) => {
+    assert.ok(dates.length >= 3, `${dates.length} dates`);
+    for (const { seconds, text, hidden } of dates) {
+      assert.equal(text, formatCauseDate(seconds, locale, { ...spelled[which], timeZone: zone }));
+      assert.ok(text && !hidden);
+    }
+  });
+  for (const { text, hidden } of drawn().flat()) assert.ok(text && hidden, "its place is kept, and no day of another zone is shown");
 });
 
 for (const locale of LOCALES) test(`Proof: money that left the cause names the fees that came out with it (${locale})`, () => {

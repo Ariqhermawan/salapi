@@ -14,3 +14,8 @@ export function viewerTimeZone(value: string | undefined): string | undefined {
     return undefined;
   }
 }
+
+/** The viewer's zone as the request tells it: the cookie, or before there is one (the very first page) the zone of the
+ *  request's address, which Vercel names. The browser corrects it as it takes over (components/ViewerTimeZone.tsx). */
+export const requestTimeZone = (cookie: string | undefined, address: string | null) => viewerTimeZone(cookie) ?? viewerTimeZone(address ?? undefined);
+export const ADDRESS_ZONE_HEADER = "x-vercel-ip-timezone";

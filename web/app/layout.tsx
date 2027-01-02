@@ -12,6 +12,7 @@ import { INSTALL_BOOT_SCRIPT } from "@/lib/install-boot";
 import InboxBell from "@/components/InboxBell";
 import LiveBalance from "@/components/LiveBalance";
 import { I18nProvider } from "@/components/I18nProvider";
+import { ViewerTimeZone } from "@/components/ViewerTimeZone";
 import { CURRENCY_COOKIE, LOCALE_COOKIE, preferencesFromCookies } from "@/lib/i18n/config";
 import InstallBanner from "@/components/InstallBanner";
 import MarketingAside from "@/components/MarketingAside";
@@ -49,6 +50,7 @@ import { HOME_LIVE_BOOT_SCRIPT } from "@/lib/home-public-copy";
 import { guestUsdcGrantOffer } from "@/lib/server/homeUsdcBalance";
 import { XlmDisplayProvider } from "@/components/XlmDisplayProvider";
 import { xlmDisplayFlags } from "@/lib/server/xlmDisplay";
+import { ADDRESS_ZONE_HEADER, requestTimeZone, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import ThirdPartyAnalytics from "@/components/ThirdPartyAnalytics";
 import { ANALYTICS } from "@/lib/analytics";
 import { WebViewProvider } from "@/components/WebView";
@@ -179,6 +181,7 @@ export default async function RootLayout({
         <LiveBalance />
         <I18nProvider serverPreferences={i18nPreferences}>
           <SkipLink />
+        <ViewerTimeZone zone={requestTimeZone(jar.get(TIME_ZONE_COOKIE)?.value, requestHeaders.get(ADDRESS_ZONE_HEADER))}>
           <SessionCookieHint none={noSessionCookie}>
           <UsdcSignInOfferProvider offer={usdcSignInOffer}>
           <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
@@ -224,6 +227,7 @@ export default async function RootLayout({
           </XlmDisplayProvider>
           </UsdcSignInOfferProvider>
           </SessionCookieHint>
+        </ViewerTimeZone>
         </I18nProvider>
         </ThemeController>
         {/* Vercel Web Analytics (traffic) + Speed Insights (Core Web Vitals).

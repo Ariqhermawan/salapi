@@ -23,11 +23,11 @@ test("cause dates follow the viewer's zone, so a cause created on 1 Dec WIB neve
   assert.equal(formatCauseDate(CREATED, "en", { timeZone: "Asia/Jakarta", withYear: false }), "1 Dec");
   assert.equal(formatCauseDate("0", "en"), "");
   assert.equal(formatCauseDate("not-a-number", "en"), "");
-  // The page passes no zone, so the browser's own applies; nothing on the cause or donate surface pins UTC again.
+  // The page passes the viewer's zone; nothing on the cause or donate surface pins UTC again.
   for (const file of ["../components/screens/CauseV2DetailScreen.tsx", "../components/screens/CauseV2DonationScreen.tsx",
     "../components/cause/CauseParts.tsx", "../lib/cause-date.ts"])
     assert.doesNotMatch(source(file), /timeZone:\s*"UTC"/, file);
-  assert.match(source("../components/cause/CauseParts.tsx"), /formatCauseDate\(seconds, locale, \{ withYear \}\)/);
+  assert.match(source("../components/cause/CauseParts.tsx"), /const timeZone = useViewerTimeZone\(\);[^]*?formatCauseDate\(seconds, locale, \{ withYear, withTime, timeZone \}\)/);
 });
 
 test("donate steps live on their own routes and a guest signs in before the amount form", () => {
