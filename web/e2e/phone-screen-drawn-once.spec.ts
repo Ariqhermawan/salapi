@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { awake, untilSettled } from "./helpers";
 
 // 2 Jan 2027: a screen come to on the phone was drawn twice before its first picture. A part that sets state as it mounts (Radix's
-// menu button, a photo already there, a measurement) makes React finish everything the screen starts after that picture and draw
+// menu button, a photo already there, a measurement, the scroll place) makes React finish everything the screen starts after that picture and draw
 // again before anyone sees the first one: 45 to 75 ms of the tap on a slow phone. React tells its developer tools of every
 // drawing; two in one go, with no chance for the browser to paint between them, is that bug.
 test.use({ viewport: { width: 390, height: 844 } });
@@ -45,6 +45,8 @@ for (const locale of ["en", "id"]) test(`Donate is drawn once before it is seen,
 });
 
 test("a cause's full page is drawn once before it is seen, come to from the popup", async ({ page, baseURL }) => {
+  // On a taller window its donations stand in sight, and are drawn in time for the first picture on purpose (cause-page-ahead.spec.ts).
+  await page.setViewportSize({ width: 390, height: 600 });
   await open(page, baseURL!, "/causes");
   const card = page.locator(`#app-content a[href="${PAGE}"]:visible`).first();
   await awake(card);

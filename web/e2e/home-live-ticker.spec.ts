@@ -166,9 +166,7 @@ test("under reduced motion the strip stands still and scrolls by hand, with its 
 
 test("leaving Home and coming back, the strip goes on from where it would be instead of starting over (owner, 12 Dec 2026)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  // Two gifts a cause: the last ones are out of the window.
-  await mockHome(page, { ok: true, page: { ...tickerPage.page, causes: tickerPage.page.causes.map(cause => ({ ...cause, recentDonors: [...cause.recentDonors,
-    { id: "2", amountStroops: "120000000", createdAt: String(NOW - 600), display: { kind: "anonymous" } }] })) } });
+  await mockHome(page, tickerPage);
   await page.goto("/app");
   const track = () => page.getByTestId("home-donation-ticker").locator("[data-live-track]");
   await expect(track()).toHaveAttribute("style", /--live-time:\s*[\d.]+s/, { timeout: 15_000 });
@@ -180,17 +178,16 @@ test("leaving Home and coming back, the strip goes on from where it would be ins
   await page.locator("nav").getByText("Donate", { exact: true }).click();
   await expect(page).toHaveURL(/\/causes/);
   await page.waitForTimeout(4_000);
-  // 30 Dec 2026: come back to, the strip is drawn once at first (its copy is far out of the window) and the copy follows; 2 Jan 2027:
-  // and only the donations in sight, the others keep their room. The window is never short of a donation meanwhile.
+  // 30 Dec 2026: come back to, the strip is drawn once at first (its copy is far out of the window) and the copy follows; the
+  // window is never short of a donation meanwhile.
   await page.evaluate(() => {
-    const strips: { items: number; links: number; short: boolean }[] = [];
+    const strips: { items: number; short: boolean }[] = [];
     (window as unknown as { strips: typeof strips }).strips = strips;
     const look = () => {
       const track = document.querySelector<HTMLElement>("[data-live-track]");
       if (track) {
-        const items = [...track.children].map(item => ({ link: item.matches("a"), ...item.getBoundingClientRect().toJSON() as DOMRect })), view = track.parentElement!.getBoundingClientRect();
-        strips.push({ items: items.length, links: items.filter(item => item.link).length,
-          short: items.at(-1)!.right < view.right || items.some(item => !item.link && item.left < view.right && item.right > view.left) });
+        const items = track.querySelectorAll("a"), view = track.parentElement!.getBoundingClientRect();
+        strips.push({ items: items.length, short: items[items.length - 1].getBoundingClientRect().right < view.right });
       }
       requestAnimationFrame(look);
     };
@@ -203,8 +200,7 @@ test("leaving Home and coming back, the strip goes on from where it would be ins
   // A remounted strip used to start at 0; it now stands where four-odd seconds of sliding took it.
   expect(back.loop).toBeGreaterThan(away);
   expect(back.at).toBeGreaterThan(away - 1_000);
-  const strips = () => page.evaluate(() => (window as unknown as { strips: { items: number; links: number; short: boolean }[] }).strips);
-  await expect.poll(async () => (await strips()).at(-1)!.links).toBe(2 * (await strips())[0].items);
-  expect((await strips())[0].links).toBeLessThan((await strips())[0].items);
+  const strips = () => page.evaluate(() => (window as unknown as { strips: { items: number; short: boolean }[] }).strips);
+  await expect.poll(async () => (await strips()).at(-1)!.items).toBe(2 * (await strips())[0].items);
   expect((await strips()).filter(strip => strip.short)).toEqual([]);
 });

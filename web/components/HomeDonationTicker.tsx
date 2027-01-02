@@ -13,7 +13,7 @@ import { homeCauseHref, homeTickerDonations, type HomeCause, type HomeRecentDona
 import { validateMarketPrices } from "@/lib/market-prices";
 import { accountPhotoSrc } from "@/lib/public-account-photo";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
-import { liveTickerInSight, placeLiveTicker, watchLiveTicker } from "@/lib/ui/live-ticker";
+import { placeLiveTicker, watchLiveTicker } from "@/lib/ui/live-ticker";
 import { noWait } from "@/lib/ui/no-wait";
 import styles from "./HomeDonationTicker.module.css";
 
@@ -38,9 +38,7 @@ function TickerFace({ handle, photoUrl }: { handle: string | null; photoUrl: str
 /** One pass as last measured, for the page's life. A Home come back to is drawn with it at once; from none, the strip was laid
  *  out a second time before Home could be seen. Its loop's copy, out of the window then, keeps its room with that width and is
  *  drawn once Home has come in: the strip's 14 donations were the most of what Home had to draw (30 Dec 2026). */
-let lap: { seconds: number | null; width: number; rooms: Map<string, number> } | null = null;
-const roomsOf = (track: HTMLElement) => new Map(Array.from(track.querySelectorAll<HTMLElement>("[data-live-key]"),
-  item => [item.dataset.liveKey ?? "", Number.parseFloat(getComputedStyle(item).width)] as const));
+let lap: { seconds: number | null; width: number } | null = null;
 const LANDED_MS = 450;
 /** Px the strip slides, with room to spare, before its copy is drawn. */
 const COPY_AHEAD = 96;
@@ -81,13 +79,12 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
   const track = useRef<HTMLDivElement>(null);
   const [seconds, setSeconds] = useState(lap?.seconds ?? null);
   const [copied, setCopied] = useState(lap === null);
-  const [near] = useState(() => lap ? liveTickerInSight(items.map(({ cause, donation }) => `${cause.id}:${donation.id}`), lap.rooms, lap.seconds, window.innerWidth + COPY_AHEAD) : null);
   // Before the first paint, and again for other donations or another language; the observer catches the rest.
   const shown = items.map(({ cause, donation, amount }) => `${cause.id}:${donation.id}:${amount.text}`).join(",");
   useLayoutEffect(() => {
     const element = track.current;
     if (!element) return;
-    return watchLiveTicker(element, measured => { lap = { seconds: measured, width: element.scrollWidth / 2, rooms: roomsOf(element) }; setSeconds(measured); });
+    return watchLiveTicker(element, measured => { lap = { seconds: measured, width: element.scrollWidth / 2 }; setSeconds(measured); });
   }, [shown, locale]);
   // Leaving Home and coming back, or new donations arriving, never starts the strip over: it goes on from where it
   // would be had it kept sliding (lib/ui/live-ticker.ts), before the first paint.
@@ -115,9 +112,7 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
     <div className={styles.window}>
       <div ref={track} className={styles.track} style={style} data-live-track="">
         {(copied ? [...items, ...items] : items).map(({ cause, donation, handle, photoUrl, amount }, index) => {
-          const repeat = index >= items.length, key = `${cause.id}:${donation.id}`;
-          const room = copied || !near || near.has(key) ? undefined : lap?.rooms.get(key);
-          if (room !== undefined) return <span key={`${key}:${index}`} className={styles.item} aria-hidden="true" data-live-key={key} style={{ width: room }} />;
+          const repeat = index >= items.length;
           return <Link prefetch={false} key={`${cause.id}:${donation.id}:${index}`} className={styles.item} href={homeCauseHref(cause.id)}
             aria-hidden={repeat || undefined} tabIndex={repeat ? -1 : undefined} data-testid={repeat ? undefined : "home-donation-ticker-item"}
             data-live-key={repeat ? undefined : `${cause.id}:${donation.id}`}>

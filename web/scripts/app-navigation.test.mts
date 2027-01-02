@@ -36,7 +36,7 @@ function fakeWindow(path = "/", options: { deniedStorage?: boolean; externalPred
   if (options.externalPredecessor) entries.push({ url: ORIGIN + path, state: NEXT_STATE });
   let index = entries.length - 1;
   const win = {
-    document, crypto: { randomUUID }, setTimeout: (run: () => void) => run(), requestAnimationFrame: (run: () => void) => run(),
+    document, crypto: { randomUUID }, setTimeout: (run: () => void) => run(),
     frameElement: options.popup ? { hasAttribute: (name: string) => name === "data-web-popup" } : null,
     get location() { return new URL(entries[index].url); },
     sessionStorage: {
@@ -131,20 +131,6 @@ test("Back/forward restores each entry's scroll and harmless UI selection, new p
   navigate(context, tracker, "/");
   assert.equal(tracker.viewSnapshot("home-circles"), "");
   assert.equal(context.win.history.length, 3, "new push after Back drops the forward branch");
-  stop();
-});
-
-test("a tap on Home lights its tab for one frame before it steps back to Home, which React draws in one go", () => {
-  const context = fakeWindow("/app"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
-  navigate(context, tracker, "/causes");
-  const frames: (() => void)[] = [];
-  Object.assign(context.win, { requestAnimationFrame: (run: () => void) => frames.push(run) });
-  tracker.openTab("/app", () => assert.fail("Home is stepped back to, not added"));
-  tracker.openTab("/app", () => assert.fail("a second tap waits for the first"));
-  assert.equal(context.win.location.pathname, "/causes");
-  assert.equal(frames.length, 1);
-  frames[0]();
-  assert.equal(context.win.location.pathname, "/app");
   stop();
 });
 
@@ -576,6 +562,11 @@ function scrollComponent(path = "/", context = fakeWindow(path)) {
   let sequence = 0, cursor = 0;
   type Effect = { dependencies: readonly unknown[]; callback: () => (() => void) | void; cleanup?: () => void };
   const hooks: unknown[] = [], scheduled: Effect[] = [];
+  const effect = (callback: Effect["callback"], dependencies: readonly unknown[]) => {
+    const key = cursor++, previous = hooks[key] as Effect | undefined;
+    if (previous && dependencies.length === previous.dependencies.length && dependencies.every((item, index) => Object.is(item, previous.dependencies[index]))) return;
+    previous?.cleanup?.(); const next = { callback, dependencies }; hooks[key] = next; scheduled.push(next);
+  };
   const observers: { active: boolean; callback: () => void }[] = [];
   const mutations: { active: boolean; callback: () => void }[] = [];
   Object.assign(context.win, { setTimeout: (callback: () => void) => { const id = ++sequence; timers.set(id, callback); return id; } });
@@ -603,13 +594,10 @@ function scrollComponent(path = "/", context = fakeWindow(path)) {
       installAppNavigation: tracker.start, subscribeNavigationViewState: tracker.subscribe,
     },
     react: {
-      useSyncExternalStore(_subscribe: unknown, snapshot: () => string) { cursor++; return snapshot(); },
+      // The tracker's word comes in before the next drawing, as it does in the app.
+      useState() { cursor++; return [tracker.entrySnapshot(), () => {}]; },
       useRef(initial: unknown) { const key = cursor++; return hooks[key] ??= { current: initial }; },
-      useEffect(callback: () => (() => void) | void, dependencies: readonly unknown[]) {
-        const key = cursor++, previous = hooks[key] as Effect | undefined;
-        if (previous && dependencies.length === previous.dependencies.length && dependencies.every((item, index) => Object.is(item, previous.dependencies[index]))) return;
-        previous?.cleanup?.(); const effect = { callback, dependencies }; hooks[key] = effect; scheduled.push(effect);
-      },
+      useEffect: effect, useLayoutEffect: effect,
     },
   } })<{ default(): void }>("@/components/AppScrollReset");
   return { ...context, tracker, frames, timers, observers, mutations,

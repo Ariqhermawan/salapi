@@ -155,20 +155,6 @@ test("the strip goes on from where it would be: leaving Home and coming back nev
   assert.equal(liveTickerPosition([], 0, 30, first.clock, 9_000).position, 0);
 });
 
-test("Home come back to draws the donations in sight, and keeps the room of the others", () => {
-  const { liveTickerInSight } = liveTicker;
-  const keys = ["c", "e", "a", "d"], rooms = new Map([["c", 300], ["e", 320], ["a", 280], ["d", 300]]);
-  const at = (into: number, ahead = 400) => [...liveTickerInSight(keys, rooms, 40, ahead, 1_000, { key: "c", into, at: 1_000 })!];
-  assert.deepEqual(at(0), ["c", "e"]);
-  assert.deepEqual(at(299), ["c", "e", "a"], "the one on its way out is still there");
-  assert.deepEqual(at(300), ["e", "a"]);
-  // Ten seconds away at 30 px a second: 300 px further on.
-  assert.deepEqual([...liveTickerInSight(keys, rooms, 40, 400, 11_000, { key: "c", into: 0, at: 1_000 })!], ["e", "a"]);
-  // Nothing measured yet, or a donation that was not there: all are drawn.
-  assert.equal(liveTickerInSight(keys, rooms, null, 400, 1_000, { key: "c", into: 0, at: 1_000 }), null);
-  assert.equal(liveTickerInSight(["new", ...keys], rooms, 40, 400, 1_000, { key: "c", into: 0, at: 1_000 }), null);
-});
-
 test("the strip is placed through its running slide before the first paint, again for other donations or another loop time", () => {
   assert.match(read("../components/HomeDonationTicker.tsx"), /useLayoutEffect\(\(\) => \{\s*if \(!track\.current \|\| seconds === null\) return;\s*const left = placeLiveTicker\(track\.current, seconds\);[^}]*\}, \[seconds, shown\]\);/);
   const source = read("../lib/ui/live-ticker.ts");

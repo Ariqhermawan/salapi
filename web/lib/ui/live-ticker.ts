@@ -57,17 +57,6 @@ export function liveTickerPosition(items: readonly { key: string; left: number }
   return { position, clock: { key: at?.key ?? "", into: at ? position - at.left : 0, at: now } };
 }
 
-/** The donations the strip shows as Home is drawn again, or within `ahead` px of sliding. `rooms`: the px each took when last
- *  measured, side by side. Null when one of them was never measured, or nothing was: then all of them are drawn. */
-export function liveTickerInSight(keys: readonly string[], rooms: ReadonlyMap<string, number>, seconds: number | null, ahead: number,
-  now = performance.now(), from = clock): Set<string> | null {
-  if (!seconds || !from || !keys.every(key => rooms.has(key))) return null;
-  let pass = 0;
-  const items = keys.map(key => { const left = pass; pass += rooms.get(key) ?? 0; return { key, left, end: pass }; });
-  const { position } = liveTickerPosition(items, pass, pass / seconds, from, now);
-  return new Set(items.filter(({ left, end }) => end > position && left < position + ahead).map(({ key }) => key));
-}
-
 /** Places a measured strip: moves its slide to where the kept clock says it is now, and keeps the new clock. `seconds`
  *  is the measured loop time; the first pass's donations carry `data-live-key`, in order. With motion reduced there is
  *  no slide, so nothing moves. Returns how many px of the first pass are still to come from the window's left edge. */

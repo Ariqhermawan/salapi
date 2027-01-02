@@ -297,9 +297,7 @@ export function createAppNavigationTracker(win: Window) {
         home.scroll = places.get(path)?.scroll ?? home.scroll;
         claimedBack = chain[0].id;
         persist();
-        // React draws a screen come back to in one go, before the browser can paint: Home's tab, lit by this tap, would be seen only
-        // with Home itself. One frame for the tab first, then the step.
-        win.requestAnimationFrame(() => { win.setTimeout(() => win.history.go(-steps), 0); });
+        win.history.go(-steps);
         return;
       }
       const open = () => { tab = path; push(); };
