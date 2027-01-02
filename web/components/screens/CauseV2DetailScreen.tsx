@@ -826,14 +826,14 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   </>;
 }
 
-/** "Created 1 Dec 2026", written in the viewer's own time zone once the page has hydrated. */
+/** "Created 1 Dec 2026", written in the viewer's own time zone. */
 function CreatedLine({ seconds }: { seconds: string }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
   return <>{Number(seconds) > 0 ? <>{t("Created")} <LocalDate seconds={seconds} locale={locale} /></> : null}</>;
 }
 
-/** The status sentence under the figures. A ledger date in it is written in the viewer's zone after hydration. */
+/** The status sentence under the figures. A ledger date in it is written in the viewer's zone. */
 function StandingLine({ line }: { line: StatusLine }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();

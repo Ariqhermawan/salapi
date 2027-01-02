@@ -11,6 +11,7 @@ import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import { keptCauseCard } from "@/lib/ui/cause-card-handoff";
 import { ownHandle } from "@/lib/ui/private-cache";
 import { useLocalAmount } from "@/lib/ui/useLocalAmount";
+import { noWait } from "@/lib/ui/no-wait";
 import { useT } from "@/components/I18nProvider";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
@@ -91,7 +92,7 @@ export default function DonateLoading() {
       <div className={donate.row}>
         <span className={`${donate.rowIcon} ${donate.platformIcon}`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
-          <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
+          <img src="/salapi-mark-prototype.svg" onLoad={noWait} width={28} height={28} alt="" /></span>
         <span className={donate.rowMain}><strong>Salapi</strong><small>{t("Platform fee")}</small></span>
         {figure}{info}
       </div>

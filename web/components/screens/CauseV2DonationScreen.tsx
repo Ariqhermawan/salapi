@@ -63,6 +63,7 @@ import source from "@/components/cause/CauseSource.module.css";
 import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
+import { noWait } from "@/lib/ui/no-wait";
 import { SendingDots, SendingMark, useSendingArt } from "@/components/wallet/SendingMark";
 import { Guarded, PoweredBy } from "@/components/wallet/WalletKit";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
@@ -906,13 +907,13 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
       {step === "amount" && !showSending && <>
         {usdcBlocked ? <section className={styles.empty} data-testid="cause-v2-usdc-blocked">
           {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's empty wallet drawing */}
-          <img src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
+          <img src="/illustrations/empty-wallet.png" onLoad={noWait} width={128} height={128} alt="" />
           <h2>{t("Enable USDC to give to this cause")}</h2>
           <p>{usdcLine?.trustline ? balanceText(locale, USDC_BALANCE_MESSAGES.unauthorized)
             : t("This cause takes Testnet USDC. Enable USDC for your wallet, then come back to donate.")}</p>
         </section> : short ? <section className={styles.empty} data-testid="cause-v2-low-balance">
           {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's empty wallet drawing */}
-          <img src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
+          <img src="/illustrations/empty-wallet.png" onLoad={noWait} width={128} height={128} alt="" />
           <h2>{(usdcCause ? usdcAvailable === 0n : BigInt(availableStroops ?? "0") === 0n) ? t("Your wallet is empty") : t("Your balance is under $1")}</h2>
           <p>{(usdcCause ? usdcAvailable === 0n : BigInt(availableStroops ?? "0") === 0n) ? t("Add money to donate to this cause.") : t("Donations start at $1. Add money to give to this cause.")}</p>
         </section> : <>
@@ -966,7 +967,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, contractId
             </div>
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
-              <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
+              <img src="/salapi-mark-prototype.svg" onLoad={noWait} width={28} height={28} alt="" /></span>
               <span className={styles.rowMain}><strong>Salapi</strong><small>{tipDraft ? t("Platform fee on your donation") : t("Platform fee")}</small></span>
               <strong className={styles.value}>{money(split?.salapi ?? 0)}{shares && <small>{shares.salapi}</small>}</strong>
               {infoButton("platform", t("What is the platform fee?"))}</div>

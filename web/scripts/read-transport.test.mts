@@ -175,7 +175,7 @@ test("AbortSignal.any is filled in before the app runs on browsers that lack it 
 });
 
 test("the phone's time zone goes to the server in a cookie, so a receipt drawn there reads the phone's time (React #418)", async () => {
-  const { TIME_ZONE_COOKIE, viewerTimeZone } = await import("../lib/time-zone.ts");
+  const { requestTimeZone, TIME_ZONE_COOKIE, viewerTimeZone } = await import("../lib/time-zone.ts");
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const run = (cookie: string) => {
     const document = { cookie };
@@ -190,4 +190,10 @@ test("the phone's time zone goes to the server in a cookie, so a receipt drawn t
   for (const value of [undefined, "", "Mars/Olympus", "x".repeat(65)]) assert.equal(viewerTimeZone(value), undefined);
   const page = readFileSync(new URL("../app/activity/[id]/page.tsx", import.meta.url), "utf8");
   assert.match(page, /timeZone=\{viewerTimeZone\(\(await cookies\(\)\)\.get\(TIME_ZONE_COOKIE\)\?\.value\)\}/);
+  // Every other date has it from the root layout: the cookie, and on the very first page the zone of the request's address.
+  assert.equal(requestTimeZone("Asia/Jakarta", "Asia/Manila"), "Asia/Jakarta");
+  assert.equal(requestTimeZone(undefined, "Asia/Manila"), "Asia/Manila");
+  assert.equal(requestTimeZone("Mars/Olympus", null), undefined);
+  assert.match(readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8"),
+    /<ViewerTimeZone zone=\{requestTimeZone\(jar\.get\(TIME_ZONE_COOKIE\)\?\.value, requestHeaders\.get\(ADDRESS_ZONE_HEADER\)\)\}>/);
 });
