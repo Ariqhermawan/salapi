@@ -127,7 +127,7 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
   // that amount from the cause contract (or the tipper) to the Vault.
   // Each kind is checked newest first with its own budget: anyone can call the router, so a burst of dust tips must never
   // push a Cause fee out of the check (the reverse cannot happen: only real causes release).
-  // ponytail: 40 of each per scan; a busier vault (over 40 tips between 6-hour ledger runs) needs paging here.
+  // ponytail: 40 of each per scan; a busier vault (over 40 tips between daily ledger runs) needs paging here.
   const newest = <T extends { event: rpc.Api.EventResponse }>(list: T[]) =>
     list.sort((a, b) => b.event.ledger - a.event.ledger || b.event.id.localeCompare(a.event.id));
   const causeFees = (list: rpc.Api.EventResponse[], from: string, causeKey?: "v4") => list.flatMap(event => {

@@ -128,7 +128,7 @@ test("the server refuses a new contribution to either vault before it reads or s
 test("the server refuses every payout step and every read of the three vaults while it is off, before the chain", async () => {
   const reads: string[] = [];
   const chain = (name: string) => async () => { reads.push(name); throw new Error(name); };
-  const closed = (hidden: boolean) => appRequire({ globals: { process: { env: { NODE_ENV: "production", SALAPI_USDC_ROLLOUT: "default", DISASTER_CONTRACT: VAULT_D3 } } }, stubs: {
+  const closed = (hidden: boolean, rollout = "default") => appRequire({ globals: { process: { env: { NODE_ENV: "production", SALAPI_USDC_ROLLOUT: rollout, DISASTER_CONTRACT: VAULT_D3 } } }, stubs: {
     "@/lib/vault-key": { VAULT_HIDDEN: hidden }, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/userWallet": { getAuthenticatedSigner: async () => ({ publicKey: guardian, secret: "S", demo: false }), currentUserId: async () => "user", currentWalletPublicKey: async () => guardian },
     "@/lib/server/stellar": { disasterId: () => VAULT_D3, RPC_URL: "https://rpc.invalid", readContract: chain("read"), invokeAs: chain("invoke"), prepareContractCallAs: chain("prepare"),
@@ -146,6 +146,9 @@ test("the server refuses every payout step and every read of the three vaults wh
     assert.deepEqual({ ...await v4[name](...args, key) }, { ok: false, error: VAULT_CLOSED }, `${name} ${key}`);
   for (const [name, ...args] of [["disasterState"], ["disasterProposals"], ["disasterEvents"], ["disasterPropose", { kind: "Pause" }], ["disasterApprove", "1"], ["disasterExecute", "1"]] as [string, ...unknown[]][])
     assert.deepEqual({ ...await d3[name](...args) }, { ok: false, error: VAULT_CLOSED }, `D3 ${name}`);
+  // In `preview` it would first ask the USDC vault whether this viewer guards it.
+  const ngo = await closed(true, "preview")<{ ngoVaultPayouts(address: string): Promise<Answer> }>("@/app/ngo-actions").ngoVaultPayouts(partner);
+  assert.deepEqual([ngo.ok, ngo.error], [false, VAULT_CLOSED]);
   for (const [route, query] of [["", ""], ["/events", "?vault=usdc-v4"], ["/months", "?vault=legacy-v4"]]) {
     const answer = await load<{ GET(request: Request): Promise<Response> }>(`@/app/api/public/disaster-vault${route}/route`).GET(new Request(`https://salapi.app/api/public/disaster-vault${route}${query}`));
     assert.deepEqual([answer.status, answer.headers.get("cache-control"), await answer.json()], [404, "no-store", { ok: false, error: VAULT_CLOSED }], route);
