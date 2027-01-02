@@ -11,6 +11,7 @@ import * as causePartner from "../lib/cause-partner.ts";
 import * as clientErrors from "../lib/client-errors.ts";
 import * as causeReports from "../lib/cause-reports.ts";
 import { readRequestBodyUpTo } from "../lib/server/readRequestBodyUpTo.ts";
+import { supabaseOrigin } from "../lib/supabase/env.ts";
 import { causeOrganizerText } from "../lib/i18n/cause-organizer.ts";
 import { SPONSOR_REFUSAL_COPY } from "../lib/i18n/sponsor-refusals.ts";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
@@ -42,7 +43,7 @@ function module(path: string, db: ReturnType<typeof database>, modules: Record<s
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const target = { exports: {} as Record<string, (...args: never[]) => Promise<{ ok: boolean; error?: string }>> };
   const known: Record<string, unknown> = { "@/lib/supabase/admin": { createSupabaseAdmin: () => db.admin },
-    "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true, supabaseConfigured: () => true },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://fixture.supabase.co", supabaseAdminConfigured: () => true, supabaseConfigured: () => true, supabaseOrigin },
     "@/lib/local-preview": { isLocalPreview: false }, ...modules };
   runInNewContext(code, { module: target, exports: target.exports, URL, Response, TextDecoder, Buffer, FormData, File, process: { env: {} }, ...globals,
     require: (name: string) => name in known ? known[name] : name.startsWith("node:") ? load(name) : {} });
