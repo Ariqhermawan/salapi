@@ -16,17 +16,19 @@ const css = read("../components/HomeCausePicks.module.css"), cardCss = read("../
 const icons = new Proxy({}, { get: (_target, name) => function Icon() { return React.createElement("svg", { "data-icon": String(name) }); } });
 const passthrough = ({ children }: { children?: React.ReactNode }) => React.createElement(React.Fragment, null, children);
 const popover = {
-  Root: passthrough, Portal: passthrough,
-  Trigger: ({ children, ...props }: Record<string, unknown>) => React.createElement("button", { type: "button", "aria-label": props["aria-label"] }, children as React.ReactNode),
+  Portal: passthrough,
   Content: ({ children, ...props }: Record<string, unknown>) => React.createElement("div", { role: "dialog", "aria-label": props["aria-label"], "data-popover": "" }, children as React.ReactNode),
 };
+
+const tapPopover = ({ button, children }: { button: Record<string, unknown>; children: React.ReactNode }) => React.createElement(React.Fragment, null,
+  React.createElement("button", { type: "button", "aria-label": button["aria-label"] }, button.children as React.ReactNode), children);
 
 function render(causes: HomeCause[], { locale = "en", search = "", loading = false, dollarsOnly = false, photos = new Map<string, string>(), welcome = false } = {}) {
   const load = appRequire({ stubs: {
     "next/link": { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
       React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) },
     "next/image": { default: ({ src, alt }: Record<string, unknown>) => React.createElement("img", { src, alt }) },
-    "@radix-ui/react-popover": popover, "@remixicon/react": icons,
+    "@radix-ui/react-popover": popover, "@/components/ui/TapPopover": { default: tapPopover }, "@remixicon/react": icons,
     "next/navigation": { usePathname: () => "/app", useRouter: () => ({ push() {} }), useSearchParams: () => new URLSearchParams(search) },
     // The resized-photo <img> (scripts/media-performance.test.mts covers it), as the plain <img>.
     "@/components/ui/MediaImg": { default: ({ src, alt, sizes, minWidth, maxWidth, ...rest }: Record<string, unknown>) => {
@@ -195,7 +197,7 @@ test("Home cards show the @organizer and what the cause raised of its goal", () 
 
 test("in vi the All pill drops its label in the 104-114px gap; a chosen category keeps its name", () => {
   assert.match(css, /@container \(max-width: 113\.98px\) \{ \.categoryButton\[data-all\]:lang\(vi\) > span \{ display: none; \} \}/);
-  assert.match(read("../components/HomeCausePicks.tsx"), /className=\{styles\.categoryButton\} data-all=\{value === "All" \|\| undefined\}/);
+  assert.match(read("../components/HomeCausePicks.tsx"), /className: styles\.categoryButton, \.\.\.value === "All" && \{ "data-all": true \}/);
 });
 
 // Opsi 3 Kolase (owner, 16 Dec 2026): "don't forget Home has Trending, New and Almost there". Every pick hands its

@@ -33,6 +33,7 @@ import { causeDaysLeft } from "@/lib/cause-v2-view";
 import CausePeek, { pickHead } from "@/components/CausePeek";
 import CauseSwipeCard, { causeSwipeCardClass, CauseSwipeSkeleton } from "@/components/CauseSwipeCard";
 import SwipeStrip from "@/components/ui/SwipeStrip";
+import TapPopover from "@/components/ui/TapPopover";
 import CauseCollage from "@/components/ui/CauseCollage";
 import MediaImg from "@/components/ui/MediaImg";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
@@ -286,12 +287,13 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
 
   return <>
     <div className={styles.categorySlot} data-look={look}>
-      <Popover.Root open={open} onOpenChange={toggle}>
-        <Popover.Trigger ref={mount} className={styles.categoryButton} data-all={value === "All" || undefined} aria-label={value === "All" ? copy("Search categories") : copy("Category: {category}. Change").replace("{category}", label(value))}>
+      <TapPopover open={open} onOpenChange={toggle} button={{ ref: mount, className: styles.categoryButton, ...value === "All" && { "data-all": true },
+        "aria-label": value === "All" ? copy("Search categories") : copy("Category: {category}. Change").replace("{category}", label(value)),
+        children: <>
           {/* Causes has its own search field, so the chip there wears the All categories mark instead of a second magnifier. */}
           {value === "All" && look === "pill" ? <RiSearchLine size={16} aria-hidden="true" /> : <CategoryArt name={value} size={look === "chip" ? 20 : 18} />}
           <span>{value === "All" ? copy("Category") : label(value)}</span><RiArrowDownSLine size={16} aria-hidden="true" />
-        </Popover.Trigger>
+        </> }}>
         <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
           <Popover.Content aria-label={copy("Cause categories")} className={styles.popover} align="start" sideOffset={8}
             alignOffset={placement?.offset} collisionPadding={{ top: 16, right: 16, bottom: placement?.bottom ?? 16, left: 16 }}
@@ -318,7 +320,7 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
             </div> : <p className={styles.noMatch} role="status">{copy("No category matches “{search}”.").replace("{search}", query.trim())}</p>}
           </Popover.Content>
         </Popover.Portal>
-      </Popover.Root>
+      </TapPopover>
     </div>
   </>;
 }

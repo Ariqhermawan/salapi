@@ -27,7 +27,7 @@
 .categoryButton > :is(img, svg) { flex: none; }
 .categoryButton > span { overflow: hidden; text-overflow: ellipsis; }
 .categoryButton > svg:last-child { transition: rotate 160ms ease-out; }
-.categoryButton[aria-expanded="true"] > svg:last-child { rotate: 180deg; }
+.categoryButton[aria-expanded="true"] > svg:last-child { rotate: 180deg; @starting-style { rotate: 0deg; } }
 @container (max-width: 104px) { .categoryButton > span { display: none; } }
 /* ponytail: in vi the "All" pill ("Danh mục" between two icons) needs 112px, so a 105px slot cut it mid-word; the search icon
    alone reads there, as below 104px in every language. A chosen category keeps its name. Re-measure if the label or heading changes. */

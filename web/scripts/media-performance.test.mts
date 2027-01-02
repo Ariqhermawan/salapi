@@ -268,7 +268,7 @@ test("a cause's cover photos play as a story, each photo resized and fetched one
   assert.match(screen, /const at = \(\(current\.at < storyCount \? current\.at : 0\) \+ step \+ storyCount\) % storyCount;/);
   // None is asked for before the cover is in, so the three never share a slow line (22 Dec 2026).
   assert.match(screen, /\{storyOn && loaded\.has\(0\) && media\.photos\.map\(\(src, index\) => index > 0 && \(index <= slide\.far \+ 1 \|\| index === storyCount - 1\)\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
-  assert.match(screen, /if \(image\?\.complete\) photoIn\(0\);/, "a cover that loaded before React started counts");
+  assert.match(screen, /if \(image\?\.complete\) startTransition\(\(\) => photoIn\(0\)\);/, "a cover that loaded before React started counts");
   // The bar's own 5 s animation moves it on; the pause button, the open gallery and a next photo still on its way hold it.
   assert.match(screen, /onAnimationEnd=\{event => \{ if \(event\.target === event\.currentTarget\) storyGo\(1\); \}\}/);
   assert.match(screen, /data-paused=\{storyPaused \|\| photo !== null \|\| !loaded\.has\(\(storyAt \+ 1\) % storyCount\) \|\| undefined\}/);

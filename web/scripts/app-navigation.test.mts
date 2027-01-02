@@ -562,6 +562,11 @@ function scrollComponent(path = "/", context = fakeWindow(path)) {
   let sequence = 0, cursor = 0;
   type Effect = { dependencies: readonly unknown[]; callback: () => (() => void) | void; cleanup?: () => void };
   const hooks: unknown[] = [], scheduled: Effect[] = [];
+  const effect = (callback: Effect["callback"], dependencies: readonly unknown[]) => {
+    const key = cursor++, previous = hooks[key] as Effect | undefined;
+    if (previous && dependencies.length === previous.dependencies.length && dependencies.every((item, index) => Object.is(item, previous.dependencies[index]))) return;
+    previous?.cleanup?.(); const next = { callback, dependencies }; hooks[key] = next; scheduled.push(next);
+  };
   const observers: { active: boolean; callback: () => void }[] = [];
   const mutations: { active: boolean; callback: () => void }[] = [];
   Object.assign(context.win, { setTimeout: (callback: () => void) => { const id = ++sequence; timers.set(id, callback); return id; } });
@@ -589,13 +594,10 @@ function scrollComponent(path = "/", context = fakeWindow(path)) {
       installAppNavigation: tracker.start, subscribeNavigationViewState: tracker.subscribe,
     },
     react: {
-      useSyncExternalStore(_subscribe: unknown, snapshot: () => string) { cursor++; return snapshot(); },
+      // The tracker's word comes in before the next drawing, as it does in the app.
+      useState() { cursor++; return [tracker.entrySnapshot(), () => {}]; },
       useRef(initial: unknown) { const key = cursor++; return hooks[key] ??= { current: initial }; },
-      useEffect(callback: () => (() => void) | void, dependencies: readonly unknown[]) {
-        const key = cursor++, previous = hooks[key] as Effect | undefined;
-        if (previous && dependencies.length === previous.dependencies.length && dependencies.every((item, index) => Object.is(item, previous.dependencies[index]))) return;
-        previous?.cleanup?.(); const effect = { callback, dependencies }; hooks[key] = effect; scheduled.push(effect);
-      },
+      useEffect: effect, useLayoutEffect: effect,
     },
   } })<{ default(): void }>("@/components/AppScrollReset");
   return { ...context, tracker, frames, timers, observers, mutations,

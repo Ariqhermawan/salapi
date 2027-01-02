@@ -19,6 +19,7 @@ import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
+import TapPopover from "@/components/ui/TapPopover";
 import CardMoney from "@/components/ui/CardMoney";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import CauseCollage from "@/components/ui/CauseCollage";
@@ -387,11 +388,9 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
       {words && <button type="button" className={styles.searchClear} aria-label={copy("Clear search")} onClick={() => search("")}>
         <RiCloseCircleFill size={18} aria-hidden="true" /></button>}
     </label>
-    {statuses.length > 2 && <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <Popover.Trigger ref={setTrigger} className={styles.statusPicker} aria-label={`${copy("Status")}: ${display}`}
-        aria-haspopup="menu" aria-controls={menuOpen ? menuId : undefined}>
-        <span>{display}</span><RiArrowDownSLine size={20} aria-hidden="true" />
-      </Popover.Trigger>
+    {statuses.length > 2 && <TapPopover open={menuOpen} onOpenChange={setMenuOpen} button={{ ref: setTrigger, className: styles.statusPicker,
+      "aria-label": `${copy("Status")}: ${display}`, "aria-haspopup": "menu", "aria-controls": menuOpen ? menuId : undefined,
+      children: <><span>{display}</span><RiArrowDownSLine size={20} aria-hidden="true" /></> }}>
       <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>
         <Popover.Content id={menuId} ref={menu} className={styles.statusMenu} align="end" sideOffset={8}
           collisionBoundary={trigger?.closest<HTMLElement>("#app-content") ?? undefined} role="menu"
@@ -414,7 +413,7 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
           </button>)}
         </Popover.Content>
       </Popover.Portal>
-    </Popover.Root>}
+    </TapPopover>}
   </div>;
 }
 

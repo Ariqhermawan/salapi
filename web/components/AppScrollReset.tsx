@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { commitAppNavigation, getNavigationEntrySnapshot, installAppNavigation, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -10,13 +10,17 @@ import { isLocalPreview } from "@/lib/local-preview";
 export default function AppScrollReset() {
   const pathname = usePathname();
   const query = useSearchParams().toString();
-  const entry = useSyncExternalStore(subscribeNavigationViewState, getNavigationEntrySnapshot, () => "");
+  // Plain state, not useSyncExternalStore: that one is drawn at once, and React first finishes all that the new screen starts after
+  // its first picture (its reads, its measurements). Every screen waited for that (2 Jan 2027).
+  const [entry, setEntry] = useState("");
+  useEffect(() => subscribeNavigationViewState(() => setEntry(getNavigationEntrySnapshot())), []);
   const cancelRestore = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     const stop = installAppNavigation();
     return () => { cancelRestore.current?.(); stop(); };
   }, []);
-  useEffect(() => {
+  // Before the first picture, so a new screen is never seen halfway down.
+  useLayoutEffect(() => {
     const plan = commitAppNavigation(pathname, query);
     const main = document.getElementById("app-content");
     if (!plan || !main) return;
