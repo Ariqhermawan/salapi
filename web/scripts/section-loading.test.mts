@@ -170,7 +170,7 @@ test("the Vault's running disaster and its pool balance are public GETs, kept at
 
   let balance: unknown = { ok: true, balance: "156501600000" };
   const pool = route("../app/api/public/disaster-vault/route.ts", { "@/lib/server/disasterV4Pool": { readDisasterV4PublicBalance: async () => balance },
-    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null } });
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null }, "@/lib/server/vaultShown": { vaultShown: async () => true } });
   const read = await pool(new Request("https://fixture.invalid/api/public/disaster-vault"));
   assert.deepEqual(await read.json(), { ok: true, balance: "156501600000" });
   assert.equal(read.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");

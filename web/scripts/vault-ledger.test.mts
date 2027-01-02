@@ -301,7 +301,17 @@ test("the vault ledger cron runs only with the exact bearer secret and no query 
   assert.equal((await load({ CRON_SECRET: "short" })(new Request("https://salapi.app/api/cron/vault-ledger"))).status, 503);
 });
 
-test("the migration, the public route and the 6-hour workflow keep the agreed shape", () => {
+test("a vault that fails says why in the log, also when the RPC throws a plain object", async () => {
+  const errors: string[] = [];
+  const api = appRequire({ globals: { process: { env: {} }, console: { warn() {}, error: (...line: string[]) => errors.push(line.join(" ")) } }, stubs: {
+    "@/lib/server/vaultDeployments": { pinnedVaultDeployments: () => [{ key: "legacy-v4" }, { key: "usdc-v4" }], vaultDeploymentForAction: (key: string) => ({ key }) },
+    "@/lib/server/disasterV4Pool": { async disasterV4Deployment({ key }: { key: string }) { throw key === "usdc-v4" ? { code: -32600, message: "startLedger must be within the ledger range" } : new Error("RPC is down"); } },
+  } })<{ recordAllVaultLedgers(): Promise<unknown[]> }>("@/lib/server/vaultLedger");
+  assert.deepEqual(plain(await api.recordAllVaultLedgers()), [{ ok: false, vault: "legacy-v4" }, { ok: false, vault: "usdc-v4" }]);
+  assert.deepEqual(errors, ["[vault-ledger] legacy-v4 failed RPC is down", "[vault-ledger] usdc-v4 failed startLedger must be within the ledger range"]);
+});
+
+test("the migration, the public route and the daily cron keep the agreed shape", () => {
   const sql = read("../supabase/migrations/20261213090000_disaster_vault_ledger.sql");
   assert.match(sql, /create table if not exists public\.disaster_vault_ledger/);
   assert.match(sql, /kind text not null check \(kind in \('gift', 'cause_fee', 'payout', 'opening'\)\)/);
@@ -323,8 +333,8 @@ test("the migration, the public route and the 6-hour workflow keep the agreed sh
   assert.match(ledgerSource, /readDisasterV4Activity\(server\(\), scanIds\(id, vault\), since\)/);
   assert.match(ledgerSource, /vaultMonths\(vaultKey, new Date\(\), since\)/);
   const workflow = read("../../.github/workflows/vault-ledger.yml");
-  assert.equal((JSON.parse(read("../vercel.json")) as { crons: { path: string; schedule: string }[] }).crons.find(cron => cron.path === "/api/cron/vault-ledger")?.schedule, "40 * * * *");
-  assert.doesNotMatch(workflow, /schedule:/, "Vercel Cron runs it hourly; the workflow is the manual fallback");
+  assert.equal((JSON.parse(read("../vercel.json")) as { crons: { path: string; schedule: string }[] }).crons.find(cron => cron.path === "/api/cron/vault-ledger")?.schedule, "40 18 * * *");
+  assert.doesNotMatch(workflow, /schedule:/, "Vercel Cron runs it once a day (01:40 WIB); the workflow is the manual fallback");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /secrets\.ARISAN_CRON_SECRET/);
   assert.match(workflow, /https:\/\/salapi\.app\/api\/cron\/vault-ledger/);

@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 test.use({ storageState: { cookies: [], origins: [] } });
 test.beforeEach(() => { test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1", "Local preview keeps the Vault"); });
 
-for (const route of ["/vault", "/vault?tab=activity", "/vault/contribute", "/vault/legacy-v4", "/vault/legacy-d3", "/transparency", "/profiles?type=ngo",
+for (const route of ["/vault", "/vault?tab=activity", "/vault/contribute", "/vault/legacy-v4", "/vault/legacy-d3", "/vault?vault=usdc-v4&partner=storm-2026", "/transparency", "/profiles?type=ngo",
   "/ngo/GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72"]) {
   test(`an old link to ${route} goes to Donate`, async ({ request }) => {
     const response = await request.get(route, { maxRedirects: 0 });
@@ -14,6 +14,11 @@ for (const route of ["/vault", "/vault?tab=activity", "/vault/contribute", "/vau
     expect(to.pathname + to.search).toBe("/causes");
   });
 }
+
+test("the Vault's public reads answer that it is closed", async ({ request }) => {
+  for (const path of ["", "/events?vault=usdc-v4", "/months?vault=usdc-v4"])
+    expect((await request.get(`/api/public/disaster-vault${path}`)).status(), path).toBe(404);
+});
 
 test("a visitor following an old Vault link lands on Donate, on a phone and on a computer, and no page names or links the Vault", async ({ page, baseURL }) => {
   await page.goto("/vault");

@@ -1,4 +1,4 @@
-// Disaster Vault monthly ledger (see lib/server/vaultLedger.ts), triggered every hour by Vercel Cron (web/vercel.json),
+// Disaster Vault monthly ledger (see lib/server/vaultLedger.ts), triggered once a day (01:40 WIB) by Vercel Cron (web/vercel.json),
 // which sends the CRON_SECRET bearer itself; .github/workflows/vault-ledger.yml is the manual fallback.
 import { timingSafeEqual } from "node:crypto";
 import { recordAllVaultLedgers } from "@/lib/server/vaultLedger";

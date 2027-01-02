@@ -11,10 +11,10 @@
  */
 
 /**
- * The Disaster Vault is hidden for now (owner decision, 24 Dec 2026, docs/product/plan-v42.md). `false` opens it again: its
- * pages, new contributions, and every link and guide that leads there. Until then an old Vault link goes to Donate, except
- * for a guardian or an assigned partner (lib/server/vaultViewer.ts), who still settle what the pool holds. Contribution
- * receipts, history, reports, the ledger reads and the contracts' upkeep never stop.
+ * The Disaster Vault is off for now (owner decisions, 24 Dec 2026 and 2 Jan 2027, docs/product/plan-v42.md). `false` opens it
+ * again: its pages, contributions, payouts, public reads, and every link and guide that leads there. Until then an old Vault
+ * link goes to Donate for everyone, and its server actions and public GETs answer that it is closed
+ * (lib/server/vaultShown.ts). Contribution receipts, Activity, the daily ledger and the contracts' upkeep never stop.
  */
 export const VAULT_HIDDEN: boolean = true;
 
@@ -67,10 +67,7 @@ export function vaultPartnerPath(vaultKey: VaultKey, rollout: boolean): string {
   return vaultKey === "usdc-v4" ? "/vault?vault=usdc-v4&partner=" : rollout ? "/vault/legacy-v4?partner=" : "/vault?partner=";
 }
 
-/**
- * A partner wallet's page. While the Vault is hidden it opens for an assigned partner only by the reference they came with
- * (lib/server/vaultViewer.ts vaultAccess), so a link on a screen a partner reads carries it.
- */
-export function partnerWalletPath(wallet: string, reference?: string | null): string {
-  return `/ngo/${wallet}${reference ? `?partner=${encodeURIComponent(reference)}` : ""}`;
+/** A partner wallet's page. */
+export function partnerWalletPath(wallet: string): string {
+  return `/ngo/${wallet}`;
 }

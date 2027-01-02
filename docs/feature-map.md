@@ -63,7 +63,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Sebutan:** Vault, celengan babi, dana bencana. **Rute:** `/vault`, `/vault/contribute`, `/vault/success/[id]`, `/vault/aid-groups/[slug]`.
 - **Berkas:** `components/screens/TransparencyScreen.tsx`, `components/DisasterControls.tsx`, `components/DisasterPartnersV4.tsx` (khusus penjaga dan mitra), `components/vault/DisasterShowcase.tsx`.
 - **Komputer:** `components/web/WebVault.tsx`, popup kontribusi `components/web/WebContribute.tsx`.
-- **Setelan:** sedang disembunyikan lewat `VAULT_HIDDEN` di `lib/vault-key.ts` (24 Des 2026). Rute Vault, `/transparency`, dan `/ngo/[id]` pindah ke `/causes` (`proxy.ts` dan halamannya), kontribusi baru ditolak server, dan bagian 1% ditulis "Disaster relief". Penjaga dan mitra yang ditunjuk masih bisa membuka Vault (`lib/server/vaultViewer.ts`); resi lama di `/vault/success/[id]` tetap terbuka.
+- **Setelan:** sedang dinonaktifkan lewat `VAULT_HIDDEN` di `lib/vault-key.ts` (disembunyikan 24 Des 2026, dinonaktifkan penuh 2 Jan 2027; `false` menyalakannya lagi). Rute Vault, `/transparency`, dan `/ngo/[id]` pindah ke `/causes` (`proxy.ts` dan halamannya), kontribusi baru ditolak server, dan bagian 1% ditulis "Disaster relief". Penjaga, mitra, aksi pencairan, dan data publiknya ikut ditutup (`lib/server/vaultShown.ts`); pencatat riwayat jalan sekali sehari, dan resi lama di `/vault/success/[id]` tetap terbuka.
 - **Cek:** saldo dan sumbangan terbaru bergerak sesudah ada donasi, pesan saat jaringan gagal. `e2e/vault-tabs.spec.ts`, `e2e/disaster.spec.ts` (di server lokal memakai cookie pembuka dari `playwright.config.ts`), `e2e/vault-hidden.spec.ts` (tanpa cookie), `scripts/vault-hidden.test.mts`.
 
 ## 10. Aktivitas dan resi

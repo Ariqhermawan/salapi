@@ -3,7 +3,7 @@ import { disasterLegacyArchive } from "@/app/disaster-actions";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { xlmValuesAtTime } from "@/lib/server/marketPriceHistory";
 import { xlmDisplayFlags } from "@/lib/server/xlmDisplay";
-import { vaultAccess } from "@/lib/server/vaultViewer";
+import { vaultShown } from "@/lib/server/vaultShown";
 import { VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 import { xlmNowFigure } from "@/lib/xlm-dollars";
 import LegacyD3Archive from "./LegacyD3Archive";
@@ -16,10 +16,8 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function LegacyDisasterPage() {
+  if (!await vaultShown()) redirect(VAULT_HIDDEN_HOME);
   const archive = await disasterLegacyArchive();
-  // While the Vault is hidden this archive opens for its own three signers too: the D3 contract names them itself.
-  const signs = archive.state.ok && !!archive.viewer && archive.state.config.signers.includes(archive.viewer);
-  if (!signs && await vaultAccess() !== "open") redirect(VAULT_HIDDEN_HOME);
   // Owner decision (7 Dec 2026): a viewer whose money is USDC sees no XLM amount here. The pool and open requests are
   // today's "≈" estimate, each past event its dollars at its time ([C16]), "Value unavailable" without a price. The
   // guardian settlement keeps the exact XLM of a D3 payout for its configured signers only (LegacyD3Settlement).
