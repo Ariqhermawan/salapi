@@ -441,6 +441,7 @@ function DonatePicks({ picks, kind, onKind, cards, ...save }: {
   }, []);
   useLayoutEffect(() => {
     if (!tabs.current) return;
+    measure();
     const resize = new ResizeObserver(measure);
     resize.observe(tabs.current);
     return () => resize.disconnect();
