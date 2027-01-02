@@ -63,7 +63,7 @@ jobs:
             $supabase db push --yes --workdir .database --remote=postgresql://postgres:postgres@127.0.0.1:54322/postgres
           fi
           cp .env.example .env.local
-          $supabase status --workdir "$folder" -o env --override-name api.url=NEXT_PUBLIC_SUPABASE_URL,auth.anon_key=NEXT_PUBLIC_SUPABASE_ANON_KEY,auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY \
+          $supabase status --workdir "$folder" -o env --override-name api.url=NEXT_PUBLIC_SUPABASE_URL,auth.publishable_key=NEXT_PUBLIC_SUPABASE_ANON_KEY,auth.secret_key=SUPABASE_SERVICE_ROLE_KEY \
             | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' >> .env.local
           echo "WALLET_ENC_KEY=$(openssl rand -base64 32)" >> .env.local
           echo "SALAPI_USDC_ROLLOUT=default" >> .env.local

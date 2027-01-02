@@ -346,23 +346,50 @@ node --experimental-strip-types scripts/contract-ttl.mts
 
 ### The full app, with your own services
 
-Signing in and saved data need your own [Supabase](https://supabase.com) project, with Google sign-in switched on and the SQL
-in [`web/supabase`](web/supabase). From `web/`:
+Signing in and saved data need a [Supabase](https://supabase.com) of your own. Make a new project there, or run one on your
+computer with [Docker](https://docs.docker.com/get-docker/). From `web/`:
 
 ```bash
-cp .env.example .env.local   # then fill in the values below
-npm run dev                  # http://localhost:3000
+npm ci
+node scripts/fresh-database.mjs    # puts all the SQL in one folder, .database, in the order it has to run
+```
+
+Then run that SQL, one of these two ways:
+
+```bash
+# A new project on supabase.com. Its address is under Connect > Session pooler, and your database password goes in it
+npx supabase@3.8.0 db push --workdir .database --remote="postgresql://..."
+
+# A Supabase on your computer. It runs the SQL as it starts, and then shows its address and keys
+npx supabase@3.8.0 start --workdir .database
+```
+
+And start the app:
+
+```bash
+cp .env.example .env.local         # then fill in the values below
+npm run dev                        # http://localhost:3000
 ```
 
 | Setting | What it is for |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Your Supabase project. Without them the app opens, but causes can't load |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Your Supabase: its address, its public key and its secret key. Without them the app opens, but causes can't load |
 | `WALLET_ENC_KEY` | Encrypts the wallet keys. Make one with `openssl rand -base64 32` |
-| `CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET`, `SALAPI_CAUSE_V5` | New causes. The contract only accepts permits signed with its own key, so creating a cause needs your own deployment of it |
 | `SALAPI_USDC_ROLLOUT` | `default` uses USDC, as the live app does |
 
-Every other setting is optional, and [`web/.env.example`](web/.env.example) explains each one. We have not tried this full setup on an empty Supabase
-project, so expect gaps. The demo above is the quick way in.
+Every other setting is optional, and [`web/.env.example`](web/.env.example) explains each one.
+
+To sign in with Google, switch it on in your Supabase with a Google client of your own. Without one, add a user with an email
+and a password in the Supabase dashboard (Authentication > Users; on your computer that is http://127.0.0.1:54323), then open
+[`/signin?email=1`](http://localhost:3000/signin?email=1). The first time you sign in, the app makes your Testnet wallet.
+
+**Creating a cause is not part of this setup.** The cause contract only accepts permits signed with its own key, so it takes your
+own deployment of [the contract](contracts/cause-campaign-v5), its address in
+[`web/lib/server/stellar.ts`](web/lib/server/stellar.ts), and then `CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET` and `SALAPI_CAUSE_V5`.
+
+[A workflow](.github/workflows/fresh-install.yml) follows these steps on an empty machine whenever the SQL changes: a new person
+signs in with an email, saves something, and finds it again on a second device. Google sign-in and a project on supabase.com
+itself are not part of that test.
 
 Found a bug? Open an [issue](https://github.com/Ariqhermawan/salapi/issues). For
 a security problem, read [`SECURITY.md`](SECURITY.md) first and keep the details
