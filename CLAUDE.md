@@ -146,7 +146,6 @@ CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan ba
 | `web E2E (local)` | Playwright terhadap build Production lokal, dibagi menurut daftar `shard` di `ci.yml`; hijau hanya kalau semua bagian hijau |
 | `money-path-integrity` | Pemindai jalur uang dan tes konversi |
 | `secret-scan` | Aturan `pre-commit` untuk setiap commit di PR |
-| `Vercel` | Preview deployment |
 
 Tunggu dengan satu perintah di latar belakang, jangan polling:
 
@@ -155,7 +154,7 @@ gh run list --branch <branch> --limit 3           # ambil ID run CI
 gh run watch <run-id> --exit-status
 ```
 
-`main` dikunci di GitHub: merge ditolak, juga untuk admin, sampai check di atas (kecuali `Vercel`) hijau dan branch memuat ujung `main`. Karena itu jangan pakai `[skip ci]` di PR. Jangan melonggarkan kuncinya tanpa Ariq. Jangan memberi `if` pada job di `ci.yml`: GitHub menghitung job yang dilewati sebagai lulus.
+`main` dikunci di GitHub: merge ditolak, juga untuk admin, sampai check di atas hijau dan branch memuat ujung `main`. Karena itu jangan pakai `[skip ci]` di PR. Jangan melonggarkan kuncinya tanpa Ariq. Jangan memberi `if` pada job di `ci.yml`: GitHub menghitung job yang dilewati sebagai lulus.
 
 Merge hanya kalau:
 

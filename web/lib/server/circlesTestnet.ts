@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
-import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseAdminConfigured } from "@/lib/supabase/env";
+import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseAdminConfigured, supabaseOrigin } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { CONTRACTS, donationCampaignId, readContract, sc } from "@/lib/server/stellar";
 import type { Campaign } from "@/lib/campaign";
@@ -16,9 +16,8 @@ const RPC_CONCURRENCY = 4;
 function admin(timeoutMs = 8_000): SupabaseClient | null {
   if (!supabaseAdminConfigured()) return null;
   try {
-    const url = new URL(SUPABASE_URL);
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") return null;
-    const origin = url.origin;
+    const origin = supabaseOrigin(SUPABASE_URL);
+    if (!origin) return null;
     const boundedFetch: typeof fetch = (input, init) => {
       const target = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
       if (target.origin !== origin || target.username || target.password) return Promise.reject(new Error("Unexpected mapping origin"));
