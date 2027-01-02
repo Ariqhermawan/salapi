@@ -7,6 +7,8 @@ import { describeDisasterEvent, disasterError, disasterProposalId, parseDisaster
 import { moneyInputToStroops, pesosToStroopsExact, type MoneyInput } from "@/lib/money";
 import { isLocalPreview } from "@/lib/local-preview";
 import { refuseLegacyXlmVaultContribution } from "@/lib/server/legacyXlmDonations";
+import { requireVaultShown, vaultShown } from "@/lib/server/vaultShown";
+import { VAULT_CLOSED } from "@/lib/vault-usdc";
 
 type Config = { signers: string[]; token: string; cap_bps: number; timelock_ledgers: number };
 type Proposal = { id: bigint; proposer: string; action: ["Disburse", string, bigint] | ["Pause"] | ["Unpause"];
@@ -15,6 +17,7 @@ type Status = { balance: bigint; spent_24h: bigint; cap: bigint; allowance: bigi
   paused: boolean; epoch: bigint; ledger: number; next_id: bigint };
 
 async function deployment() {
+  await requireVaultShown();
   const id = disasterId();
   if (!id) throw new Error("Disaster Vault D3 is awaiting deployment configuration");
   const [version, raw] = await Promise.all([readContract(id, "version"), readContract(id, "config")]);
@@ -62,6 +65,7 @@ export async function disasterProposals(before = "0") {
 
 export async function disasterEvents() {
   if (isLocalPreview) return { ok: false as const, error: "Local preview does not read live disaster events." };
+  if (!await vaultShown()) return { ok: false as const, error: VAULT_CLOSED };
   try {
     const id = disasterId();
     if (!id) throw new Error("D3 deployment is not configured");

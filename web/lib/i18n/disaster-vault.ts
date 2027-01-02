@@ -350,7 +350,7 @@ export const DISASTER_VAULT_COPY = {
   "See the full record on Stellar Expert": ["Tingnan ang buong record sa Stellar Expert", "Lihat catatan lengkap di Stellar Expert", "Xem toàn bộ lịch sử trên Stellar Expert"],
 
   // The USDC Disaster Vault (DESIGN.md PR-10). The XLM vault's lines above stay as they are.
-  "New contributions are closed for now. Nothing was sent.": ["Sarado muna ang mga bagong ambag. Walang naipadala.", "Kontribusi baru ditutup dulu. Tidak ada dana yang terkirim.", "Tạm đóng nhận đóng góp mới. Chưa có khoản nào được gửi."],
+  "The Disaster Vault is closed for now. Nothing was sent.": ["Sarado muna ang Disaster Vault. Walang naipadala.", "Disaster Vault ditutup dulu. Tidak ada dana yang terkirim.", "Disaster Vault tạm đóng. Chưa có khoản nào được gửi."],
   "The Disaster Vault changed. Review again.": ["May nagbago sa Disaster Vault. I-review ulit.", "Disaster Vault sudah berubah. Cek lagi, ya.", "Disaster Vault vừa thay đổi. Vui lòng xem lại."],
   // NETWORK_FEE_SPONSOR_MODE=on (FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee of a contribution.
   "Network fee · Paid by Salapi": ["Network fee · Sagot ng Salapi", "Biaya jaringan · Ditanggung Salapi", "Phí mạng · Salapi chi trả"],

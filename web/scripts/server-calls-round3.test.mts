@@ -134,6 +134,7 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   let answer: Record<string, unknown> = { ok: true, events: [], counts: { contributions: 0, payouts: 0 }, complete: true, windowDays: 7 };
   const route = load<{ GET(request: Request): Promise<Response> }>("../app/api/public/disaster-vault/events/route.ts", {
     "@/lib/server/disasterV4Events": { async readDisasterV4Events(key: unknown, since: unknown) { asked.push(key); sinces.push(since); return answer; } },
+    "@/lib/server/vaultShown": { vaultShown: async () => true },
   });
   for (const query of ["", "?vault=", "?vault=CVAULT", "?vault=legacy-v4&vault=usdc-v4", "?vault=legacy-v4&viewer=me",
     "?vault=legacy-v4&at=soon", "?vault=legacy-v4&at=12345678901234", "?vault=legacy-v4&at=1&at=2"])

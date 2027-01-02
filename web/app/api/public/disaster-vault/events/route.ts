@@ -1,5 +1,7 @@
 import { readDisasterV4Events } from "@/lib/server/disasterV4Events";
+import { vaultShown } from "@/lib/server/vaultShown";
 import { isVaultKey } from "@/lib/vault-key";
+import { VAULT_CLOSED } from "@/lib/vault-usdc";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -14,6 +16,8 @@ const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-
  * starts beside the pool read, and the edge answers repeat opens. Same read as the Server Action; no session, no viewer.
  */
 export async function GET(request: Request) {
+  // Off with the Vault (lib/vault-key.ts): nothing is read.
+  if (!await vaultShown()) return Response.json({ ok: false, error: VAULT_CLOSED }, { status: 404, headers });
   // `at=<ms>`: the Vault's read after a confirmed gift (TransparencyScreen's live mark), its own edge entry, so it is
   // never an older copy, and never answered from an RPC scan that started before it (readDisasterV4Activity). Nothing
   // else is accepted.

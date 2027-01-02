@@ -40,7 +40,6 @@ import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { passkeyWalletHostRoute, passkeyWalletLook, passkeyWalletOrigins } from "@/lib/passkey-wallet";
 import { googleWebClientId } from "@/lib/auth/google-identity";
 import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/config";
-import { hasAuthCookie } from "@/lib/supabase/client";
 import { hiddenVaultRoute, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 import { isWebView, WEB_VIEW_COOKIE, WEB_VIEW_MAX_AGE } from "@/lib/web-view";
 
@@ -198,12 +197,9 @@ export async function proxy(request: NextRequest) {
     target.search = ngo ? "?cat=all" : "";
     return NextResponse.redirect(target, 307);
   }
-  // The Disaster Vault is hidden (lib/vault-key.ts): an old link opens Donate, with no Vault frame first. A signed-in
-  // viewer, or a link that names a vault or a partner's reference, goes on to the page, which knows the guardians and
-  // partners (lib/server/vaultViewer.ts). GET only: a Server Action posted from an open page still gets its own answer.
+  // The Disaster Vault is off (lib/vault-key.ts): an old link opens Donate for everyone, with no Vault frame first. GET
+  // only: a Server Action posted from a page that is still open gets its own answer.
   if (VAULT_HIDDEN && request.method === "GET" && hiddenVaultRoute(request.nextUrl.pathname) && adminRoute !== "admin" && !isLocalPreview
-    && !request.nextUrl.searchParams.has("vault") && !request.nextUrl.searchParams.has("partner")
-    && !hasAuthCookie(request.headers.get("cookie") ?? "")
     && !(harnessServer() && request.cookies.get("salapi_e2e_vault")?.value === "1")) {
     const target = request.nextUrl.clone();
     target.pathname = VAULT_HIDDEN_HOME;

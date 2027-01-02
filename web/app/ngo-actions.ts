@@ -4,9 +4,11 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { disasterV4Proposals } from "@/app/disaster-v4-actions";
 import { pinnedVaultDeployments, type VaultDeployment } from "@/lib/server/vaultDeployments";
 import { currentWalletPublicKey } from "@/lib/server/userWallet";
+import { vaultShown } from "@/lib/server/vaultShown";
 import { usdcLineState, type UsdcLineState } from "@/lib/server/vaultUsdcLines";
 import { viewerGuardsVault, viewerRolloutPhase, viewerVaultKey } from "@/lib/server/vaultViewer";
 import type { VaultKey } from "@/lib/vault-key";
+import { VAULT_CLOSED } from "@/lib/vault-usdc";
 
 /*
  * Every payout a Disaster Vault sent to one partner wallet, read from each vault contract's own proposal storage
@@ -68,6 +70,7 @@ export async function ngoVaultPayouts(addressValue: unknown) {
   const none = { usdcLine: null as UsdcLineState | "unavailable" | null, viewerIsWallet: false, vaults: [] as NgoVaultRead[] };
   if (typeof addressValue !== "string" || !StrKey.isValidEd25519PublicKey(addressValue))
     return { ok: false as const, error: "Invalid wallet.", payouts: [] as NgoVaultPayout[], complete: false, ...none };
+  if (!await vaultShown()) return { ok: false as const, error: VAULT_CLOSED, payouts: [] as NgoVaultPayout[], complete: false, ...none };
   const address = addressValue;
   const viewer = await currentWalletPublicKey().catch(() => null);
   const vaults = await visibleVaults(address, viewer);

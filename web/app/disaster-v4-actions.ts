@@ -16,6 +16,7 @@ import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { publicCauseV2FeaturedDisaster } from "@/lib/server/causeCampaignV2";
 import { disasterV4Deployment, disasterV4DeploymentRead, validDisasterV4Status } from "@/lib/server/disasterV4Pool";
 import { pinnedVaultDeployments, vaultDeploymentForAction, type VaultDeployment } from "@/lib/server/vaultDeployments";
+import { requireVaultShown, vaultShown } from "@/lib/server/vaultShown";
 import { viewerVaultKey } from "@/lib/server/vaultViewer";
 import { usdcLineState, vaultOwnLineRefusal, vaultPartnerLineRefusal } from "@/lib/server/vaultUsdcLines";
 import { ANY_PINNED_VAULT, VAULT_HIDDEN } from "@/lib/vault-key";
@@ -38,12 +39,15 @@ function address(value: unknown): value is string {
  * [C3] Every vault action names its vault by key (`legacy-v4` | `usdc-v4`, lib/vault-key.ts). The key is resolved by
  * lib/server/vaultDeployments.ts, a missing or unknown key is refused, and the contract is checked against that vault's
  * Testnet controls (shared with the public pool read, lib/server/disasterV4Pool.ts). A client never sends a contract id.
+ * While the Vault is off every action but the receipt below is refused here, guardians' and partners' too.
  */
 async function deployment(vaultKey: unknown) {
+  await requireVaultShown();
   return disasterV4Deployment(vaultDeploymentForAction(vaultKey));
 }
 /** The same check for the public reads below (pool, feed, partner assignment): one verified read a minute, never for a write. */
 async function readDeployment(vaultKey: unknown) {
+  await requireVaultShown();
   return disasterV4DeploymentRead(vaultDeploymentForAction(vaultKey));
 }
 const validStatus = validDisasterV4Status;
@@ -143,6 +147,7 @@ export async function disasterV4PartnerAssignment(releaseId: string, vaultKey: u
 
 /** The vault's recent events. Also served as a GET (app/api/public/disaster-vault/events), which the vault page uses. */
 export async function disasterV4Events(vaultKey: unknown) {
+  if (!await vaultShown()) return { ok: false as const, error: VAULT_CLOSED };
   return readDisasterV4Events(vaultKey);
 }
 

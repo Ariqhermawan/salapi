@@ -447,6 +447,7 @@ test("[C3] NGO payouts: CB76 always; the USDC vault only where it is visible, ea
       } },
       "@/lib/server/vaultDeployments": registry.vaults,
       "@/lib/server/userWallet": { async currentWalletPublicKey() { return view.viewer === undefined ? wallet : view.viewer; } },
+      "@/lib/server/vaultShown": { vaultShown: async () => true },
       "@/lib/server/vaultViewer": { async viewerRolloutPhase() { return view.phase; }, async viewerVaultKey() { return view.current ?? "legacy-v4"; },
         async viewerGuardsVault() { return view.guardian === true; } },
       "@/lib/server/vaultUsdcLines": { async usdcLineState(address: string) { horizon.push(address); return accounts[address] === "none" ? "no_trustline" : "ok"; } },

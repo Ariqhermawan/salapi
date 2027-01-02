@@ -103,7 +103,7 @@ test("Vault activity scans the whole RPC window by cursor and lists contribution
   assert.equal(result.events[0].link, `https://stellar.expert/explorer/testnet/tx/${hash("5")}`);
   // Events that sit 100,000 ledgers back were read: the scan did not stop at the last hour.
   const own = h.calls.filter(call => call.filters[0].contractIds?.[0] === vaultId);
-  assert.ok(own.some(call => call.startLedger === OLDEST), "a segment starts at the RPC's oldest ledger");
+  assert.ok(own.some(call => call.startLedger === OLDEST + 60), "a segment starts just after the RPC's oldest ledger");
   assert.ok(own.length >= 12, "short pages are followed by cursor to the latest ledger");
   // The fee check is one ledger wide, never a scan of the busy native token.
   const transferCalls = h.calls.filter(call => call.filters[0].contractIds?.[0] === sacId);
@@ -143,6 +143,17 @@ test("the USDC vault's activity: its own events and the USDC cause's paid fees, 
   const transfers = calls.filter(call => call.filters[0].contractIds?.[0] === usdcSac);
   assert.equal(transfers.length, 1, "one fee check, on the USDC SAC");
   assert.deepEqual(transfers[0].filters[0].topics?.[0].slice(1, 3), [new sdk.Address(usdcCause).toScVal().toXDR("base64"), new sdk.Address(usdcVault).toScVal().toXDR("base64")]);
+});
+
+test("a scan answered by a node that already dropped the oldest ledgers still finishes (2 Jan 2027: 21 of 24 cron runs failed)", async () => {
+  const h = provider([init, contribution], [], []);
+  const ahead = { getHealth: h.provider.getHealth, async getEvents(request: sdk.rpc.Api.GetEventsRequest) {
+    // The RPC's own answer: a plain object, not an Error. Another node was 4 ledgers ahead of the one getHealth asked.
+    if (request.startLedger && request.startLedger < OLDEST + 4) throw { code: -32600, message: `startLedger must be within the ledger range: ${OLDEST + 4} - ${LATEST}` };
+    return h.provider.getEvents(request);
+  } };
+  const result = await scanDisasterV4Activity(ahead, { vaultId, causeV2Id, sacId });
+  assert.deepEqual([result.counts, result.complete], [{ contributions: 1, payouts: 0 }, true]);
 });
 
 test("Vault activity says when the window no longer reaches the vault's start", async () => {
