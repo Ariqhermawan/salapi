@@ -3,7 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
+import { SUPABASE_URL, supabaseAdminConfigured, supabaseOrigin } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { causeDeploymentByContract, causeV2DeploymentByContract, pinnedCauseV2ContractIds } from "@/lib/server/causeDeployments";
 import { causeCampaignV1Id } from "@/lib/server/stellar";
@@ -341,10 +341,9 @@ async function walletFor(expectedOwnerId: unknown) {
 
 function adminOrThrow() {
   if (!supabaseAdminConfigured()) throw new Error("Cause media storage is not configured.");
-  const origin = new URL(SUPABASE_URL);
-  if (origin.protocol !== "https:" || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== "/")
-    throw new Error("Cause media storage is unavailable.");
-  return { admin: createSupabaseAdmin(), origin: origin.origin };
+  const origin = supabaseOrigin(SUPABASE_URL);
+  if (!origin) throw new Error("Cause media storage is unavailable.");
+  return { admin: createSupabaseAdmin(), origin };
 }
 
 async function draftRow(draftId: string, ownerId: string, contractId: string): Promise<DraftRow> {

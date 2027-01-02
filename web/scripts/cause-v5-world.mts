@@ -14,6 +14,7 @@ import { grossForArrival, MIN_WITHDRAW, tipSplit, withdrawSplit } from "../lib/c
 import type { CauseV5ActionCode, CauseV5AgainReview, CauseV5Exchange, CauseV5Failure, CauseV5OrganizerView, CauseV5ViewResult } from "../lib/cause-v5-view.ts";
 import type { LandingChange } from "../lib/server/landingStats.ts";
 import * as walletCrypto from "../lib/server/walletCrypto.ts";
+import { supabaseOrigin } from "../lib/supabase/env.ts";
 import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
 import { IDS, strict, transpiled } from "./usdc-registry-fixture.mts";
 
@@ -658,7 +659,7 @@ export function world(setup: Setup = {}) {
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/stellar": stellar,
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage }) },
-    "@/lib/supabase/env": { supabaseAdminConfigured: () => true, SUPABASE_URL: "https://storage.isolated.invalid" },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true, SUPABASE_URL: "https://storage.isolated.invalid", supabaseOrigin },
     "@/lib/server/walletCrypto": walletCrypto,
     "@/lib/server/userWallet": strict("userWallet", { currentWalletPublicKey: async () => {
       if (chain.broken.has("wallets:read")) throw new Error("timeout");

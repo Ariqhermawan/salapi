@@ -2,7 +2,7 @@ import "server-only";
 import { Address, FeeBumpTransaction, Networks, rpc, scValToNative, StrKey, Transaction, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import { createClient, isAuthSessionMissingError, type SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServer } from "@/lib/supabase/server";
-import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env";
+import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseConfigured, supabaseAdminConfigured, supabaseOrigin } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { CONTRACTS, RPC_URL, donationCampaignId, readContract, txLink } from "@/lib/server/stellar";
 import { readActivityIdentities } from "@/lib/server/walletActivityIdentity";
@@ -25,12 +25,12 @@ const object = (value: unknown): value is Row => !!value && typeof value === "ob
 function context(): SupabaseClient | null {
   if (!supabaseAdminConfigured()) return null;
   try {
-    const origin = new URL(SUPABASE_URL);
-    if (origin.protocol !== "https:" || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== "/") return null;
-    return createClient(origin.origin, SUPABASE_SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false },
+    const origin = supabaseOrigin(SUPABASE_URL);
+    if (!origin) return null;
+    return createClient(origin, SUPABASE_SERVICE_ROLE, { auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: (input, init) => {
         const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-        if (url.origin !== origin.origin || url.username || url.password) return Promise.reject(Error("Unexpected donor metadata origin"));
+        if (url.origin !== origin || url.username || url.password) return Promise.reject(Error("Unexpected donor metadata origin"));
         const timeout = AbortSignal.timeout(DEADLINE_MS);
         return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout, redirect: "error", cache: "no-store" });
       } },
