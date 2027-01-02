@@ -272,6 +272,8 @@ test("each step of a Cause v1 launch, and the public page of an edit, is read an
     { name: "published before", row: () => ({ ...draft("published")(), campaign_id: "7" }), run: markPublished },
     { name: "failed", row: draft("submitted"), run: ownerId => drafts.markCauseV1Failed(ownerId, draftId, hash), writes: "directly" },
     { name: "edited page", row: publishedRow, run: ownerId => drafts.saveEditedPublishedCauseV1Metadata(ownerId, "7", sha(published), next, sha(next)), writes: "after a read", refused: /could not be verified/ },
+    // Nobody is signed in for this one: the owner and wallet it is told are the only row it can write.
+    { name: "landed edit", row: publishedRow, run: ownerId => drafts.saveLandedCauseMetadata({ ownerId, address: OWNER.publicKey }, "7", sha(published), next, sha(next)), writes: "after a read", refused: /could not be verified/ },
   ];
   const strangers = [{ owner_id: STRANGER.ownerId }, { creator_wallet: STRANGER.publicKey }];
   for (const { name, row: start, run, writes, refused } of steps) {

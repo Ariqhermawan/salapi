@@ -188,7 +188,7 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
       <h2 className={styles.cardTitle}>{t("Story")}</h2>
       <p className={styles.storyBody}>{!more && storyStart || story}</p>
       {storyStart && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
-      {!page && <p className={styles.storyMeta} role="status">{v("The full story can't be read right now.")}</p>}
+      {!page && <p className={styles.storyMeta} role="status">{v(view.storyUpdating ? "The full story is being updated. Check again in a few minutes." : "The full story can't be read right now.")}</p>}
       <p className={styles.storyMeta}>{t("Created")} <LocalDate seconds={Math.floor(view.createdAt / 1000)} locale={locale} /></p>
       {files.length > 0 && <div className={styles.needProof}>
         <h3>{t("Proof for the beneficiary")}</h3>

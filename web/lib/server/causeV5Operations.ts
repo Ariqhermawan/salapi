@@ -4,9 +4,11 @@ import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { CauseV5Refusal, EXPIRY_MARGIN_SECONDS } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeDeployment } from "@/lib/server/causeDeployments";
 import { discardCauseV1CoverEditAsset } from "@/lib/server/causeV1Drafts";
 import { coverOf, serveLandedWords, type CauseV5SavedWords } from "@/lib/server/causeV5Edit";
 import { causeV5Failure, networkFeeRefused, record } from "@/lib/server/causeV5Request";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
@@ -69,15 +71,18 @@ export async function saveOrganizerStep(input: { ownerId: string; walletAddress:
 const wordsServed = async ({ ownerId, contractId, campaignId, words }: OrganizerStep): Promise<boolean> =>
   words === null || serveLandedWords(ownerId, contractId, campaignId, words);
 
+/** What Stellar says became of a saved step; null while nobody can say. */
+const outcomeOf = (step: OrganizerStep) => callOutcome(step.hash, step.maxTime, async () => {
+  // For a setting only the record of its hash can tell.
+  if (isSetting(step.action)) return true;
+  const read = await readCauseV5(step.campaignId);
+  if (!read) throw new Error("The cause could not be read.");
+  return stepMark(step.action, read.campaign) > step.mark;
+});
+
 /** Asks Stellar what became of a saved step and records the answer. It never sends anything. */
 export async function settleOrganizerStep(step: OrganizerStep): Promise<OrganizerStepStatus> {
-  const outcome = await callOutcome(step.hash, step.maxTime, async () => {
-    // For a setting only the record of its hash can tell.
-    if (isSetting(step.action)) return true;
-    const read = await readCauseV5(step.campaignId);
-    if (!read) throw new Error("The cause could not be read.");
-    return stepMark(step.action, read.campaign) > step.mark;
-  });
+  const outcome = await outcomeOf(step);
   if (!outcome) return "submitting";
   if (outcome.landed && !await wordsServed(step)) return "landed";
   const status = outcome.landed ? "confirmed" : "failed";
@@ -139,6 +144,31 @@ export async function settingOpen(ownerId: string, contractId: string, campaignI
     const status = await settleOrganizerStep(step);
     return status === "landed" || status === "submitting" && nowSeconds <= step.maxTime + EXPIRY_MARGIN_SECONDS;
   }))).includes(true);
+}
+
+/** The scheduled look (app/api/cron/transaction-receipts) at every open edit, so donors read the story again when Stellar took an edit,
+ *  its text could not be saved, and the organizer does not come back to Manage. It sends nothing. One that did not land stays for the
+ *  organizer's own look, which also removes its unused photo. */
+export async function serveLandedEdits(): Promise<{ ok: boolean; checked: number; served: number }> {
+  const report = { ok: true, checked: 0, served: 0 }, contractId = causeDeployment("v5")?.contractId;
+  if (causeV5Phase() === "off" || !contractId) return report;
+  try {
+    // ponytail: the newest 10 a run. Only an edit whose answer was lost stays open, and only in a cause's first 15 minutes.
+    const { data, error } = await createSupabaseAdmin().from(TABLE).select(COLUMNS).eq("contract_id", contractId).eq("action", "edit_metadata")
+      .in("status", ["submitting", "pending"]).order("created_at", { ascending: false }).limit(10).abortSignal(timeout());
+    if (error || !Array.isArray(data)) throw new Error("The saved cause steps could not be read.");
+    await Promise.all((data as unknown[]).map(async row => {
+      report.checked++;
+      try {
+        const step = stepOf(row);
+        if (!(await outcomeOf(step))?.landed) return;
+        if (!await wordsServed(step)) { report.ok = false; return; }
+        await closeOrganizerStep(step, "confirmed");
+        report.served++;
+      } catch (error) { report.ok = false; causeV5Failure(error); }
+    }));
+  } catch (error) { report.ok = false; causeV5Failure(error); }
+  return report;
 }
 
 /** Whether the step with this hash is on record as one that never landed and never will. */
