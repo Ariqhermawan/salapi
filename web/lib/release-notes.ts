@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 274,
+    date: "2027-01-02",
+    items: {
+      en: ["If a change to your cause's story can't be saved right away, Salapi now finishes saving it by itself, so donors can read the full story again."],
+      tl: ["Kapag hindi agad na-save ang pagbabago sa kuwento ng fundraiser mo, tatapusin na ito ng Salapi nang kusa para mabasa ulit ng donors ang buong kuwento."],
+      id: ["Kalau perubahan cerita galang danamu belum langsung tersimpan, Salapi sekarang menyelesaikannya sendiri supaya donatur bisa membaca cerita lengkapnya lagi."],
+      vi: ["Nếu thay đổi trong câu chuyện gây quỹ của bạn chưa được lưu ngay, Salapi giờ sẽ tự lưu xong để người quyên góp lại đọc được toàn bộ câu chuyện."],
+    },
+  },
+  {
     id: 273,
     date: "2027-01-02",
     items: {

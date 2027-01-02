@@ -329,16 +329,28 @@ test("a refunded gift to an earlier cause never counts as a fee that was charged
   assert.deepEqual(receiptSummary(rows, { environment: "production", team: new Set() }).campaignFees, { charged: {}, agreed: { USDC: { platformUnits: "600000", organizerUnits: "750000" } } });
 });
 
-test("the cron runs the check beside its two jobs, and reports a failure of any", async () => {
-  const secret = "s".repeat(40), run = async (causes: { ok: boolean; checked: number; differ: number }) => {
-    const { GET } = appRequire({ globals: { process: { ...process, env: { CRON_SECRET: secret } } }, stubs: {
+test("the cron runs the check beside its other jobs, reports a failure of any, and runs none without the secret", async () => {
+  let runs = 0;
+  const lines: string[] = [];
+  const secret = "s".repeat(40), run = async (causes: { ok: boolean; checked: number; differ: number }, edits = { ok: true, checked: 1, served: 1 }, authorization = `Bearer ${secret}`) => {
+    const { GET } = appRequire({ globals: { process: { ...process, env: { CRON_SECRET: secret } }, console: { ...console, log: (...text: unknown[]) => { lines.push(text.join(" ")); } } }, stubs: {
       "@/lib/server/rampOrders": { settleOpenRampOrders: async () => ({ ok: true, checked: 1, changed: 0 }) }, "@/lib/server/transactionReceipts": { reconcileUnresolvedSendReceipts: async () => ({ ok: true, checked: 2, changed: 1 }) },
+      "@/lib/server/causeV5Operations": { serveLandedEdits: async () => { runs++; return edits; } },
       "@/lib/server/causeReceipts": { checkCauseReceipts: async () => causes } } })<{ GET(request: Request): Promise<Response> }>("@/app/api/cron/transaction-receipts/route");
-    const response = await GET(new Request("https://salapi.app/api/cron/transaction-receipts", { headers: { authorization: `Bearer ${secret}` } }));
+    const response = await GET(new Request("https://salapi.app/api/cron/transaction-receipts", { headers: { authorization } }));
     return [response.status, await response.json()];
   };
-  assert.deepEqual(await run({ ok: true, checked: 160, differ: 1 }), [200, { ok: true, sends: { checked: 2, changed: 1 }, orders: { checked: 1, changed: 0 }, causes: { checked: 160, differ: 1 } }]);
+  assert.deepEqual(await run({ ok: true, checked: 160, differ: 1 }), [200, { ok: true, sends: { checked: 2, changed: 1 }, orders: { checked: 1, changed: 0 }, causes: { checked: 160, differ: 1 }, edits: { checked: 1, served: 1 } }]);
   assert.equal((await run({ ok: false, checked: 0, differ: 0 }))[0], 503);
+  assert.equal((await run({ ok: true, checked: 0, differ: 0 }, { ok: false, checked: 1, served: 0 }))[0], 503);
+  // One line in the log, of counts only, when an edit was open or a job failed; a quiet run says nothing.
+  const counts = (causes: number, checked: number, served: number) => `"sends":{"checked":2,"changed":1},"orders":{"checked":1,"changed":0},"causes":{"checked":${causes},"differ":${causes && 1}},"edits":{"checked":${checked},"served":${served}}}`;
+  assert.deepEqual(lines.splice(0), [`[transaction-receipts] {"failed":[],${counts(160, 1, 1)}`, `[transaction-receipts] {"failed":["causes"],${counts(0, 1, 1)}`, `[transaction-receipts] {"failed":["edits"],${counts(0, 1, 0)}`]);
+  assert.equal((await run({ ok: true, checked: 0, differ: 0 }, { ok: true, checked: 0, served: 0 }))[0], 200);
+  assert.deepEqual(lines, []);
+  runs = 0;
+  for (const authorization of ["", "Bearer ", `Bearer ${"t".repeat(40)}`]) assert.equal((await run({ ok: true, checked: 0, differ: 0 }, undefined, authorization))[0], 401);
+  assert.equal(runs, 0);
 });
 
 test("the migration adds one table that only our server reads and adds to, and carries its rollback as a comment", () => {

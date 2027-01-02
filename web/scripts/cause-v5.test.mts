@@ -147,7 +147,7 @@ function server(setting: string | undefined, contract: Partial<Record<string, un
     "@/lib/server/causeV5Withdrawals": strict("withdrawals", { publicCauseV5Withdrawals: async () => { reads.push("withdrawals"); return null; } }),
     "@/lib/server/causeV5Proofs": strict("proofs", { publicCauseV5Proofs: async () => { reads.push("proofs"); return []; } }),
     "@/lib/server/causeV5Gifts": strict("gifts", { publicCauseV5Gifts: async () => { reads.push("gifts"); return []; } }),
-    "@/lib/server/causeV5Pages": strict("pages", { causeV5Pages: async () => { reads.push("pages"); return new Map([[7n, PAGE]]); } }),
+    "@/lib/server/causeV5Pages": strict("pages", { causeV5PageToShow: async () => { reads.push("pages"); return { page: PAGE }; } }),
     "@/lib/supabase/admin": strict("admin", {}),
   } });
   const rollout = load<typeof import("../lib/server/causeV5Rollout.ts")>("@/lib/server/causeV5Rollout");

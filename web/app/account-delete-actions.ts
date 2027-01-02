@@ -12,6 +12,7 @@ import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
 import { returnUnderWay } from "@/lib/server/causeV5Returns";
 import { rampOrderUnderWay } from "@/lib/server/rampOrders";
 import { rememberGrantIdentity } from "@/lib/server/usdcGrants";
+import { dropSharedAccountPhoto } from "@/lib/server/sharedAccountPhoto";
 import { deleteAccount, launchedCauseCount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
 
 // Folders that hold only this account's own uploads: its photos, its report evidence and its unpublished cause drafts.
@@ -96,7 +97,9 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
       },
       deleteUser: async id => {
         await rememberGrantIdentity(admin, id);
-        return !(await admin.auth.admin.deleteUser(id)).error;
+        if ((await admin.auth.admin.deleteUser(id)).error) return false;
+        dropSharedAccountPhoto(id);
+        return true;
       },
     });
   } catch {

@@ -537,6 +537,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <h2 className={styles.cardTitle}>{t("Story")}</h2>
         <p className={styles.storyBody}>{storyBody}</p>
         {storyStart && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
+        {!display && <p className={styles.storyMeta} role="status">{t("The full story can't be read right now.")}</p>}
         {showcase && <ShowcaseStoryNote showcase={showcase} copy={vaultCopy} />}
         <p className={styles.storyMeta}><CreatedLine seconds={campaign.createdAt} /></p>
         {proofPhotos.length + proofVideos.length > 0 && <div className={styles.needProof}>

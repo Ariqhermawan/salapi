@@ -83,6 +83,16 @@ const months = (state: string, change: Record<string, unknown> = {}, ...stages: 
 const PAID = { released: true, approved: true, approvedAt: "1802700000", proofHash: HASH, ratingsCount: 3, ratingsSum: 15 };
 const once = (state: string, change: Record<string, unknown> = {}, item: Record<string, unknown> = {}) => ({ ...CAMPAIGN, state, stages: [{ ...monthly("Delivery", 0, 4_090_000_000n), ...item }], ...change });
 
+for (const locale of LOCALES) test(`a story that can't be shown says so, and one that is being updated says that (${locale})`, () => {
+  const v = causeV5GiveCopy(locale), unread = v("The full story can't be read right now."), updating = v("The full story is being updated. Check again in a few minutes.");
+  const v5 = (change: Record<string, unknown>) => words(draw("cause-v5/DonorScreen", locale, { view: { ...giveView("open"), ...change }, isOwner: false, now: GIVE_NOW, refund: undefined, initialTab: "Story" }));
+  const older = (display?: Record<string, unknown>) => words(draw("CauseV2DetailScreen", locale, { routeId: "v3-9", contractId: `C${"A".repeat(55)}`, campaign: CAMPAIGN, now: "1799000000", asset: "USDC", initialTab: "Story", display }));
+  const said = (page: string) => [page.includes(unread), page.includes(updating)];
+  assert.deepEqual([said(v5({})), said(v5({ page: null })), said(v5({ page: null, storyUpdating: true }))], [[false, false], [true, false], [false, true]]);
+  assert.deepEqual([said(older({ place: "Leyte", story: "Two newborns need formula." })), said(older())], [[false, false], [true, false]]);
+  assert.equal(causeCopy(locale)("The full story can't be read right now."), unread);
+});
+
 for (const locale of LOCALES) test(`Proof: one card says where the money is, and its rows add up to what was raised (${locale})`, () => {
   const t = causeCopy(locale), v = causeV5GiveCopy(locale);
   const held = t("Held safely"), paid = t("Paid out"), back = t("Returned to donors"), inCause = v("In the cause now"), out = v("Withdrawn so far");

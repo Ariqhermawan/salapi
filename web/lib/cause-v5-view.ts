@@ -83,6 +83,9 @@ export type CauseV5PublicView = {
   photoUrl: string | null;
   /** Null when it could not be read or does not match Stellar: the title, summary and money still can be shown. */
   page: CauseV5Page | null;
+  /** `page` is null because the published text is not the one on Stellar: an edit landed and its text is being saved. Left out for
+   *  any other reason, such as a launch whose page was never published: nothing says when that one comes. */
+  storyUpdating?: true;
   network: CauseV5Network;
   state: CauseV5State;
   /** Salapi holds it: no donation is taken now. Left out when it could not be read, and the server refuses all the same. */

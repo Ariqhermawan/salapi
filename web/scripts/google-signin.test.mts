@@ -281,6 +281,8 @@ function postLogin(options: { heard?: string | null; signupThrows?: boolean; wal
   const calls: string[] = [];
   /** Who the 100 USDC grant was handed to (the scheduler itself decides, from USDC_GRANT_MODE, whether to run it). */
   const grants: unknown[] = [];
+  /** Whose shared photo answer was dropped: a sign-in is when Auth takes over Google's photo. */
+  const photos: string[] = [];
   const exports = {} as PostLogin;
   runInNewContext(compile("../lib/server/post-login.ts"), { exports, URL, require(name: string) {
     if (name === "server-only") return {};
@@ -304,10 +306,11 @@ function postLogin(options: { heard?: string | null; signupThrows?: boolean; wal
       return { publicKey: "GFIXTURE", secret: "S-SECRET", demo: false };
     } };
     if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
+    if (name === "@/lib/server/sharedAccountPhoto") return { dropSharedAccountPhoto(owner: string) { photos.push(owner); } };
     if (name === "@/lib/server/usdcGrantSchedule") return { scheduleUsdcGrant(userId: unknown) { grants.push(userId); return false; } };
     throw new Error(`Unexpected post-login dependency ${name}`);
   } });
-  return { ...exports, calls, grants };
+  return { ...exports, calls, grants, photos };
 }
 
 test("the destination guard keeps only same-origin app paths and the explicit landing root", () => {
@@ -356,6 +359,17 @@ test("finishing sign-in attributes the signup, then prepares the wallet, and lan
   const admin = postLogin({ walletFails: true });
   assert.equal(await admin.finishSignIn(admin.postLoginTarget("/", true)), "/");
   assert.deepEqual(admin.calls, [], "the admin host needs only the session");
+});
+
+test("a sign-in drops the answer the servers share about the person's photo, on both hosts: Auth just took over Google's photo", async () => {
+  for (const adminHost of [false, true]) {
+    const h = postLogin({ walletFails: true });
+    await h.finishSignIn(h.postLoginTarget("/", adminHost), returning());
+    assert.deepEqual(h.photos, [OWNER]);
+  }
+  const unknown = postLogin();
+  await unknown.finishSignIn(unknown.postLoginTarget("/app", false));
+  assert.deepEqual(unknown.photos, []);
 });
 
 test("the 100 USDC grant is handed over once the wallet is ready, never before it, on a failed setup or on the admin host", async () => {
