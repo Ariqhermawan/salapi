@@ -60,6 +60,8 @@ function setup(feature: keyof typeof codes, options: { preview?: boolean; result
     },
     "@/lib/format-stroops": { formatStroops: (value: string | bigint) => String(value) },
     "@/lib/server/legacyXlmDonations": legacyXlmModule(options.rollout ?? {}),
+    // The Vault's switch on: what it refuses while it is off is scripts/vault-hidden.test.mts.
+    "@/lib/server/vaultShown": { vaultShown: async () => true, requireVaultShown: async () => {} }, "@/lib/vault-usdc": { VAULT_CLOSED: "closed" },
   };
   // This realm's Error, so the gate's message (thrown by the real lib/server/legacyXlmDonations.ts) survives `instanceof`.
   runInNewContext(codes[feature], { module: sandboxModule, exports: sandboxModule.exports, Buffer, Error, require: (name: string) => { assert.ok(name in dependencies, `Unexpected ${name}`); return dependencies[name as keyof typeof dependencies]; }, fetch: () => { throw new Error("No network request authorized"); } });

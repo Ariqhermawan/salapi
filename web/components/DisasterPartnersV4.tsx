@@ -162,7 +162,7 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
         <span className={styles.partnerState} data-accepted={accepted}>{accepted ? copy("Accepted") : copy("Waiting for acceptance")}</span>
       </div>
       <span className={styles.partnerLabel}>{copy("Partner wallet")}{isMine ? ` · ${copy("your wallet")}` : ""}</span>
-      <Link className={styles.wallet} href={partnerWalletPath(wallet, releaseId)}>{wallet}</Link>
+      <Link className={styles.wallet} href={partnerWalletPath(wallet)}>{wallet}</Link>
       {needsUsdc && <p className={styles.note} role="status" data-testid="vault-partner-enable-usdc">
         {copy(viewerLine === "unauthorized" ? "Circle has not authorized this wallet's USDC, so the payout could not reach it."
           : "This wallet can't receive USDC yet. Enable USDC before you accept, so the payout can reach it.")}

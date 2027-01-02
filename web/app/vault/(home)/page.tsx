@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
-import { vaultPageChoice, vaultShown } from "@/lib/server/vaultViewer";
+import { vaultPageChoice } from "@/lib/server/vaultViewer";
 import { VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 
 // The share card is the Vault's own pig (public/prototype-ui/disaster-vault-funded.webp) on the brand background. A
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
  * is off, exactly as before; the USDC vault (`usdc-v4`) for the viewers usdcForUser() picks. [C30] `?vault=usdc-v4`
  * opens the USDC vault only for its own guardians and its assigned partners (lib/server/vaultViewer.ts vaultPageChoice);
  * a guest who asks for it signs in first. Contribute is offered only on the viewer's current vault.
- * While the Vault is hidden (lib/vault-key.ts) everyone but its guardians and assigned partners goes to Donate.
+ * While the Vault is off (lib/vault-key.ts) everyone goes to Donate.
  */
 export default async function DisasterVaultPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
@@ -34,5 +34,5 @@ export default async function DisasterVaultPage({ searchParams }: { searchParams
   const { vaultKey, current, phase } = choice;
   // `rollout`: #209 left the one visible "Cause v2 #N" to this PR ("Cause #N" only under the rollout, or on the USDC
   // vault, whose causes are v3), and CB76's partner links name its archive route while the rollout is on.
-  return <TransparencyScreen vaultKey={vaultKey} contribute={vaultKey === current && await vaultShown()} rollout={phase !== "off"} />;
+  return <TransparencyScreen vaultKey={vaultKey} contribute={vaultKey === current} rollout={phase !== "off"} />;
 }

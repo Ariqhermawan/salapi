@@ -30,6 +30,8 @@ function setup() {
   const signer = authenticatedSigner(() => world.session);
   const review = async () => ({ id: "review", feeStroops: "100", transactionXdr: "xdr", expiresAt: "2099-01-01T00:00:00.000Z", ...world.intent });
   const load = appRequire({ globals: { process: { env: {} } }, stubs: {
+    // As with the Vault on again (off, its server refuses every step: scripts/vault-hidden.test.mts); its signers rule must hold then.
+    "@/lib/vault-key": { VAULT_HIDDEN: false },
     "@/lib/server/userWallet": { getAuthenticatedSigner: signer,
       // The real one also refuses a review of another wallet; here only the account is, so the action's own check is what is seen.
       getConfirmSigning: async (intent: { ownerId: string }) => { const { publicKey, secret } = await signer(intent.ownerId); return { publicKey, signing: secret }; } },

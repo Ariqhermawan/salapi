@@ -6,7 +6,8 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { PrototypeDisasterVaultContributeScreen } from "@/components/screens/PrototypeDisasterVaultScreen";
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
 import { harnessSpendingBalance, harnessUsdcSpending } from "@/lib/server/e2eHarness";
-import { vaultShown, viewerVaultKey } from "@/lib/server/vaultViewer";
+import { vaultShown } from "@/lib/server/vaultShown";
+import { viewerVaultKey } from "@/lib/server/vaultViewer";
 import { VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 
 export const metadata = { title: "Contribute to Disaster Vault · Salapi" };

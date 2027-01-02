@@ -8,6 +8,9 @@ import { describeCauseVaultRelease, describeDisasterEvent, describeTipVaultFee }
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 const SEGMENTS = 4;
+// The RPC's nodes stand a few ledgers apart, so the oldest ledger getHealth names can already be gone on the node that
+// answers the scan, and asking for the same one again fails again. About 5 minutes of the 7 days.
+const EDGE_LEDGERS = 60;
 const MAX_FEE_CHECKS = 40;
 const MAX_EVENTS = 100;
 const CACHE_MS = 20_000;
@@ -75,7 +78,8 @@ async function scanSegment(provider: Provider, filters: EventFilter[], start: nu
 
 /** Every event matching `filters` from `oldest` through `latest`, read as a few segments side by side. Also reads the
  * Cause donations whose 1% is on its way to the Vault (lib/server/vaultLedger.ts). */
-export async function scanRange(provider: Provider, filters: EventFilter[], oldest: number, latest: number) {
+export async function scanRange(provider: Provider, filters: EventFilter[], from: number, latest: number) {
+  const oldest = Math.min(from + EDGE_LEDGERS, latest);
   const size = Math.ceil((latest - oldest + 1) / SEGMENTS);
   const ranges = Array.from({ length: SEGMENTS }, (_, index) => [oldest + index * size, Math.min(latest, oldest + (index + 1) * size - 1)])
     .filter(([start, end]) => start <= end);

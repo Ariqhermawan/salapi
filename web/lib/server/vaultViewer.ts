@@ -1,10 +1,10 @@
 import "server-only";
 
 import { StrKey } from "@stellar/stellar-sdk";
-import { isLocalPreview } from "@/lib/local-preview";
-import { isVaultKey, VAULT_HIDDEN, VAULT_KEYS, type VaultKey } from "@/lib/vault-key";
-import { harnessOpensVault, harnessRolloutPhase } from "@/lib/server/e2eHarness";
+import { isVaultKey, type VaultKey } from "@/lib/vault-key";
+import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { usdcRolloutPhase, type UsdcRolloutPhase } from "@/lib/server/usdcRollout";
+import { vaultShown } from "@/lib/server/vaultShown";
 import { currentUserId, currentWalletPublicKey } from "@/lib/server/userWallet";
 import { currentVaultKey, vaultDeployment } from "@/lib/server/vaultDeployments";
 import { disasterV4Deployment } from "@/lib/server/disasterV4Pool";
@@ -61,30 +61,11 @@ export async function walletAssignedPartner(key: VaultKey, reference: unknown, w
   } catch { return false; }
 }
 
-/** Whether the Disaster Vault is open to everyone: always in the local preview, else once VAULT_HIDDEN is off. */
-export async function vaultShown(): Promise<boolean> {
-  return !VAULT_HIDDEN || isLocalPreview || await harnessOpensVault();
-}
-
-/**
- * Who opens a Vault page while it is hidden (owner decision, 24 Dec 2026): the guardians of either pinned vault, and a
- * wallet a vault assigned to `?partner=`. The 1% of every v3 and v4 donation and of every tip still reaches the pool, and
- * these pages are the only place in the app to approve, execute or accept a payout. A guest whose link names a vault or a
- * partner's reference signs in first. A failed read counts as not one of them.
- */
-export async function vaultAccess(query: { vault?: unknown; partner?: unknown } = {}): Promise<"open" | "sign-in" | "hidden"> {
-  if (await vaultShown()) return "open";
-  const wallet = await currentWalletPublicKey().catch(() => null);
-  if (!wallet) return (query.vault || query.partner) && supabaseConfigured() && !(await currentUserId()) ? "sign-in" : "hidden";
-  const allowed = await Promise.all(VAULT_KEYS.flatMap(key => [viewerGuardsVault(key, wallet), walletAssignedPartner(key, query.partner, wallet)]));
-  return allowed.some(Boolean) ? "open" : "hidden";
-}
-
 export type VaultPageChoice =
   | { kind: "show"; vaultKey: VaultKey; current: VaultKey; phase: UsdcRolloutPhase }
   /** A guest asked for a vault that only a signed-in guardian or assigned partner may open: sign in first. */
   | { kind: "sign-in" }
-  /** The Vault is hidden and this viewer is neither (vaultAccess). */
+  /** The Vault is off (lib/server/vaultShown.ts), for everyone. */
   | { kind: "hidden" };
 
 /**
@@ -95,8 +76,7 @@ export type VaultPageChoice =
  * else is shown their current vault. The reference's format alone never opens it.
  */
 export async function vaultPageChoice(query: { vault?: unknown; partner?: unknown }): Promise<VaultPageChoice> {
-  const access = await vaultAccess(query);
-  if (access !== "open") return { kind: access };
+  if (!await vaultShown()) return { kind: "hidden" };
   const phase = await viewerRolloutPhase();
   const current = await viewerVaultKey(phase);
   const show = (vaultKey: VaultKey): VaultPageChoice => ({ kind: "show", vaultKey, current, phase });

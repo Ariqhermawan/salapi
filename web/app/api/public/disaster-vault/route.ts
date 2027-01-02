@@ -1,5 +1,7 @@
 import { readDisasterV4PublicBalance } from "@/lib/server/disasterV4Pool";
 import { harnessRolloutPhase } from "@/lib/server/e2eHarness";
+import { vaultShown } from "@/lib/server/vaultShown";
+import { VAULT_CLOSED } from "@/lib/vault-usdc";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -13,6 +15,8 @@ const edge = { ...headers, "Vercel-CDN-Cache-Control": "max-age=10, stale-while-
  * the edge cache.
  */
 export async function GET(request: Request) {
+  // Off with the Vault (lib/vault-key.ts): nothing is read.
+  if (!await vaultShown()) return Response.json({ ok: false, error: VAULT_CLOSED }, { status: 404, headers });
   // `at=<ms>`: Home's read after a confirmed gift (lib/ui/useLiveGiftAt.ts), its own edge entry, so it is never older.
   const query = new URL(request.url).searchParams, at = query.get("at");
   if (query.size > (at === null ? 0 : 1) || (at !== null && !/^\d{1,13}$/.test(at)))

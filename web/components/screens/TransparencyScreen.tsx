@@ -155,8 +155,6 @@ async function readPartnerAssignment(reference: string, vaultKey: VaultKey, sign
 function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vaultKey: VaultKey }) {
   const { locale } = useT();
   const copy = disasterVaultCopy(locale);
-  // The viewer's own reference, not this disaster's: it is the one that lets a partner in.
-  const partnerLink = useSearchParams().get("partner");
   const [result, setResult] = useState<PartnerAssignmentResult | null>(null);
   useEffect(() => {
     // A GET, not the Server Action: Server Actions run one at a time, so this read waited for the pool's to finish.
@@ -175,7 +173,7 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
             : <div className={vault.partnerCols}>
               {[assignment.first, assignment.second].map((wallet, index) => {
                 const accepted = index === 0 ? assignment.first_accepted : assignment.second_accepted;
-                return <Link key={wallet} className={vault.partnerCol} href={partnerWalletPath(wallet, partnerLink)}>
+                return <Link key={wallet} className={vault.partnerCol} href={partnerWalletPath(wallet)}>
                   <span className={vault.partnerColTop}><span className={vault.partnerMark} aria-hidden="true">{index + 1}</span><RiArrowRightSLine size={18} aria-hidden="true" /></span>
                   <strong>{copy("Partner wallet {n}").replace("{n}", String(index + 1))}</strong>
                   <small>{wallet.slice(0, 7)}…{wallet.slice(-5)}</small>

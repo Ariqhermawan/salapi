@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as sdk from "@stellar/stellar-sdk";
 import { NextRequest, NextResponse } from "next/server.js";
 import { appRequire } from "./app-require.ts";
-import { hiddenVaultRoute, partnerWalletPath, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "../lib/vault-key.ts";
+import { hiddenVaultRoute, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "../lib/vault-key.ts";
 import { VAULT_CLOSED } from "../lib/vault-usdc.ts";
 import { DISASTER_VAULT_COPY, disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
 import { AID_GROUPS, DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
@@ -19,11 +19,12 @@ import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { activityContextHref } from "../lib/wallet-activity.ts";
 
 // Owner decision, 24 Dec 2026 (docs/product/plan-v42.md): the Disaster Vault is hidden. One switch, VAULT_HIDDEN
-// (lib/vault-key.ts): everyone goes to Donate but the guardians and assigned partners, who still settle what the pool
-// holds; no new contribution; the 1% is named for what it is for. `false` opens everything again.
+// (lib/vault-key.ts): everyone goes to Donate; no new contribution; the 1% is named for what it is for. Since 2 Jan 2027 it
+// is off as well: no guardian or partner opens it, no payout, no public read. `false` opens everything again.
 const LOCALES = ["en", "tl", "id", "vi"] as const;
 const guardian = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 4)).publicKey();
 const partner = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 21)).publicKey();
+const VAULT_D3 = sdk.StrKey.encodeContract(Buffer.alloc(32, 3));
 const someone = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
 
 class Redirect extends Error { to: string; constructor(to: string) { super(`redirect ${to}`); this.to = to; } }
@@ -90,36 +91,11 @@ test("a guest, a signed-in viewer and a failed read all end on Donate", async ()
   assert.equal((await pages({ cookie: "salapi_e2e_phase" })("vault/(home)")).to, "/causes");
 });
 
-test("a guardian and an assigned partner still settle a payout, with no Contribute; their link signs a guest in first", async () => {
-  const signs = pages({ wallet: guardian }), accepts = pages({ wallet: partner });
-  const home = await signs("vault/(home)");
-  assert.deepEqual([home.to, home.props?.vaultKey, home.props?.contribute], [null, "usdc-v4", false]);
-  assert.equal((await signs("vault/legacy-v4")).to, null);
-  assert.equal((await signs("vault/contribute")).to, "/causes", "nobody contributes");
-  assert.equal((await accepts("vault/(home)", { partner: "storm-2026" })).to, null);
-  assert.equal((await accepts("vault/(home)", { partner: "other" })).to, "/causes");
-  assert.equal((await pages()("vault/(home)", { vault: "usdc-v4", partner: "storm-2026" })).to,
-    `/signin?${new URLSearchParams({ next: "/vault?vault=usdc-v4&partner=storm-2026" })}`);
-  assert.equal((await pages()("vault/legacy-v4", { partner: "storm-2026" })).to, `/signin?${new URLSearchParams({ next: "/vault/legacy-v4?partner=storm-2026" })}`);
-  assert.equal((await pages({ wallet: someone })("vault/legacy-d3")).to, null, "the D3 contract's own signer");
-});
-
-test("an assigned partner opens a partner wallet's page by the reference they came with, and only by it", async () => {
-  const accepts = pages({ wallet: partner });
-  const link = new URL(partnerWalletPath(partner, "storm-2026"), "https://salapi.app");
-  assert.equal(link.pathname, `/ngo/${partner}`);
-  assert.deepEqual([(await accepts("ngo/[id]", Object.fromEntries(link.searchParams), PARAMS)).to, partnerWalletPath(partner)], [null, `/ngo/${partner}`]);
-  for (const query of [{}, { partner: "other" }] as Record<string, string>[]) assert.equal((await accepts("ngo/[id]", query, PARAMS)).to, "/causes");
-  assert.equal((await pages()("ngo/[id]", { partner: "storm-2026" }, PARAMS)).to, `/signin?${new URLSearchParams({ next: link.pathname + link.search })}`);
-  // Nobody contributes there while it is hidden, and it offers to again with the switch off.
-  assert.equal((await accepts("ngo/[id]", Object.fromEntries(link.searchParams), PARAMS)).props?.contribute, false);
-  assert.equal((await pages({ hidden: false })("ngo/[id]", {}, PARAMS)).props?.contribute, true);
-  // Both screens a partner reads draw the wallets with that link.
-  for (const file of ["DisasterPartnersV4", "screens/TransparencyScreen"]) {
-    const screen = readFileSync(new URL(`../components/${file}.tsx`, import.meta.url), "utf8");
-    assert.match(screen, /href=\{partnerWalletPath\(wallet, /, file);
-    assert.doesNotMatch(screen, /`\/ngo\//, file);
-  }
+test("nobody opens it while it is off, and no link signs a guest in for it: not a guardian, a partner or the D3 signer", async () => {
+  const viewers = { guardian: pages({ wallet: guardian }), partner: pages({ wallet: partner }), "the D3 contract's own signer": pages({ wallet: someone }), guest: pages() };
+  for (const [name, visit] of Object.entries(viewers)) for (const page of VAULT_PAGES)
+    for (const query of [{}, { partner: "storm-2026" }, { vault: "usdc-v4", partner: "storm-2026" }] as Record<string, string>[])
+      assert.equal((await visit(page, query, PARAMS)).to, "/causes", `${name}: ${page} ${JSON.stringify(query)}`);
 });
 
 test("`false` opens every page again, with Contribute", async () => {
@@ -149,6 +125,38 @@ test("the server refuses a new contribution to either vault before it reads or s
   for (const locale of LOCALES) assert.ok(locale === "en" || disasterVaultCopy(locale)(VAULT_CLOSED) !== VAULT_CLOSED, locale);
 });
 
+test("the server refuses every payout step and every read of the three vaults while it is off, before the chain", async () => {
+  const reads: string[] = [];
+  const chain = (name: string) => async () => { reads.push(name); throw new Error(name); };
+  const closed = (hidden: boolean) => appRequire({ globals: { process: { env: { NODE_ENV: "production", SALAPI_USDC_ROLLOUT: "default", DISASTER_CONTRACT: VAULT_D3 } } }, stubs: {
+    "@/lib/vault-key": { VAULT_HIDDEN: hidden }, "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/server/userWallet": { getAuthenticatedSigner: async () => ({ publicKey: guardian, secret: "S", demo: false }), currentUserId: async () => "user", currentWalletPublicKey: async () => guardian },
+    "@/lib/server/stellar": { disasterId: () => VAULT_D3, RPC_URL: "https://rpc.invalid", readContract: chain("read"), invokeAs: chain("invoke"), prepareContractCallAs: chain("prepare"),
+      sc: new Proxy({}, { get: () => (value: unknown) => value }) },
+    "@/lib/server/disasterV4Pool": { disasterV4Deployment: chain("pool"), disasterV4DeploymentRead: chain("pool"), readDisasterV4PublicBalance: chain("pool") },
+    "@/lib/server/disasterV4Events": { readDisasterV4Events: chain("events") }, "@/lib/server/vaultLedger": { readVaultMonthsFeed: chain("months") },
+  } });
+  type Answer = { ok: boolean; error?: string };
+  const load = closed(true);
+  const v4 = load<Record<string, (...args: unknown[]) => Promise<Answer>>>("@/app/disaster-v4-actions");
+  const d3 = load<Record<string, (...args: unknown[]) => Promise<Answer>>>("@/app/disaster-actions");
+  for (const key of ["usdc-v4", "legacy-v4"]) for (const [name, ...args] of [["disasterV4State"], ["disasterV4Proposals", "0"], ["disasterV4PartnerAssignment", "storm-2026"], ["disasterV4Events"],
+    ["disasterV4ProposeAssignment", "storm-2026", partner, someone], ["disasterV4ProposeRelease", "storm-2026"], ["disasterV4Control", "Pause"], ["disasterV4Approve", "1"],
+    ["disasterV4Execute", "1"], ["disasterV4AcceptPartner", "storm-2026"]] as [string, ...string[]][])
+    assert.deepEqual({ ...await v4[name](...args, key) }, { ok: false, error: VAULT_CLOSED }, `${name} ${key}`);
+  for (const [name, ...args] of [["disasterState"], ["disasterProposals"], ["disasterEvents"], ["disasterPropose", { kind: "Pause" }], ["disasterApprove", "1"], ["disasterExecute", "1"]] as [string, ...unknown[]][])
+    assert.deepEqual({ ...await d3[name](...args) }, { ok: false, error: VAULT_CLOSED }, `D3 ${name}`);
+  for (const [route, query] of [["", ""], ["/events", "?vault=usdc-v4"], ["/months", "?vault=legacy-v4"]]) {
+    const answer = await load<{ GET(request: Request): Promise<Response> }>(`@/app/api/public/disaster-vault${route}/route`).GET(new Request(`https://salapi.app/api/public/disaster-vault${route}${query}`));
+    assert.deepEqual([answer.status, answer.headers.get("cache-control"), await answer.json()], [404, "no-store", { ok: false, error: VAULT_CLOSED }], route);
+  }
+  assert.deepEqual(reads, [], "nothing reached the chain");
+  // The same calls go through to it again with the switch off.
+  await closed(false)<typeof v4>("@/app/disaster-v4-actions").disasterV4Approve("1", "usdc-v4");
+  await closed(false)<typeof d3>("@/app/disaster-actions").disasterState();
+  assert.deepEqual(reads, ["pool", "read", "read"]);
+});
+
 test("an old link leaves from the proxy with a 307, before any Vault frame", async () => {
   const visit = async (path: string, { cookie = "", method = "GET", hidden = true, harness = false } = {}) => {
     const { proxy } = appRequire({ globals: { process: { env: { NODE_ENV: "production", ...(harness ? { SALAPI_E2E_HARNESS: "1" } : {}) } }, Request, Headers, URL }, stubs: {
@@ -160,9 +168,9 @@ test("an old link leaves from the proxy with a 307, before any Vault frame", asy
   };
   for (const path of ["/vault", "/vault?tab=activity", "/vault/contribute", "/vault/legacy-v4", "/vault/legacy-d3", "/transparency", `/ngo/${partner}`, "/profiles?type=ngo"])
     assert.equal(await visit(path), "/causes", path);
-  // The page answers these itself: a signed-in viewer may be a guardian, an invited partner signs in, and an action is no page.
-  assert.equal(await visit("/vault", { cookie: "sb-project-auth-token=x" }), null);
-  assert.equal(await visit("/vault?partner=storm-2026"), null);
+  assert.equal(await visit("/vault", { cookie: "sb-project-auth-token=x" }), "/causes");
+  assert.equal(await visit("/vault?vault=usdc-v4&partner=storm-2026"), "/causes");
+  // A Server Action posted from a page that is still open gets its own answer.
   assert.equal(await visit("/vault", { method: "POST" }), null);
   assert.equal(await visit("/vault", { cookie: "salapi_e2e_vault=1" }), "/causes", "never in production");
   assert.equal(await visit("/vault", { cookie: "salapi_e2e_vault=1", harness: true }), null);
@@ -247,7 +255,7 @@ test("a disaster's cause shows its aid groups without the pool's 20%, which is n
   }
 });
 
-test("every line the Vault's screens ask for is in their dictionary, for the guardians and partners who still open them", () => {
+test("every line the Vault's screens ask for is in their dictionary, for the day they open again", () => {
   for (const file of ["DisasterControls", "DisasterPartnersV4", "VaultParts", "screens/DisasterRecipientScreen", "screens/TransparencyScreen", "vault/AidGroupScreen",
     "vault/DisasterShowcase", "vault/VaultPoolPending", "web/WebVault"]) {
     const phrases = [...readFileSync(new URL(`../components/${file}.tsx`, import.meta.url), "utf8").matchAll(/\bcopy\(("(?:[^"\\]|\\.)+")/g)].map(match => JSON.parse(match[1]) as string);
