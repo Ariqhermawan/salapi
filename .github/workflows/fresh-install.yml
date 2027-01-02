@@ -11,8 +11,6 @@ on:
       - web/supabase/**
       - web/scripts/fresh-*
       - .github/workflows/fresh-install.yml
-  push:
-    branches: [docs/fresh-install-20270102]
 
 permissions:
   contents: read
