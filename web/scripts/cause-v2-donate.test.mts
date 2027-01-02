@@ -27,7 +27,7 @@ test("cause dates follow the viewer's zone, so a cause created on 1 Dec WIB neve
   for (const file of ["../components/screens/CauseV2DetailScreen.tsx", "../components/screens/CauseV2DonationScreen.tsx",
     "../components/cause/CauseParts.tsx", "../lib/cause-date.ts"])
     assert.doesNotMatch(source(file), /timeZone:\s*"UTC"/, file);
-  assert.match(source("../components/cause/CauseParts.tsx"), /const timeZone = useViewerTimeZone\(\);[^]*?formatCauseDate\(seconds, locale, \{ withYear, withTime, timeZone \}\)/);
+  assert.match(source("../components/cause/CauseParts.tsx"), /const timeZone = useViewerTimeZone\(\);[^]*?formatCauseDate\(seconds, locale, \{ withYear, withTime, timeZone: timeZone \?\? "UTC" \}\)/);
 });
 
 test("donate steps live on their own routes and a guest signs in before the amount form", () => {

@@ -249,7 +249,19 @@ for (const locale of LOCALES) test(`Proof: every date stands in the server's own
       assert.ok(text && !hidden);
     }
   });
-  for (const { text, hidden } of drawn().flat()) assert.ok(text && hidden, "its place is kept, and no day of another zone is shown");
+  // Zone unknown: hidden, and the same text in every browser while it hydrates. Another text there and React keeps the
+  // server's for good (suppressHydrationWarning), so the page showed the UTC day (found in review, 2 Jan 2027).
+  const host = process.env.TZ;
+  try {
+    for (const zone of ["Asia/Jakarta", "America/New_York"]) {
+      process.env.TZ = zone;
+      assert.equal(Intl.DateTimeFormat().resolvedOptions().timeZone, zone);
+      drawn().forEach((dates, which) => { for (const { seconds, text, hidden } of dates) {
+        assert.ok(hidden, "its place is kept, and no day of another zone is shown");
+        assert.equal(text, formatCauseDate(seconds, locale, { ...spelled[which], timeZone: "UTC" }));
+      } });
+    }
+  } finally { if (host === undefined) delete process.env.TZ; else process.env.TZ = host; }
 });
 
 for (const locale of LOCALES) test(`Proof: money that left the cause names the fees that came out with it (${locale})`, () => {

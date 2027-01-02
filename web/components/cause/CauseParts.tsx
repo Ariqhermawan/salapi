@@ -38,11 +38,12 @@ export function useAppFrame() {
 /**
  * A ledger time in the viewer's own time zone and language ("1 Dec 2026"), there from the server's HTML on: it stood empty in
  * its sentence until the app woke (30 Dec 2026, the Proof tab). Where the request names no zone its place is kept and the day
- * is not shown: a cause created early in the morning in Manila or Jakarta would read a day early.
+ * is not shown: a cause created early in the morning in Manila or Jakarta would read a day early. That hidden day is UTC's on
+ * both sides: written in the browser's zone while hydrating, React would keep the server's text and then show it.
  */
 export function LocalDate({ seconds, locale, withYear = true, withTime = false }: { seconds: string | number; locale: Locale; withYear?: boolean; withTime?: boolean }) {
   const timeZone = useViewerTimeZone();
-  const date = formatCauseDate(seconds, locale, { withYear, withTime, timeZone });
+  const date = formatCauseDate(seconds, locale, { withYear, withTime, timeZone: timeZone ?? "UTC" });
   // The server's and the browser's spellings of one day may differ ("Sep", "Sept"): the page is not drawn again for that.
   return date && <time suppressHydrationWarning dateTime={new Date(Number(seconds) * 1000).toISOString()} style={timeZone ? undefined : { visibility: "hidden" }}>{date}</time>;
 }
