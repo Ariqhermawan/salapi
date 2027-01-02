@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["sin1"],
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
+  "git": { "deploymentEnabled": { "main": true, "**": false } },
   "crons": [
     { "path": "/api/cron/usdc-grants", "schedule": "*/10 * * * *" },
     { "path": "/api/cron/vault-ledger", "schedule": "40 * * * *" },
