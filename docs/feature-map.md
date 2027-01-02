@@ -16,7 +16,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 ## 2. Beranda
 - **Sebutan:** Home, halaman depan aplikasi. **Rute:** `/app`.
 - **HP:** `components/screens/PrototypeHomeScreen.tsx`, `components/HomeCausePicks.tsx` (kartu foto yang digeser, `components/CauseSwipeCard.tsx` di dalam `components/ui/SwipeStrip.tsx`), `components/HomeDonationTicker.tsx` (strip LIVE), `components/HomeLanguageMenu.tsx` (pil bahasa di header).
-- **Komputer:** `components/web/WebHome.tsx` (kartu galang dana besar, "This week on Salapi", "More causes", kartu berita, ajakan membuat galang dana). Animasi masuk dari landing: `WEB_ENTER_BOOT_SCRIPT` di `lib/web-view.ts`. `e2e/web-top-menu.spec.ts`.
+- **Komputer:** `components/web/WebHome.tsx` (kartu galang dana besar, "This week on Salapi", "More causes", kartu berita, ajakan membuat galang dana), lalu bagian Donasi dalam gulungan yang sama (`components/web/WebHomeDonate.tsx`, isinya `components/web/WebCauses.tsx`; alamat tetap `/app`, tanda menu ikut gulungan). Animasi masuk dari landing: `WEB_ENTER_BOOT_SCRIPT` di `lib/web-view.ts`. `e2e/web-top-menu.spec.ts`, `e2e/home-runs-into-donate.spec.ts`.
 - **Setelan:** mata uang, sembunyikan saldo.
 - **Cek:** muat satu layar di HP tanpa scroll, tidak bergeser saat dimuat. `e2e/home-viewport-fit.spec.ts`, `e2e/no-shift-on-load.spec.ts`.
 

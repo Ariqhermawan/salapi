@@ -26,6 +26,7 @@ export default function AppScrollReset() {
     let frame = 0;
     let timeout = 0;
     let stopped = false;
+    const input = new AbortController();
     let observer: ResizeObserver | undefined;
     let mutations: MutationObserver | undefined;
     const needsCampaignList = plan.restore && plan.top > 0 && !isLocalPreview && pathname === "/campaigns"
@@ -33,8 +34,7 @@ export default function AppScrollReset() {
     const stop = () => {
       stopped = true;
       cancelAnimationFrame(frame); clearTimeout(timeout); observer?.disconnect(); mutations?.disconnect();
-      main.removeEventListener("wheel", stop); main.removeEventListener("touchstart", stop);
-      main.removeEventListener("pointerdown", stop); main.removeEventListener("keydown", stop);
+      input.abort();
     };
     const restore = () => {
       if (stopped) return;
@@ -47,8 +47,8 @@ export default function AppScrollReset() {
     };
     cancelRestore.current = stop;
     if (plan.restore && plan.top > 0) {
-      main.addEventListener("wheel", stop, { passive: true }); main.addEventListener("touchstart", stop, { passive: true });
-      main.addEventListener("pointerdown", stop); main.addEventListener("keydown", stop);
+      // Anywhere in the window: the menu stands outside the page, and a tap on it is the reader's own scroll.
+      for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) window.addEventListener(type, stop, { capture: true, passive: true, signal: input.signal });
       if (typeof ResizeObserver !== "undefined" && main.firstElementChild) {
         observer = new ResizeObserver(restore); observer.observe(main.firstElementChild);
       }
@@ -67,7 +67,8 @@ export default function AppScrollReset() {
         mutations.observe(main, { attributes: true, attributeFilter: ["data-testnet-campaign-list-ready"], childList: true, subtree: true });
       }
     }
-    return stop;
+    // The next screen's plan ends the wait, or the app closing (both above). This effect running again does not: on a load it
+    // does so at once, as the tracker starts, and a reload's place further down was never reached.
   }, [pathname, query, entry]);
   return null;
 }

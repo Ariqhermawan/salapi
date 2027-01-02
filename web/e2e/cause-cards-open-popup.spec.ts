@@ -124,7 +124,8 @@ test("web Home: every cause's photo and title open its popup, in every tab, the 
   const titles = await catalog(page);
   await open(page, "/app", `${slide} [data-story-open]`);
   await expect(page.getByTestId("web-home-news")).toBeVisible();
-  const seen = new Set(await openEach(page, titles));
+  // Home's own places: Donate runs on under it (home-runs-into-donate.spec.ts), with the same causes.
+  const seen = new Set(await openEach(page, titles, "[data-testid=home-dashboard]"));
   for (const root of ["[data-testid=web-week-row]", "[data-testid=web-more-card]"]) expect(await page.locator(root).count(), root).toBe(3);
   expect([...seen]).toEqual(expect.arrayContaining(both(titles["v4-2"])));
   // The hero's other causes, tab by tab.
