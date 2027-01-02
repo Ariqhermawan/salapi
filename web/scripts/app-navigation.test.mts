@@ -36,7 +36,7 @@ function fakeWindow(path = "/", options: { deniedStorage?: boolean; externalPred
   if (options.externalPredecessor) entries.push({ url: ORIGIN + path, state: NEXT_STATE });
   let index = entries.length - 1;
   const win = {
-    document, crypto: { randomUUID }, setTimeout: (run: () => void) => run(),
+    document, crypto: { randomUUID }, setTimeout: (run: () => void) => run(), requestAnimationFrame: (run: () => void) => run(),
     frameElement: options.popup ? { hasAttribute: (name: string) => name === "data-web-popup" } : null,
     get location() { return new URL(entries[index].url); },
     sessionStorage: {
@@ -131,6 +131,20 @@ test("Back/forward restores each entry's scroll and harmless UI selection, new p
   navigate(context, tracker, "/");
   assert.equal(tracker.viewSnapshot("home-circles"), "");
   assert.equal(context.win.history.length, 3, "new push after Back drops the forward branch");
+  stop();
+});
+
+test("a tap on Home lights its tab for one frame before it steps back to Home, which React draws in one go", () => {
+  const context = fakeWindow("/app"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
+  navigate(context, tracker, "/causes");
+  const frames: (() => void)[] = [];
+  Object.assign(context.win, { requestAnimationFrame: (run: () => void) => frames.push(run) });
+  tracker.openTab("/app", () => assert.fail("Home is stepped back to, not added"));
+  tracker.openTab("/app", () => assert.fail("a second tap waits for the first"));
+  assert.equal(context.win.location.pathname, "/causes");
+  assert.equal(frames.length, 1);
+  frames[0]();
+  assert.equal(context.win.location.pathname, "/app");
   stop();
 });
 
