@@ -638,11 +638,12 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);
   assert.match(panel, /const TABS = \["gifts", "activity", "proof"\] as const;/);
   assert.match(panel, /tab === "activity" \? <CauseActivityFeed only="User" \{\.\.\.feedProps\} \/>/);
-  assert.match(panel, /<CauseActivityFeed only="Organizer" \{\.\.\.feedProps\} \/>\n\s+<CauseProofOfDelivery campaign=/);
+  // Where the money is and what comes next first, the organizer's own updates after it (owner, 30 Dec 2026).
+  assert.match(panel, /<CauseProofOfDelivery campaign=[^\n]+\/>\n\s+<CauseActivityFeed only="Organizer" \{\.\.\.feedProps\} \/>/);
   assert.match(panel, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
   assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
-  // The cause page shows the same Proof of delivery card.
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}\n\s+feeAmount=/);
+  // The cause page shows the same card, in the same order.
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} [\s\S]+?<\/CauseProofOfDelivery>\}\n\n\s+\{tab === "Proof" && <div className=\{styles\.proofNews\}>/);
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);

@@ -1,7 +1,7 @@
 "use client";
 
 // The page donors read for a Cause v5 (/cause/v5-<n>): the live cause page's parts and layout (components/screens/
-// CauseV2DetailScreen.tsx) with "Where the money went" (board Y4) as its Proof tab and no escrow or ratings. It never
+// CauseV2DetailScreen.tsx) with its withdrawals and photos (MoneyWent.tsx, board Y4) as the Proof tab and no escrow or ratings. It never
 // names the exchange, its address or a memo (they are not in the view), never calls money on its way paid out, and
 // speaks of refunds only once they are open (RefundCard.tsx).
 import { useRouter, useSearchParams } from "next/navigation";
@@ -30,14 +30,12 @@ import styles from "@/components/cause/CauseSource.module.css";
 import kit from "@/components/wallet/WalletKit.module.css";
 import { drawCausePoster } from "@/lib/cause-poster";
 import { causeV5Activity } from "@/lib/cause-v5-card";
-import { CAUSE_HELD } from "@/lib/cause-controls";
 import { causeV5Refunding, type CauseV5PublicView, type CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeStoryStart, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
-import { causeV5ReturnsCopy } from "@/lib/i18n/cause-v5-returns";
 import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
 import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
 import { loadDonateScreen } from "@/components/cause/CauseScreens";
@@ -48,7 +46,7 @@ import { askedGift } from "@/lib/cause-v2-just-donated";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import { failureSentence } from "@/lib/spend-check";
-import MoneyWent, { galleryLabels } from "./MoneyWent";
+import MoneyWent, { causeV5Standing, galleryLabels } from "./MoneyWent";
 import RefundCard, { refundUnits, type RefundStatus } from "./RefundCard";
 
 const TABS = ["Activity", "Proof"] as const;
@@ -113,16 +111,7 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
   const donors = view.donorCount === 0 ? t("No donors yet") : view.donorCount === 1 ? t("1 donor") : t("{n} donors", { n: view.donorCount.toLocaleString("en-US") });
   const daysLeft = days === 1 ? t("1 day left") : t("{n} days left", { n: days });
   const left = view.poolUnits !== "0", returning = !!view.withdrawals?.some(out => out.stopped);
-  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: returning
-      ? causeV5ReturnsCopy(locale)("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of the money that never reached the organizer.")
-      : left
-      ? r("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.")
-      : v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
-    : state === "Refunding" && left ? { chip: t("Refunds open"), tone: "warning", line: r("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.") }
-      : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: v("Donations and withdrawals are closed.") }
-        : view.held ? { chip: t("Paused"), tone: "warning", line: t(CAUSE_HELD) }
-        : state !== "Paused" && !open ? { chip: t("Closed"), tone: "faded", line: left ? v("Donations are closed. The organizer can still withdraw what was raised.")
-          : v("Donations are closed, and nothing is left to withdraw.") } : null;
+  const standing = causeV5Standing(view, now, t, locale);
 
   const path = `/cause/${routeId}`;
   const goalMet = taking && goal > 0n && donated >= goal;
@@ -271,7 +260,7 @@ export default function DonorScreen({ view: given, isOwner, now, refund }: { vie
         <WebColumn className={styles.webFeed}>
           <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
             {TABS.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}</div>
-          {tab === "Proof" ? <MoneyWent view={view} /> : drawn !== "none" && <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" causeId={routeId} routeId={routeId}
+          {tab === "Proof" ? <MoneyWent view={view} now={now} /> : drawn !== "none" && <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" causeId={routeId} routeId={routeId}
             refreshing={refreshing} onRefresh={() => startRefresh(() => router.refresh())} whole={drawn === "all"} />}
         </WebColumn>
         {!web && moved && storyBlock}

@@ -18,7 +18,7 @@ const COMMON: Record<string, string> = {
   "next/link": "{__esModule:true,default:p=>require('react').createElement('a',p,p.children)}",
   "next/image": `{__esModule:true,default:({fill,unoptimized,style,...p})=>require('react').createElement('img',{...p,
     style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})}`,
-  "next/navigation": "{useRouter:()=>({replace(){},push(){},prefetch(){}}),useSearchParams:()=>new URLSearchParams()}",
+  "next/navigation": "{useRouter:()=>({replace(){},push(){},prefetch(){}}),usePathname:()=>location.pathname,useSearchParams:()=>new URLSearchParams()}",
   "@remixicon/react": NO_ICON, "@phosphor-icons/react": NO_ICON,
 };
 const CLASS_NAMES = "{__esModule:true,default:new Proxy({},{get:(_,key)=>key})}";

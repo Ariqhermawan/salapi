@@ -49,6 +49,15 @@ export function LocalDate({ seconds, locale, withYear = true }: { seconds: strin
   return <time dateTime={ready ? new Date(Number(seconds) * 1000).toISOString() : undefined}>{ready ? formatLocalDate(seconds, locale, withYear) : ""}</time>;
 }
 
+/** Where a sentence's date goes, for `DatedText`. */
+export const DATE_HERE = "\u0000";
+
+/** A sentence with a ledger date in it (`DATE_HERE` marks where), which is written in the viewer's zone after hydration. */
+export function DatedText({ text, ...date }: { text: string } & Parameters<typeof LocalDate>[0]) {
+  const [before, after] = text.split(DATE_HERE);
+  return after === undefined ? text : <>{before}<LocalDate {...date} />{after}</>;
+}
+
 /** Under a day left, the time left ticks like a clock (prototype `LastDayClock`). The first frame uses the server's
  *  seconds so the markup matches; the clock runs from the browser's own time after that. */
 export function LastDayClock({ seconds, label }: { seconds: number; label: (hours: number, minutes: number, clock: string) => { text: string; aria: string } }) {

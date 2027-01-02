@@ -446,7 +446,6 @@ const AFTER_FEES_IN: Record<string, readonly RegExp[]> = {
   "lib/cause-v2-view.ts": [/BigInt\(campaign\.netTotal\) >= BigInt\(campaign\.goal\)/g],
   // "After the 2% fee · …" and the organizer's fee, under Confirmed contributions
   "components/screens/CauseV1DetailScreen.tsx": [/BigInt\(campaign\.netTotal\) > 0n/g, /amount: usd\(campaign\.netTotal, xlmPriceUsd\) \?\? \(dollarsOnly \? NO_VALUE : xlm\(campaign\.netTotal\)\)/g],
-  "components/screens/CauseV2DetailScreen.tsx": [/BigInt\(campaign\.netTotal\) > 0n/g, /amount: lineAmount\(campaign\.netTotal\)/g],
 };
 
 test("no screen, list or answer reads the figure after the fees as raised", () => {

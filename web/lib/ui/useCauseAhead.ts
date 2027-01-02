@@ -17,7 +17,7 @@ export async function readCauseV2(routeId: string, contractId: string, signal: A
   const answer = response && response.ok ? await response.json() as { ok?: unknown; contractId?: unknown; campaign?: CauseV2Campaign; held?: unknown } : null;
   if (answer?.ok !== true || answer.contractId !== contractId || answer.campaign?.id !== String(route?.id)) return null;
   // Held by an admin since the page was fetched: it takes no gift, as in the lists (lib/server/causeControls.ts listedPage).
-  return answer.held === true ? { ...answer.campaign, paused: true } : answer.campaign;
+  return answer.held === true ? { ...answer.campaign, paused: true, held: true } : answer.campaign;
 }
 
 /** A v5 cause now. One with a part missing (it could not be read) is no answer: it never takes away what is on the page. */

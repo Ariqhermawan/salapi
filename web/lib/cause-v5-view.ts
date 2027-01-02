@@ -98,6 +98,11 @@ export type CauseV5PublicView = {
   donorCount: number;
   /** Gross taken out so far, fees included. */
   withdrawnUnits: string;
+  /** Gross taken back by donors. `refundFee`: Salapi's 2% came off it, as it does unless Salapi stopped the cause. */
+  refundedUnits: string;
+  refundFee?: true;
+  /** The cause's contract on Stellar. */
+  contractId?: string;
   /** Gross still in the cause: donated - withdrawn - refunded - forfeited. */
   poolUnits: string;
   organizerFeeBps: number;
