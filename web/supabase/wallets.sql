@@ -13,3 +13,4 @@ create table if not exists public.wallets (
 alter table public.wallets enable row level security;
 
 revoke all on public.wallets from anon, authenticated;
+grant select, insert, update on public.wallets to service_role;

@@ -25,3 +25,4 @@ create index if not exists circles_waitlist_circle_idx
 alter table public.circles_waitlist enable row level security;
 
 revoke all on public.circles_waitlist from anon, authenticated;
+grant insert on public.circles_waitlist to service_role;
