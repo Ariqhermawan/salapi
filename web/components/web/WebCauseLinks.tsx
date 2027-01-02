@@ -19,8 +19,9 @@ const COMPUTER = "(min-width:1024px) and (pointer:fine)";
 /** How long the pointer stands still on a cause before its donation is fetched. A list that scrolls under it, or a pointer on its
  *  way over a card, asks for nothing: each fetch is a whole page the server reads. */
 const REST_MS = 80;
-/** Between two donations fetched for the causes on screen, so the server reads about one at a time. */
-const NEXT_MS = 700;
+/** Between two donations fetched for the causes on screen, so they are not all asked of the server at once. Longer where a scroll
+ *  ends: someone on their way down the page then asks for no more than they did. */
+const NEXT_MS = 300, NEXT_SCROLLED_MS = 700;
 
 /** How long the open causes are kept: as long as a catalog's warm copies (lib/catalog-fresh.ts). */
 const KEPT_MS = 120_000;
@@ -127,24 +128,26 @@ export default function WebCauseLinks() {
     const onMove = () => { if (near) { window.clearTimeout(rest); rest = window.setTimeout(near, REST_MS); } };
     // The causes on screen have theirs fetched before a pointer comes near: once the frame waits, on each new screen, wherever a
     // scroll ends, and when the tab is come back to. The click then finds the form there (Production, 30 Dec 2026: 0.1 s,
-    // against 0.7 when the server is asked at the click). One the frame holds already takes no turn.
+    // against 0.7 when the server is asked at the click). One the frame holds already takes no turn. The one nearest the middle
+    // goes first: in the order of the page, the cause looked at waited for those above and beside it, and its first popup for 0.5 s.
     let step = 0, round = 0, waits = false;
     const onScreen = (event?: Event) => {
       waits ||= event?.type === READY_EVENT;
       window.clearTimeout(step);
       const mine = round += 1;
       if (!waits || document.hidden) return;
-      const ids = new Set<string>();
+      const far = new Map<string, number>();
       for (const on of document.querySelectorAll<HTMLElement>('a[href*="/cause/"], [data-quick-cause]')) {
         const id = idOf(on), at = id ? on.getBoundingClientRect() : null;
-        if (id && at?.height && at.bottom > 0 && at.right > 0 && at.top < window.innerHeight && at.left < window.innerWidth) ids.add(id);
+        if (id && at?.height && at.bottom > 0 && at.right > 0 && at.top < window.innerHeight && at.left < window.innerWidth)
+          far.set(id, Math.min(far.get(id) ?? Infinity, Math.hypot(at.left + at.right - window.innerWidth, at.top + at.bottom - window.innerHeight)));
       }
+      const ids = [...far.keys()].sort((a, b) => far.get(a)! - far.get(b)!);
       const next = async () => {
-        for (const id of ids) {
-          ids.delete(id);
+        for (let id = ids.shift(); id; id = ids.shift()) {
           const asked = await ahead(id);
           if (mine !== round) return;
-          if (asked) { step = window.setTimeout(next, NEXT_MS); return; }
+          if (asked) { step = window.setTimeout(next, event?.type === "scrollend" ? NEXT_SCROLLED_MS : NEXT_MS); return; }
         }
       };
       void next();

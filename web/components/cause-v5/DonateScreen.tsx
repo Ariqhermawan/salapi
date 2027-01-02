@@ -53,6 +53,7 @@ import { useGoBack } from "@/lib/ui/useGoBack";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { usePublicCauseOrganizer } from "@/lib/ui/usePublicCauseOrganizer";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
+import { noWait } from "@/lib/ui/no-wait";
 import { formatUsdcAvailable, usdCentsToUsdcUnits, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR, usdcUnitsToCents, usdCentsToText } from "@/lib/usdc-money";
 import { isUsdcShortfall, USDC_BALANCE_MESSAGES, usdcSpendCheck, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import DonateAfter, { type AfterDonate } from "./DonateAfter";
@@ -456,7 +457,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       {header}
       {!form ? <section className={styles.empty} data-testid={blocked ? "cause-v5-usdc-blocked" : "cause-v5-low-balance"}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's empty wallet drawing */}
-        <img src="/illustrations/empty-wallet.png" width={128} height={128} alt="" />
+        <img src="/illustrations/empty-wallet.png" onLoad={noWait} width={128} height={128} alt="" />
         <h2>{blocked ? t("Enable USDC to give to this cause") : available === 0n ? t("Your wallet is empty") : t("Your balance is under $1")}</h2>
         <p>{blocked ? line?.trustline ? balanceText(locale, USDC_BALANCE_MESSAGES.unauthorized) : t("This cause takes Testnet USDC. Enable USDC for your wallet, then come back to donate.")
           : available === 0n ? t("Add money to donate to this cause.") : t("Donations start at $1. Add money to give to this cause.")}</p>
@@ -507,7 +508,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
           <div className={styles.row}>
             <span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
-              <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
+              <img src="/salapi-mark-prototype.svg" onLoad={noWait} width={28} height={28} alt="" /></span>
             <span className={styles.rowMain}><strong>Salapi</strong><small>{tipDraft ? t("Platform fee on your donation") : t("Platform fee")}</small></span>
             <strong className={styles.value}>{money(split?.salapi ?? 0)}{shares && <small>{shares.salapi}</small>}</strong>
             {infoButton("platform", t("What is the platform fee?"))}
