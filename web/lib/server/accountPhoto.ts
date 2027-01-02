@@ -5,6 +5,7 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
+import { dropSharedAccountPhoto } from "@/lib/server/sharedAccountPhoto";
 import {
   ACCOUNT_AVATAR_BUCKET, ACCOUNT_AVATAR_METADATA_KEY,
   accountPhotoFileAllowed, accountPhotoSource, googleAccountPhoto, ownedAccountPhotoPath,
@@ -84,6 +85,13 @@ async function removeOwnedPhoto(supabase: SupabaseClient, path: string | null) {
   try { await supabase.storage.from(ACCOUNT_AVATAR_BUCKET).remove([path]); } catch { /* See setup recipe. */ }
 }
 
+/** Saves the path of the owner's custom photo (null: none). Other people's screens then ask for the photo again, also when
+ *  the answer was lost: the change may have been made. */
+async function savePhotoPath(owner: Extract<Owner, { ok: true }>, path: string | null) {
+  try { return await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: path } }); }
+  finally { dropSharedAccountPhoto(owner.user.id); }
+}
+
 export async function uploadAccountPhoto(expectedOwner: string, formData: FormData): Promise<AccountPhotoResult> {
   if (typeof expectedOwner !== "string" || !expectedOwner) return { ok: false, code: "account_changed" };
   const owner = await requestOwner(expectedOwner);
@@ -119,7 +127,7 @@ export async function uploadAccountPhoto(expectedOwner: string, formData: FormDa
       return { ok: false, code: "storage_unavailable" };
     }
     updateStarted = true;
-    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: path } });
+    const saved = await savePhotoPath(owner, path);
     if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY] !== path) {
       // An interrupted Auth response can be ambiguous after persistence. Keep
       // this private object until a verified reload confirms the preference;
@@ -139,7 +147,7 @@ export async function uploadAccountPhoto(expectedOwner: string, formData: FormDa
  *  shows a photo (owner decision, 4 Dec 2026). */
 async function clearCustomPhoto(owner: Extract<Owner, { ok: true }>): Promise<AccountPhotoResult> {
   try {
-    const saved = await owner.supabase.auth.updateUser({ data: { [ACCOUNT_AVATAR_METADATA_KEY]: null } });
+    const saved = await savePhotoPath(owner, null);
     if (saved.error || saved.data.user?.id !== owner.user.id || saved.data.user.user_metadata?.[ACCOUNT_AVATAR_METADATA_KEY])
       return { ok: false, code: "save_failed" };
     await removePreviousPhoto(owner.user);

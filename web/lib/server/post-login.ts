@@ -6,6 +6,7 @@ import { prepareAuthenticatedWallet } from "@/lib/server/userWallet";
 import { prepareSignupSource } from "@/lib/server/referrals";
 import { scheduleUsdcGrant } from "@/lib/server/usdcGrantSchedule";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
+import { dropSharedAccountPhoto } from "@/lib/server/sharedAccountPhoto";
 import { ownerWithoutUsername } from "@/lib/server/usernameOnboarding";
 import { referralSignupEligible, signupReturnPath } from "@/lib/referral";
 import { signInClaimPath } from "@/lib/username-onboarding";
@@ -63,6 +64,8 @@ export function isNewAccount(account: SignedInAccount, now = Date.now()): boolea
  * two addresses deep, which /wallet/setup's guard keeps.
  */
 export async function finishSignIn(target: PostLoginTarget, account?: SignedInAccount): Promise<string> {
+  // Auth just took over the name and photo Google has for this person today.
+  if (typeof account?.id === "string") dropSharedAccountPhoto(account.id);
   // The admin host needs only the session. Wallet setup, and its /wallet/setup recovery page, belong to the app
   // host (that page is a 404 on admin.*).
   if (target.adminHost) return target.next;

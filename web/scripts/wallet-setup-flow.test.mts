@@ -72,6 +72,7 @@ function callbackHarness({ preview = false, configured = true, exchangeError = f
     } };
     // The 100 USDC grant is handed to the scheduler (which runs it in after(), only while USDC_GRANT_MODE=signup).
     if (name === "@/lib/server/landingStats") return { refreshLandingStatsAfter() {} };
+    if (name === "@/lib/server/sharedAccountPhoto") return { dropSharedAccountPhoto() {} };
     // The admin device report: the browser of a successful exchange is recorded (after the response).
     if (name === "@/lib/server/userDevices") return { recordSignInDevice(...args: unknown[]) { calls.devices.push(args); calls.order.push("device"); return true; } };
     if (name === "@/lib/server/usdcGrantSchedule") return { scheduleUsdcGrant(userId: unknown) {
