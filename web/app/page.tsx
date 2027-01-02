@@ -31,13 +31,13 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import PrototypeHomeScreen, { type HomeWebParts, type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
-import { useWebView } from "@/components/WebView";
+import { COMPUTER, useWebView, WebHome } from "@/components/WebView";
+import WebHomeDonate from "@/components/web/WebHomeDonate";
 
 /** Local preview only: `/app?organizer=3` draws an organizer's Home from sample data. */
 const PreviewOrganizerHome = dynamic(() => import("@/components/cause-v5/PreviewHome"));
-/** The computer's Home and the guest welcome, each loaded only where it shows (in the page's own HTML then): a phone that
- *  shows neither used to wait for about 150 KB of their code and styles (22 Dec 2026). */
-const WebHome = dynamic(() => orReload(import("@/components/web/WebHome")));
+/** The guest welcome, loaded only where it shows (in the page's own HTML then), as the computer's Home is (WebView): a phone
+ *  that shows neither used to wait for about 150 KB of their code and styles (22 Dec 2026). */
 const Welcome = dynamic(() => orReload(import("@/components/welcome/Welcome")));
 /** An organizer's own Cause v5 causes, loaded for them only: its words alone are 44 KB. Its place shimmers until that code
  *  arrives (as high as its own two waiting rows): without it React held back all of Home, the balance and the read too. */
@@ -383,10 +383,12 @@ function LiveHome({ first, reads }: { first: HomeCauseCatalog | null; reads: Hom
   }, [guest, photo.status, photo.profile, webView, router]);
 
   // Donate's list is the same for everyone: read ahead too, so the first tap on it draws its cards at once. Its code is the
-  // one the tab bar warms beside this (BottomNav).
+  // one the tab bar warms beside this (BottomNav). A computer draws Donate itself under Home (WebHomeDonate), which reads it.
+  const donateUnder = webView && !welcome.open;
   useEffect(() => connectionAllowsExtras() ? whenScreenSettled(() => {
+    if (donateUnder && matchMedia(COMPUTER).matches) return;
     void import("@/components/screens/CauseV1CausesScreen").then(screen => screen.warmBrowse(dollarsOnlyNow.current)).catch(() => {});
-  }) : undefined, []);
+  }) : undefined, [donateUnder]);
 
   const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : keptOwnCauses(organizer);
   // Opened from the phone's icon, a waiting picture covers Home (lib/ui/cold-start.ts) until all it opens with is here: the
@@ -419,5 +421,6 @@ function LiveHome({ first, reads }: { first: HomeCauseCatalog | null; reads: Hom
   }} />;
   // The guest welcome over Home's door, once (components/welcome; the root layout decides it before the first paint).
   // Home reads under it as usual, so Continue as guest shows Home already drawn.
-  return welcome.open ? <><Welcome catalog={catalog.status === "loading" ? null : catalog} />{home}</> : home;
+  return welcome.open ? <><Welcome catalog={catalog.status === "loading" ? null : catalog} />{home}</>
+    : donateUnder ? <>{home}<WebHomeDonate ready={catalog.status === "ready"} /></> : home;
 }

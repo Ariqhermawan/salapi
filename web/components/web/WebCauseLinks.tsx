@@ -40,17 +40,18 @@ function readOpenCauses(): Promise<HomeCause[]> {
   return read.causes;
 }
 
-let held: readonly HomeCause[] = [];
+const held = new Set<readonly HomeCause[]>();
+/** One list on screen, until the returned call. Home and the Donate under it each hold theirs: Donate's, still empty while it
+ *  loads, must not let go of Home's. */
+export function holdCauses(causes: readonly HomeCause[]) { held.add(causes); return () => { held.delete(causes); }; }
 /** The causes Home or Donate is showing: their cards and links open Quick donate at once, with the very figures on the card. */
-export function useHeldCauses(causes: readonly HomeCause[]) {
-  useEffect(() => { held = causes; return () => { if (held === causes) held = []; }; }, [causes]);
-}
+export function useHeldCauses(causes: readonly HomeCause[]) { useEffect(() => holdCauses(causes), [causes]); }
 
 /** The open cause behind a link, or null. A Cause v5 the list lacks (one hidden from the lists, or a list that could not be
  *  read) is asked for by its id. */
-async function readOpenCause(id: string): Promise<HomeCause | null> {
+export async function readOpenCause(id: string): Promise<HomeCause | null> {
   const has = (cause: HomeCause) => cause.id === id;
-  return held.find(has) ?? (await readOpenCauses()).find(has) ?? (causeV5RouteId(id) ? readWebCauseV5(id) : null);
+  return [...held].flat().reverse().find(has) ?? (await readOpenCauses()).find(has) ?? (causeV5RouteId(id) ? readWebCauseV5(id) : null);
 }
 
 /** The one Quick donate over the page, whichever door it was opened by: a cause's link (below) or Home's own buttons. */
