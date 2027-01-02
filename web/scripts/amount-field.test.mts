@@ -56,7 +56,7 @@ test("the deferred caret move never collapses a selection, so typing over a sele
 // with @number-flow/react, through one wrapper, MoneyFlow, in place of the source Money roll (PR #322).
 test("Home's USDC balance, a cause's raised figure and the amount card roll through MoneyFlow", () => {
   assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /display !== null \? <CardMoney key=\{currency\} value=\{display\} \/>/);
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /raisedFigure \? <>\{usdcCause \? "" : "≈ "\}<MoneyFlow value=\{raisedFigure\} \/> USDC<\/>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /raisedFigure \? <>\{usdcCause \? "" : "≈ "\}<CardMoney value=\{raisedFigure\} \/> USDC<\/>/);
   // The figure keeps the raised line's own size and colour: only the trailing "raised" word is the small grey label.
   const causeCss = read("../components/cause/CauseSource.module.css");
   assert.ok(causeCss.includes(".raised > span:last-child { color: var(--sl-sub);"));

@@ -197,7 +197,7 @@ test("Home cards show the @organizer and what the cause raised of its goal", () 
 
 test("in vi the All pill drops its label in the 104-114px gap; a chosen category keeps its name", () => {
   assert.match(css, /@container \(max-width: 113\.98px\) \{ \.categoryButton\[data-all\]:lang\(vi\) > span \{ display: none; \} \}/);
-  assert.match(read("../components/HomeCausePicks.tsx"), /className=\{styles\.categoryButton\} data-all=\{value === "All" \|\| undefined\}/);
+  assert.match(read("../components/HomeCausePicks.tsx"), /className: styles\.categoryButton, \.\.\.value === "All" && \{ "data-all": true \}/);
 });
 
 // Opsi 3 Kolase (owner, 16 Dec 2026): "don't forget Home has Trending, New and Almost there". Every pick hands its
