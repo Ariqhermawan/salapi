@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome page · mockup 17 Des 2026</title>
+<style>
+@font-face { font-family: "Outfit Variable"; src: url("assets/outfit-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 40px 24px 64px; background: #f7f7f7; color: #171717; font: 400 16px/24px "Outfit Variable", system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; }
+h1 { margin: 0; font-size: 32px; font-weight: 500; line-height: 40px; }
+.lede { max-width: 760px; margin: 8px 0 0; color: #5c5c5c; }
+.note { margin: 16px 0 0; padding: 12px 16px; border-radius: 14px; background: #fff3eb; color: #92400e; font-size: 15px; line-height: 22px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-top: 28px; }
+.card { display: flex; flex-direction: column; padding: 16px; border-radius: 24px; background: #fff; box-shadow: 0 1px 2px rgb(10 13 20 / .04), 0 6px 16px -8px rgb(23 23 23 / .12); }
+.shots { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: start; }
+.shots img { display: block; width: 100%; border-radius: 12px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); }
+.card h2 { margin: 14px 0 4px; font-size: 20px; font-weight: 500; line-height: 26px; }
+.card p { margin: 0; color: #5c5c5c; font-size: 15px; line-height: 22px; }
+.tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #ebf1ff; color: #335cff; font-size: 12px; font-weight: 500; vertical-align: 3px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; }
+.links a { padding: 8px 14px; border-radius: 999px; background: #476cff1a; color: #335cff; font-size: 14px; font-weight: 500; text-decoration: none; }
+.links a:first-child { background: linear-gradient(180deg, #2547d0, #4d82ff); color: #fff; }
+footer { margin-top: 28px; color: #5c5c5c; font-size: 14px; }
+footer a { color: #335cff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Welcome page untuk tamu · 3 opsi</h1>
+  <p class="lede">Mockup tugas 7 handoff 17 Des 2026 (board farreledwin/salapi#19). Setiap opsi bisa diputar: elemen masuk, transisi langkah, umpan balik saat tap, dan angka yang bergulir saat donasi masuk. Tombol di atas mockup: HP 390×844, Web 1536×709, Gerak dikurangi, Ulangi.</p>
+  <p class="note"><b>Perlu keputusan Ariq sebelum build.</b> Prototype v4.2 sengaja tidak punya onboarding ("There is no onboarding", Imam 16 Nov). Welcome page ini menyimpang dari source, jadi pilihan Ariq harus ditulis dulu ke <code>docs/product/plan-v42.md</code>. Detail ada di README.md.</p>
+  <div class="grid">
+    <section class="card">
+      <div class="shots"><img src="screenshots/a-phone.jpg" alt="Opsi A di HP"><img src="screenshots/a-web.jpg" alt="Opsi A di web"></div>
+      <h2>A · Satu layar cerita <span class="tag">Rekomendasi</span></h2>
+      <p>Layout Sign in 01 (logo di atas, blok di tengah), doodle diganti satu kartu cause dengan foto, organizer dan progres. Satu tap untuk masuk, satu tap untuk lanjut sebagai tamu.</p>
+      <div class="links"><a href="option-a.html">Buka</a><a href="option-a.html?view=web">Web</a><a href="option-a.html?reduced=1">Gerak dikurangi</a></div>
+    </section>
+    <section class="card">
+      <div class="shots"><img src="screenshots/b-phone.jpg" alt="Opsi B di HP"><img src="screenshots/b-web.jpg" alt="Opsi B di web"></div>
+      <h2>B · Tiga langkah</h2>
+      <p>Tiga slide dengan pola StorySlider v4.2 dan story bar: masalahnya, cara uang dilacak, lalu Create account. Paling kuat bercerita, tapi butuh 2 tap sebelum tombol masuk muncul.</p>
+      <div class="links"><a href="option-b.html">Buka</a><a href="option-b.html?view=web">Web</a><a href="option-b.html?reduced=1">Gerak dikurangi</a></div>
+    </section>
+    <section class="card">
+      <div class="shots"><img src="screenshots/c-phone.jpg" alt="Opsi C di HP"><img src="screenshots/c-web.jpg" alt="Opsi C di web"></div>
+      <h2>C · Sheet di atas Home</h2>
+      <p>Home tetap terbuka seperti sekarang, lalu satu bottom sheet naik sekali. Di web berupa kartu di pojok yang tidak menutup Home. Paling ringan dan paling dekat dengan source.</p>
+      <div class="links"><a href="option-c.html">Buka</a><a href="option-c.html?view=web">Web</a><a href="option-c.html?reduced=1">Gerak dikurangi</a></div>
+    </section>
+  </div>
+  <footer>Penjelasan, trade-off, aturan tampil sekali dan link langsung: <a href="README.md">README.md</a>. Angka dari Production 17 Des 2026 15:31 WIB; donasi +$5.00 hanya simulasi untuk menunjukkan gerak angka.</footer>
+</main>
+</body>
+</html>
