@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import ts from "typescript";
+import { supabaseOrigin } from "../lib/supabase/env.ts";
 import type * as MappingModule from "../lib/circles/testnet.ts";
 import type * as ServerModule from "../lib/server/circlesTestnet.ts";
 
@@ -84,7 +85,7 @@ function harness(options: Options = {}) {
         return { from(table: string) { calls.table++; assert.equal(table, "circles_testnet_campaigns"); return query; } };
       } };
       if (name === "@/lib/supabase/env") return { SUPABASE_URL: options.url ?? origin,
-        SUPABASE_SERVICE_ROLE: "fixture-service-key", supabaseAdminConfigured: () => options.configured ?? true };
+        SUPABASE_SERVICE_ROLE: "fixture-service-key", supabaseAdminConfigured: () => options.configured ?? true, supabaseOrigin };
       if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
       if (name === "@/lib/circles/testnet") return mapping;
       if (name === "@/lib/server/stellar") return { CONTRACTS: { tokenXlmSac: token },
