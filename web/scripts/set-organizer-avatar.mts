@@ -7,7 +7,8 @@
 //   - it is stored privately at account-avatars/<userId>/<uuid>.jpg, then user_metadata.salapi_avatar_path is set with
 //     admin.updateUserById, merging the account's existing metadata (no other key is dropped or changed);
 //   - the previous custom photo file is deleted only after a fresh read confirms the change.
-// The photo is then shown wherever that person appears (lib/public-account-photo.ts). Nothing secret is printed:
+// The photo is then shown wherever that person appears (lib/public-account-photo.ts), on lists within about ten minutes: a
+// script cannot drop the answer the servers share (lib/server/sharedAccountPhoto.ts). Nothing secret is printed:
 // no key, token, signed URL or email.
 //
 //   Dry run (default; reads only, writes nothing):

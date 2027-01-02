@@ -20,7 +20,9 @@ function harness(options: {
   preview?: boolean; configured?: boolean; uploadFails?: boolean; signFails?: boolean; saveFails?: boolean; saveThrows?: boolean; savedOwner?: string; removeFails?: boolean;
 } = {}) {
   let current = options.currentUser === undefined ? user() : options.currentUser;
-  const calls = { auth: 0, upload: [] as { path: string; bytes: Buffer; options: unknown }[], sign: [] as string[], save: [] as Record<string, unknown>[], remove: [] as string[][] };
+  const calls = { auth: 0, upload: [] as { path: string; bytes: Buffer; options: unknown }[], sign: [] as string[], save: [] as Record<string, unknown>[], remove: [] as string[][],
+    /** How many saves had been made each time the answer every server shares about this account was dropped. */
+    dropped: [] as number[] };
   const bucket = {
     async upload(path: string, bytes: Buffer, uploadOptions: unknown) {
       calls.upload.push({ path, bytes, options: structuredClone(uploadOptions) });
@@ -45,6 +47,7 @@ function harness(options: {
     },
   }, storage: { from(name: string) { assert.equal(name, photo.ACCOUNT_AVATAR_BUCKET); return bucket; } } };
   const api = appRequire({ stubs: {
+    "@/lib/server/sharedAccountPhoto": { dropSharedAccountPhoto(owner: string) { assert.equal(owner, ownerId); calls.dropped.push(calls.save.length); } },
     "@supabase/supabase-js": { isAuthSessionMissingError },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true },
@@ -195,6 +198,19 @@ for (const options of [{ saveFails: true }, { saveThrows: true }, { savedOwner: 
     assert.equal(result.ok, false); assert.deepEqual(h.calls.remove, []);
   });
 }
+
+test("every saved change of the photo drops the answer the servers share, after the save, also when its outcome is unknown", async () => {
+  const change = { upload: async (h: ReturnType<typeof harness>) => h.uploadAccountPhoto(ownerId, await inputPhoto()),
+    restore: (h: ReturnType<typeof harness>) => h.restoreGoogleAccountPhoto(ownerId), remove: (h: ReturnType<typeof harness>) => h.removeAccountPhoto(ownerId) };
+  for (const [name, run] of Object.entries(change)) for (const options of [{}, { saveFails: true }, { saveThrows: true }]) {
+    const h = harness(options); await run(h);
+    assert.deepEqual(h.calls.dropped, [1], `${name} ${JSON.stringify(options)}`);
+  }
+  // Nothing saved, nothing dropped: a read, another account, a file that never got through.
+  const h = harness(); await h.readAccountPhoto(); await h.removeAccountPhoto(otherId); await h.uploadAccountPhoto(ownerId, await inputPhoto({ corrupt: true }));
+  const unsaved = harness({ uploadFails: true }); await unsaved.uploadAccountPhoto(ownerId, await inputPhoto());
+  assert.deepEqual([...h.calls.dropped, ...unsaved.calls.dropped], []);
+});
 
 test("the photo other people see follows the same rule: custom, else Google, else initials, never hidden", () => {
   const base = { id: ownerId, identities: [{ provider: "google", identity_data: { avatar_url: googleUrl } }] };

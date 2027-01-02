@@ -46,7 +46,8 @@ export function dropCatalogSnapshotsNow(): void {
 /** An @username was claimed or renamed: "this wallet has no name" is no longer true anywhere it was kept. Never throws. */
 export function dropNameSnapshots(): void { dropTag(NAMES_TAG); }
 
-function dropTag(tag: string): void {
+/** What carries `tag` is read again. Never throws. */
+export function dropTag(tag: string): void {
   // Not 0: that would also draw the page of whoever made the change once more, from a node that may be a ledger behind.
   try { revalidateTag(tag, { expire: 1 }); }
   catch (error) { console.error("[public-catalog]", error instanceof Error ? error.message : "unknown error"); }

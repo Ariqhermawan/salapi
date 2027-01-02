@@ -51,7 +51,6 @@ scripts/market-price-history.test.mts
 scripts/navigation-performance.test.mts
 scripts/paluwagan-preview.test.mts
 scripts/prototype-home-live.test.mts
-scripts/public-account-photo.test.mts
 scripts/public-campaign-read.test.mts
 scripts/receive-sharing.test.mts
 scripts/recent-send-recipients.test.mts
