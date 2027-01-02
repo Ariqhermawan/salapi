@@ -9,7 +9,7 @@ import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
-import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { memo, startTransition, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CAUSE_HELD } from "@/lib/cause-controls";
 import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
@@ -58,7 +58,7 @@ import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CauseV1ReportSheet, submitCauseV1Report } from "./CauseV1DetailScreen";
 import MediaImg from "@/components/ui/MediaImg";
 import { noWait } from "@/lib/ui/no-wait";
-import MoneyFlow from "@/components/ui/MoneyFlow";
+import CardMoney from "@/components/ui/CardMoney";
 import PersonLink from "@/components/ui/PersonLink";
 import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
 import { readCauseV2 } from "@/lib/ui/useCauseAhead";
@@ -207,8 +207,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [storyPaused, setStoryPaused] = useState(false);
   const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set());
   const photoIn = useCallback((index: number) => setLoaded(current => current.has(index) ? current : new Set([...current, index])), []);
-  // A cover that loaded before React started fires no load event here.
-  const coverRef = useCallback((image: HTMLImageElement | null) => { if (image?.complete) photoIn(0); }, [photoIn]);
+  // A cover that loaded before React started fires no load event here. Its turn comes after the page is seen: said at once, the
+  // whole page was drawn a second time before its first picture.
+  const coverRef = useCallback((image: HTMLImageElement | null) => { if (image?.complete) startTransition(() => photoIn(0)); }, [photoIn]);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
   const [proofPhoto, setProofPhoto] = useState<number | null>(null);
@@ -666,7 +667,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       <WebColumn className={styles.webAside}>
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
         <div className={styles.fundingAmounts}>
-          <p className={styles.raised}>{raisedFigure ? <>{usdcCause ? "" : "≈ "}<MoneyFlow value={raisedFigure} /> USDC</> : xlmHidden ? noValue : `${formatXlmDisplay(raisedUnits)} XLM`} <span>{t("raised")}</span></p>
+          <p className={styles.raised}>{raisedFigure ? <>{usdcCause ? "" : "≈ "}<CardMoney value={raisedFigure} /> USDC</> : xlmHidden ? noValue : `${formatXlmDisplay(raisedUnits)} XLM`} <span>{t("raised")}</span></p>
           {amounts.targetDisplay && goalFigure !== noValue && <p className={styles.goal}>{t("of {goal}", { goal: amounts.targetCents > 0
             ? `${(amounts.targetCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC` : goalFigure ?? amounts.targetDisplay })}</p>}
         </div>
