@@ -822,8 +822,14 @@ export async function publishCauseV1CoverEdit(ownerId: string, campaignId: strin
 }
 
 export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, campaignIdValue: unknown, pathValue: unknown, contractIdValue?: unknown) {
+  return discardStepCover(walletFor(expectedOwnerId), campaignIdValue, pathValue, contractIdValue);
+}
+
+/** The same with nobody signed in, for the photo of a saved edit that never landed (lib/server/causeV5Operations.ts). It asks nobody
+ *  who they are, so `owner` is only ever the owner and wallet on the saved step. */
+export async function discardStepCover(owner: { ownerId: string; address: string } | ReturnType<typeof walletFor>, campaignIdValue: unknown, pathValue: unknown, contractIdValue?: unknown) {
   try {
-    const wallet = await walletFor(expectedOwnerId);
+    const wallet = await owner;
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
       || typeof pathValue !== "string") throw new Error("Cause cover cleanup is invalid.");
     const contractId = publishedContractId(contractIdValue);

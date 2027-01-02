@@ -5,11 +5,12 @@ import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { CauseV5Refusal, EXPIRY_MARGIN_SECONDS } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeDeployment } from "@/lib/server/causeDeployments";
-import { discardCauseV1CoverEditAsset } from "@/lib/server/causeV1Drafts";
+import { discardStepCover } from "@/lib/server/causeV1Drafts";
 import { coverOf, serveLandedWords, type CauseV5SavedWords } from "@/lib/server/causeV5Edit";
 import { causeV5Failure, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
+import { inTime } from "@/lib/server/early-read";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
 import { submitPreparedContractCallAs } from "@/lib/server/stellar";
@@ -25,13 +26,15 @@ export type OrganizerStepAction = typeof INCOME[number] | typeof SETTINGS[number
 const isSetting = (action: OrganizerStepAction) => (SETTINGS as readonly string[]).includes(action);
 /** `landed`: an edit is on Stellar and the app does not serve its text yet. It stays open until it does. */
 export type OrganizerStepStatus = "submitting" | "landed" | "confirmed" | "failed";
-export type OrganizerStep = { id: string; ownerId: string; contractId: string; action: OrganizerStepAction; campaignId: bigint; hash: string; maxTime: bigint; mark: bigint;
+export type OrganizerStep = { id: string; ownerId: string; walletAddress: string; contractId: string; action: OrganizerStepAction; campaignId: bigint; hash: string; maxTime: bigint; mark: bigint;
   /** Only on `edit_metadata`: what the text becomes once it lands. */
   words: CauseV5SavedWords | null };
 
 const TABLE = "cause_campaign_v2_operations";
-const COLUMNS = "operation_id,owner_id,contract_id,campaign_id,action,transaction_hash,transaction_xdr,payload";
+const COLUMNS = "operation_id,owner_id,wallet_address,contract_id,campaign_id,action,transaction_hash,transaction_xdr,payload";
 const timeout = () => AbortSignal.timeout(4_000);
+/** How long the scheduled look may take, of the 60 seconds its route has for all its jobs. */
+const LOOK_MS = 25_000;
 
 /** The contract's own figure that only this step raises: higher now than before the step means the step landed. A setting
  *  has none: the organizer can turn it back. */
@@ -42,14 +45,14 @@ export function stepMark(action: OrganizerStepAction, campaign: CauseV5Campaign)
 function stepOf(value: unknown): OrganizerStep {
   const row = value as Record<string, unknown>, payload = row.payload as Record<string, unknown> | null;
   const words = record(payload?.words) ? payload.words as CauseV5SavedWords : null;
-  if (typeof row.operation_id !== "string" || typeof row.owner_id !== "string" || typeof row.contract_id !== "string"
+  if (typeof row.operation_id !== "string" || typeof row.owner_id !== "string" || typeof row.wallet_address !== "string" || typeof row.contract_id !== "string"
     || (row.action === "edit_metadata") !== (words !== null) || ![...INCOME, ...SETTINGS].some(action => action === row.action) || typeof row.campaign_id !== "string"
     || typeof row.transaction_hash !== "string" || typeof row.transaction_xdr !== "string" || typeof payload?.mark !== "string")
     throw new Error("A saved cause step is unreadable.");
   const transaction = TransactionBuilder.fromXDR(row.transaction_xdr, Networks.TESTNET);
   const maxTime = "timeBounds" in transaction ? transaction.timeBounds?.maxTime : undefined;
   if (!maxTime) throw new Error("A saved cause step is unreadable.");
-  return { id: row.operation_id, ownerId: row.owner_id, contractId: row.contract_id, action: row.action as OrganizerStepAction, campaignId: BigInt(row.campaign_id),
+  return { id: row.operation_id, ownerId: row.owner_id, walletAddress: row.wallet_address, contractId: row.contract_id, action: row.action as OrganizerStepAction, campaignId: BigInt(row.campaign_id),
     hash: row.transaction_hash, maxTime: BigInt(maxTime), mark: BigInt(payload.mark), words };
 }
 
@@ -71,18 +74,15 @@ export async function saveOrganizerStep(input: { ownerId: string; walletAddress:
 const wordsServed = async ({ ownerId, contractId, campaignId, words }: OrganizerStep): Promise<boolean> =>
   words === null || serveLandedWords(ownerId, contractId, campaignId, words);
 
-/** What Stellar says became of a saved step; null while nobody can say. */
-const outcomeOf = (step: OrganizerStep) => callOutcome(step.hash, step.maxTime, async () => {
-  // For a setting only the record of its hash can tell.
-  if (isSetting(step.action)) return true;
-  const read = await readCauseV5(step.campaignId);
-  if (!read) throw new Error("The cause could not be read.");
-  return stepMark(step.action, read.campaign) > step.mark;
-});
-
 /** Asks Stellar what became of a saved step and records the answer. It never sends anything. */
 export async function settleOrganizerStep(step: OrganizerStep): Promise<OrganizerStepStatus> {
-  const outcome = await outcomeOf(step);
+  const outcome = await callOutcome(step.hash, step.maxTime, async () => {
+    // For a setting only the record of its hash can tell.
+    if (isSetting(step.action)) return true;
+    const read = await readCauseV5(step.campaignId);
+    if (!read) throw new Error("The cause could not be read.");
+    return stepMark(step.action, read.campaign) > step.mark;
+  });
   if (!outcome) return "submitting";
   if (outcome.landed && !await wordsServed(step)) return "landed";
   const status = outcome.landed ? "confirmed" : "failed";
@@ -101,7 +101,7 @@ export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed
   if (error) throw new Error("The cause step could not be saved.");
   // The photo of an edit that never landed is on no page. While that is unknown it stays: it may be on one.
   const cover = status === "failed" && coverOf(step.words?.edit);
-  if (cover) await discardCauseV1CoverEditAsset(step.ownerId, step.campaignId.toString(), cover.path, step.contractId);
+  if (cover) await discardStepCover({ ownerId: step.ownerId, address: step.walletAddress }, step.campaignId.toString(), cover.path, step.contractId);
   // Pausing, hiding or ending a cause changes which causes (and organizers) the landing counts.
   if (status === "confirmed" && isSetting(step.action)) refreshLandingStatsAfter();
 }
@@ -147,8 +147,8 @@ export async function settingOpen(ownerId: string, contractId: string, campaignI
 }
 
 /** The scheduled look (app/api/cron/transaction-receipts) at every open edit, so donors read the story again when Stellar took an edit,
- *  its text could not be saved, and the organizer does not come back to Manage. It sends nothing. One that did not land stays for the
- *  organizer's own look, which also removes its unused photo. */
+ *  its text could not be saved, and the organizer does not come back to Manage. It sends nothing. One that never landed is closed too,
+ *  with its unused photo: the RPC can say so for a few days only, and a step nobody can judge any more would stay open for good. */
 export async function serveLandedEdits(): Promise<{ ok: boolean; checked: number; served: number }> {
   const report = { ok: true, checked: 0, served: 0 }, contractId = causeDeployment("v5")?.contractId;
   if (causeV5Phase() === "off" || !contractId) return report;
@@ -157,18 +157,19 @@ export async function serveLandedEdits(): Promise<{ ok: boolean; checked: number
     const { data, error } = await createSupabaseAdmin().from(TABLE).select(COLUMNS).eq("contract_id", contractId).eq("action", "edit_metadata")
       .in("status", ["submitting", "pending"]).order("created_at", { ascending: false }).limit(10).abortSignal(timeout());
     if (error || !Array.isArray(data)) throw new Error("The saved cause steps could not be read.");
-    await Promise.all((data as unknown[]).map(async row => {
+    const looked = Promise.all((data as unknown[]).map(async row => {
       report.checked++;
       try {
-        const step = stepOf(row);
-        if (!(await outcomeOf(step))?.landed) return;
-        if (!await wordsServed(step)) { report.ok = false; return; }
-        await closeOrganizerStep(step, "confirmed");
-        report.served++;
+        const status = await settleOrganizerStep(stepOf(row));
+        if (status === "landed") report.ok = false;
+        if (status === "confirmed") report.served++;
       } catch (error) { report.ok = false; causeV5Failure(error); }
     }));
+    // A node that never answers must not hold the other jobs' answer. A save that ends later is as safe: it asks for the old hash.
+    if (!await inTime(looked, LOOK_MS)) throw new Error("The open cause edits took too long to look up.");
   } catch (error) { report.ok = false; causeV5Failure(error); }
-  return report;
+  // As it is now: a look that ends later changes its own count only.
+  return { ...report };
 }
 
 /** Whether the step with this hash is on record as one that never landed and never will. */

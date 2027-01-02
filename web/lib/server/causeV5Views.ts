@@ -13,7 +13,7 @@ import { causeHeld } from "@/lib/server/causeControls";
 import { practiceExchange } from "@/lib/server/causeV5Destination";
 import { publicCauseV5Gifts } from "@/lib/server/causeV5Gifts";
 import { readIncomeSends } from "@/lib/server/causeV5Income";
-import { causeV5Pages } from "@/lib/server/causeV5Pages";
+import { causeV5Pages, causeV5PageToShow } from "@/lib/server/causeV5Pages";
 import { publicCauseV5Proofs } from "@/lib/server/causeV5Proofs";
 import { causeV5Failure } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -39,9 +39,9 @@ export async function causeV5ToShow(id: bigint): Promise<CauseV5ForPage> {
   try {
     const read = await readCauseV5(id);
     if (!read) return null;
-    const [withdrawals, proofs, pages, gifts, held] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
-      causeV5Pages(read.contractId, [read.campaign]), publicCauseV5Gifts(read.contractId, id), causeHeld(read.contractId, id).catch(() => false)]);
-    return causeV5PublicView(read.campaign, { page: pages.get(id), withdrawals, proofs, gifts, held, contractId: read.contractId });
+    const [withdrawals, proofs, shown, gifts, held] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
+      causeV5PageToShow(read.contractId, read.campaign), publicCauseV5Gifts(read.contractId, id), causeHeld(read.contractId, id).catch(() => false)]);
+    return causeV5PublicView(read.campaign, { ...shown, withdrawals, proofs, gifts, held, contractId: read.contractId });
   } catch (error) { return whyNot(error); }
 }
 
@@ -50,8 +50,8 @@ export async function causeV5ToDonate(id: bigint): Promise<CauseV5ForPage> {
   try {
     const read = await readCauseV5(id);
     if (!read) return null;
-    const [pages, held] = await Promise.all([causeV5Pages(read.contractId, [read.campaign]), causeHeld(read.contractId, id).catch(() => false)]);
-    return causeV5PublicView(read.campaign, { page: pages.get(id), withdrawals: null, proofs: null, gifts: null, held, contractId: read.contractId });
+    const [shown, held] = await Promise.all([causeV5PageToShow(read.contractId, read.campaign), causeHeld(read.contractId, id).catch(() => false)]);
+    return causeV5PublicView(read.campaign, { ...shown, withdrawals: null, proofs: null, gifts: null, held, contractId: read.contractId });
   } catch (error) { return whyNot(error); }
 }
 

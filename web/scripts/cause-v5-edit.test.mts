@@ -243,6 +243,32 @@ test("a text that could not be saved is served by the schedule when the organize
   }
 });
 
+test("a story is said to be on its way only when the published text is not the one on Stellar", async () => {
+  const shown: Record<string, (row: Record<string, unknown>, w: World) => void> = {
+    "nothing published": (_, w) => { w.tables.cause_campaign_v2_drafts.length = 0; },
+    "a published row that is refused": row => { row.public_media = "none"; },
+    "the text on Stellar, with fields missing": (row, w) => {
+      row.metadata_json = JSON.stringify({ story: STORY });
+      row.metadata_hash = sha256(String(row.metadata_json)).toString("hex");
+      w.chain.text.metadata_hash = new Uint8Array(sha256(String(row.metadata_json)));
+    },
+    "a database that does not answer": (_, w) => { w.chain.broken.add("cause_campaign_v2_drafts:read"); },
+  };
+  for (const [what, change] of Object.entries(shown)) {
+    const { w, row } = open();
+    change(row, w);
+    assert.deepEqual(await storyShown(w), [null, false], what);
+  }
+});
+
+test("the schedule answers in time when a node never does, and the text is saved on the next run", async () => {
+  const { w } = await unserved({ story: NEW_STORY });
+  w.chain.broken.clear(); w.chain.broken.add("rpc:silent");
+  assert.deepEqual(await schedule(w), { ok: false, checked: 1, served: 0 });
+  w.chain.broken.clear();
+  assert.deepEqual([await schedule(w), await storyShown(w), w.chain.stepSubmits], [{ ok: true, checked: 1, served: 1 }, [NEW_STORY, false], 1]);
+});
+
 test("the schedule saves only the text whose hash is on Stellar, on the row of the step's owner and the cause's creator", async () => {
   type Words = { edit: Record<string, unknown>; oldHash: string; newHash: string };
   const forged = { story: "A story nobody signed, long enough to pass every limit there is on a story." };
@@ -266,18 +292,41 @@ test("the schedule saves only the text whose hash is on Stellar, on the row of t
     w.chain.staleText = 0;
     assert.deepEqual(await storyShown(w), [null, true], `${what}: donors never see it`);
   }
-  // One that did not land changes nothing, and stays for the organizer's look, which also removes its photo.
-  for (const outcome of ["lost", "late"] as const) {
-    const { w, row, covers } = open(), before = structuredClone(row);
+});
+
+test("the schedule closes an edit that never landed while Stellar can still say so, and removes only its own unused photo", async () => {
+  const unlanded = async (outcome: "lost" | "late") => {
+    const made = open(), { w } = made;
     const ready = await w.settings.causeV5PrepareCover(await coverForm());
     assert.ok(ready.ok);
     w.chain.step = outcome;
     assert.equal(await code(w.settings.causeV5ConfirmSetting(ready.intentId)), "checking");
+    return { ...made, before: structuredClone(made.row), old: String((made.row.public_media as { path: string }[])[0].path) };
+  };
+  const nothing = { ok: true, checked: 1, served: 0 };
+  for (const outcome of ["lost", "late"] as const) {
+    const { w, row, covers, before } = await unlanded(outcome), kept = covers();
+    assert.deepEqual([await schedule(w), operations(w), covers()], [nothing, [["edit_metadata", "submitting"]], kept], "it may still land: nothing is closed or removed");
     w.chain.now += 400n;
-    assert.deepEqual(await schedule(w), { ok: true, checked: 1, served: 0 });
-    assert.deepEqual([row, operations(w), covers().length], [before, [["edit_metadata", "submitting"]], 2]);
-    assert.equal(await code(w.settings.causeV5CheckSetting("v5-7")), "ok");
-    assert.deepEqual([operations(w), covers().length], [[["edit_metadata", "failed"]], 1]);
+    assert.deepEqual([await schedule(w), operations(w), covers()], [nothing, [["edit_metadata", "failed"]], kept.slice(0, 1)]);
+    assert.deepEqual([row, w.chain.stepSubmits, dropped(w), await schedule(w)], [before, 1, 0, { ...nothing, checked: 0 }], "the page is as it was, and no later run looks again");
+    assert.equal(await code(w.settings.causeV5CheckSetting("v5-7")), "ok", "the organizer reads the cause as it is");
+  }
+  const forgotten = await unlanded("lost"), photos = forgotten.covers();
+  forgotten.w.chain.now += DAYS_LATER;
+  assert.deepEqual([await schedule(forgotten.w), operations(forgotten.w), forgotten.covers()], [nothing, [["edit_metadata", "submitting"]], photos], "no node can say any more: it is not guessed");
+
+  const wrong: Record<string, (step: Record<string, unknown>, cover: { path: string }, old: string) => void> = {
+    "the photo donors see": (_, cover, old) => { cover.path = old; },
+    "a step of somebody else's": step => { step.owner_id = STRANGER; },
+    "a step of another wallet": step => { step.wallet_address = key(9).publicKey(); },
+  };
+  for (const [what, change] of Object.entries(wrong)) {
+    const { w, covers, old } = await unlanded("lost"), [step] = w.tables.cause_campaign_v2_operations, kept = covers();
+    change(step, (step.payload as { words: { edit: { cover: { path: string } } } }).words.edit.cover, old);
+    w.chain.now += 400n;
+    await schedule(w);
+    assert.deepEqual(covers(), kept, `${what}: no photo is removed`);
   }
 });
 
@@ -362,11 +411,12 @@ test("the review and the saved step hold only what changes, and nothing is sent 
   assert.deepEqual(Object.keys(words).sort(), ["edit", "newHash", "oldHash"]);
 });
 
-test("the one save that asks for no session is called only where the hash was just read on Stellar", () => {
+test("what asks for no session is called only from a saved step, and the save only where the hash was just read on Stellar", () => {
   const web = new URL("../", import.meta.url);
-  const callers = ["app", "components", "lib"].flatMap(folder => readdirSync(new URL(`${folder}/`, web), { recursive: true, encoding: "utf8" }).map(file => `${folder}/${file.replaceAll("\\", "/")}`))
-    .filter(file => /\.tsx?$/.test(file) && /saveLandedCauseMetadata/.test(readFileSync(new URL(file, web), "utf8")));
-  assert.deepEqual(callers.sort(), ["lib/server/causeV1Drafts.ts", "lib/server/causeV5Edit.ts"]);
+  const callers = (name: RegExp) => ["app", "components", "lib"].flatMap(folder => readdirSync(new URL(`${folder}/`, web), { recursive: true, encoding: "utf8" }).map(file => `${folder}/${file.replaceAll("\\", "/")}`))
+    .filter(file => /\.tsx?$/.test(file) && name.test(readFileSync(new URL(file, web), "utf8"))).sort();
+  assert.deepEqual(callers(/saveLandedCauseMetadata/), ["lib/server/causeV1Drafts.ts", "lib/server/causeV5Edit.ts"]);
+  assert.deepEqual(callers(/discardStepCover/), ["lib/server/causeV1Drafts.ts", "lib/server/causeV5Operations.ts"]);
 });
 
 test("the contract this mirrors still refuses an edit only outside Open and Paused, and still counts bytes", () => {
