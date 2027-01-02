@@ -1,5 +1,5 @@
 // The last step of .github/workflows/fresh-install.yml: on an app and a Supabase set up as the README says, a new person signs
-// in, saves something, and finds it again on another device. Their wallet is a new Testnet account, as for anyone who signs up.
+// in, saves two things, and finds them again on another device. Their wallet is a new Testnet account, as for anyone who signs up.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import nextEnv from "@next/env";
@@ -21,7 +21,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 async function newDevice() {
   const page = await (await browser.newContext({ baseURL: "http://localhost:3000", locale: "en-US", viewport: { width: 430, height: 900 }, isMobile: true, hasTouch: true })).newPage();
   page.setDefaultTimeout(90_000); // the development server builds each page when it is first opened
-  page.on("console", message => { if (message.type() === "error") console.log("browser:", message.text().slice(0, 300)); });
+  page.on("console", message => { if (message.type() === "error") console.log("browser:", message.text().replace(/(eyJ|sb_)[\w.-]+/g, "[key]").slice(0, 300)); });
   await page.goto("/signin?email=1");
   await page.locator("input[name=email]").fill(email);
   await page.locator("input[name=password]").fill(password);
@@ -35,6 +35,14 @@ async function newDevice() {
 
 const first = await newDevice();
 assert.ok(first.address, "Account details shows no wallet address");
+// The answer to the sign-up question goes to a table that a migration made; the link goes to Supabase Auth.
+await first.page.goto("/you/heard");
+const next = first.page.getByRole("button", { name: "Continue" });
+await next.waitFor();
+await first.page.getByRole("radio", { name: /^Community/ }).click();
+await next.click();
+await first.page.waitForURL(to => to.pathname !== "/you/heard");
+await first.page.goto("/settings/account");
 await first.page.getByLabel("Instagram").fill(instagram);
 await first.page.getByRole("button", { name: "Save" }).click();
 await first.page.getByText("Saved.").waitFor();
@@ -48,5 +56,7 @@ assert.equal(await failed.count(), 0, "the Causes list could not load");
 const second = await newDevice();
 assert.equal(second.address, first.address);
 await second.page.waitForFunction(value => [...document.querySelectorAll("input")].some(input => input.value === value), instagram);
+await second.page.getByText("Joined via").waitFor();
+await second.page.getByText("Community", { exact: true }).waitFor();
 await browser.close();
-console.log("Signed up, signed in on two devices, and found the same wallet and the saved link on the second.");
+console.log("Signed up, signed in on two devices, opened the empty Causes list, and found the same wallet, link and sign-up answer on the second.");

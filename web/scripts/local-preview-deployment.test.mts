@@ -124,7 +124,11 @@ test("README's commands exist, and .env.example names every setting the app read
   // Closed in the live app, so the README leaves them out (owner, 22 and 23 December 2026).
   assert.doesNotMatch(read("../README.md"), /arisan|paluwagan|disaster vault/i);
   for (const name of commands) assert.ok(scripts[name], `README: npm run ${name}`);
-  for (const [, file] of read("../README.md").matchAll(/scripts\/([\w-]+\.mts)/g)) assert.ok(read(`scripts/${file}`), file);
+  for (const [, file] of read("../README.md").matchAll(/scripts\/([\w-]+\.m[jt]s)/g)) assert.ok(read(`scripts/${file}`), file);
+  // The fresh install workflow tries the README's setup, so both use one version of the Supabase CLI.
+  const cli = (path: string) => [...new Set([...read(path).matchAll(/supabase@([\w.-]+)/g)].map(match => match[1]))];
+  assert.equal(cli("../README.md").length, 1);
+  assert.deepEqual(cli("../README.md"), cli("../.github/workflows/fresh-install.yml"));
 
   const named = new Set([...read(".env.example").matchAll(/^(?:# )?([A-Z][A-Z0-9_]+)=/gm)].map(match => match[1]));
   // Set by Node, Next or Vercel, or only by our own tests and CI: nobody fills these in.

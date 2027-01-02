@@ -1,7 +1,8 @@
 // Everything an empty Supabase project needs, in one folder the Supabase CLI can run (README, "The full app, with your own
 // services"): the setup files of supabase/ first, then every migration. Production got those files by hand before migrations
 // were tracked, so the CLI pointed at supabase/ itself stops at the first migration that changes one of their tables.
-// It only copies files. Run it again after a `git pull`: the CLI then runs just the migrations that are new.
+// It only copies files. After a `git pull`, run it again and then `db push` as before, or `supabase migration up --workdir
+// .database` for a local Supabase (its `start` runs SQL the first time only): each runs just the migrations that are new.
 import { cpSync, existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

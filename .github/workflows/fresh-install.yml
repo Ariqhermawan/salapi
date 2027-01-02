@@ -74,6 +74,18 @@ jobs:
       - name: A new person signs in, saves something and finds it again
         run: node --experimental-strip-types scripts/fresh-install-check.mts
 
+      # README: after a `git pull`, the folder script again, and then only the SQL that is new runs.
+      - name: An update runs its new SQL, and only that
+        run: |
+          echo "create table public.fresh_install_update ();" > supabase/migrations/29990101000000_fresh_install_update.sql
+          node scripts/fresh-database.mjs
+          if [ "${{ matrix.database }}" = docker ]; then
+            npx --yes supabase@3.8.0 migration up --workdir .database
+          else
+            npx --yes supabase@3.8.0 db push --yes --workdir .database --remote=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          fi 2>&1 | tee "$RUNNER_TEMP/update.log"
+          test "$(grep -c 'Applying migration' "$RUNNER_TEMP/update.log")" = 1
+
       - name: It builds too
         run: npm run build
 
