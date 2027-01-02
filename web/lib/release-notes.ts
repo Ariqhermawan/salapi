@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 273,
+    date: "2027-01-02",
+    items: {
+      en: ["On a computer, scrolling down Home now runs straight on into Donate, with every cause in one page."],
+      tl: ["Sa computer, kapag nag-scroll ka pababa sa Home, dumidiretso na ito sa Donate, kasama ang lahat ng fundraiser sa iisang page."],
+      id: ["Di komputer, menggulir Beranda ke bawah kini langsung menyambung ke Donasi, dengan semua galang dana di satu halaman."],
+      vi: ["Trên máy tính, cuộn xuống Trang chủ giờ nối thẳng sang Quyên góp, với mọi mục đích trên cùng một trang."],
+    },
+  },
+  {
     id: 272,
     date: "2026-12-30",
     items: {

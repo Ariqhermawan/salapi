@@ -161,13 +161,19 @@ test("category drawings drawn at 32 px or less use their 96 px copies; the photo
 
 test("a phone does not download the computer's Home and Donate or a welcome it does not show", () => {
   // Each loads in its own file, still drawn by the server (22 Dec 2026: about 150 KB less before a phone's Home works).
-  for (const [file, parts] of [["../app/page.tsx", ["web/WebHome", "welcome/Welcome"]], ["../components/screens/CauseV1CausesScreen.tsx", ["web/WebCauses"]]] as const) {
-    const text = source(file);
-    for (const part of parts) {
-      assert.ok(text.includes(`dynamic(() => orReload(import("@/components/${part}")));`), `${file} loads ${part} where it shows`);
-      assert.ok(!text.includes(`from "@/components/${part}"`), `${file} never imports ${part} with the page`);
-    }
+  // The warm-up fetches Home and Donate by the import their `dynamic` holds: one written anywhere else gets files of its own.
+  const screens = { "web/WebHome": "../app/page.tsx", "web/WebCauses": "../components/screens/CauseV1CausesScreen.tsx", "welcome/Welcome": "../app/page.tsx" };
+  for (const [part, screen] of Object.entries(screens)) {
+    const file = part === "welcome/Welcome" ? screen : "../components/WebView.tsx", name = part === "web/WebHome" ? "home" : "donate";
+    assert.ok(source(file).includes(file === screen ? `dynamic(() => orReload(import("@/components/${part}")));`
+      : `dynamic((${name} = () => import("@/components/${part}"), () => orReload(${name}())));`), `${file} loads ${part} where it shows`);
+    if (file !== screen) assert.match(source(file), new RegExp(`whenScreenSettled\\(\\(\\) => \\{[^}]*\\b${name}\\(\\)`), `${part} is fetched ahead`);
+    for (const each of [file, screen]) assert.ok(!source(each).includes(`from "@/components/${part}"`), `${each} never imports ${part} with the page`);
+    if (file !== screen) assert.ok(!source(screen).includes(`import("@/components/${part}")`), `${screen} takes ${part} from WebView`);
   }
+  // What draws Donate under Home is 1 KB and comes with the page: a file of its own held the first tap on Home. Donate itself does not.
+  assert.match(source("../app/page.tsx"), /^import WebHomeDonate from "@\/components\/web\/WebHomeDonate";$/m);
+  assert.match(source("../components/web/WebHomeDonate.tsx"), /dynamic\(\(\) => orReload\(import\("@\/components\/screens\/CauseV1CausesScreen"\)\)\)/);
 });
 
 test("a part whose file cannot be fetched loads the page again, once in 30 seconds", async () => {

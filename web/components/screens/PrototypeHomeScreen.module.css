@@ -277,6 +277,7 @@
     zoom:1; display:grid; width:var(--web-col); height:auto; min-height:0; margin:0 auto; padding:24px 0 0;
     grid-template-columns:minmax(0,1fr) 440px; grid-template-areas:"head head" "lead balance" "lead actions" "lead mine" "lead week" "ticker ticker" "more more" "news news" "start start";
     grid-template-rows:auto auto auto auto 1fr auto auto auto auto; column-gap:24px; row-gap:0; align-content:start;
+    reading-flow:source-order; /* with WebHome.module.css reading-order */
   }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 24px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .mark { width:48px; height:48px; border-radius:14px; }

@@ -13,6 +13,10 @@
 .page h1, .page h2, .page h3, .page p { margin: 0; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 56px; margin-bottom: 24px; }
 .head h1 { margin: 0; font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
+/* Under Home (WebHomeDonate): the next section of that page, its title as big as "More causes". A window tall at least, so
+   a view with one card can still be scrolled to the section's top; 32 px is the room the shell keeps at the page's foot. */
+.page[data-home-donate] { min-height: calc(100dvh - 32px); margin-top: 16px; }
+.head h2 { font-size: 32px; font-weight: 500; line-height: 40px; letter-spacing: -.02em; }
 .search { display: flex; align-items: center; gap: 8px; width: 264px; height: 44px; padding: 0 14px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 15px; outline: none; }
 .search input::placeholder { color: var(--sl-sub); }

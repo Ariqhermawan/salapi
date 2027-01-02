@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCauseScreen } from "@/components/cause/CauseScreens";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
@@ -16,7 +15,6 @@ import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { cardPeek } from "@/lib/home-campaigns";
 import { catalogPageBody, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
-import { orReload } from "@/lib/ui/or-reload";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
@@ -25,14 +23,11 @@ import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useT } from "@/components/I18nProvider";
-import { useWebView } from "@/components/WebView";
+import { useWebView, WebCauses } from "@/components/WebView";
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import { forYouPicks, type ForYouPick } from "@/lib/for-you";
 import { useForYouSignals } from "@/lib/ui/useForYouSignals";
 import { MAX_EARLIER_SAVED_PER_DEPLOYMENT, earlierCauseIdsQuery, earlierSavedCauseIds } from "@/lib/saved-causes";
-
-/** The computer's Causes, loaded only for the web version, as Home's is. */
-const WebCauses = dynamic(() => orReload(import("@/components/web/WebCauses")));
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
@@ -439,12 +434,15 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
     photos.get(cause.creatorWallet), dollarsOnly, locale));
 }
 
-export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam, first = null }: { initialSavedOnly?: boolean; categorySlugParam?: string;
+export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam, first = null, under = false }: { initialSavedOnly?: boolean; categorySlugParam?: string;
   /** The list the page itself came with (app/causes/page.tsx); null and the screen starts from its own read. */
-  first?: UsdcCatalogSet[] | null }) {
+  first?: UsdcCatalogSet[] | null;
+  /** Under the web version's Home (WebHomeDonate): the computer's layout alone. */
+  under?: boolean }) {
   const web = useWebView();
-  // The code of the page a tap opens, once the list has settled, so the first cause opened waits for its record only.
-  useEffect(() => connectionAllowsExtras() ? whenScreenSettled(() => { loadCauseScreen("v3-"); loadCauseScreen("v5-"); }) : undefined, []);
+  // The code of the page a tap opens, once the list has settled, so the first cause opened waits for its record only. Not
+  // under Home: a cause opens its popup there, which asks for that code itself (115 KB for every visit to Home otherwise).
+  useEffect(() => !under && connectionAllowsExtras() ? whenScreenSettled(() => { loadCauseScreen("v3-"); loadCauseScreen("v5-"); }) : undefined, [under]);
   // The newer of this tab's kept copy and the page's own list; the read below replaces either.
   const [kept] = useState(() => {
     const copy = keptBrowseCopy(initialSavedOnly);
@@ -553,6 +551,14 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [attempt, refresh, kept]);
+  // Under Home a failed read draws nothing, so no Retry either: the reader's next scroll asks again.
+  useEffect(() => {
+    const main = under && error ? document.getElementById("app-content") : null;
+    if (!main) return;
+    const again = () => { setError(null); setAttempt(value => value + 1); };
+    main.addEventListener("scrollend", again, { once: true });
+    return () => main.removeEventListener("scrollend", again);
+  }, [under, error]);
   // Owner (13 Dec 2026): figures are live, as on the landing. A confirmed gift anywhere reads the list again past the warm
   // copies; the cards keep what they show until it answers (a failed read keeps them), and raised totals roll.
   const giftAt = useLiveGiftAt("causes-live");
@@ -570,5 +576,5 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   // The web version's Causes (components/web/WebCauses) on the main list and, with that view open, on a category's link;
   // Saved keeps the phone screen.
   return web && !initialSavedOnly
-    ? <><WebCauses category={categorySlugParam} causes={causes} partial={catalog?.partial} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} />{screen}</> : screen;
+    ? <><WebCauses category={categorySlugParam} causes={causes} partial={catalog?.partial} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} under={under} />{under ? null : screen}</> : screen;
 }
