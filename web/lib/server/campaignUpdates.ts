@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
-import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env";
+import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseConfigured, supabaseAdminConfigured, supabaseOrigin } from "@/lib/supabase/env";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { isLocalPreview } from "@/lib/local-preview";
 import { CONTRACTS, donationCampaignId, readContract, sc } from "@/lib/server/stellar";
@@ -30,9 +30,8 @@ async function bounded<T>(operation: PromiseLike<T>, milliseconds = 8_000): Prom
 
 function admin(): SupabaseClient {
   if (!supabaseAdminConfigured()) throw new Error(UNAVAILABLE);
-  const url = new URL(SUPABASE_URL);
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error(UNAVAILABLE);
-  const origin = url.origin;
+  const origin = supabaseOrigin(SUPABASE_URL);
+  if (!origin) throw new Error(UNAVAILABLE);
   const boundedFetch: typeof fetch = (input, init) => {
     const target = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     if (target.origin !== origin || target.username || target.password) return Promise.reject(new Error("Unexpected update service origin"));

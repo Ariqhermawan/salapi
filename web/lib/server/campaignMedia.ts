@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { StrKey } from "@stellar/stellar-sdk";
 import { createClient, isAuthSessionMissingError, type SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServer } from "@/lib/supabase/server";
-import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env";
+import { SUPABASE_URL, SUPABASE_SERVICE_ROLE, supabaseConfigured, supabaseAdminConfigured, supabaseOrigin } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { CONTRACTS, readContract, donationCampaignId, sc } from "@/lib/server/stellar";
 import {
@@ -33,9 +33,8 @@ function baseFor(input: unknown): CampaignMediaEnvelope {
 function context(base: CampaignMediaEnvelope): MediaContext | null {
   if (!supabaseAdminConfigured()) return null;
   try {
-    const url = new URL(SUPABASE_URL);
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") return null;
-    const origin = url.origin;
+    const origin = supabaseOrigin(SUPABASE_URL);
+    if (!origin) return null;
     const boundedFetch: typeof fetch = (input, init) => {
       const target = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
       if (target.origin !== origin || target.username || target.password) return Promise.reject(new Error("Unexpected media origin"));

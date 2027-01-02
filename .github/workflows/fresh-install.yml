@@ -1,0 +1,95 @@
+name: Fresh install
+
+# README, "The full app, with your own services", followed from nothing: an empty Supabase, the SQL, the settings and the app.
+# Then a person signs up, signs in, saves something and finds it again. Nothing here is ours: the Supabase runs in Docker on
+# this machine with its own keys, and there are no secrets. It is not one of the checks that main is locked on.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - web/supabase/**
+      - web/scripts/fresh-*
+      - .github/workflows/fresh-install.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fresh-install-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Fresh install (${{ matrix.database }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # docker: the README's Supabase on your own computer, which runs the SQL as it starts.
+        # project: an empty Supabase, as a new project is, and then the README's `db push` to its address.
+        database: [docker, project]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install deps
+        run: npm ci
+
+      # `start` ends by listing the keys of this Supabase, so its output is only shown when it fails, without them.
+      - name: Empty Supabase, then the SQL
+        run: |
+          supabase="npx --yes supabase@3.8.0"
+          shown() { sed -E 's/(eyJ|sb_)[A-Za-z0-9_.-]+/[key]/g' "$RUNNER_TEMP/supabase.log"; }
+          node scripts/fresh-database.mjs
+          if [ "${{ matrix.database }}" = docker ]; then
+            folder=.database
+            $supabase start --workdir "$folder" > "$RUNNER_TEMP/supabase.log" 2>&1 || { shown; exit 1; }
+          else
+            folder="$RUNNER_TEMP/empty" && mkdir "$folder"
+            $supabase init --workdir "$folder"
+            $supabase start --workdir "$folder" > "$RUNNER_TEMP/supabase.log" 2>&1 || { shown; exit 1; }
+            $supabase db push --yes --workdir .database --remote=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          fi
+          cp .env.example .env.local
+          $supabase status --workdir "$folder" -o env --override-name api.url=NEXT_PUBLIC_SUPABASE_URL,auth.publishable_key=NEXT_PUBLIC_SUPABASE_ANON_KEY,auth.secret_key=SUPABASE_SERVICE_ROLE_KEY \
+            | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' >> .env.local
+          echo "WALLET_ENC_KEY=$(openssl rand -base64 32)" >> .env.local
+          echo "SALAPI_USDC_ROLLOUT=default" >> .env.local
+
+      - name: The app opens
+        run: |
+          nohup npm run dev > "$RUNNER_TEMP/app.log" 2>&1 &
+          curl --fail --silent --show-error --output /dev/null --retry 60 --retry-delay 2 --retry-all-errors http://localhost:3000/
+
+      - name: A new person signs in, saves something and finds it again
+        run: node --experimental-strip-types scripts/fresh-install-check.mts
+
+      # README: after a `git pull`, the folder script again, and then only the SQL that is new runs.
+      - name: An update runs its new SQL, and only that
+        run: |
+          set -o pipefail # a migration that fails stops here, not at tee
+          echo "create table public.fresh_install_update ();" > supabase/migrations/29990101000000_fresh_install_update.sql
+          node scripts/fresh-database.mjs
+          if [ "${{ matrix.database }}" = docker ]; then
+            npx --yes supabase@3.8.0 migration up --workdir .database
+          else
+            npx --yes supabase@3.8.0 db push --yes --workdir .database --remote=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          fi 2>&1 | tee "$RUNNER_TEMP/update.log"
+          test "$(grep -c 'Applying migration' "$RUNNER_TEMP/update.log")" = 1
+
+      - name: It builds too
+        run: npm run build
+
+      - name: What the app said
+        if: ${{ failure() }}
+        run: sed -E 's/(eyJ|sb_)[A-Za-z0-9_.-]+/[key]/g' "$RUNNER_TEMP/app.log" | tail -150

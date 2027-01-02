@@ -34,7 +34,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { SUPABASE_URL, SUPABASE_ANON, supabaseConfigured } from "@/lib/supabase/env";
+import { SUPABASE_URL, SUPABASE_ANON, isLocalSupabase, supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { passkeyWalletHostRoute, passkeyWalletLook, passkeyWalletOrigins } from "@/lib/passkey-wallet";
@@ -82,10 +82,10 @@ function buildCsp(nonce: string, googleSignIn = false, webView = false): string 
   let localApiOrigin = "";
   try {
     const storageUrl = new URL(SUPABASE_URL);
-    const isLocalApi = isDev && storageUrl.protocol === "http:" && storageUrl.hostname === "127.0.0.1";
+    const isLocalApi = isLocalSupabase(storageUrl);
     if ((storageUrl.protocol === "https:" || isLocalApi) && !storageUrl.username && !storageUrl.password) {
       storageOrigin = storageUrl.origin;
-      if (isLocalApi) localApiOrigin = storageUrl.origin;
+      if (isLocalApi) localApiOrigin = `${storageUrl.origin} ws://${storageUrl.host}`; // ws: the live figures
     }
   } catch { /* An absent provider should not block local/demo pages. */ }
   return [
