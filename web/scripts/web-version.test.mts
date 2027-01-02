@@ -111,6 +111,21 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(viewSource, /get: \(\) => \(matchMedia\(COMPUTER\)\.matches \? native : undefined\)/);
 });
 
+// Home and the Donate under it hold theirs side by side (2 Jan 2027): Donate's empty list, while it loaded, let go of Home's,
+// and a click on Home waited for the network. The list read last has the newest figures.
+test("a click on Home's cause opens from Home's own list while Donate under it still loads", async () => {
+  const { holdCauses, readOpenCause } = appRequire()<typeof import("../components/web/WebCauseLinks.tsx")>("@/components/web/WebCauseLinks");
+  const list = (title: string) => [{ id: "v3-1", title }] as never, title = async () => (await readOpenCause("v3-1"))?.title;
+  const letGo = holdCauses(list("on Home")), loading = holdCauses([]);
+  assert.equal(await title(), "on Home");
+  loading();
+  const donate = holdCauses(list("on Donate"));
+  assert.equal(await title(), "on Donate");
+  donate();
+  assert.equal(await title(), "on Home");
+  letGo();
+});
+
 // Owner, Galeri v2.6 (approved 16 Dec 2026): web Causes opens with the landing's live numbers, a rail that switches views
 // (All causes, For you, each category) under a sliding knob, Highlights over every category's cards on All causes, and a
 // banner with a Spotlight on a category. Saved and a category page keep the phone screen.
