@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { formatCauseDate } from "../lib/cause-date.ts";
 import { causeStageHistory, type CauseHistoryItem } from "../lib/cause-history.ts";
 import { CAUSE_HISTORY_COPY } from "../lib/i18n/cause-history.ts";
 import { FIRST_WITHDRAWAL_NOTE } from "../lib/cause-v5-withdrawal.ts";
@@ -217,9 +218,13 @@ test("a stage's payout names the fees the contract recorded for it", () => {
 
 // ── The one list both screens draw ───────────────────────────────────────────────────────────────────────────────────
 
+/** When T0 was for a reader in Jakarta: there in the server's own HTML (30 Dec 2026: it came in only once the app woke). */
+const ZONE = "Asia/Jakarta", AT_T0 = formatCauseDate(T0 / 1000, "en", { withYear: false, withTime: true, timeZone: ZONE });
 const drawn = (items: CauseHistoryItem[] | null | undefined, over: Record<string, unknown> = {}, locale = "en") => {
-  const { default: CauseHistory } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) } } })<typeof import("../components/cause/CauseHistory.tsx")>("@/components/cause/CauseHistory");
-  const html = renderToStaticMarkup(React.createElement(CauseHistory, { items, none: "Nothing yet.", ...over }));
+  const load = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) } } });
+  const { default: CauseHistory } = load<typeof import("../components/cause/CauseHistory.tsx")>("@/components/cause/CauseHistory");
+  const { ViewerTimeZone } = load<typeof import("../components/ViewerTimeZone.tsx")>("@/components/ViewerTimeZone");
+  const html = renderToStaticMarkup(React.createElement(ViewerTimeZone, { zone: ZONE }, React.createElement(CauseHistory, { items, none: "Nothing yet.", ...over })));
   return { html, words: html.replaceAll("&#x27;", "'").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|") };
 };
 
@@ -241,10 +246,10 @@ test("each row says what happened, and only what has a public transaction has a 
     { id: "out:0", kind: "out", at: T0, units: "317000000", hash },
     { id: "out:9", kind: "out", at: null, units: "10000000" },
   ]);
-  assert.match(words, /^\|\$5\.45 moved to Personal\|Photos added\|Stage 2 · Forty kits\|Photos added\|These photos can't be shown right now\.\|\$15\.00 on its way\|Has not arrived yet · First small withdrawal[^|]*\|Receipt\|/);
+  assert.match(words.replaceAll(AT_T0, "T0"), /^\|\$5\.45 moved to Personal\|Photos added\|T0\| · Stage 2 · Forty kits\|Photos added\|T0\|These photos can't be shown right now\.\|\$15\.00 on its way\|T0\| · Has not arrived yet · First small withdrawal[^|]*\|Receipt\|/);
   assert.equal(html.match(/<img/g)?.length, 2);
   assert.equal(drawn([{ id: "fee:0", kind: "moved", at: null, units: "7500000", fee: true, stage: 1 }]).words, "|$0.75 fee paid to you|Stage 1|");
-  assert.equal(drawn([{ id: "out:0", kind: "out", at: T0, units: "150000000", returned: true, fees: { salapi: "3225806", organizer: "0" } }]).words, "|$15.00 goes back to donors|Salapi stopped it before it reached the organizer|Fees: Salapi 2% $0.32|");
+  assert.equal(drawn([{ id: "out:0", kind: "out", at: T0, units: "150000000", returned: true, fees: { salapi: "3225806", organizer: "0" } }]).words, `|$15.00 goes back to donors|${AT_T0}| · Salapi stopped it before it reached the organizer|Fees: Salapi 2% $0.32|`);
   // Four show, then the rest on a tap.
   assert.equal(html.match(/<li/g)?.length, 4);
   assert.match(words, /\|Show all 6\|$/);

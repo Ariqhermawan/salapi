@@ -7,12 +7,11 @@ import { useState } from "react";
 import { RiArrowLeftRightLine, RiArrowRightUpLine, RiCameraLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import MediaImg from "@/components/ui/MediaImg";
-import { formatCauseDate } from "@/lib/cause-date";
 import type { CauseHistoryItem } from "@/lib/cause-history";
 import { causeHistoryCopy } from "@/lib/i18n/cause-history";
 import { withdrawalNoteText } from "@/lib/i18n/cause-v5-note";
 import { formatUsdcList } from "@/lib/usdc-money";
-import { CauseGallery, useClientReady } from "./CauseParts";
+import { CauseGallery, LocalDate } from "./CauseParts";
 import WithdrawalFees, { type FeeAmount } from "./WithdrawalFees";
 import source from "./CauseSource.module.css";
 import styles from "./CauseHistory.module.css";
@@ -33,7 +32,7 @@ export default function CauseHistory({ items, none, onRetry, amount = item => fo
   feeAmount?: (item: CauseHistoryItem, ...fee: Parameters<FeeAmount>) => string | null; network?: "testnet" | "mainnet";
 }) {
   const { locale } = useT();
-  const c = causeHistoryCopy(locale), ready = useClientReady();
+  const c = causeHistoryCopy(locale);
   const [all, setAll] = useState(false);
   const [gallery, setGallery] = useState<{ photos: string[]; at: number | null }>({ photos: [], at: null });
   if (items === undefined) return <span className={`${styles.loading} sl-skel`} role="status" aria-label={c("Loading…")} />;
@@ -45,11 +44,11 @@ export default function CauseHistory({ items, none, onRetry, amount = item => fo
       const Icon = ICON[item.kind], { photos } = item;
       const what = item.kind === "proof" ? c("Photos added")
         : c(item.returned ? "{amount} goes back to donors" : item.underway ? "{amount} on its way" : item.exchange ? "{amount} sent to your exchange" : item.fee ? "{amount} fee paid to you" : item.kind === "moved" ? "{amount} moved to Personal" : "{amount} withdrawn", { amount: amount(item) });
-      const about = [ready && item.at ? formatCauseDate(item.at / 1000, locale, { withYear: false, withTime: true }) : "", item.returned ? c("Salapi stopped it before it reached the organizer") : item.underway ? c("Has not arrived yet") : "",
+      const about = [item.returned ? c("Salapi stopped it before it reached the organizer") : item.underway ? c("Has not arrived yet") : "",
         item.stage ? c("Stage {n}", { n: item.stage }) : "", item.note ? withdrawalNoteText(item.note, locale) : ""].filter(Boolean).join(" · ");
       return <li key={item.id} data-kind={item.kind}>
         <i aria-hidden="true"><Icon size={18} /></i>
-        <div><b>{what}</b>{about ? <small>{about}</small> : null}
+        <div><b>{what}</b>{item.at || about ? <small>{item.at ? <LocalDate seconds={item.at / 1000} locale={locale} withYear={false} withTime /> : null}{item.at && about ? " · " : ""}{about}</small> : null}
           {photos && !photos.length ? <small>{c("These photos can't be shown right now.")}</small> : null}
           {photos?.length ? <div className={source.thumbs}>{photos.map((src, at) => <button key={src} type="button" onClick={() => setGallery({ photos, at })}
             aria-label={c("Open photo {n} of {total}", { n: at + 1, total: photos.length })}><MediaImg src={thumb(src)} alt="" loading="lazy" sizes="72px" maxWidth={256} /></button>)}</div> : null}</div>

@@ -6,7 +6,7 @@ export const CAUSE_DATE_LOCALES: Record<Locale, string> = { en: "en-GB", tl: "fi
 /**
  * A ledger time ("1 Dec 2026") in the viewer's own time zone. No zone is pinned: a cause created at 05:54 WIB on
  * 1 December (22:54 UTC on 30 November) reads "1 Dec" in Jakarta and Manila, as every other date in the app does.
- * `withTime` adds the clock, for a deadline a few hours can miss. `timeZone` exists for tests; the page leaves it unset so the browser's zone applies.
+ * `withTime` adds the clock, for a deadline a few hours can miss. `timeZone`: the viewer's (components/ViewerTimeZone.tsx); left unset, the browser's own zone applies.
  */
 export function formatCauseDate(seconds: string | number, locale: Locale, options: { withYear?: boolean; withTime?: boolean; timeZone?: string } = {}) {
   const value = typeof seconds === "string" ? Number(seconds) : seconds;

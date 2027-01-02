@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 275,
+    date: "2027-01-02",
+    items: {
+      en: ["On a computer, the first Donate popup after a page opens now shows its form at once, and the dates in a cause's Proof tab are there from the start."],
+      tl: ["Sa computer, agad nang lumalabas ang form sa unang Donate popup pagkabukas ng page, at nandoon na mula sa simula ang mga petsa sa tab na Proof ng fundraiser."],
+      id: ["Di komputer, popup Donasi pertama setelah halaman dibuka kini langsung menampilkan formulirnya, dan tanggal di tab Bukti galang dana sudah ada sejak awal."],
+      vi: ["Trên máy tính, cửa sổ Quyên góp đầu tiên sau khi mở trang giờ hiện ngay biểu mẫu, và ngày tháng trong thẻ Bằng chứng của mục đích có sẵn từ đầu."],
+    },
+  },
+  {
     id: 274,
     date: "2027-01-02",
     items: {
