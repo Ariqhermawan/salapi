@@ -379,17 +379,25 @@ npm run dev                        # http://localhost:3000
 
 Every other setting is optional, and [`web/.env.example`](web/.env.example) explains each one.
 
-To sign in with Google, switch it on in your Supabase with a Google client of your own. Without one, add a user with an email
-and a password in the Supabase dashboard (Authentication > Users; on your computer that is http://127.0.0.1:54323), then open
-[`/signin?email=1`](http://localhost:3000/signin?email=1). The first time you sign in, the app makes your Testnet wallet.
+To sign in, add a user with an email and a password in the Supabase dashboard (Authentication > Users; on your computer that
+is http://127.0.0.1:54323), then open [`/signin?email=1`](http://localhost:3000/signin?email=1). The first time you sign in,
+the app makes your Testnet wallet. Google sign-in needs a Google client of your own:
+[Supabase explains how](https://supabase.com/docs/guides/auth/social-login/auth-google). On supabase.com you switch it on in the
+dashboard; on your computer, under `[auth.external.google]` in `web/.database/supabase/config.toml`, and then you run the CLI's
+`stop` and `start` again.
 
-**Creating a cause is not part of this setup.** The cause contract only accepts permits signed with its own key, so it takes your
-own deployment of [the contract](contracts/cause-campaign-v5), its address in
-[`web/lib/server/stellar.ts`](web/lib/server/stellar.ts), and then `CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET` and `SALAPI_CAUSE_V5`.
+Your copy starts with no causes and no test USDC. It uses the same Testnet contracts as salapi.app, so a username you claim in
+your copy is taken there too.
+
+To update after a `git pull`, run `node scripts/fresh-database.mjs` again, and then the same `db push`, or on your computer
+`npx supabase@3.8.0 migration up --workdir .database`. Only the new SQL runs.
+
+**Creating a cause is not part of this setup.** It needs your own deployment of [the contract](contracts/cause-campaign-v5) and
+changes to the code.
 
 [A workflow](.github/workflows/fresh-install.yml) follows these steps on an empty machine whenever the SQL changes: a new person
-signs in with an email, saves something, and finds it again on a second device. Google sign-in and a project on supabase.com
-itself are not part of that test.
+signs in with an email, saves something, and finds it again on a second device. That test leaves out Google sign-in, a project
+on supabase.com itself, photo uploads, donations and sending.
 
 Found a bug? Open an [issue](https://github.com/Ariqhermawan/salapi/issues). For
 a security problem, read [`SECURITY.md`](SECURITY.md) first and keep the details
