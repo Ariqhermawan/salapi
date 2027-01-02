@@ -556,8 +556,7 @@ test("persisted registry is sanitized, unexpected account fields never get re-pe
   assert.equal(context.storage.get("salapi-navigation-v1")?.includes("SECRET"), false); stopSecond();
 });
 
-function scrollComponent(path = "/") {
-  const context = fakeWindow(path);
+function scrollComponent(path = "/", context = fakeWindow(path)) {
   const tracker = context.tracker();
   const frames = new Map<number, () => void>(), timers = new Map<number, () => void>();
   let sequence = 0, cursor = 0;
@@ -623,6 +622,57 @@ test("actual AppScrollReset tops new routes but restores POP scroll once content
   component.unmount();
 });
 
+test("a screen's kept place is its own: none while Back is already on its way to another page", () => {
+  const context = fakeWindow("/causes"), tracker = context.tracker(), stop = tracker.start(); commit(context, tracker);
+  context.document.scroll(5000);
+  navigate(context, tracker, "/app"); context.document.scroll(300);
+  assert.equal(tracker.returnPlace("/app"), 0, "opened, not returned to");
+  context.win.history.go(-1);
+  assert.equal(tracker.returnPlace("/app"), 0, "Home is still drawn, but the place is Donate's");
+  assert.equal(tracker.returnPlace("/causes"), 5000);
+  context.win.history.go(1);
+  assert.equal(tracker.returnPlace("/app"), 300);
+  stop();
+});
+
+// 2 Jan 2027: Donate came back to its scroll place on All causes, so other cards stood there than the ones left.
+test("the category chosen in Donate comes back with its place: on Back, on a reload and on the tab bar's way back, never on a new visit", () => {
+  const context = fakeWindow("/causes"); let tracker = context.tracker(), stop = tracker.start(); commit(context, tracker);
+  const view = () => tracker.viewSnapshot("donate"), education = '{"category":"education"}';
+  tracker.writeView("donate", { category: "education" }); context.document.scroll(700);
+  navigate(context, tracker, "/activity");
+  assert.equal(view(), "", "another screen has none of it");
+  context.win.history.go(-1);
+  assert.equal(view(), education); assert.equal(commit(context, tracker)?.top, 700);
+  navigate(context, tracker, "/activity");
+  tracker.openTab("/causes", () => navigate(context, tracker, "/causes"), true);
+  assert.equal(view(), education, "the tab bar keeps the place, so the view too");
+  tracker.writeView("donate", { category: "all" });
+  context.win.history.go(-2);
+  assert.equal(view(), education, "each visit has its own");
+  context.win.dispatchEvent(new Event("pagehide")); stop();
+  tracker = context.tracker(); stop = tracker.start();
+  assert.equal(view(), education);
+  navigate(context, tracker, "/causes");
+  assert.equal(view(), "", "a link opens Donate whole");
+  tracker.writeView("donate", { category: "Care & meals" }); tracker.writeView("donate", { search: "my own words" });
+  assert.equal(view(), "", "only a category's address form is kept, never what was typed");
+  stop();
+});
+
+// 30 Dec 2026: on a load the tracker starts in this component's own first effect, which draws it again at once; that ended the
+// wait for a saved place further down than what the page first shows (a reload in Donate, under the web Home).
+test("actual AppScrollReset keeps waiting for a reload's place when it is drawn again", () => {
+  const context = fakeWindow("/app"), before = scrollComponent("/app", context); before.render(); before.render(); before.document.scroll(2000); before.unmount();
+  const component = scrollComponent("/app", context);
+  component.document.main.scrollHeight = 1500; component.document.main.scrollTop = 0;
+  component.render(); component.render();
+  assert.equal(component.document.main.scrollTop, 0);
+  component.grow(8000);
+  assert.equal(component.document.main.scrollTop, 2000);
+  component.unmount();
+});
+
 test("actual AppScrollReset restores after async list DOM mutations even without a wrapper resize", () => {
   const component = scrollComponent(); component.render(); component.render(); component.document.scroll(760);
   component.win.history.pushState(NEXT_STATE, "", "/campaigns?id=20"); component.render();
@@ -655,7 +705,8 @@ test("actual AppScrollReset stops waiting restoration on wheel/touch/key/pointer
     const component = scrollComponent(); component.render(); component.render(); component.document.scroll(850);
     component.win.history.pushState(NEXT_STATE, "", "/circles"); component.render();
     component.win.history.go(-1); component.document.main.scrollHeight = 800; component.render();
-    if (input === "unmount") component.unmount(); else component.document.main.dispatchEvent(new Event(input));
+    // On the window: the menu stands outside the page (30 Dec 2026: a tap on Home there, then Donate came and threw the reader down).
+    if (input === "unmount") component.unmount(); else component.win.dispatchEvent(new Event(input));
     const calls = component.document.main.positions.length;
     component.grow(2000);
     assert.equal(component.document.main.positions.length, calls, input);

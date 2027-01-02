@@ -82,6 +82,8 @@
 .rowBar b { color:var(--sl-primary-ink, var(--sl-primary)); font-size:13px; font-weight:600; line-height:18px; font-variant-numeric:tabular-nums; }
 
 /* More causes: the phone's card (components/CauseSwipeCard.module.css [data-size="web"]), three across. */
+/* These three stand under the LIVE strip, which comes after them in the page: Tab goes as the eye does. */
+.more, .news, .start { reading-order:1; }
 .more { grid-area:more; margin-top:16px; }
 .moreHead { margin-bottom:18px; }
 .moreHead h2 { margin:0; font-size:32px; font-weight:500; line-height:40px; letter-spacing:-.02em; }
