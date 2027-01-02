@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { RiAddLine, RiApps2Line, RiArrowRightSLine, RiHeart3Line, RiSearchLine } from "@remixicon/react";
@@ -11,12 +11,14 @@ import { useHeldCauses } from "@/components/web/WebCauseLinks";
 import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, warmCausePhoto, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
 import { ALL, browseCategories, browseCauseRows, categorySlug, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
   webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
+import { DISASTER_SHOWCASES } from "@/lib/disaster-showcase";
 import type { ForYouPick } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { donateTabWord } from "@/lib/i18n/revamp-home";
 import { WEB_CAUSE_CATEGORY, webCausesCopy, type WebCausesPhrase } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import type { PrototypeCause } from "@/lib/prototype-causes";
+import { getNavigationViewStateSnapshot, returnPlace, writeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useLandingFigures } from "@/lib/ui/useLandingFigures";
 import { takeTypedBefore } from "@/lib/ui/typed-before";
 import styles from "./WebCauses.module.css";
@@ -28,6 +30,8 @@ const FOR_YOU_TONE = "#335cff";
 const REVEAL_STEP_MS = 70;
 /** A view's cards whose first photo loads as soon as it is chosen; the ones after them as they near the window. */
 const EAGER_CARDS = 12;
+/** The disaster of today: Home's last cause, on a card of its own (WebHome `news`). */
+const inTheNews = (cause: PrototypeCause) => DISASTER_SHOWCASES.some(item => !item.past && item.routeId === cause.id);
 /** The pointer (or keyboard focus) stays this long on a Browse row before its photos start: passing over it loads nothing. */
 const REST_MS = 80;
 /** A view chosen is held at its top this long: a wheel notch's or Page Down's own scroll glides on for up to 0.24 s (measured), whatever is set meanwhile. */
@@ -45,7 +49,7 @@ const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: 
  * The phone screen stays underneath for its own state; CSS shows this one on a computer only. Donate, a cause's photo
  * and its title open Quick donate (components/web/WebCauseLinks); Read story opens the cause page.
  */
-export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "", category }: {
+export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "", category, under = false }: {
   causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void; archiveLinks: boolean;
   /** A cause could not be read, so the list is short: its totals are left out, as a figure that was not read is. */
   partial?: boolean;
@@ -55,24 +59,37 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   giftAt?: string;
   /** The category a shared link names (/causes/<slug>): the view the page opens on. */
   category?: string;
+  /** Under Home (WebHomeDonate): the next section of that page, without the lists Home's big cause already shows. */
+  under?: boolean;
 }) {
   const { locale } = useT();
   const [query, setQuery] = useState("");
   const [pick, setPicked] = useState<string | null>(null);
+  // Back, a reload and the menu bring a page to the place it was left at: the view chosen there comes with it. Read once the
+  // page is drawn: the server knows none, and a screen a tap opens is first drawn on the address of the one before it.
+  const [left, setLeft] = useState("");
+  useLayoutEffect(() => {
+    const snapshot = getNavigationViewStateSnapshot("donate");
+    if (snapshot) setLeft((JSON.parse(snapshot) as { category: string }).category);
+  }, []);
   const figures = useLandingFigures(giftAt);
   useHeldCauses(useMemo(() => causes.flatMap(cause => cause.peek?.cause ?? []), [causes]));
   const searching = query.trim() !== "";
   const shown = searching ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
-  const rows = browseCauseRows(shown, browseCategories(shown));
+  // Under Home what holds the disaster of today comes last: Home ends on that cause, and its photo again right after it
+  // read as a page starting over.
+  const newsLast = <T,>(list: T[], holds: (item: T) => boolean) => under ? [...list].sort((a, b) => Number(holds(a)) - Number(holds(b))) : list;
+  const inOrder = (list: ReturnType<typeof browseCauseRows>) => newsLast(list, row => row.causes.some(inTheNews));
+  const allRows = inOrder(browseCauseRows(shown, browseCategories(shown)));
   const forYouRows = (forYou ?? []).flatMap(pick => {
     const cause = causes.find(item => item.id === pick.id);
     return cause ? [{ cause, reason: pick.reason }] : [];
   });
   // The rail lists them in the page's own order (browseCauseRows: a category with only finished causes last).
-  const categories = browseCauseRows(causes, browseCategories(causes)).map(row => row.category);
-  const picked = pick ?? categories.find(name => categorySlug(name) === category) ?? ALL;
+  const categories = inOrder(browseCauseRows(causes, browseCategories(causes))).map(row => row.category);
   const { slots, trending, almost } = webCauseHighlights(causes);
   const kinds: string[] = slots.map(slot => slot.kind);
+  const picked = pick ?? [ALL, FOR_YOU, ...kinds, ...categories].find(name => categorySlug(name) === (left || category)) ?? ALL;
   const view = picked === FOR_YOU ? (forYouRows.length ? FOR_YOU : ALL) : categories.includes(picked) || kinds.includes(picked) ? picked : ALL;
   // Trending leads as the Highlights card; New and Closest to goal follow For you as chapters. In a week nothing trends,
   // the next kind leads and is left out of the chapters.
@@ -87,10 +104,33 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   // A short list gives no count, as it gives no total.
   const count = (n: number) => partial ? null : webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
 
+  // While the catalog loads (about a second and a half on Production, 17 Dec 2026), the page keeps its shape: the numbers
+  // panel, the rail and the Highlights card shimmer where they will stand, so nothing jumps when they come (they pushed
+  // the columns 135 px down). A signed-in donor's For you picks are waited for too, at most FOR_YOU_WAIT_MS once the
+  // causes are in (lib/donate-catalog.ts webCausesWaiting).
+  const [forYouWaitedOut, setForYouWaitedOut] = useState(false);
+  const picksLoading = forYou === null && causes.length > 0 && !forYouWaitedOut;
+  useEffect(() => {
+    if (!picksLoading) return;
+    const timer = window.setTimeout(() => setForYouWaitedOut(true), FOR_YOU_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [picksLoading]);
+  const waiting = webCausesWaiting({ loading, causes: causes.length, error, forYou, waitedOut: forYouWaitedOut });
+  // Under Home it comes whole, never as a grey frame the reader catches up with, and not at all without causes (Home has
+  // said so). A transition: its cards are made between frames, not in one go while the reader scrolls. Once there it stays.
+  const whole = !waiting && causes.length > 0;
+  const [stands, setStands] = useState(!under || whole);
+  useEffect(() => { if (whole) startTransition(() => setStands(true)); }, [whole]);
+  // And a chapter at a time: put on the page all at once they held a scroll for about 0.3 s on a slow laptop (2 Jan 2027).
+  // For a reader brought back to their place they stand there at once.
+  const [chapters, setChapters] = useState(under && !returnPlace("/app") ? 1 : Infinity);
+  useEffect(() => { if (stands && chapters < allRows.length) startTransition(() => setChapters(count => count + 1)); }, [stands, chapters, allRows.length]);
+  const rows = allRows.slice(0, chapters);
+
   // The rail's knob slides to the view picked (Galeri v2.6), measured from the button it sits under.
   const railRef = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState<CSSProperties | undefined>(undefined);
-  const railKey = `${view} ${forYouRows.length} ${kinds.join("|")} ${categories.join("|")}`;
+  const railKey = `${stands} ${view} ${forYouRows.length} ${kinds.join("|")} ${categories.join("|")}`;
   useLayoutEffect(() => {
     const rail = railRef.current;
     if (!rail) return;
@@ -123,19 +163,24 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     return () => observer.disconnect();
   });
 
-  // A view chosen (the open one too) opens at the top of the page (owner, 25 Dec 2026). The app scrolls inside .sl-main,
+  // A view chosen (the open one too) opens at the top of Donate (owner, 25 Dec 2026). The app scrolls inside .sl-main,
   // not the window: at once with the new view, then on every frame for HOLD_TOP_MS, until the glide of a scroll made
   // before the click is over. A new wheel, key or pointer input lets go of it at once.
   const [chosen, setChosen] = useState(0);
   const [turned, setTurned] = useState(false);
-  const choose = (next: string) => { if (next !== view) setTurned(true); setPicked(next); setChosen(times => times + 1); };
+  const choose = (next: string) => {
+    if (next !== view) setTurned(true);
+    setPicked(next);
+    setChosen(times => times + 1);
+    writeNavigationViewState("donate", { category: categorySlug(next) });
+  };
   useLayoutEffect(() => {
-    const main = chosen ? viewRef.current?.closest(".sl-main") : null;
-    if (!main) return;
+    const page = chosen ? viewRef.current?.closest<HTMLElement>("[data-web-causes]") : null, main = page?.closest(".sl-main");
+    if (!page || !main) return;
     const until = performance.now() + HOLD_TOP_MS, input = new AbortController();
     const hold = () => {
       if (input.signal.aborted) return;
-      main.scrollTo({ top: 0, behavior: "instant" });
+      main.scrollTo({ top: page.offsetTop, behavior: "instant" });
       if (performance.now() < until) requestAnimationFrame(hold);
     };
     hold();
@@ -181,16 +226,16 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     </section>;
 
   const allView = <>
-    {!searching && lead && <section className={styles.highlights} aria-labelledby="web-causes-highlights">
+    {!searching && !under && lead && <section className={styles.highlights} aria-labelledby="web-causes-highlights">
       <div className={styles.secHead}><h2 id="web-causes-highlights">{webCausesCopy(locale, "Highlights")}</h2><small>{webCausesCopy(locale, "From live numbers")}</small></div>
       <WebHighlight kind={lead.kind} causes={lead.causes} big markOf={markOf}
         head={<><Badge kind={lead.kind} /><span className={styles.sub}>{webCausesCopy(locale, SUBS[lead.kind])}</span></>} />
     </section>}
-    {rows.length || (!searching && (forYouRows.length || kindChapters.length)) ? <div className={styles.chapters}>
-      {!searching && forYouRows.length > 0 && chapter(FOR_YOU, causesCopy(locale, "For you"), <RiHeart3Line aria-hidden="true" />, forYouRows, null)}
+    {rows.length || (!searching && (forYouRows.length || !under && kindChapters.length)) ? <div className={styles.chapters}>
+      {!searching && forYouRows.length > 0 && chapter(FOR_YOU, causesCopy(locale, "For you"), <RiHeart3Line aria-hidden="true" />, newsLast(forYouRows, ({ cause }) => inTheNews(cause)), null)}
       {/* The same chapter and cards as For you (owner, 17 Dec 2026): Closest to goal says what each cause still needs where
           For you gives its reason; New has no line, its cards already say when they started. */}
-      {!searching && kindChapters.map(({ kind, causes: list }) => {
+      {!searching && !under && kindChapters.map(({ kind, causes: list }) => {
         const Icon = HIGHLIGHT_ICON[kind];
         return chapter(kind, highlightName(locale, kind), <Icon aria-hidden="true" data-kind={kind} />,
           list.map(cause => ({ cause, toGo: kind === "closest" })), null);
@@ -243,18 +288,6 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     </>;
   };
 
-  // While the catalog loads (about a second and a half on Production, 17 Dec 2026), the page keeps its shape: the numbers
-  // panel, the rail and the Highlights card shimmer where they will stand, so nothing jumps when they come (they pushed
-  // the columns 135 px down). A signed-in donor's For you picks are waited for too, at most FOR_YOU_WAIT_MS once the
-  // causes are in (lib/donate-catalog.ts webCausesWaiting).
-  const [forYouWaitedOut, setForYouWaitedOut] = useState(false);
-  const picksLoading = forYou === null && causes.length > 0 && !forYouWaitedOut;
-  useEffect(() => {
-    if (!picksLoading) return;
-    const timer = window.setTimeout(() => setForYouWaitedOut(true), FOR_YOU_WAIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [picksLoading]);
-  const waiting = webCausesWaiting({ loading, causes: causes.length, error, forYou, waitedOut: forYouWaitedOut });
   const body = error && !causes.length
     ? <p className={styles.state} role="alert">{causesCopy(locale, "Causes could not be loaded. Please try again.")}{" "}
       <button type="button" onClick={onRetry}>{causesCopy(locale, "Retry")}</button></p>
@@ -285,10 +318,11 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   const firstKind = railItems.findIndex(item => kinds.includes(item.key));
   const firstCategory = railItems.findIndex(item => item.key !== ALL && item.key !== FOR_YOU && !kinds.includes(item.key));
 
-  return <div className={styles.page} data-web-only data-web-wide data-web-causes>
+  if (!stands) return null;
+  return <div className={styles.page} data-web-only data-web-wide data-web-causes data-home-donate={under || undefined}>
     <header className={styles.head}>
       {/* The Donate tab's page takes the tab's word, as Home's section does (board farreledwin/salapi#18). */}
-      <h1>{donateTabWord(locale)}</h1>
+      {under ? <h2>{donateTabWord(locale)}</h2> : <h1>{donateTabWord(locale)}</h1>}
       <label className={styles.search}>
         <RiSearchLine size={18} aria-hidden="true" />
         <span className="sr-only">{causesCopy(locale, "Search causes")}</span>

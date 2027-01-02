@@ -111,12 +111,27 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(viewSource, /get: \(\) => \(matchMedia\(COMPUTER\)\.matches \? native : undefined\)/);
 });
 
+// Home and the Donate under it hold theirs side by side (2 Jan 2027): Donate's empty list, while it loaded, let go of Home's,
+// and a click on Home waited for the network. The list read last has the newest figures.
+test("a click on Home's cause opens from Home's own list while Donate under it still loads", async () => {
+  const { holdCauses, readOpenCause } = appRequire()<typeof import("../components/web/WebCauseLinks.tsx")>("@/components/web/WebCauseLinks");
+  const list = (title: string) => [{ id: "v3-1", title }] as never, title = async () => (await readOpenCause("v3-1"))?.title;
+  const letGo = holdCauses(list("on Home")), loading = holdCauses([]);
+  assert.equal(await title(), "on Home");
+  loading();
+  const donate = holdCauses(list("on Donate"));
+  assert.equal(await title(), "on Donate");
+  donate();
+  assert.equal(await title(), "on Home");
+  letGo();
+});
+
 // Owner, Galeri v2.6 (approved 16 Dec 2026): web Causes opens with the landing's live numbers, a rail that switches views
 // (All causes, For you, each category) under a sliding knob, Highlights over every category's cards on All causes, and a
 // banner with a Spotlight on a category. Saved and a category page keep the phone screen.
 test("web Causes: numbers panel, a rail of views, Highlights over the chapters, a category link opens on its view, and the phone screen for Saved", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly\s*\? <><WebCauses category=\{categorySlugParam\} causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly\s*\? <><WebCauses category=\{categorySlugParam\} causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} under=\{under\} \/>\{under \? null : screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
   // A list that misses a cause gives no total and no count: panel, rail, chapters and a category's own figures.
   for (const kept of [/const total = partial \? null : raisedSum\(/, /const count = \(n: number\) => partial \? null : /, /\{!partial && <b>\{item\.n\}<\/b>\}/, /\{!partial && <dl className=\{styles\.catStats\}>/])
@@ -130,7 +145,7 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && lead && <section className=\{styles\.highlights\}/);
+  assert.match(page, /\{!searching && !under && lead && <section className=\{styles\.highlights\}/);
   // Trending as the one Highlights card; New and Closest to goal as chapters after For you, with For you's cards
   // (owner, 17 Dec 2026), and the same kinds in Browse with what each one holds.
   assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");
