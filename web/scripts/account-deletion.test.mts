@@ -142,6 +142,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
     "@/lib/server/stellar": {}, "@/lib/server/usdcGrants": { rememberGrantIdentity: async (_admin: unknown, id: string) => {
       calls.push(`mark ${id}`); if (!marked) throw new Error("Grant rows unavailable");
     } }, "@/lib/server/accountDeletion": { deleteAccount, launchedCauseCount },
+    "@/lib/server/sharedAccountPhoto": { dropSharedAccountPhoto: (id: string) => { calls.push(`forget photo ${id}`); } },
   });
   assert.deepEqual(await deleteMyAccount(), { ok: false, code: "unavailable" });
   assert.deepEqual(Object.values(drafts).flat().map(row => row.draft_id), ["other"], "no draft is left that could launch without its files");
@@ -150,7 +151,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
   assert.deepEqual(calls, ["mark u1"], "the account stays when its grant row could not be marked");
   marked = true; calls.length = 0;
   assert.deepEqual(await deleteMyAccount(), { ok: true });
-  assert.deepEqual(calls, ["mark u1", "delete user"]);
+  assert.deepEqual(calls, ["mark u1", "delete user", "forget photo u1"], "a deleted account's photo is asked about again");
   assert.deepEqual([...files], [`${media}/public/other/f.jpg`, `${proof}/normalized/other/g.jpg`]);
 });
 

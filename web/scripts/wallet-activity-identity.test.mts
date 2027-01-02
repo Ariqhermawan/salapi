@@ -140,10 +140,10 @@ test("receipt identity is reverse+forward registry verified, never inferred from
 });
 
 test("the names on an Activity page are read once for every server, whoever asks, and an unread registry is never kept", async () => {
-  const kept = new Map<string, unknown>();
+  const kept = new Map<string, unknown>(), names = () => [...kept].filter(([key]) => key.includes("activity-names"));
   const down = harness({ kept, ledgerError: true });
   assert.equal((await down.readActivityIdentities(address, [item()])).find(identity => identity.address === other)?.handle, null);
-  assert.equal(kept.size, 0, "wallets without a name because the registry was down are asked again");
+  assert.equal(names().length, 0, "wallets without a name because the registry was down are asked again");
   const first = harness({ kept }), second = harness({ kept });
   await first.readActivityIdentities(address, [item()]);
   assert.equal(first.calls.batches.length, 2);
@@ -151,10 +151,46 @@ test("the names on an Activity page are read once for every server, whoever asks
   const result = await second.readActivityIdentities(other, [item(address)]);
   assert.equal(result.find(identity => identity.address === other)?.handle, "verified_handle");
   assert.equal(second.calls.batches.length, 0, "no registry read");
-  assert.doesNotMatch(JSON.stringify([...kept]), /photo|user|email/i, "names only: no photo, account or viewer");
+  assert.equal(names().length, 1);
+  assert.doesNotMatch(JSON.stringify(names()), /photo|user|email/i, "names only: no photo, account or viewer");
   // A donor list keeps reading the registry itself.
   await second.readActivityIdentities(address, [item()], new Map());
   assert.equal(second.calls.batches.length, 2);
+});
+
+test("a face is asked of Auth once for every server: only its v is kept, an anonymous account has none, an outage is not kept", async () => {
+  const kept = new Map<string, unknown>(), faces = () => [...kept].filter(([key]) => key.includes("account-photo"));
+  for (const outage of [{ authError: true }, { authThrows: true }]) {
+    const down = harness({ kept, ...outage });
+    assert.equal((await down.readActivityIdentities(address, [item()]))[1].photoUrl, null);
+    assert.deepEqual(faces(), [], "an account that could not be read is asked about again");
+  }
+  const first = harness({ kept }), second = harness({ kept });
+  assert.equal((await first.readActivityIdentities(address, [item()]))[1].photoUrl, googlePhoto(other));
+  assert.deepEqual(first.calls.auth, [uid(1)]);
+  assert.equal((await second.readActivityIdentities(address, [item()]))[1].photoUrl, googlePhoto(other));
+  assert.equal((await second.readTransferWalletIdentity(other))?.photoUrl, googlePhoto(other));
+  assert.deepEqual(second.calls.auth, []);
+  assert.deepEqual(faces().map(([, value]) => value), [version.accountPhotoVersion({ kind: "google", url: googleUrl })]);
+  assert.doesNotMatch(JSON.stringify(faces()), new RegExp(`${uid(1)}|googleusercontent|nonimaharani|email|${other}`));
+
+  const hidden = new Map<string, unknown>();
+  for (const calls of [[uid(1)], []]) {
+    const h = harness({ kept: hidden, users: { [uid(1)]: { ...user(), is_anonymous: true } } });
+    assert.equal((await h.readActivityIdentities(address, [item()]))[1].photoUrl, null);
+    assert.deepEqual(h.calls.auth, calls);
+  }
+});
+
+test("an Anonymous donor gets no face from a photo other screens keep, and their account is not asked about", async () => {
+  const kept = new Map<string, unknown>();
+  assert.equal((await harness({ kept }).readActivityIdentities(address, [item()]))[1].photoUrl, googlePhoto(other), "their face is kept, from a receipt");
+  for (const store of [kept, new Map<string, unknown>()]) for (const shown of [new Map<string, string>(), new Map([[other, uid(2)]])]) {
+    const h = harness({ kept: store });
+    assert.ok((await h.readActivityIdentities(address, [item()], shown)).every(identity => identity.photoUrl === null));
+    assert.deepEqual(h.calls.auth, []);
+  }
+  assert.equal((await harness({ kept }).readActivityIdentities(address, [item()], new Map([[other, uid(1)]])))[1].photoUrl, googlePhoto(other), "a donation shown by @username has one");
 });
 
 test("saved photo opt-outs and a leftover hidden flag are not read: the photo always shows, and no Storage URL is signed", async () => {

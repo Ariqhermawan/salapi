@@ -822,8 +822,14 @@ export async function publishCauseV1CoverEdit(ownerId: string, campaignId: strin
 }
 
 export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, campaignIdValue: unknown, pathValue: unknown, contractIdValue?: unknown) {
+  return discardStepCover(walletFor(expectedOwnerId), campaignIdValue, pathValue, contractIdValue);
+}
+
+/** The same with nobody signed in, for the photo of a saved edit that never landed (lib/server/causeV5Operations.ts). It asks nobody
+ *  who they are, so `owner` is only ever the owner and wallet on the saved step. */
+export async function discardStepCover(owner: { ownerId: string; address: string } | ReturnType<typeof walletFor>, campaignIdValue: unknown, pathValue: unknown, contractIdValue?: unknown) {
   try {
-    const wallet = await walletFor(expectedOwnerId);
+    const wallet = await owner;
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
       || typeof pathValue !== "string") throw new Error("Cause cover cleanup is invalid.");
     const contractId = publishedContractId(contractIdValue);
@@ -850,8 +856,16 @@ export async function discardCauseV1CoverEditAsset(expectedOwnerId: unknown, cam
 /** Switch the served metadata only after the matching edit is confirmed on-chain. */
 export async function saveEditedPublishedCauseV1Metadata(expectedOwnerId: unknown, campaignIdValue: unknown,
   expectedHash: unknown, metadataJsonValue: unknown, metadataHashValue: unknown, mediaValue?: unknown, contractIdValue?: unknown) {
+  return saveLandedCauseMetadata(walletFor(expectedOwnerId), campaignIdValue, expectedHash, metadataJsonValue, metadataHashValue, mediaValue, contractIdValue);
+}
+
+/** The same with nobody signed in, for an edit its organizer already signed and Stellar already has (lib/server/causeV5Edit.ts).
+ *  It asks nobody who they are, so never call it with anything a request sent: `owner` is the owner on the saved step and the
+ *  cause's creator on Stellar, and the caller has just read `metadataHashValue` on Stellar as the cause's hash. */
+export async function saveLandedCauseMetadata(owner: { ownerId: string; address: string } | ReturnType<typeof walletFor>, campaignIdValue: unknown,
+  expectedHash: unknown, metadataJsonValue: unknown, metadataHashValue: unknown, mediaValue?: unknown, contractIdValue?: unknown) {
   try {
-    const wallet = await walletFor(expectedOwnerId);
+    const wallet = await owner;
     if (typeof campaignIdValue !== "string" || !/^[1-9]\d{0,19}$/.test(campaignIdValue)
       || BigInt(campaignIdValue) > (1n << 64n) - 1n || !validSha256(expectedHash)
       || typeof metadataJsonValue !== "string" || Buffer.byteLength(metadataJsonValue, "utf8") > 24_000

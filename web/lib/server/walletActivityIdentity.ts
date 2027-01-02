@@ -1,16 +1,15 @@
 import "server-only";
 import { Account, Address, BASE_FEE, Contract, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { accountPhotoSource } from "@/lib/account-photo";
 import { publicAccountPhotoPath } from "@/lib/public-account-photo";
-import { accountPhotoVersion } from "@/lib/server/accountPhotoVersion";
+import { sharedAccountPhotoVersion } from "@/lib/server/sharedAccountPhoto";
 import { NAMES_TAG, publicCatalogSnapshot } from "./publicCatalogSnapshot";
 import { CONTRACTS, RPC_URL } from "./stellar";
 import type { WalletActivityIdentity, WalletActivityItem } from "../wallet-activity";
 
 const MAX_IDENTITIES = 12;
 const WORKERS = 3;
-// One Auth read per mapped participant (at most twelve): six at a time is two rounds instead of four.
+// At most one Auth read per mapped participant (at most twelve): six at a time is two rounds instead of four.
 const PHOTO_WORKERS = 6;
 const DEADLINE_MS = 4_000;
 const DONATION_IDENTITY_DEADLINE_MS = 12_000;
@@ -134,7 +133,7 @@ export async function readActivityIdentities(viewer: string, items: WalletActivi
   const addresses = [...new Set([viewer, ...items.flatMap(item => [item.counterparty, item.fee.status === "available" ? item.fee.payer : null])].filter(validAddress))].slice(0, MAX_IDENTITIES);
   // Up to twelve participants: one reverse and one forward registry batch (the donor list's read), not two
   // simulations per wallet behind three workers.
-  return readVerifiedIdentities(addresses, MAX_IDENTITIES, true, donationPhotoOwners, false, true, true);
+  return readVerifiedIdentities(addresses, MAX_IDENTITIES, true, donationPhotoOwners, true, true);
 }
 
 /** Addresses must be derived from a validated contract membership read, never
@@ -142,7 +141,7 @@ export async function readActivityIdentities(viewer: string, items: WalletActivi
  */
 export async function readArisanWalletIdentities(addresses: readonly string[], allowPhotos: boolean): Promise<WalletActivityIdentity[]> {
   if (addresses.length > 20 || addresses.some(address => !validAddress(address)) || new Set(addresses).size !== addresses.length) return [];
-  return readVerifiedIdentities([...addresses], 20, allowPhotos, undefined, true, true);
+  return readVerifiedIdentities([...addresses], 20, allowPhotos, undefined, true);
 }
 
 /** Called after a signed-in request resolves the exact reviewed username to
@@ -151,20 +150,18 @@ export async function readArisanWalletIdentities(addresses: readonly string[], a
  */
 export async function readTransferWalletIdentity(address: string): Promise<WalletActivityIdentity | null> {
   if (!validAddress(address)) return null;
-  return (await readVerifiedIdentities([address], 1, true, undefined, true, true))[0] ?? null;
+  return (await readVerifiedIdentities([address], 1, true, undefined, true))[0] ?? null;
 }
 
-async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, nonanonymousOwners = false, publicFallbackOnPhotoFailure = false, batchHandles = false): Promise<WalletActivityIdentity[]> {
+async function readVerifiedIdentities(addresses: string[], limit: number, allowPhotos: boolean, donationPhotoOwners?: ReadonlyMap<string, string>, publicFallbackOnPhotoFailure = false, batchHandles = false): Promise<WalletActivityIdentity[]> {
   const result = addresses.map(address => ({ address, handle: null, photoUrl: null } as WalletActivityIdentity));
   const deadline = Date.now() + (donationPhotoOwners !== undefined ? DONATION_IDENTITY_DEADLINE_MS : DEADLINE_MS);
   const owners = new Map<string, string>();
-  let admin: ReturnType<typeof createSupabaseAdmin> | null = null;
   let photoDatabaseFailed = false;
   const ownersRead = (async () => {
     if (!allowPhotos) return;
     try {
-      admin = createSupabaseAdmin();
-      const { data, error } = await beforeDeadline(admin.from("wallets").select("public_key,user_id").in("public_key", addresses)
+      const { data, error } = await beforeDeadline(createSupabaseAdmin().from("wallets").select("public_key,user_id").in("public_key", addresses)
         .limit(limit + 1).abortSignal(AbortSignal.timeout(DEADLINE_MS)), deadline);
       if (!error && Array.isArray(data) && data.length <= limit) {
         const duplicates = new Set<string>();
@@ -180,7 +177,7 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
     } catch {
       photoDatabaseFailed = true;
       // A missing photo database cannot suppress public registry verification.
-      admin = null; owners.clear();
+      owners.clear();
     }
   })();
   // Public usernames are independent of optional photo database availability.
@@ -200,20 +197,15 @@ async function readVerifiedIdentities(addresses: string[], limit: number, allowP
     await ownersRead;
     await workers(async identity => {
         const ownerId = owners.get(identity.address);
-        if (!admin || !ownerId || Date.now() >= deadline) return;
+        if (!ownerId || Date.now() >= deadline) return;
+        // A donor list shows a face only for a donation shown by @username; an Anonymous donor never gets one, and
+        // their account is not even asked about.
+        if (donationPhotoOwners !== undefined && donationPhotoOwners.get(identity.address) !== ownerId) return;
         try {
-          // Bounded, confirmed receipt participants only. Never list auth users.
-          const { data, error } = await beforeDeadline(admin.auth.admin.getUserById(ownerId), deadline);
-          const user = data.user;
-          if (error || !user || user.id !== ownerId || Date.now() >= deadline) return;
-          if (nonanonymousOwners && user.is_anonymous !== false) return;
-          // A donor list shows a face only for a donation shown by @username; an Anonymous donor never gets one.
-          if (donationPhotoOwners !== undefined && donationPhotoOwners.get(identity.address) !== ownerId) return;
-          // The custom photo, else the Google photo (lib/account-photo.ts), served by Salapi's own public photo route
-          // as a re-encoded copy. That route serves only signed-up (nonanonymous) accounts, so no other photo is named.
-          const source = accountPhotoSource(user);
-          if (source.kind === "initials" || user.is_anonymous !== false) return;
-          identity.photoUrl = publicAccountPhotoPath(identity.address, accountPhotoVersion(source));
+          // Bounded, confirmed receipt participants only. Never list auth users. The custom photo, else the Google
+          // photo, of a signed-up (nonanonymous) account, served by Salapi's own public photo route as a re-encoded copy.
+          const version = await beforeDeadline(sharedAccountPhotoVersion(ownerId), deadline);
+          if (version && Date.now() < deadline) identity.photoUrl = publicAccountPhotoPath(identity.address, version);
         } catch { /* No readable photo means initials, never a fake face. */ }
     }, PHOTO_WORKERS);
   })();

@@ -68,6 +68,8 @@ export function createSeedIdentity(organizer: SeedOrganizer, signer: () => Promi
       "lib/server/accountWallet": accountWallet,
       // The shared copies of the public lists belong to the running app, which reads them again within 60 s by itself.
       "lib/server/publicCatalogSnapshot": { dropCatalogSnapshots() {}, publicCatalogSnapshot: (_key: string[], read: unknown) => read },
+      // Nor is the shared answer about people's photos read here: the seed shows nobody's face.
+      "lib/server/sharedAccountPhoto": { sharedAccountPhotoVersion: async () => null },
       // No cookies here: a module that asks who is signed in some other way stops instead of acting as nobody.
       "lib/supabase/server": { async createSupabaseServer() { throw new Error("The seed has no browser session; override the module that reads it."); } },
     },
