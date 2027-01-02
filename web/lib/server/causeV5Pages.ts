@@ -47,6 +47,13 @@ export async function causeV5Pages(contractId: string, campaigns: readonly Cause
   return pages;
 }
 
+/** The same for the donors' view of one cause, with why it has none: `storyUpdating` only when a page is published and it is not the
+ *  text on Stellar, so an edit landed and its text comes. */
+export async function causeV5PageToShow(contractId: string, campaign: CauseV5Campaign): Promise<{ page: CauseV5Page | null; storyUpdating?: true }> {
+  const published = (await readPublishedCausesByCampaign(contractId, [campaign.id.toString()]).catch(() => null))?.[0];
+  return { page: published ? causeV5PageOf(campaign, published) : null, ...(published && published.metadataHash !== campaign.metadataHash ? { storyUpdating: true } : {}) };
+}
+
 /** The published metadata JSON of a draft whose cause on Stellar committed to exactly this text; null otherwise. */
 export async function causeV5Metadata(draftId: string): Promise<string | null> {
   try {

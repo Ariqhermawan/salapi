@@ -1,7 +1,7 @@
 // The organizer changes the title, story, goal or cover of a running Cause v5, over the fake Stellar, database and photo
 // store of scripts/cause-v5-world.mts. The text is on Stellar as a hash and in the app as JSON: donors read it only while
 // the two agree, so these tests look at the donors' own page and lists after every step.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
@@ -208,6 +208,156 @@ test("a node two edits behind does not end an edit whose text is not served yet"
   assert.deepEqual([(await donors(w)).story, operations(w)[1], w.chain.stepSubmits], [NEW_STORY, ["edit_metadata", "confirmed"], 2]);
 });
 
+/** The cron's look at every open edit (app/api/cron/transaction-receipts). Nobody is signed in while it runs. */
+async function schedule(w: World) {
+  w.viewer.signedIn = false;
+  try { return await w.load<typeof import("../lib/server/causeV5Operations.ts")>("lib/server/causeV5Operations.ts").serveLandedEdits(); }
+  finally { w.viewer.signedIn = true; }
+}
+/** Stellar took this edit and the app could not save its text; the organizer then closed the app. */
+async function unserved(change: CauseV5EditInput | "cover") {
+  const made = open(), { w } = made;
+  const ready = change === "cover" ? await w.settings.causeV5PrepareCover(await coverForm()) : await prepare(w, change);
+  assert.ok(ready.ok);
+  w.chain.broken.add("cause_campaign_v2_drafts:update");
+  assert.equal(await code(w.settings.causeV5ConfirmSetting(ready.intentId)), "checking");
+  return made;
+}
+const storyShown = async (w: World) => { const seen = await w.views.publicCauseV5(7n); return [seen?.page?.story ?? null, seen?.storyUpdating ?? false]; };
+
+test("a text that could not be saved is served by the schedule when the organizer never comes back, and nothing is sent again", async () => {
+  for (const change of [{ title: TITLE }, { story: NEW_STORY }, "cover"] as const) {
+    const { w, covers } = await unserved(change), [old] = covers();
+    assert.deepEqual([await storyShown(w), (await w.views.causeV5ToDonate(7n) as { storyUpdating?: true }).storyUpdating], [[null, true], true], "donors are told the story is being updated");
+    assert.deepEqual(await schedule(w), { ok: false, checked: 1, served: 0 }, "the database still fails: the next run tries again");
+    assert.deepEqual([operations(w), sameText(w), dropped(w)], [[["edit_metadata", "submitting"]], false, 0]);
+    // Days later, and long after the 15 minutes.
+    w.chain.broken.clear(); w.chain.now += DAYS_LATER;
+    assert.deepEqual(await schedule(w), { ok: true, checked: 1, served: 1 });
+    const seen = await donors(w), title = typeof change === "object" && "title" in change ? TITLE : "Books for Barangay Malaya";
+    assert.deepEqual([seen.title, seen.story, await storyShown(w)], [[title, title, title], change === "cover" || "title" in change ? STORY : NEW_STORY, [seen.story, false]]);
+    assert.deepEqual([operations(w), sameText(w), w.chain.stepSubmits, dropped(w), w.landing.length], [[["edit_metadata", "confirmed"]], true, 1, 1, 1]);
+    if (change === "cover") assert.deepEqual([covers().length, covers()[0] === old, seen.photo.every(url => url?.endsWith(covers()[0]))], [1, false, true], "the old photo goes only now");
+    assert.deepEqual(await schedule(w), { ok: true, checked: 0, served: 0 }, "once");
+    assert.ok((await w.settings.causeV5CheckSetting("v5-7")).ok, "and nothing holds the organizer back");
+  }
+});
+
+test("a story is said to be on its way only when the published text is not the one on Stellar", async () => {
+  const shown: Record<string, (row: Record<string, unknown>, w: World) => void> = {
+    "nothing published": (_, w) => { w.tables.cause_campaign_v2_drafts.length = 0; },
+    "a published row that is refused": row => { row.public_media = "none"; },
+    "the text on Stellar, with fields missing": (row, w) => {
+      row.metadata_json = JSON.stringify({ story: STORY });
+      row.metadata_hash = sha256(String(row.metadata_json)).toString("hex");
+      w.chain.text.metadata_hash = new Uint8Array(sha256(String(row.metadata_json)));
+    },
+    "a database that does not answer": (_, w) => { w.chain.broken.add("cause_campaign_v2_drafts:read"); },
+  };
+  for (const [what, change] of Object.entries(shown)) {
+    const { w, row } = open();
+    change(row, w);
+    assert.deepEqual(await storyShown(w), [null, false], what);
+  }
+});
+
+test("the schedule answers in time when a node never does, and the text is saved on the next run", async () => {
+  const { w } = await unserved({ story: NEW_STORY });
+  w.chain.broken.clear(); w.chain.broken.add("rpc:silent");
+  assert.deepEqual(await schedule(w), { ok: false, checked: 1, served: 0 });
+  w.chain.broken.clear();
+  assert.deepEqual([await schedule(w), await storyShown(w), w.chain.stepSubmits], [{ ok: true, checked: 1, served: 1 }, [NEW_STORY, false], 1]);
+});
+
+test("the schedule saves only the text whose hash is on Stellar, on the row of the step's owner and the cause's creator", async () => {
+  type Words = { edit: Record<string, unknown>; oldHash: string; newHash: string };
+  const forged = { story: "A story nobody signed, long enough to pass every limit there is on a story." };
+  const wrong: Record<string, (w: World, step: Record<string, unknown>, words: Words) => void> = {
+    "other words under the hash on Stellar": (_, __, words) => { words.edit = forged; },
+    "other words with their own hash": (w, _, words) => {
+      words.edit = forged;
+      words.newHash = sha256(JSON.stringify({ ...JSON.parse(String(w.tables.cause_campaign_v2_drafts[0].metadata_json)) as object, ...forged })).toString("hex");
+    },
+    "a node that does not have the edit yet": w => { w.chain.before = { ...w.chain.before }; w.chain.staleText = 99; },
+    "a step of somebody else's": (_, step) => { step.owner_id = STRANGER; },
+    "a cause of another creator on Stellar": w => { w.chain.creator = key(9).publicKey(); },
+  };
+  for (const [what, change] of Object.entries(wrong)) {
+    const { w, row } = await unserved({ story: NEW_STORY }), step = w.tables.cause_campaign_v2_operations[0];
+    w.chain.broken.clear();
+    change(w, step, (step.payload as { words: Words }).words);
+    const before = structuredClone(row);
+    assert.deepEqual(await schedule(w), { ok: false, checked: 1, served: 0 }, what);
+    assert.deepEqual([row, step.status, w.chain.stepSubmits], [before, "submitting", 1], what);
+    w.chain.staleText = 0;
+    assert.deepEqual(await storyShown(w), [null, true], `${what}: donors never see it`);
+  }
+});
+
+test("the schedule closes an edit that never landed while Stellar can still say so, and removes only its own unused photo", async () => {
+  const unlanded = async (outcome: "lost" | "late") => {
+    const made = open(), { w } = made;
+    const ready = await w.settings.causeV5PrepareCover(await coverForm());
+    assert.ok(ready.ok);
+    w.chain.step = outcome;
+    assert.equal(await code(w.settings.causeV5ConfirmSetting(ready.intentId)), "checking");
+    return { ...made, before: structuredClone(made.row), old: String((made.row.public_media as { path: string }[])[0].path) };
+  };
+  const nothing = { ok: true, checked: 1, served: 0 };
+  for (const outcome of ["lost", "late"] as const) {
+    const { w, row, covers, before } = await unlanded(outcome), kept = covers();
+    assert.deepEqual([await schedule(w), operations(w), covers()], [nothing, [["edit_metadata", "submitting"]], kept], "it may still land: nothing is closed or removed");
+    w.chain.now += 400n;
+    assert.deepEqual([await schedule(w), operations(w), covers()], [nothing, [["edit_metadata", "failed"]], kept.slice(0, 1)]);
+    assert.deepEqual([row, w.chain.stepSubmits, dropped(w), await schedule(w)], [before, 1, 0, { ...nothing, checked: 0 }], "the page is as it was, and no later run looks again");
+    assert.equal(await code(w.settings.causeV5CheckSetting("v5-7")), "ok", "the organizer reads the cause as it is");
+  }
+  const forgotten = await unlanded("lost"), photos = forgotten.covers();
+  forgotten.w.chain.now += DAYS_LATER;
+  assert.deepEqual([await schedule(forgotten.w), operations(forgotten.w), forgotten.covers()], [nothing, [["edit_metadata", "submitting"]], photos], "no node can say any more: it is not guessed");
+
+  const wrong: Record<string, (step: Record<string, unknown>, cover: { path: string }, old: string) => void> = {
+    "the photo donors see": (_, cover, old) => { cover.path = old; },
+    "a step of somebody else's": step => { step.owner_id = STRANGER; },
+    "a step of another wallet": step => { step.wallet_address = key(9).publicKey(); },
+  };
+  for (const [what, change] of Object.entries(wrong)) {
+    const { w, covers, old } = await unlanded("lost"), [step] = w.tables.cause_campaign_v2_operations, kept = covers();
+    change(step, (step.payload as { words: { edit: { cover: { path: string } } } }).words.edit.cover, old);
+    w.chain.now += 400n;
+    await schedule(w);
+    assert.deepEqual(covers(), kept, `${what}: no photo is removed`);
+  }
+});
+
+test("nobody's visit saves a text, and one bad or foreign record keeps the schedule from no other", async () => {
+  const { w } = await unserved({ story: NEW_STORY });
+  w.chain.broken.clear();
+  const before = structuredClone(w.tables);
+  for (const visitor of [{ signedIn: false }, { signedIn: true, ownerId: STRANGER, address: key(9).publicKey() }]) {
+    Object.assign(w.viewer, visitor);
+    assert.deepEqual(await storyShown(w), [null, true]);
+    await w.donorPage("v5-7"); await w.donatePage("v5-7"); await donors(w);
+    assert.equal(await w.pages.causeV5Metadata(String(w.tables.cause_campaign_v2_drafts[0].draft_id)), null);
+    assert.notEqual(await code(w.settings.causeV5CheckSetting("v5-7")), "ok");
+    assert.notEqual(await refused(w, { story: NEW_STORY }), "ok");
+  }
+  assert.deepEqual(w.tables, before, "reading writes nothing");
+  const [step] = w.tables.cause_campaign_v2_operations;
+  // A v3 edit is saved in the same table with other fields, and a record that can't be read is only its own problem.
+  w.tables.cause_campaign_v2_operations.push({ ...step, operation_id: "v3", contract_id: `C${"A".repeat(55)}`, payload: { metadataJson: "{}" } }, { ...step, operation_id: "bad", payload: {} });
+  assert.deepEqual(await schedule(w), { ok: false, checked: 2, served: 1 });
+  assert.deepEqual([operations(w).map(([, status]) => status), await storyShown(w)], [["confirmed", "submitting", "submitting"], [NEW_STORY, false]]);
+
+  const off = world({ phase: "off" });
+  publish(off);
+  assert.deepEqual([await schedule(off), off.calls], [{ ok: true, checked: 0, served: 0 }, []], "nothing is read while the switch is off");
+  const down = world();
+  publish(down);
+  down.chain.broken.add("cause_campaign_v2_operations:read");
+  assert.equal((await schedule(down)).ok, false, "a list that can't be read is not an empty one");
+});
+
 test("an edit nobody saw land is looked up, and one that was lost changed nothing", async () => {
   for (const change of [{ title: TITLE }, { goalUsd: "900" }]) {
     const w = world();
@@ -259,6 +409,14 @@ test("the review and the saved step hold only what changes, and nothing is sent 
   await done(w, { story: long });
   const { words } = w.tables.cause_campaign_v2_operations[0].payload as { words: Record<string, unknown> };
   assert.deepEqual(Object.keys(words).sort(), ["edit", "newHash", "oldHash"]);
+});
+
+test("what asks for no session is called only from a saved step, and the save only where the hash was just read on Stellar", () => {
+  const web = new URL("../", import.meta.url);
+  const callers = (name: RegExp) => ["app", "components", "lib"].flatMap(folder => readdirSync(new URL(`${folder}/`, web), { recursive: true, encoding: "utf8" }).map(file => `${folder}/${file.replaceAll("\\", "/")}`))
+    .filter(file => /\.tsx?$/.test(file) && name.test(readFileSync(new URL(file, web), "utf8"))).sort();
+  assert.deepEqual(callers(/saveLandedCauseMetadata/), ["lib/server/causeV1Drafts.ts", "lib/server/causeV5Edit.ts"]);
+  assert.deepEqual(callers(/discardStepCover/), ["lib/server/causeV1Drafts.ts", "lib/server/causeV5Operations.ts"]);
 });
 
 test("the contract this mirrors still refuses an edit only outside Open and Paused, and still counts bytes", () => {

@@ -82,6 +82,7 @@ export const CAUSE_V5_GIVE_COPY = {
   "Donations are closed, and nothing is left to withdraw.": ["Sarado na ang donations, at wala nang natitirang ma-withdraw.", "Donasi sudah ditutup, dan tidak ada lagi yang bisa ditarik.", "Đã ngừng nhận quyên góp và không còn tiền để rút."],
   "Donations and withdrawals are closed.": ["Sarado na ang donations at withdrawals.", "Donasi dan penarikan sudah ditutup.", "Đã đóng quyên góp và rút tiền."],
   "The full story can't be read right now.": ["Hindi mabasa ang buong kuwento ngayon.", "Cerita lengkapnya belum bisa dibaca.", "Hiện chưa đọc được toàn bộ câu chuyện."],
+  "The full story is being updated. Check again in a few minutes.": ["Ina-update pa ang buong kuwento. Tingnan ulit makalipas ang ilang minuto.", "Cerita lengkapnya sedang diperbarui. Coba cek beberapa menit lagi.", "Toàn bộ câu chuyện đang được cập nhật. Hãy xem lại sau vài phút."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type CauseV5GivePhrase = keyof typeof CAUSE_V5_GIVE_COPY;

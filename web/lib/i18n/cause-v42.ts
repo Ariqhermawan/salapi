@@ -50,6 +50,7 @@ export const CAUSE_V42_COPY = {
   "Paid out in {n} stages, each after donors rate its proof.": ["Ibinibigay sa {n} stage, bawat isa pagkatapos i-rate ng mga donor ang proof nito.", "Dicairkan dalam {n} tahap, tiap tahap setelah donatur menilai buktinya.", "Giải ngân theo {n} giai đoạn, mỗi giai đoạn sau khi người quyên góp đánh giá bằng chứng."],
   "Story": ["Kuwento", "Cerita", "Câu chuyện"],
   "Read less": ["Mas maikli", "Lebih sedikit", "Thu gọn"],
+  "The full story can't be read right now.": ["Hindi mabasa ang buong kuwento ngayon.", "Cerita lengkapnya belum bisa dibaca.", "Hiện chưa đọc được toàn bộ câu chuyện."],
   "Read more": ["Magbasa pa", "Selengkapnya", "Xem thêm"],
   // K7 (Ariq, 20 Dec 2026): the partner NGO the organizer named in Create, its card and its page.
   "Partner NGO": ["Partner na NGO", "LSM mitra", "Tổ chức đối tác"],

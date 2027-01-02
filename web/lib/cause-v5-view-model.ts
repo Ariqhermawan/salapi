@@ -13,12 +13,12 @@ import { ledgerMs } from "./ledger-time.ts";
 
 /** The cause as anyone may see it. A null list could not be read; a cause that has none says so either way. */
 export function causeV5PublicView(campaign: CauseV5Campaign,
-  { page, withdrawals, proofs, gifts, held, contractId }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
+  { page, storyUpdating, withdrawals, proofs, gifts, held, contractId }: { page: CauseV5Page | null; storyUpdating?: true; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
     gifts: CauseV5PublicGift[] | null; held?: boolean; contractId?: string }): CauseV5PublicView {
   // A stop ends the 2%. Refunds taken before it, when it came after they had opened on their own, are not told apart, so none is said.
   const refundFee = campaign.refunded > 0n && campaign.frozenAt === null;
   return {
-    routeId: `v5-${campaign.id}`, title: campaign.title, category: campaign.category, summary: campaign.summary, photoUrl: page?.photos[0] ?? null, page,
+    routeId: `v5-${campaign.id}`, title: campaign.title, category: campaign.category, summary: campaign.summary, photoUrl: page?.photos[0] ?? null, page, ...(storyUpdating ? { storyUpdating } : {}),
     network: "testnet", state: campaign.state, ...(held ? { held } : {}), unlisted: campaign.unlisted, kycWaived: campaign.kycWaived,
     creator: campaign.creator, createdAt: ledgerMs(campaign.createdAt), deadlineAt: ledgerMs(campaign.deadline),
     goalUnits: campaign.goal.toString(), donatedUnits: campaign.donated.toString(), donorCount: campaign.donorCount,

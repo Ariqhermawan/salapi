@@ -270,6 +270,11 @@ test("nothing moves when the network fee cannot be paid, and a lost page write i
   w.chain.launched.push = (...rows) => { w.chain.broken.add("cause_campaign_v2_drafts:update"); return push(...rows); };
   assert.match(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), /^checking: Cause is live on Stellar/);
   w.chain.broken.clear();
+  // No schedule finishes this one, so its page never promises donors a story in a few minutes.
+  for (const seen of [await w.views.publicCauseV5(8n), await w.views.causeV5ToDonate(8n)]) {
+    assert.ok(seen && seen !== "unread");
+    assert.deepEqual([seen.routeId, seen.page, seen.storyUpdating], ["v5-8", null, undefined]);
+  }
   const done = await w.launches.causeV5ReconcileCreate(OWNER, NEW);
   assert.ok(done.ok);
   assert.deepEqual([done.routeId, w.chain.launched.length], ["v5-8", 1]);

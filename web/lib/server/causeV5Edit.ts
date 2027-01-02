@@ -7,7 +7,7 @@ import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { causeV2SummaryText, checkedCauseV2Text } from "@/lib/server/causeV2Edit";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
-import { readOwnedPublishedCauseV1Metadata, saveEditedPublishedCauseV1Metadata, type StoredPublicMedia } from "@/lib/server/causeV1Drafts";
+import { readOwnedPublishedCauseV1Metadata, readPublishedCausesByCampaign, saveLandedCauseMetadata, type StoredPublicMedia } from "@/lib/server/causeV1Drafts";
 import { record } from "@/lib/server/causeV5Request";
 import { sc } from "@/lib/server/stellar";
 
@@ -72,17 +72,18 @@ export async function editCall({ ownerId, contractId, campaign }: { ownerId: str
 }
 
 /** Serves the text of an edit that landed on Stellar. False while that could not be done: it is tried again on the next look,
- *  and nothing is sent to Stellar for it. */
+ *  and nothing is sent to Stellar for it. Nobody has to be signed in: the organizer's signature put `newHash` on Stellar, and only
+ *  the text with that hash is saved, on the published row of the step's owner and of the wallet Stellar names as the creator. */
 export async function serveLandedWords(ownerId: string, contractId: string, campaignId: bigint, { edit, oldHash, newHash }: CauseV5SavedWords): Promise<boolean> {
   try {
-    const [read, stored] = await Promise.all([readCauseV5(campaignId), readOwnedPublishedCauseV1Metadata(ownerId, campaignId.toString(), contractId)]);
-    if (!stored.ok) throw new Error(stored.error);
+    const [read, [stored]] = await Promise.all([readCauseV5(campaignId), readPublishedCausesByCampaign(contractId, [campaignId.toString()])]);
+    if (!stored) throw new Error("Published cause details could not be verified.");
     // Served by an earlier look, or a later edit is.
     if (stored.metadataHash !== oldHash) return true;
     // Any other hash is a node one or more edits behind: serving the new text now would drop the cause from the lists.
-    if (read?.campaign.metadataHash !== newHash) return false;
+    if (read?.contractId !== contractId || read.campaign.metadataHash !== newHash) return false;
     const { json, hash } = editedMetadata(stored, edit);
-    const saved = hash === newHash && (await saveEditedPublishedCauseV1Metadata(ownerId, campaignId.toString(), oldHash, json, hash, coverOf(edit) ?? undefined, contractId)).ok;
+    const saved = hash === newHash && (await saveLandedCauseMetadata({ ownerId, address: read.campaign.creator }, campaignId.toString(), oldHash, json, hash, coverOf(edit) ?? undefined, contractId)).ok;
     if (!saved) console.error("[cause-v5]", "An edit is on Stellar and its text could not be saved yet.");
     return saved;
   } catch (error) {
