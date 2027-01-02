@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCauseScreen } from "@/components/cause/CauseScreens";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
@@ -16,7 +15,6 @@ import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { cardPeek } from "@/lib/home-campaigns";
 import { catalogPageBody, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
-import { orReload } from "@/lib/ui/or-reload";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
@@ -25,14 +23,11 @@ import type { PrototypeCause } from "@/lib/prototype-causes";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useT } from "@/components/I18nProvider";
-import { useWebView } from "@/components/WebView";
+import { useWebView, WebCauses } from "@/components/WebView";
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import { forYouPicks, type ForYouPick } from "@/lib/for-you";
 import { useForYouSignals } from "@/lib/ui/useForYouSignals";
 import { MAX_EARLIER_SAVED_PER_DEPLOYMENT, earlierCauseIdsQuery, earlierSavedCauseIds } from "@/lib/saved-causes";
-
-/** The computer's Causes, loaded only for the web version, as Home's is. */
-const WebCauses = dynamic(() => orReload(import("@/components/web/WebCauses")));
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;

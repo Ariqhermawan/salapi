@@ -2,7 +2,7 @@
 const MARKER = "__salapiNavigation";
 const STORAGE_KEY = "salapi-navigation-v1";
 const MAX_ENTRIES = 60;
-const VIEW_KEYS = new Set(["home-circles", "circles-discovery", "testnet-campaigns"]);
+const VIEW_KEYS = new Set(["home-circles", "circles-discovery", "testnet-campaigns", "donate"]);
 const ID = /^[a-zA-Z0-9-]{16,64}$/;
 type Views = Record<string, string>;
 /** `sheets`: how many history entries of sheets (`openLayer`) lie under this screen's place in the history. `into`: the screen
@@ -34,7 +34,7 @@ export function safeAppFallback(value: string): string {
 function viewSnapshot(viewKey: string, value: unknown): string {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "";
   const allowedFields = viewKey === "home-circles" ? ["category", "index"]
-    : viewKey === "circles-discovery" ? ["category", "sort"] : ["pages"];
+    : viewKey === "circles-discovery" ? ["category", "sort"] : viewKey === "donate" ? ["category"] : ["pages"];
   const fields = Object.entries(value);
   if (fields.length > 2 || fields.some(([key, item]) => !allowedFields.includes(key) ||
     (key === "index" || key === "pages" ? !(typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= (key === "pages" ? 100 : 10000)) :
@@ -170,9 +170,9 @@ export function createAppNavigationTracker(win: Window) {
   // Set only while replaceView changes this screen's own view (a tab): that replace keeps the scroll.
   let keepView = false;
   let returned = false;
-  // Where each screen was left, for the tab bar's own way back to it (`returnTo`): memory only, and the top for one left
-  // with a query, as the bar opens a tab without one.
-  const places = new Map<string, number>();
+  // Where each screen was left and on which view, for the tab bar's own way back to it (`returnTo`): memory only, and the top
+  // for one left with a query, as the bar opens a tab without one.
+  const places = new Map<string, Pick<Entry, "scroll" | "views">>();
   let tab: string | null = null;
   /** Entries this document has shown. A step to any other loads a page anew, and what was to happen after it is lost with this one. */
   const shown = new Set<string>();
@@ -180,7 +180,7 @@ export function createAppNavigationTracker(win: Window) {
     const current = trusted();
     if (!current || current !== active || pending) return;
     current.scroll = Math.min(1000000, Math.max(0, win.document.getElementById("app-content")?.scrollTop ?? 0));
-    places.set(current.pathname, win.location.search ? 0 : current.scroll);
+    places.set(current.pathname, win.location.search ? { scroll: 0, views: {} } : { scroll: current.scroll, views: current.views });
   }
   function transition(entry: Entry | null, restore: boolean) {
     claimedBack = null;
@@ -225,10 +225,10 @@ export function createAppNavigationTracker(win: Window) {
         if (!push && entry && current && entry !== current && current.sheets) { entry.sheets = current.sheets; current.into = entry.id; }
         original.call(history, merged(data, entry), unused, destination);
         if (!push && entry === active && (sameUrl || keepView)) { keep(); persist(); return; }
-        const left = push && entry && tab === url.pathname ? places.get(tab) ?? 0 : 0;
+        const left = push && entry && tab === url.pathname ? places.get(tab) : undefined;
         if (push) tab = null;
-        if (left) entry!.scroll = left;
-        transition(entry, left > 0);
+        if (left) Object.assign(entry!, { scroll: left.scroll, views: { ...left.views } });
+        transition(entry, !!left?.scroll);
       };
       const push: History["pushState"] = (data, unused, url) => change(true, data, unused, url);
       const replace: History["replaceState"] = (data, unused, url) => change(false, data, unused, url);
@@ -294,7 +294,7 @@ export function createAppNavigationTracker(win: Window) {
       const steps = this.stepsBack(floor), home = chain[floor];
       if (path !== home.pathname && !shown.has(home.id)) { tab = path; push(); return; }
       if (path === home.pathname) {
-        home.scroll = places.get(path) ?? home.scroll;
+        home.scroll = places.get(path)?.scroll ?? home.scroll;
         claimedBack = chain[0].id;
         persist();
         win.history.go(-steps);
@@ -357,7 +357,7 @@ export function createAppNavigationTracker(win: Window) {
     /** Whether this screen came from Back, Forward or a reload, so the reader's own place wins over a link's target.
      *  `path`: asked while the screen of that path is first drawn. One a tap opens is drawn before the address is its own,
      *  and it is a return only where the tab bar brings it back to a place further down. */
-    isReturn(path?: string) { return path && path !== win.location.pathname ? tab === path && (places.get(path) ?? 0) > 0 : returned; },
+    isReturn(path?: string) { return path && path !== win.location.pathname ? tab === path && (places.get(path)?.scroll ?? 0) > 0 : returned; },
     /** Where the reader left the screen of `path`, when Back, Forward, a reload or the tab bar brought them back to it; 0 on a
      *  new one, and while that screen is on its way out (this then holds the next one's place). */
     returnPlace(path: string) { return returned && active?.pathname === path ? active.scroll : 0; },

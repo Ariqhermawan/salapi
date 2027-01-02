@@ -147,6 +147,62 @@ test("a tap on the menu ends the wait for a reload's place, so Donate coming lat
   expect((await place(page)).at).toBe(0);
 });
 
+// Reviewers, 30 Dec 2026: with Donate under it, every visit to Home fetched both cause pages' code (115 KB), scrolled or not.
+// Donate's own page does fetch it, which also shows that this finds it.
+test("a visit to Home fetches no cause page's code, though Donate stands under it", async ({ page }) => {
+  let scripts: Promise<string>[] = [];
+  page.on("response", response => { if (/\/_next\/static\/.*\.js/.test(response.url())) scripts.push(response.text().catch(() => "")); });
+  const settled = untilSettled(page);
+  const causePages = async () => { await settled(page, 3_000); return (await Promise.all(scripts)).filter(code => /"cause-v[25]-detail"/.test(code)).length; };
+  await page.goto("/app");
+  await expect(donate(page)).toBeAttached({ timeout: 30_000 });
+  expect(await causePages()).toBe(0);
+  scripts = [];
+  await page.goto("/causes");
+  await expect(page.locator("[data-web-causes] article").first()).toBeVisible({ timeout: 30_000 });
+  expect(await causePages()).toBeGreaterThan(0);
+});
+
+// Reviewers, 30 Dec 2026: what draws Donate under Home was a file of its own, and the first tap on Home waited for it.
+test("the first tap on Home from another page waits for no file", async ({ page }) => {
+  const settled = untilSettled(page);
+  await page.goto("/activity");
+  await settled(page, 3_000);
+  await page.route("**/_next/static/**", () => undefined); // never answered
+  await tab(page, "Home").click();
+  await expect(page.getByTestId("web-week-row").first()).toBeVisible();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+// 2 Jan 2027: Back came to the same place on the page, but on All causes, so other cards stood there.
+for (const [name, path, open] of [["Donate under Home", "/app", (page: Page) => intoDonate(page, 700)], ["Donate's own page", "/causes", (page: Page) => page.goto("/causes")]] as const) test(`${name}: Back, a reload and the menu bring the category chosen with the place`, async ({ page }) => {
+  await open(page);
+  const causes = page.locator("[data-web-causes]"), education = causes.getByRole("heading", { name: "Browse Education causes" });
+  const back = async () => { await expect(education).toBeVisible({ timeout: 15_000 }); await expect.poll(async () => (await place(page)).at, { timeout: 15_000 }).toBe(at); };
+  await causes.getByRole("navigation", { name: "Browse" }).getByRole("button", { name: /^Education/ }).click();
+  await expect(education).toBeVisible();
+  // Past the 300 ms a chosen view is held at its top: a wheel is the reader's own scroll.
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(async () => (await place(page)).at - ((await place(page)).donate ?? 0)).toBeGreaterThan(150);
+  await page.waitForFunction(() => new Promise(done => { const main = document.getElementById("app-content")!, was = main.scrollTop; setTimeout(() => done(main.scrollTop === was), 200); }));
+  const { at } = await place(page);
+  await tab(page, "Activity").click();
+  await expect(page).toHaveURL(/\/activity$/);
+  await page.goBack();
+  await back();
+  await page.reload();
+  await back();
+  // The menu: Donate opens where it was left. Home left in Donate opens at its top, a new visit.
+  await tab(page, "Activity").click();
+  await expect(page).toHaveURL(/\/activity$/);
+  await tab(page, path === "/app" ? "Home" : "Donate").click();
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  if (path === "/causes") return back();
+  await expect(donate(page)).toBeAttached({ timeout: 30_000 });
+  await expect(education).toHaveCount(0);
+});
+
 // The same fire photo stood on both sides of the seam, in one window: a second page starting over.
 test("the disaster on Home's last card is not Donate's first chapter: its category comes last, in the rail too", async ({ page }) => {
   const haze = DISASTER_SHOWCASES.find(item => item.routeId === "v4-2")!;

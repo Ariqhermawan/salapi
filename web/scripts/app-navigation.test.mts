@@ -635,6 +635,31 @@ test("a screen's kept place is its own: none while Back is already on its way to
   stop();
 });
 
+// 2 Jan 2027: Donate came back to its scroll place on All causes, so other cards stood there than the ones left.
+test("the category chosen in Donate comes back with its place: on Back, on a reload and on the tab bar's way back, never on a new visit", () => {
+  const context = fakeWindow("/causes"); let tracker = context.tracker(), stop = tracker.start(); commit(context, tracker);
+  const view = () => tracker.viewSnapshot("donate"), education = '{"category":"education"}';
+  tracker.writeView("donate", { category: "education" }); context.document.scroll(700);
+  navigate(context, tracker, "/activity");
+  assert.equal(view(), "", "another screen has none of it");
+  context.win.history.go(-1);
+  assert.equal(view(), education); assert.equal(commit(context, tracker)?.top, 700);
+  navigate(context, tracker, "/activity");
+  tracker.openTab("/causes", () => navigate(context, tracker, "/causes"), true);
+  assert.equal(view(), education, "the tab bar keeps the place, so the view too");
+  tracker.writeView("donate", { category: "all" });
+  context.win.history.go(-2);
+  assert.equal(view(), education, "each visit has its own");
+  context.win.dispatchEvent(new Event("pagehide")); stop();
+  tracker = context.tracker(); stop = tracker.start();
+  assert.equal(view(), education);
+  navigate(context, tracker, "/causes");
+  assert.equal(view(), "", "a link opens Donate whole");
+  tracker.writeView("donate", { category: "Care & meals" }); tracker.writeView("donate", { search: "my own words" });
+  assert.equal(view(), "", "only a category's address form is kept, never what was typed");
+  stop();
+});
+
 // 30 Dec 2026: on a load the tracker starts in this component's own first effect, which draws it again at once; that ended the
 // wait for a saved place further down than what the page first shows (a reload in Donate, under the web Home).
 test("actual AppScrollReset keeps waiting for a reload's place when it is drawn again", () => {

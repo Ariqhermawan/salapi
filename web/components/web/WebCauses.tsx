@@ -18,6 +18,7 @@ import { donateTabWord } from "@/lib/i18n/revamp-home";
 import { WEB_CAUSE_CATEGORY, webCausesCopy, type WebCausesPhrase } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import type { PrototypeCause } from "@/lib/prototype-causes";
+import { getNavigationViewStateSnapshot, returnPlace, writeNavigationViewState } from "@/lib/ui/app-navigation";
 import { useLandingFigures } from "@/lib/ui/useLandingFigures";
 import { takeTypedBefore } from "@/lib/ui/typed-before";
 import styles from "./WebCauses.module.css";
@@ -64,6 +65,13 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   const { locale } = useT();
   const [query, setQuery] = useState("");
   const [pick, setPicked] = useState<string | null>(null);
+  // Back, a reload and the menu bring a page to the place it was left at: the view chosen there comes with it. Read once the
+  // page is drawn: the server knows none, and a screen a tap opens is first drawn on the address of the one before it.
+  const [left, setLeft] = useState("");
+  useLayoutEffect(() => {
+    const snapshot = getNavigationViewStateSnapshot("donate");
+    if (snapshot) setLeft((JSON.parse(snapshot) as { category: string }).category);
+  }, []);
   const figures = useLandingFigures(giftAt);
   useHeldCauses(useMemo(() => causes.flatMap(cause => cause.peek?.cause ?? []), [causes]));
   const searching = query.trim() !== "";
@@ -72,16 +80,16 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   // read as a page starting over.
   const newsLast = <T,>(list: T[], holds: (item: T) => boolean) => under ? [...list].sort((a, b) => Number(holds(a)) - Number(holds(b))) : list;
   const inOrder = (list: ReturnType<typeof browseCauseRows>) => newsLast(list, row => row.causes.some(inTheNews));
-  const rows = inOrder(browseCauseRows(shown, browseCategories(shown)));
+  const allRows = inOrder(browseCauseRows(shown, browseCategories(shown)));
   const forYouRows = (forYou ?? []).flatMap(pick => {
     const cause = causes.find(item => item.id === pick.id);
     return cause ? [{ cause, reason: pick.reason }] : [];
   });
   // The rail lists them in the page's own order (browseCauseRows: a category with only finished causes last).
   const categories = inOrder(browseCauseRows(causes, browseCategories(causes))).map(row => row.category);
-  const picked = pick ?? categories.find(name => categorySlug(name) === category) ?? ALL;
   const { slots, trending, almost } = webCauseHighlights(causes);
   const kinds: string[] = slots.map(slot => slot.kind);
+  const picked = pick ?? [ALL, FOR_YOU, ...kinds, ...categories].find(name => categorySlug(name) === (left || category)) ?? ALL;
   const view = picked === FOR_YOU ? (forYouRows.length ? FOR_YOU : ALL) : categories.includes(picked) || kinds.includes(picked) ? picked : ALL;
   // Trending leads as the Highlights card; New and Closest to goal follow For you as chapters. In a week nothing trends,
   // the next kind leads and is left out of the chapters.
@@ -113,6 +121,11 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   const whole = !waiting && causes.length > 0;
   const [stands, setStands] = useState(!under || whole);
   useEffect(() => { if (whole) startTransition(() => setStands(true)); }, [whole]);
+  // And a chapter at a time: put on the page all at once they held a scroll for about 0.3 s on a slow laptop (2 Jan 2027).
+  // For a reader brought back to their place they stand there at once.
+  const [chapters, setChapters] = useState(under && !returnPlace("/app") ? 1 : Infinity);
+  useEffect(() => { if (stands && chapters < allRows.length) startTransition(() => setChapters(count => count + 1)); }, [stands, chapters, allRows.length]);
+  const rows = allRows.slice(0, chapters);
 
   // The rail's knob slides to the view picked (Galeri v2.6), measured from the button it sits under.
   const railRef = useRef<HTMLDivElement>(null);
@@ -155,7 +168,12 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   // before the click is over. A new wheel, key or pointer input lets go of it at once.
   const [chosen, setChosen] = useState(0);
   const [turned, setTurned] = useState(false);
-  const choose = (next: string) => { if (next !== view) setTurned(true); setPicked(next); setChosen(times => times + 1); };
+  const choose = (next: string) => {
+    if (next !== view) setTurned(true);
+    setPicked(next);
+    setChosen(times => times + 1);
+    writeNavigationViewState("donate", { category: categorySlug(next) });
+  };
   useLayoutEffect(() => {
     const page = chosen ? viewRef.current?.closest<HTMLElement>("[data-web-causes]") : null, main = page?.closest(".sl-main");
     if (!page || !main) return;
