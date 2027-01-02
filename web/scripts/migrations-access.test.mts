@@ -1,12 +1,14 @@
 // A table made by a migration is closed to browsers (row level security) and open to our server (a grant to
 // service_role: new tables here get none by themselves). 20261120064239 forgot the grant, so the snapshot cron's saves
-// were refused until 20261120065553 (20 Nov 2026). Reads the files only; no database is touched.
+// were refused until 20261120065553 (20 Nov 2026). The setup files beside the migrations follow the same rule: wallets.sql
+// had no grant until 2 Jan 2027, so on a new project nobody could sign in. Reads the files only; no database is touched.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const MIGRATIONS = new URL("../supabase/migrations/", import.meta.url);
-const files = readdirSync(MIGRATIONS).filter(name => name.endsWith(".sql")).sort();
+const sqlIn = (folder: URL, prefix = "") => readdirSync(folder).filter(name => name.endsWith(".sql")).sort().map(name => prefix + name);
+const files = [...sqlIn(new URL("../", MIGRATIONS), "../"), ...sqlIn(MIGRATIONS)];
 const read = (names: string[]) => names.map(name => readFileSync(new URL(name, MIGRATIONS), "utf8")).join("\n");
 
 /** Tables our server never touches by itself, each with the reason. */
@@ -34,9 +36,9 @@ function missingAccess(sql: string): string[] {
   return [...tables].flatMap(([table, missing]) => [...missing].map(what => `${table}: ${what}`));
 }
 
-test("every table a migration makes has row level security and a grant to service_role", () => {
+test("every table a setup file or a migration makes has row level security and a grant to service_role", () => {
   assert.deepEqual(missingAccess(read(files)), Object.keys(NO_GRANT).map(table => `${table}: a grant to service_role`),
-    "Add `alter table … enable row level security;` and `grant … on … to service_role;` to the migration, or a reason to NO_GRANT here.");
+    "Add `alter table … enable row level security;` and `grant … on … to service_role;` to the file, or a reason to NO_GRANT here.");
 });
 
 test("it fails on the migration that forgot the grant, and on one without row level security", () => {

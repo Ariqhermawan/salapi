@@ -45,3 +45,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# the SQL for your own Supabase (scripts/fresh-database.mjs)
+/.database/

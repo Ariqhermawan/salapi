@@ -34,6 +34,7 @@ import type * as DraftsModule from "../lib/server/causeV1Drafts.ts";
 import type * as StellarModule from "../lib/server/stellar.ts";
 import type * as CauseV2ParseModule from "../lib/cause-campaign-v2.ts";
 import type * as DeploymentsModule from "../lib/server/causeDeployments.ts";
+import { supabaseOrigin } from "../lib/supabase/env.ts";
 import { createAppModuleLoader } from "./seed/app-modules.ts";
 import { SEED_PHOTO_MAX_BYTES, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCausePack, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
 import { createSeedIdentity, type SeedOrganizer, type SeedSigner } from "./seed/identity.ts";
@@ -348,7 +349,7 @@ export function createSeedRuntime(input: {
     const dryAdmin = memory;
     overrides["lib/supabase/admin"] = { createSupabaseAdmin: () => dryAdmin };
     overrides["lib/supabase/env"] = { SUPABASE_URL: input.supabaseUrl ?? "https://seed-dry-run.supabase.co", SUPABASE_ANON: "", SUPABASE_SERVICE_ROLE: "",
-      supabaseConfigured: () => false, supabaseAdminConfigured: () => true };
+      supabaseConfigured: () => false, supabaseAdminConfigured: () => true, supabaseOrigin };
     const quote = input.quoteUsdPerXlm ?? DRY_RUN_QUOTE_USD_PER_XLM;
     overrides["lib/server/marketPrices"] = { getMarketPrices: async () => ({ status: "fresh", source: "CoinGecko",
       assets: { xlm: { prices: { usd: quote }, updatedAt: new Date().toISOString() } } }) };
