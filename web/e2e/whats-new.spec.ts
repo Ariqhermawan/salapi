@@ -176,6 +176,8 @@ test("without the archive the newest notes stay, and Try again reads it", async 
   await pick.click();
   await sheet(page).getByRole("button", { name: "Try again" }).click();
   await expect(pick).toBeFocused();
+  // The calendar opens on the newest note's month; nine days earlier can be the month before.
+  if (older.slice(0, 7) !== newest.slice(0, 7)) await sheet(page).getByRole("button", { name: "Previous month" }).click();
   await dayButton(page, older).click();
   await expect(sheet(page).getByRole("heading", { name: long(older) })).toBeFocused();
   await expect(sheet(page).getByText("Could not load older notes.")).toHaveCount(0);
