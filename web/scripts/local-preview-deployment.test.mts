@@ -108,6 +108,12 @@ test("Production root serves the landing with its static CSP while the app alias
   assert.match(readFileSync(new URL("../app/app/page.tsx", import.meta.url), "utf8"), /import Home from "\.\.\/page"/);
 });
 
+// A Preview for every push was over half of the build time (1 January 2027); the browser tests build the app themselves.
+test("Vercel builds main and no other branch", () => {
+  const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as { git: { deploymentEnabled: unknown } };
+  assert.deepEqual(config.git.deploymentEnabled, { main: true, "**": false });
+});
+
 // People who clone the repo follow README.md, "How to run". On 29 December 2026 it sent them to Supabase values that
 // .env.example did not name, and the app then opened with nothing in it.
 test("README's commands exist, and .env.example names every setting the app reads", () => {
